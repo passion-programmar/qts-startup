@@ -479,9 +479,12 @@ async function autoAccountSteps(tabId, application) {
     }
     let kind = type === 'registration_required' ? 'create' : ['authentication_required', 'email_first_application'].includes(type) ? 'sign_in' : '';
     if (!kind) {
-      // Only "Sign in with email" beside the social ones: opened, then looked at again.
-      const opened = await inForm(tabId, () => globalThis.__qtsApplyForm.clickEmailSignIn()).catch(() => null);
-      if (opened?.ok) { await sleep(1500); continue; }
+      // Only "Sign in with email" beside the social ones: opened, then looked at again. (2026-11-29: each
+      // option once per site, as the guest ways: a page that still shows it after the click is not
+      // clicked round after round.)
+      if (!tries.emailTexts) tries.emailTexts = [];
+      const opened = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickEmailSignIn(skip), [tries.emailTexts]).catch(() => null);
+      if (opened?.ok) { tries.emailTexts.push(opened.text); await sleep(1500); continue; }
       if (round === 0) return { manager: yourself('QTS could not tell how to sign up or sign in on this page.') };
       return { reached: true };
     }
@@ -571,11 +574,40 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   // Auto Apply: a page is looked at once usable (waitForTabUsable); Normal Apply waits for the full load.
   const waitReady = (id, ms, from = '') => (guestFirst ? waitForTabUsable(id, ms, { from }) : waitForTabComplete(id, ms));
   const clicked = [];
+  // What was clicked, by page (2026-11-29): an "Apply now" clicked on the company's page is still the
+  // way on from the job site's own page that says "Apply now" too; only on the same page is it not
+  // clicked again. (clicked keeps the whole list, for the report.)
+  const clickedOn = new Map();
+  const pageKey = (url) => {
+    const [base, hash = ''] = String(url || '').split('#');
+    return /^[!/]/.test(hash) ? `${base}#${hash}` : base;
+  };
+  const clickedHere = async () => clickedOn.get(pageKey((await getTab(tab.id))?.url)) || [];
+  const noteClicked = (url, text) => {
+    clicked.push(text);
+    const key = pageKey(url);
+    clickedOn.set(key, [...(clickedOn.get(key) || []), text]);
+  };
+  // A start the page showed but QTS held back (boxes beside it, or Apply words it does not know as a
+  // start), for the report when no way on is found.
+  let heldBack = null;
   // Auto Apply with APIs: the pages passed through, for the failure report and to stop a loop.
   const trail = [];
   const visited = new Set();
   let bounces = 0;
-  let lookedAgain = false;
+  // Before QTS signs in or creates an account on a page (2026-11-29, the Manager: "apply as guest, not
+  // login or register, if possible"): one more look at that page once it has finished drawing, for an
+  // Apply or guest button that came late. Once per page address, at most about 4 s.
+  const lookedAgainOn = new Set();
+  const lookAgainFirst = async () => {
+    const here = String((await getTab(tab.id))?.url || '').split('#')[0];
+    if (lookedAgainOn.has(here)) return false;
+    lookedAgainOn.add(here);
+    await inForm(tab.id, () => globalThis.__qtsApplyForm.settled({ quietMs: 1500, maxMs: 4000 })).catch(() => false);
+    halt();
+    diag('look-again', { host: (() => { try { return new URL(here).hostname; } catch { return ''; } })() });
+    return true;
+  };
   // Auto Apply: a start / continue button seen twice in a row on a page that has stopped changing is
   // clicked at once (about half a second), not after 2 s. The same buttons, the same order; only the
   // wait is shorter. Off switch: qtsAutoApplySpeedOff in local storage brings back the 2 s wait.
@@ -611,7 +643,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         && await inForm(tab.id, () => globalThis.__qtsApplyForm.settled({ quietMs: 300, maxMs: 700 })).catch(() => false)) break;
       if (page?.type === 'application_navigation' && waited >= 2000) break;
       if (guestFirst && page?.type === 'unsupported_page' && waited >= (steadyClicks ? 600 : 1500)) {
-        const found = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true }), [clicked]).catch(() => null);
+        const found = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true }), [await clickedHere()]).catch(() => null);
         if (found?.ok) break;
         // Finished drawing, and no way on: no reason to wait out the full time.
         if (waited >= 3000 && await inForm(tab.id, () => globalThis.__qtsApplyForm.pageSettledWithText()).catch(() => false)) break;
@@ -631,7 +663,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     // clicks it below); only a page offering nothing but signing in waits for the Manager.
     let accountEscape = false;
     if (seeksGuestWay && ['email_first_application', 'authentication_required', 'registration_required'].includes(page?.type)) {
-      const probe = await inForm(tab.id, (skip, apiFlow) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow }), [clicked, guestFirst]).catch(() => null);
+      const probe = await inForm(tab.id, (skip, apiFlow) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow }), [await clickedHere(), guestFirst]).catch(() => null);
       accountEscape = probe?.ok === true;
     }
     // Auto Apply with APIs: a way without an account comes first, on every page, also beside a Sign
@@ -642,11 +674,17 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
       halt();
       const guestClick = noteTabClick(tab.id, 'start');
       const [guestTab, guestFrom] = [tab.id, (await getTab(tab.id))?.url || ''];
-      const guest = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickGuestWay(skip), [clicked]).catch(() => null);
+      const guest = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickGuestWay(skip), [await clickedHere()]).catch(() => null);
       if (!guest?.ok) forgetTabClick(tab.id, guestClick);
       if (guest?.ok) {
-        clicked.push(guest.text);
-        diag('guest-way', { text: String(guest.text || '').slice(0, 60), then: guest.then || null });
+        noteClicked(guestFrom, guest.text);
+        diag('guest-way', { text: String(guest.text || '').slice(0, 60), then: guest.then || null, closed: Boolean(guest.closed) });
+        // (2026-11-29) A sign-in pop-up closed ("Not now", "×"): no page or tab comes of it, so the page
+        // behind it is looked at again at once, not after 3 s.
+        if (guest.closed) {
+          await pause(300);
+          continue;
+        }
         for (let waited = 0; waited < 3000; waited += 300) {
           await pause(300);
           const opened = (await chrome.tabs.query({})).find((entry) => !knownTabs.has(entry.id) && (entry.openerTabId === tab.id || navigationSources.get(entry.id) === tab.id));
@@ -669,8 +707,12 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     const accountPage =['email_first_application', 'authentication_required', 'registration_required'].includes(page?.type);
     if (guestFirst && !accountEscape && handleAccountSteps && !['application_form', 'partial_application_form'].includes(page?.type)
       && (accountPage || await inForm(tab.id, () => globalThis.__qtsApplyForm.hasEmailSignIn()).catch(() => false))) {
-      const start = accountPage ? null : await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true }), [clicked]).catch(() => null);
-      if (!start?.ok) {
+      const start = accountPage ? null : await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true }), [await clickedHere()]).catch(() => null);
+      // (2026-11-29: an Apply the page shows but held back by a box beside it is no reason for the
+      // account steps either; the start search below says what it saw.)
+      if (!start?.ok && !start?.blockedBy) {
+        // A late Apply or guest button first: the account is the last way.
+        if (await lookAgainFirst()) { step -= 1; continue; }
         // Create account first, then Sign in, the natural way; the Manager takes over for a code or an error.
         halt();
         const done = await autoAccountSteps(tab.id, application);
@@ -740,18 +782,22 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     if (stop?.()) throw new ApplyStop('Application continued in another tab.', { skip: false, keepTab: false });
     halt();
     noteTabClick(tab.id, 'start');
-    let start = await inForm(tab.id, (skip, assistant, apiFlow) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow }), [clicked, seeksGuestWay, guestFirst]).catch(() => null);
-    // Nothing leads on without an account: only now the site's own Sign in or Register.
+    const startFrom = (await getTab(tab.id))?.url || '';
+    let start = await inForm(tab.id, (skip, assistant, apiFlow) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow }), [await clickedHere(), seeksGuestWay, guestFirst]).catch(() => null);
+    // Nothing leads on without an account: only now the site's own Sign in or Register, and only after
+    // one more look at the finished page (it used to click Sign in at once, before the look below).
     if (guestFirst && !start?.ok && !start?.email) {
+      if (await lookAgainFirst()) { step -= 1; continue; }
       halt();
-      start = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: false, apiFlow: true }), [clicked]).catch(() => null);
+      // (2026-11-29) Never while the page shows a start QTS held back (boxes beside it, blockedBy): that
+      // page ends with what was seen, not on a sign-in page.
+      if (!start?.blockedBy) start = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: false, apiFlow: true }), [await clickedHere()]).catch(() => null);
     }
+    heldBack = start?.blockedBy ? start : null;
     if (start?.email) throw new ApplyStop('This job takes applications by email; apply by hand.');
     if (!start?.ok) {
       // A control the page draws a moment later gets one more look, once.
-      if (guestFirst && !lookedAgain) {
-        lookedAgain = true;
-        await inForm(tab.id, () => globalThis.__qtsApplyForm.settled({ quietMs: 1500, maxMs: 4000 })).catch(() => false);
+      if (guestFirst && await lookAgainFirst()) {
         step -= 1;
         continue;
       }
@@ -767,7 +813,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     // Auto Apply: the start link read instead of clicked: its address opens in this tab (no new tab to
     // wait for or judge); the next look finds the form, a sign-in, or another start control there.
     if (start.navigate && start.href) {
-      clicked.push(start.text);
+      noteClicked(startFrom, start.text);
       diag('apply-start-link', { host: (() => { try { return new URL(start.href).hostname; } catch { return ''; } })() });
       const linkFrom = (await getTab(tab.id))?.url || '';
       await chrome.tabs.update(tab.id, { url: start.href });
@@ -775,7 +821,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
       await waitReady(tab.id, 45 * 1000, linkFrom);
       continue;
     }
-    clicked.push(start.text);
+    noteClicked(startFrom, start.text);
     const urlBefore = (await getTab(tab.id))?.url;
     let movedOn = false;
     // The button may open a new tab, load another page, or show the form on this one.
@@ -825,7 +871,11 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   const gate = await inForm(tab.id, () => globalThis.__qtsApplyForm.pageGate()).catch(() => null);
   if (gate?.kind === 'bot_check') throw new ApplyStop(`The site asked for a human check ("${String(gate.text).slice(0, 60)}"); QTS does not get around it. Open the job and apply by hand.`, { pageType: 'captcha_required' });
   if (gate?.kind === 'login') throw new ApplyStop(`The site asks to sign in or create an account before applying ("${String(gate.text).slice(0, 60)}"); enter credentials yourself and continue.`, { pageType: 'authentication_required' });
-  throw await pageStop(tab.id, guestFirst ? await self.__qtsAutoApplyApi.describeNoRoute(tab.id, clicked, trail) : 'No application form or Apply button was found on the job page; apply by hand.');
+  // (2026-11-29) A start the page showed but QTS held back is named, so the Manager knows what to click.
+  const heldLead = heldBack?.text ? (heldBack.blockedBy === 'start'
+    ? `"${String(heldBack.text).slice(0, 60)}" is on the page, but QTS does not know it as a way to the form, so it did not sign in or register instead`
+    : `"${String(heldBack.text).slice(0, 60)}" is on the page, but QTS left it: boxes beside it look like questions of the application`) : undefined;
+  throw await pageStop(tab.id, guestFirst ? await self.__qtsAutoApplyApi.describeNoRoute(tab.id, clicked, trail, heldLead) : 'No application form or Apply button was found on the job page; apply by hand.');
 }
 
 /**
@@ -965,31 +1015,56 @@ async function readChoicesWithRealClick(tabId, field) {
 }
 
 /** Picks a dropdown's choice (each one, for a list that takes several) with real clicks; { ok } or { ok: false, error }. */
-async function pickWithRealClick(tabId, field, value) {
+async function pickWithRealClick(tabId, field, value, { alternatives = [] } = {}) {
   const values = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
   if (!values.length) return { ok: false, error: 'no answer' };
   for (const wanted of values) {
-    const result = await pickOneWithRealClick(tabId, field, wanted);
+    const result = await pickOneWithRealClick(tabId, field, wanted, values.length === 1 ? alternatives : []);
     if (!result.ok) return result;
   }
   return { ok: true };
 }
 
-async function pickOneWithRealClick(tabId, field, wanted) {
+// Whole words (accents aside): "+40" is in "Romania (+40)"; "No" is NOT in "Not applicable".
+const wordsOf = (text) => String(text ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
+/** Whether a field already shows this answer (2026-11-29): then it is left alone, never opened or typed in. */
+function showsAnswer(shown, wanted) {
+  const have = wordsOf(shown);
+  const want = wordsOf(wanted);
+  if (!have.length || !want.length) return false;
+  // A short answer ("Yes", "No", "+40") counts only in a short value ("Romania (+40)", "No").
+  if (want.length === 1 && want[0].length <= 3) return have.length <= 2 && have.includes(want[0]);
+  // Every word of the answer, and not many more ("United States" is not "United States Minor Outlying Islands").
+  return have.length <= want.length + 2 && want.every((word) => have.includes(word));
+}
+
+async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
   try {
+    // Already showing this answer (a chip "Romania (+40)" for "+40", a site's own default that is the
+    // answer): nothing is opened, typed or clicked (2026-11-29: the Country Phone Code list was opened
+    // and "+40" typed again over its chosen "Romania (+40)").
+    const before = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownValue(id), [field.id]).catch(() => '');
+    if (showsAnswer(before, wanted) && !/^(select|choose|please select|--)/i.test(String(before).trim())) return { ok: true };
     // Search lists and suggestion boxes get the answer's first part typed; menus are only opened.
     // Typed up to the first apostrophe, bracket, or slash: "Associate's" may be written "Associate’s".
     const typed = field.kind === 'combobox' || field.kind === 'text' || field.searchable
       ? wanted.split(',')[0].split(/['’(/]/)[0].trim().slice(0, 40)
       : '';
+    // The answer, then the same answer in the list's other usual words (a rule's alternatives: "Mobile",
+    // then "Mobile Phone", "Cell"…), all looked for in the ONE opening of the list (2026-11-29).
+    const wordings = [wanted, ...alternatives.map((entry) => String(entry ?? '').trim()).filter((entry) => entry && entry !== wanted)].slice(0, 8);
     const findChoice = async (waitMs, exact) => {
       let found = null;
       // Every 0.1 s (2026-11-29: was 0.5 s): the choice is usually there 0.1-0.3 s after opening.
       for (let waited = 0; waited < waitMs && !found; waited += 100) {
         // (Also an option the site marks as nothing at all: the element that newly shows exactly the
         // answer's text, 2026-11-29; answerOptionBox.)
-        found = await inForm(tabId, (text, id, same) => globalThis.__qtsApplyForm.choiceBox(text, id, same)
-          || globalThis.__qtsApplyForm.answerOptionBox?.(id, text) || null, [wanted, field.id, exact]).catch(() => null);
+        found = await inForm(tabId, (texts, id, same) => {
+          const engine = globalThis.__qtsApplyForm;
+          // The answer itself first (closest allowed when not exact), then each other wording exactly.
+          return engine.choiceBox(texts[0], id, same) || engine.answerOptionBox?.(id, texts[0])
+            || texts.slice(1).map((text) => engine.choiceBox(text, id, true)).find(Boolean) || null;
+        }, [wordings, field.id, exact]).catch(() => null);
         if (!found) await sleep(100);
       }
       return found;
@@ -1261,14 +1336,34 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
         choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value, true)
           || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
         if (choice) break;
-        const showing = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.suggestionTexts(fieldId).length, [id]).catch(() => 0);
-        if (showing) break;
+        const look = await inForm(tabId, (fieldId) => ({ showing: globalThis.__qtsApplyForm.suggestionTexts(fieldId).length, open: globalThis.__qtsApplyForm.listOpen?.(fieldId) || false }), [id]).catch(() => null);
+        if (look?.showing) break;
+        // No list opened by the click (a box that searches only once typed, Workday's skills): no 2 s
+        // wait for one (2026-11-29). A list that says it is open (still loading, Oracle) keeps its 2 s.
+        if (waited >= 250 && !look?.open) break;
         await sleep(250);
       }
     }
     trace({ text, open: await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.listOpen?.(fieldId), [id]).catch(() => null), shown: (await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.suggestionTexts(fieldId), [id]).catch(() => [])).slice(0, 3), exact: Boolean(choice) });
     if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+    // A box that searches or adds a tag only on Enter ("Type to Add Skills", "Press Enter to add";
+    // Workday's School and Field of Study too): Enter right after typing (2026-11-29, the Manager: "after
+    // fill, press Enter quickly"). Any other search box gets Enter as soon as its list says it found
+    // nothing ("No Items.") or shows nothing at all. Never a second Enter; never a form sent by it
+    // (guardImplicitSubmit); only when the cursor is in this box.
+    const enterFirst = !choice && await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.enterHint?.(fieldId) || false, [id]).catch(() => false);
+    let enterAt = -1;
+    const pressEnter = async (at) => {
+      if (enterAt >= 0) return false;
+      enterAt = at;
+      if (!(await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.cursorInField(fieldId), [id]).catch(() => false))) return false;
+      await inForm(tabId, (ms) => globalThis.__qtsApplyForm.guardImplicitSubmit?.(ms) ?? false, [900]).catch(() => false);
+      await realKey(tabId, REAL_KEYS.enter);
+      trace({ text, enter: true });
+      return true;
+    };
     if (!choice) await realPasteText(tabId, text);
+    if (enterFirst) await pressEnter(0);
     // Up to 6 s while the list shows nothing yet (some come from the site's server the first time,
     // Oracle's cx-select); done at once when it says it found nothing, and once it has shown the same
     // choices without this answer for a moment (about 1 s): the search is answered.
@@ -1279,8 +1374,12 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value)
         || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
       if (choice) break;
+      // A tag box that took the text itself on Enter (the box emptied, a chip with it shown): done.
+      if (enterAt >= 0 && await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.enterTook?.(fieldId, value) || false, [id, text]).catch(() => false)) return { ok: true };
       const look = await inForm(tabId, (fieldId) => ({ nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false, shown: globalThis.__qtsApplyForm.suggestionTexts(fieldId).join('|') }), [id]).catch(() => null);
-      if (look?.nothing && waited >= 300) { listAnswered = true; break; }
+      // Nothing found for the typed text, or nothing shown yet after about 0.6 s: Enter, once.
+      if (enterAt < 0 && (look?.nothing || (!look?.shown && waited >= 300))) { await pressEnter(waited); continue; }
+      if (look?.nothing && waited - Math.max(enterAt, 0) >= 600) { listAnswered = true; break; }
       if (look?.shown) {
         listAnswered = true;
         sameFor = look.shown === lastShown ? sameFor + 1 : 0;
@@ -1566,7 +1665,10 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
 function answerPromptFor(application, fields) {
   // ChatGPT (2026-11-29, the Manager's choice): the prompt, the job description, the résumé and the
   // questions, the whole of it on every step; no cover letter and no contact details (QTS fills those).
+  // AI APIs (Gemini / Groq, the Manager's choice the same day): the prompt, the job description, the
+  // résumé and the profile (with the questions); no cover letter either.
   const chatGpt = application.aiMode === 'chatgpt' && application.apiFlow === true;
+  const noLetter = application.apiFlow === true;
   return self.__qtsApplyAnswers.buildAnswerPrompt({
     // Auto Apply sends only the context open questions need.
     minimal: application.minimalPrompt === true,
@@ -1577,7 +1679,7 @@ function answerPromptFor(application, fields) {
     job: application.job,
     candidate: application.candidate,
     resumeText: application.job.resumeText,
-    coverLetterText: chatGpt ? '' : application.job.coverLetterText,
+    coverLetterText: noLetter ? '' : application.job.coverLetterText,
     fields,
     exchangeRates: application.exchangeRates,
     today: new Date(),
@@ -1687,7 +1789,14 @@ async function askGeminiForAnswers(application, fields) {
   noteForReview(application, review, fields);
   const needed = invalid;
   if (!needed.length || !followUpAllowed(application, needed, fields)) return answers;
-  return { ...answers, ...(await askGeminiToFix(application, needed, fields)) };
+  // A follow-up that fails never throws away the first reply's good answers (2026-11-29).
+  try {
+    return { ...answers, ...(await askGeminiToFix(application, needed, fields)) };
+  } catch (error) {
+    if (application.aiAbortSignal?.aborted) throw error;
+    noteUnanswered(application, needed.map((entry) => ({ ...entry, reason: `the AI did not answer the second time (${String(error?.message || error).slice(0, 80)})` })), fields);
+    return answers;
+  }
 }
 
 async function askGeminiToFix(application, problems, fields) {
@@ -1866,7 +1975,14 @@ async function askChatGptForAutoApplyRound(application, fields, keepAlive, corre
     timing.parseMs = Date.now() - parseStarted;
     noteForReview(application, review, fields);
     const needed = invalid;
-    const fixed = needed.length && followUpAllowed(application, needed, fields) ? await askChatGptToFix(application, needed, fields, keepAlive) : {};
+    // (A follow-up that fails keeps the first reply's good answers, 2026-11-29.)
+    let fixed = {};
+    if (needed.length && followUpAllowed(application, needed, fields)) {
+      try { fixed = await askChatGptToFix(application, needed, fields, keepAlive); } catch (error) {
+        if (application.aiAbortSignal?.aborted) throw error;
+        noteUnanswered(application, needed.map((entry) => ({ ...entry, reason: `ChatGPT did not answer the second time (${String(error?.message || error).slice(0, 80)})` })), fields);
+      }
+    }
     timing.ok = true;
     return { ...answers, ...fixed };
   } catch (error) {
@@ -2548,8 +2664,10 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (result?.error === 'The field is no longer on the page.' && field.entryBox) return { gone: true };
   if (result?.error === 'The field is no longer on the page.') {
     inspected = null;
+    // (Never a question already met in this pass, 2026-11-29: with two "If yes, please specify" boxes the
+    // first one, already answered, was overwritten with the second one's answer.)
     const again = (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForm()) || [])
-      .find((entry) => entry.label === field.label && entry.kind === field.kind && !entry.hidden);
+      .find((entry) => entry.label === field.label && entry.kind === field.kind && !entry.hidden && !seen?.has?.(entry.id));
     if (!again) return { gone: true };
     seen.add(again.id);
     fieldId = again.id;
@@ -2564,7 +2682,8 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (!result?.ok && !result?.pickYourself && (['menu', 'combobox'].includes(field.kind) || emptied) && !file) {
     inspected = null;
     if (await managerEditedDuringFill(tabId, { ...field, id: fieldId })) return { preserved: true };
-    let real = await pickWithRealClick(tabId, { ...field, id: fieldId }, answer.value);
+    // (The answer's other wordings, "Cell" for "Mobile", are looked for in the same opening of the list.)
+    let real = await pickWithRealClick(tabId, { ...field, id: fieldId }, answer.value, { alternatives: Array.isArray(answer.alternatives) ? answer.alternatives : [] });
     // A search list that showed nothing at all (its search never woke up: some search only on a key press):
     // its own way once, the answer pasted whole, then Backspace and its last letter. Still one search with
     // the answer, never another wording (2026-11-29).
@@ -2707,8 +2826,13 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
   const timings = { discovery: 0, ai: 0, checks: 0 };
   const stepStarted = Date.now();
   const aiCallsBefore = application.aiCalls || 0;
+  // (One per question and message, with the question's words, kind and required mark, 2026-11-29: as
+  // the API flow's, so two same-worded questions are two problems and the checklist lists both.)
   const problem = (message, field = null, kind = 'field') => {
-    if (!problems.some((entry) => entry.message === message)) problems.push({ message, fieldId: field?.id ?? null, kind });
+    const fieldId = field?.id ?? null;
+    if (problems.some((entry) => entry.message === message && entry.fieldId === fieldId)) return;
+    problems.push({ message, fieldId, kind, ...(field?.label ? { label: String(field.label).slice(0, 300) } : {}),
+      ...(field?.kind ? { fieldKind: field.kind } : {}), ...(typeof field?.required === 'boolean' ? { required: field.required } : {}) });
   };
   // An AI answer that changed a profile fact's meaning, not only its form ("United Kingdom" for a
   // profile saying Romania), is never filled: the Manager fills that question.
@@ -3182,7 +3306,7 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
   const stillEmpty = await inForm(tabId, () => globalThis.__qtsApplyForm.emptyRequired()).catch(() => []);
   // A question already listed with its reason (a fact the profile lacks) is not listed again.
   const listed = (entry) => problems.some((known) => known.fieldId && known.fieldId === entry.id);
-  for (const entry of stillEmpty || []) if (!listed(entry)) problem(`Still empty: "${entry.label}".`, entry);
+  for (const entry of stillEmpty || []) if (!listed(entry)) problem(`Still empty: "${entry.label}".`, { ...entry, required: true });
   if (application.factSources) {
     // Auto Apply: a required question left unanswered counts here even when the page no longer shows
     // it (the review never says "nothing marked" while one waits).
@@ -3196,8 +3320,10 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
   }
   // The safety net: questions the page shows as required that Apply could not read, or left empty.
   const unread = await inForm(tabId, () => globalThis.__qtsApplyForm.unreadRequired()).catch(() => []);
-  for (const entry of (unread || []).filter((item) => !listed(item))) {
-    problem(entry.kind === 'unread' ? `QTS couldn't read this question — check it: "${entry.label}".` : `Still empty: "${entry.label}".`, entry);
+  // (Optional ones the page's audit lists, 2026-11-29, are the checklist's to show, not problems.)
+  for (const entry of (unread || []).filter((item) => !listed(item) && item.required !== false)) {
+    problem(entry.kind === 'unread' ? `QTS couldn't read this question — check it: "${entry.label}".` : `Still empty: "${entry.label}".`,
+      { id: entry.id, label: entry.label, required: true, ...(entry.kind === 'unread' ? { kind: 'unread' } : {}) });
   }
   // A frame from another site the browser does not let QTS read may hold questions: the Manager is told.
   const frames = await inForm(tabId, () => globalThis.__qtsApplyForm.unreadableFrames()).catch(() => []);
@@ -3210,7 +3336,9 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
   }, (application.aiCalls || 0) - aiCallsBefore);
   diag('step-report', report);
   // Unresolved: questions no source answered that are still not answered (another round may have).
-  const left = unresolved.filter((entry) => !(HAS_WORDS.test(entry.label || '') && used[entry.label]));
+  // (By box, 2026-11-29: another question with the same words being answered dropped this one.)
+  const filledIds = new Set(Object.values(used).map((answer) => answer.fieldId).filter(Boolean));
+  const left = unresolved.filter((entry) => !filledIds.has(entry.id));
   // Provisional: only the answers that were filled in the end.
   return { used, problems, canAskAgain, report, unresolved: left, provisional: provisional.filter((entry) => used[entry.label]?.fieldId === entry.id), ...(documentsError ? { documentsError } : {}) };
 }
@@ -3237,7 +3365,9 @@ function stepReport(step, metFields, used, problems, attempts, timings, aiCalls)
     const answer = answered.get(field.id);
     return {
       fieldId: field.id,
-      question: String(field.label || '').slice(0, 80),
+      // (Up to 200 characters, 2026-11-29: the checklist shows this question; at 80 two long legal
+      // questions with the same start looked alike.)
+      question: String(field.label || '').slice(0, 200),
       type: field.kind,
       required: Boolean(field.required),
       options: (field.options || []).length,
@@ -3319,11 +3449,41 @@ function appliedAnswers(answersUsed) {
  * What was submitted: Apply's answers with the form's values at the Submit click. A value the
  * Manager changed, and a question only the Manager answered, is marked "manager".
  */
+/**
+ * The page's boxes for the recorded answers (2026-11-29): by box first; by question words only for an
+ * answer of the last step whose box was redrawn, and never a box another answer holds (step 1's
+ * "Phone" was compared with step 3's reference "Phone"). A box showing no answer (a placeholder, a
+ * phone's dialling code alone, an input mask) counts as none, so "Select One" is never taken for the
+ * Manager's answer; a tick box's "Not ticked" stays a state. unmatched: boxes no answer holds.
+ */
+function recordRows(answersUsed, current) {
+  const rows = (current || []).filter((entry) => entry && !(entry.answered === false && entry.kind !== 'checkbox'));
+  const byId = new Map(rows.filter((entry) => entry.id).map((entry) => [entry.id, entry]));
+  const byLabel = new Map(rows.map((entry) => [entry.label, entry]));
+  const records = Object.values(answersUsed);
+  const recorded = new Set(records.map((answer) => answer?.fieldId).filter(Boolean));
+  const lastStep = Math.max(0, ...records.map((answer) => Number(answer?.step) || 0));
+  const rowOf = new Map();
+  const taken = new Set();
+  for (const [question, answer] of Object.entries(answersUsed)) {
+    let row = answer?.fieldId ? byId.get(answer.fieldId) : null;
+    if (!row && (!answer?.fieldId || (Number(answer.step) || 0) === lastStep)) {
+      const candidate = byLabel.get(question);
+      if (candidate && !(candidate.id && recorded.has(candidate.id)) && !taken.has(candidate)) row = candidate;
+    }
+    if (row) {
+      rowOf.set(question, row);
+      taken.add(row);
+    }
+  }
+  return { rowOf, unmatched: rows.filter((entry) => !taken.has(entry) && !(entry.id && recorded.has(entry.id))) };
+}
+
 function submittedAnswers(answersUsed, current) {
   const simple = (value) => answerText(value).toLowerCase().replace(/\s+/g, ' ').trim();
-  const shown = new Map((current || []).map((entry) => [entry.label, entry.value]));
+  const { rowOf, unmatched } = recordRows(answersUsed, current);
   const answers = Object.entries(answersUsed).map(([question, answer]) => {
-    const now = shown.get(question);
+    const now = rowOf.get(question)?.value;
     const previousCheckbox = self.__qtsApplyAnswers.checkboxAnswerValue(answer.value);
     const currentCheckbox = self.__qtsApplyAnswers.checkboxAnswerValue(now);
     const changed = previousCheckbox !== null && currentCheckbox !== null
@@ -3336,9 +3496,10 @@ function submittedAnswers(answersUsed, current) {
       source: changed ? 'manager' : answer.source || 'ai',
     };
   });
-  for (const [question, value] of shown) {
-    if (!value || value === 'Not ticked' || answersUsed[question]) continue;
-    answers.push({ question: question.slice(0, 300), answer: value.slice(0, 2000), source: 'manager' });
+  // Questions only the Manager answered (a box no answer holds).
+  for (const { label, value } of unmatched) {
+    if (!value || value === 'Not ticked') continue;
+    answers.push({ question: String(label || '').slice(0, 300), answer: String(value).slice(0, 2000), source: 'manager' });
   }
   return answers;
 }
@@ -3350,9 +3511,10 @@ function submittedAnswers(answersUsed, current) {
  */
 function learnedAnswers(answersUsed, current) {
   const simple = (value) => answerText(value).toLowerCase().replace(/\s+/g, ' ').trim();
-  const shown = new Map((current || []).map((entry) => [entry.label, entry.value]));
+  // (The same boxes as the bid's, never a placeholder: recordRows, 2026-11-29.)
+  const { rowOf } = recordRows(answersUsed, current);
   return Object.entries(answersUsed).map(([question, answer]) => {
-    const now = shown.get(question);
+    const now = rowOf.get(question)?.value;
     const changed = now !== undefined && now !== '' && simple(now) !== simple(answer.value) && !simple(now).includes(simple(answer.value));
     return {
       question: question.slice(0, 300),
@@ -3906,7 +4068,10 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // Auto Apply reviews once, before Submit, and never submits itself.
   const reviewBeforeSubmit = () => auto || application.reviewMode === 'before_submit';
   const submitsItself = () => !auto && application.autoSubmit;
-  const unresolved = new Map((resume?.unresolved || []).map((entry) => [entry.label, entry]));
+  // Questions nothing answered yet, by box (2026-11-29: by question words, an answered one hid another
+  // with the same words); one without a box by its words.
+  const unresolvedKey = (entry) => entry.id || `label:${entry.label}`;
+  const unresolved = new Map((resume?.unresolved || []).map((entry) => [unresolvedKey(entry), entry]));
   // Auto Apply: provisional AI answers by question ({ id, label, value, reason, step, accepted }).
   const provisional = new Map();
   // Auto Apply: every question met on every step and where it stands (auto-apply-checklist.js).
@@ -3936,11 +4101,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     const look = await inForm(tab.id, () => globalThis.__qtsApplyForm.auditForm()).catch(() => null);
     if (!look) return;
     for (const field of look.fields || []) {
-      const previous = answersUsed[field.label];
+      // The record of this very box, else one with its words from this step (2026-11-29: never another
+      // step's same-worded question, which this page's value overwrote).
+      const own = Object.entries(answersUsed).find(([, entry]) => entry?.fieldId === field.id);
+      const named = answersUsed[field.label] && (answersUsed[field.label].step == null || answersUsed[field.label].step === currentStep) ? [field.label, answersUsed[field.label]] : null;
+      const [key, previous] = own || named || [];
       if (!previous || !field.answered || !field.value || field.kind === 'file') continue;
       const answer = { ...previous, value: field.value, fieldId: field.id, step: currentStep };
-      answersUsed[field.label] = answer;
-      application.answerCache.set(field.label, answer);
+      answersUsed[key] = answer;
+      application.answerCache.set(key, answer);
     }
     checklist?.recheck(currentStep, look, provisional);
   };
@@ -3950,6 +4119,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // The same step: the same address and most of the same questions (a question may appear or go).
   const sameStep = (a, b) => {
     if (!a || !b || a.path !== b.path) return false;
+    // The site names its steps (Workday's progress bar): the name decides (2026-11-29).
+    if (a.stepName && b.stepName) return a.stepName === b.stepName;
     const mine = new Set(a.labels);
     const shared = b.labels.filter((label) => mine.has(label)).length;
     const all = new Set([...a.labels, ...b.labels]).size;
@@ -4017,7 +4188,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           }
         }
         if (JSON.stringify([now.labels, now.errors]) !== JSON.stringify([seen.labels, seen.errors])) {
-          if (answerManager(application.attemptId, { action: 'recheck' })) seen = now;
+          // Questions that appeared on this step after its fill (a late section, "If yes, explain…", the
+          // Manager's Add Another, 2026-11-29): filled by themselves, only the new empty boxes. Not while
+          // the Manager is typing or clicking (the quick look says busy).
+          const added = now.labels.filter((label) => !seen.labels.includes(label));
+          // While the Manager types or clicks, new questions are left for the next look (not marked seen,
+          // so they are still filled once the Manager pauses).
+          if (added.length && glance?.busy) continue;
+          const action = added.length ? 'new_questions' : 'recheck';
+          if (answerManager(application.attemptId, { action, ...(action === 'new_questions' ? { labels: added } : {}) })) seen = now;
           // Not taken (the review is busy): checked fully again next time.
           continue;
         }
@@ -4286,6 +4465,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     for (const box of boxes || []) {
       const value = plain(box.value);
       if (!value || value.length > 500 || ['file', 'password'].includes(box.kind)) continue;
+      // A box that shows no answer (its placeholder, "Select One") is never learned as this site's form
+      // of an answer (2026-11-29).
+      if (box.answered === false && box.kind !== 'checkbox') continue;
       if (/password|passcode|captcha|verification code|one.time code|\bOTP\b/i.test(box.label || '')) continue;
       // Who the candidate is stays the profile's (name, email, phone, city, LinkedIn…).
       if (self.__qtsSemanticFields?.recognize(box.label)?.definition?.profileField) continue;
@@ -4541,7 +4723,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         if (done.reached) continue;
         message = done.manager;
       }
-      else if (look.fields > 0) {
+      // The form is reached when the page IS one, or has boxes and no Apply to click (2026-11-29: a job page's
+      // header search box made "boxes > 0" and its Apply was never clicked).
+      else if (look.form || (look.fields > 0 && !look.start)) {
         findStopRequested = false;
         return null;
       }
@@ -4569,7 +4753,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           // Alt+S: the page is the Manager's (no sign-in typed, nothing clicked).
           const again = findStopRequested ? null : await lookAtAutoTab(tab.id);
           if (!again) message = MANAGER_STOPPED_FINDING;
-          else if (again.fields > 0 && !again.account && !again.check) return null;
+          else if ((again.form || (again.fields > 0 && !again.start)) && !again.account && !again.check) return null;
           else if (!again.check && (again.account || again.emailSignIn)) {
             const done = await autoAccountSteps(tab.id, application);
             if (done.reached) continue;
@@ -4668,9 +4852,14 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     let fillAgain = false;
     // Auto Apply: the Manager clicked Ask AI; the step's empty boxes go to the AI on the next fill.
     let askAi = false;
-    // ChatGPT mode (2026-11-29, the Manager's choice): the steps whose empty boxes already went to ChatGPT
-    // by themselves right after the fill (once per step; Ask AI asks again whenever clicked).
+    // ChatGPT and AI APIs (2026-11-29, the Manager's choice): the steps whose empty boxes already went to
+    // the AI by themselves right after the fill (once per step; Ask AI asks again whenever clicked).
     const autoAskedSteps = new Set();
+    // A "new only" pass (2026-11-29): boxes never met before and empty now, for questions that appeared
+    // after a step's fill and for a step met again. At most 3 such passes per step for new questions.
+    let newOnlyPass = false;
+    let skipFillOnce = false;
+    const newPassesByStep = new Map();
     // A restart while the last step waited for the Manager: the page may already be past the form
     // (the Manager clicked Submit). Then nothing is filled or given back; the Manager says what happened.
     let checkResumedPage = Boolean(resume && resumedTab) && ['final', 'needs_you'].includes(resume.phase);
@@ -4725,9 +4914,19 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       await showReviewPanel(tab.id, review.panel).catch(() => {});
       await onProgress({ step, phase: 'filling', ...(auto ? { memory: memory() } : {}) });
       let filled;
-      if (revisitStep) {
+      // After a bid that could not be saved (the site's thank-you page): the review comes back, nothing is
+      // filled (2026-11-29: a fill there waited 25 s and stopped the run, giving a submitted job back).
+      if (skipFillOnce) {
+        skipFillOnce = false;
         revisitStep = false;
         filled = { used: {}, unresolved: [], problems: [], provisional: [] };
+      }
+      if (revisitStep) {
+        revisitStep = false;
+        // A step met again (the Manager's Back or Next to a step seen before): only its boxes never met
+        // and empty now are filled (2026-11-29; was: nothing at all, so a step first read half-drawn kept
+        // its missing questions empty). What was filled, typed, chosen or cleared stays as it is.
+        newOnlyPass = true;
       }
       if (checkResumedPage && !filled) {
         checkResumedPage = false;
@@ -4770,6 +4969,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           quick: aiNow && quickAsk,
           // Only the Manager's own Fill again touches questions already reviewed.
           again: fillAgain && !aiNow,
+          newOnly: newOnlyPass && !aiNow && !fillAgain,
           stop: async () => lostClaim || submitRequest != null || review.moveRequested === true || review.orphaned === true || stopFillRequested || !(await isApplyOn()),
           onPhase: async (workingText) => {
             review.panel = reviewState('working', { step, workingText });
@@ -4793,6 +4993,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       }
       if (auto) review.onMoveSignal = null;
       if (auto) review.onFillStop = null;
+      newOnlyPass = false;
       if (filled === STOPPED) {
         stopFillRequested = false;
         if (review.signals) {
@@ -4817,7 +5018,13 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         if (known) { step = known[0]; revisitStep = true; } else if (stepShapes.has(step)) step = Math.max(step, ...stepShapes.keys()) + 1;
         continue;
       }
-      Object.assign(answersUsed, filled.used);
+      // (Another step's answer to a question with the same words is kept beside it, 2026-11-29: step 1's
+      // "Phone" and a later step's reference "Phone" overwrote each other in the bid.)
+      for (const [question, answer] of Object.entries(filled.used || {})) {
+        const earlier = answersUsed[question];
+        const otherStep = earlier && earlier.step != null && answer?.step != null && earlier.step !== answer.step && earlier.fieldId !== answer.fieldId;
+        answersUsed[otherStep ? `${question} (step ${answer.step})` : question] = answer;
+      }
       // F green: the step is filled; this page and step are known for a quick Ask AI.
       if (auto && review.signals && !filled.stoppedByManager && !filled.waitingForKey) review.signals.fill = 'done';
       if (auto && !filled.waitingForKey) application.lastFill = { step, tabId: tab.id, url: (await getTab(tab.id))?.url || '' };
@@ -4832,8 +5039,12 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       for (const [label, answer] of Object.entries(filled.used)) {
         if (!answer.file && !application.apiFlow) application.answerCache.set(label, answer);
       }
-      for (const entry of filled.unresolved || []) unresolved.set(entry.label, { ...entry, step });
-      for (const label of Object.keys(filled.used)) unresolved.delete(label);
+      for (const entry of filled.unresolved || []) unresolved.set(unresolvedKey(entry), { ...entry, step });
+      // (By box: an answered question clears its own entry, never another one with the same words.)
+      for (const answer of Object.values(filled.used || {})) {
+        if (answer?.fieldId) unresolved.delete(answer.fieldId);
+      }
+      for (const label of Object.keys(filled.used || {})) unresolved.delete(`label:${label}`);
       // A new provisional answer (or a changed one, after Fill again) waits for the Manager again.
       for (const entry of filled.provisional || []) {
         if (provisional.get(entry.label)?.value !== entry.value) provisional.set(entry.label, { ...entry, step, accepted: false });
@@ -4912,12 +5123,17 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // ChatGPT mode (Apply, and Auto Apply under Super Admin's ChatGPT choice; 2026-11-29, the Manager's
       // choice): the boxes this fill left empty, optional ones too, go to ChatGPT at once, without waiting
       // for Ask AI; its answers are filled as they arrive (only empty boxes: what is filled stays). Once per
-      // step; then the review waits for the Manager as before. Gemini and Groq still answer only on Ask AI.
-      if (auto && application.chatGptApply === true && application.autoAi !== false && !aiNow
+      // step; then the review waits for the Manager as before.
+      // AI APIs too (2026-11-29, the Manager's choice): Groq / Gemini are asked the same way, by themselves.
+      // Never on a sign-in or create-account page (those never reach the fill), nor on a form that shows a
+      // password box (a sign-up joined to the application): there the Manager presses Ask AI if wanted.
+      if (auto && application.apiFlow === true && application.autoAi !== false && !aiNow
         && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step)
         // (Only when the fill left questions for the AI: not when the empty ones are the Manager's, a
         // diversity question without a profile answer, or a newsletter box.)
-        && (filled.unresolved || []).some((entry) => /^not asked yet/.test(entry.reason || ''))) {
+        && (filled.unresolved || []).some((entry) => /^not asked yet/.test(entry.reason || ''))
+        && !(await inForm(tab.id, () => [...document.querySelectorAll('input[type="password"]')]
+          .some((box) => box.autocomplete !== 'one-time-code' && box.getClientRects().length > 0)).catch(() => true))) {
         autoAskedSteps.add(step);
         const forAi = filled.unresolved.filter((entry) => /^not asked yet/.test(entry.reason || ''));
         diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length });
@@ -4960,11 +5176,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           needing ? 'problem' : review.notified ? null : 'review',
           needing ? `${needing} thing${needing === 1 ? '' : 's'} need${needing === 1 ? 's' : ''} you.` : 'Check the answers, then Continue or Submit.',
         );
+        // Auto Apply: new questions on this step after 3 "new only" passes are only checked (listed for
+        // the Manager), never filled in a loop.
+        if (auto && decision.action === 'new_questions' && (newPassesByStep.get(step) || 0) >= 3) decision = { action: 'recheck' };
         // Auto Apply: the Manager accepts a provisional AI answer as it is; the review stays open.
         if (auto && decision.action === 'accept_provisional') {
           const entry = provisional.get(decision.label);
           if (entry) entry.accepted = true;
-          if (entry) checklist?.accept(entry.step, entry.label);
+          // (By its box too, 2026-11-29: the checklist keeps questions by box.)
+          if (entry) checklist?.accept(entry.step, entry.label, entry.id);
           await onProgress({ step, phase: final ? 'final' : 'needs_you', quiet: true, memory: memory() });
           continue;
         }
@@ -5042,6 +5262,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
             if (saved.ok) return;
             notice = `Not saved: ${saved.message}`;
             revisitStep = true;
+            skipFillOnce = true;
             continue;
           }
           return await finishBeforeSubmit(ended.action);
@@ -5060,6 +5281,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // Auto Apply with APIs never presses the site's Next: the Manager moves the form on.
       if (application.apiFlow && decision.action === 'continue') {
         revisitStep = true;
+        continue;
+      }
+      // Auto Apply: questions appeared on this step after its fill (2026-11-29): a "new only" pass fills
+      // them (boxes never met and empty now); the AI may be asked by itself again for what is left.
+      if (auto && decision.action === 'new_questions') {
+        newPassesByStep.set(step, (newPassesByStep.get(step) || 0) + 1);
+        newOnlyPass = true;
+        autoAskedSteps.delete(step);
+        diag('new-questions', { step, labels: (decision.labels || []).slice(0, 5).map((label) => String(label).slice(0, 60)) });
         continue;
       }
       // Auto Apply: the Manager's own Next (or Back) took the page to another step. A step QTS has
@@ -5114,6 +5344,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         // Not saved: the review comes back with why, and Submitted can be clicked again.
         notice = `Not saved: ${saved.message}`;
         revisitStep = true;
+        skipFillOnce = true;
         continue;
       }
       if (decision.action === 'submitted') {
@@ -5734,7 +5965,8 @@ async function lookAtAutoTab(tabId) {
   return {
     fields: fields || 0,
     type,
-    form: ['application_form', 'partial_application_form'].includes(type) || (fields > 0 && ASSIST_STEP_PAGE_TYPES.has(type)),
+    // (A job page with an Apply is never "the form", whatever boxes its header holds, 2026-11-29.)
+    form: ['application_form', 'partial_application_form'].includes(type) || (fields > 0 && ASSIST_STEP_PAGE_TYPES.has(type) && type !== 'application_navigation'),
     start: probe?.ok === true || type === 'application_navigation',
     account: ['authentication_required', 'registration_required', 'email_first_application'].includes(type),
     emailSignIn: Boolean(seen.emailSignIn),

@@ -11,7 +11,7 @@ import {
 } from "@/lib/gemini-usage";
 import { callAiModel } from "@/server/gemini/ai-call";
 import { aiRequestBudgetMs, runAiJob, type AiJobKey, type AiJobSlot, type AiJobState } from "@/server/gemini/ai-job";
-import { aiModels, aiSlotId, type AiModelId } from "@/server/gemini/ai-models";
+import { aiModels, aiSlotBlock, aiSlotId, aiSlotIsOutForTheDay, emptyAiSlotUsage, type AiModelId } from "@/server/gemini/ai-models";
 import { estimateGroqInputTokens } from "@/server/gemini/ai-reply";
 import { markAiSlotCalled, readAiJobState, saveAiSlotPauses } from "@/server/gemini/ai-store";
 import { estimateGeminiInputTokens } from "@/server/gemini/gemini-request";
@@ -75,7 +75,18 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
             : null,
         };
         if (await reserveAiSlot(slot.slotId, leaseId, tokenCounts.gemini ?? tokenCounts.local, limits)) {
-          await markAiSlotCalled(slot.model.id, slot.key.keyHash, keys[slot.model.provider].map((key) => key.keyHash));
+          // A round is complete when every key that can still be called today has been called once
+          // (2026-11-29): a key out for the day (its daily limit, a bad key, no access) can't take its
+          // turn, and used to keep the round open forever, after which the other keys were picked at
+          // random with no rounds at all.
+          const nowMs = Date.now();
+          const usable = keys[slot.model.provider].filter((key) => {
+            if (key.keyHash === slot.key.keyHash) return true;
+            const id = aiSlotId(key.keyHash, slot.model.id);
+            const pause = state.pauses[id];
+            return !aiSlotIsOutForTheDay(aiSlotBlock(limits, state.usage.get(id) ?? emptyAiSlotUsage, pause, tokens, nowMs), pause);
+          }).map((key) => key.keyHash);
+          await markAiSlotCalled(slot.model.id, slot.key.keyHash, usable);
           return { leaseId, tokenCounts };
         }
       } catch (error) {

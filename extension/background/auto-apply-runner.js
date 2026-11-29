@@ -21,7 +21,8 @@ const AUTO_APPLY_AI_LIMITS_KEY = 'qtsAutoApplyAiLimits';
 // see askChatGptForAutoApply).
 const AUTO_APPLY_CHAT_FOCUS_KEY = 'qtsAutoApplyChatFocus';
 // At most this many AI requests per application; a busy server is tried again after these waits.
-const AUTO_APPLY_AI_BUDGET = 10;
+// 20 (2026-11-29, was 10): every step now asks the AI by itself, and long forms (Workday: 5 steps) used up 10.
+const AUTO_APPLY_AI_BUDGET = 20;
 const AUTO_APPLY_AI_RETRY_WAITS = [3000, 10000];
 // With the APIs a busy moment passes within a minute (the per-minute limits of the keys).
 const AUTO_APPLY_API_RETRY_WAITS = [5000, 20000, 40000];

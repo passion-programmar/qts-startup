@@ -1834,9 +1834,11 @@
   const BLOCKING = new Set(['needs_input', 'failed', 'blocked']);
   // A question of this step the Manager has answered on the form since the last check (read live):
   // no longer blocking. Page-wide items (a human check, an error) wait for "Check".
+  // (A question QTS could not read itself, kind "unread", waits for "Check" too, 2026-11-29: its box is
+  // its question's words, which never read as answered.)
   function settledLive(item) {
     const form = global.__qtsApplyForm;
-    if (!item.fieldId || !item.kind || item.kind === 'page' || !form?.isUnanswered) return false;
+    if (!item.fieldId || !item.kind || ['page', 'unread'].includes(item.kind) || !form?.isUnanswered) return false;
     try {
       const answered = item.kind === 'file' ? form.uploadAccepted?.(item.fieldId) : !form.isUnanswered({ id: item.fieldId, kind: item.kind });
       return Boolean(answered) && !form.fieldIssue?.(item.fieldId);
@@ -1854,7 +1856,8 @@
   function blockingNow() {
     if (!state?.auto) return 0;
     if (!state.checklist) return pendingProvisional().length;
-    return openItems().filter((item) => item.category === 'provisional' || (BLOCKING.has(item.category) && (item.required || item.category !== 'failed'))).length;
+    // (The site's own error on a question counts, required or not: siteError, 2026-11-29.)
+    return openItems().filter((item) => item.category === 'provisional' || (BLOCKING.has(item.category) && (item.required || item.siteError || item.category !== 'failed'))).length;
   }
 
   /** The checklist: what needs the Manager first (each with its question, issue, and step), then the rest folded. */

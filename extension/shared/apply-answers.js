@@ -298,7 +298,11 @@
     // "Currency" or "Salary currency" alone asks for the code, not an amount.
     // "(Include currency)" asks for the amount written with its currency, not the currency alone.
     // ("What are your salary expectations? Please specify currency": the amount with its currency.)
-    if (/\bcurrency\b/.test(label) && !/\b(amount|how much|figure|and currency|includ\w* (?:the )?currency|with (?:the )?currency|(specify|state|mention|indicate|add|note) (?:the |your )?currency|expectations?)\b/.test(label)) {
+    // Only a question that asks for the currency ITSELF (2026-11-29): "What is your expected annual base
+    // salary or expected hourly rate in local currency?" asks for an amount and got just "EUR".
+    const asksCurrencyItself = /^\W*((preferred|desired|expected|salary|payment|pay|compensation|wage)\s+)?currency(\s+(code|type|of (your )?(salary|payment|pay|compensation)))?\W*$/i.test(String(label).trim())
+      || /\b(which|what) currency\b|\bcurrency (code|type)\b|\bin which currency\b/i.test(label);
+    if (asksCurrencyItself && !/\b(amount|how much|figure|and currency|includ\w* (?:the )?currency|with (?:the )?currency|(specify|state|mention|indicate|add|note) (?:the |your )?currency|expectations?)\b/.test(label)) {
       return { value: ownCurrency, source: 'profile' };
     }
     // "Please use local currency" (Ashby): the currency of the candidate's own country.
@@ -393,7 +397,10 @@
       return { value: (fitting ?? shortest).option, source };
     }
     // A number or slider counts in its unit (Teamtailor: weeks); 1 week in months rounds up to 1.
-    if (field.kind === 'range' || field.kind === 'number') {
+    // So does a text box that asks for a count of days, weeks or months ("Notice period (in days)",
+    // 2026-11-29: it got "Immediately", which the answer check refuses there).
+    if (field.kind === 'range' || field.kind === 'number'
+      || (!/\bdate\b/.test(label) && (/^(numeric|decimal)$/i.test(String(field.inputMode || '')) || /\((in )?(days|weeks|months)\)|\bin (days|weeks|months)\s*$|\b(number of|how many) (days|weeks|months)\b/.test(label)))) {
       const unit = `${field.unit || ''} ${label}`;
       const unitDays = /\bdays?\b/.test(unit) ? 1 : /\bweeks?\b/.test(unit) ? 7 : /\bmonths?\b/.test(unit) ? 30 : null;
       if (!unitDays) return days ? null : { value: '0', source };
@@ -514,7 +521,10 @@
     // A phone extension is not the phone number: left empty (the profile has none).
     { test: /\b(phone|telephone|tel|mobile)\b.*\bext(ension)?\b|^ext(ension)?\.?( number)?$|\bextension number\b/, skipWith: 'A phone extension: left empty (the profile has none).', name: 'phone extension' },
     // The kind of phone ("Phone Device Type", "Type of phone"): the candidate's number is a mobile.
-    { test: /\b(phone|telephone)( device)? type\b|\btype of (phone|telephone|number|device)\b|^device type$/, fact: () => 'Mobile', choose: /\b(mobile|cell(ular)?)\b/i, name: 'phone type', alternatives: () => ['Mobile Phone', 'Cell', 'Cell Phone', 'Mobile/Cell', 'Personal Mobile'] },
+    // (2026-11-29: also "Phone Number Type" / "Contact number type", which the phone rule below took for the
+    // number itself; a list whose choices show only when opened gets the usual words of a mobile, all looked
+    // for in its ONE opening, so "Cellular" or "Personal Cell" is picked at once; Home / Work never are.)
+    { test: /\b(phone|telephone|mobile|contact)( number| device)?( \d)? type\b|\btype of (phone|telephone|number|device)\b|^(device|number) type$/, fact: () => 'Mobile', choose: /\b(mobile|mobil|cell(ular)?|cellphone|handy|portable|m[oó]vil|kom[oó]rk\w*|cellulare)\b/i, avoid: /\b(home|work|business|office|fax|landline|pager)\b/i, name: 'phone type', alternatives: () => ['Mobile Phone', 'Cell', 'Cell Phone', 'Cellular', 'Mobile/Cell', 'Personal Mobile', 'Personal Cell'] },
     // The phone's country code asked alone ("Country code", "Dialing code" beside the number box): the
     // number's own code, as the list words it ("🇷🇴 (+40) Romania"), else "+40" typed.
     { test: /^((phone|telephone|mobile) )?country (phone |calling |dial(l)?ing )?code$|^(phone |telephone )?(dial(l)?ing|calling) code$/, fact: (c) => c.phone, name: 'phone', personal: true, callingCode: true },
@@ -545,7 +555,12 @@
       autoTest: /^(what is |what's )?(your )?highest (level of )?(education|degree|qualification)( (completed|attained|achieved|obtained))?\??$/ },
     { test: /^(discipline|field of study|major|area of study|study field|specialization|specialisation)$/, fact: (c, context) => latestSchool(context)?.fieldOfStudy || null, name: 'field of study', optionalIfMissing: true },
     // City-labelled location fields are profile facts in both modes; sites vary parenthesis spacing.
-    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$/, autoTest: /^(your )?city\s*\/\s*town$/, fact: (c) => c.city, name: 'city', personal: true },
+    // A city box that searches a list (map suggestions, a typed list with no choices read): searched as
+    // "City, Country", so the right place shows at once (2026-11-29, the Manager's rule); a plain box
+    // takes the city alone.
+    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$/, autoTest: /^(your )?city\s*\/\s*town$/,
+      fact: (c, context, label, field) => ((field?.suggest || (field?.kind === 'combobox' && !hasOptions(field))) && c.city && c.country ? `${c.city}, ${c.country}` : c.city),
+      alternatives: (value, c = {}) => [c.city], name: 'city', personal: true },
     // autoTest (Auto Apply and Normal Apply): also as a whole question, "What is your location?" (Lever, a list of countries).
     { test: /^(current )?location$|where are you (currently )?(located|based|living)|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c) => [c.city, c.country].filter(Boolean).join(', ') || null, name: 'location', personal: true, orOther: true },
     // "Country", "Country/Region" (SmartRecruiters), "Country / Territory", "Region/Country"; autoTest
@@ -866,25 +881,44 @@
     const targetOf = () => {
       const named = countriesNamed(label);
       if (named.length === 1) return named[0];
-      if (named.length) return null;
-      // "the U.S.", "the UK", which the country list does not read.
-      if (/\b(u\.\s?s\.?(\s?a\.?)?|usa|united states( of america)?)(?=\W|$)/.test(label)) return 'US';
+      // Several countries, all in the EU/EEA or Switzerland ("Germany or Austria"): the same answer for each
+      // (2026-11-29); any other mix is unclear.
+      if (named.length) return named.every((code) => FREE_MOVEMENT.has(code)) ? 'EU' : null;
+      // "the U.S.", "the UK", which the country list does not read. (2026-11-29: also "the US" and "US work
+      // authorization" without dots, which fell back to the job's country and got "Yes"; never the "us" of
+      // "join us" or "work with us".)
+      if (/\b(u\.\s?s\.?(\s?a\.?)?|usa|united states( of america)?)(?=\W|$)/.test(label) || /\bthe us\b|\b(in|within|into) us(?=\s*[?!.,;:)]|\s*$)/.test(label)
+        || /\bus (work|citizen\w*|person|persons|visas?|employment|green card|permanent residen\w*|national)\b/.test(label)) return 'US';
       if (/\b(uk|u\.k\.|united kingdom|great britain)\b/.test(label)) return 'GB';
       if (residenceAsked) return countryCode(candidate.country || '') || null;
       if (EU_AREA.test(label)) return 'EU';
       const fromJob = countriesNamed(context.jobLocation || '');
-      return fromJob.length === 1 ? fromJob[0] : null;
+      if (fromJob.length > 1) return fromJob.every((code) => FREE_MOVEMENT.has(code)) ? 'EU' : null;
+      // (A job "Remote (EU)" or "European Union": the EU.)
+      return fromJob[0] || (EU_AREA.test(String(context.jobLocation || '').toLowerCase()) ? 'EU' : null);
     };
     // Every candidate is authorised to work in the EU (the Manager, 2026-11-27), whatever the nationality.
     const mayWorkIn = (target) => Boolean(target && (target === 'EU' || FREE_MOVEMENT.has(target)
       || (nationality && nationality === target)));
     const where = (target) => (target === 'EU' ? 'the EU' : target === nationality ? `${candidate.country || target} (citizen)` : target);
-    const workRight = WORK_RIGHT_QUESTION.test(label);
-    const mentionsSponsorship = /sponsor/.test(label) || /\b(require|need)\w*\b.{0,30}\bvisa\b/.test(label);
+    // What the asking words are about (2026-11-29): a statement before them ("This position is not eligible
+    // for sponsorship, are you authorized to work in Germany?", "Authorization to work is required. Do you
+    // need sponsorship?") is not the question.
+    const asked = askedPart(field.label);
+    const mayWorkWords = /\b(can|could|may) you (legally |lawfully )?work\b|\bable to (legally |lawfully )?work\b/;
+    const sponsorshipIn = (text) => /sponsor/.test(text) || /\b(require|need)\w*\b.{0,30}\bvisa\b/.test(text);
+    const workRight = WORK_RIGHT_QUESTION.test(asked);
+    const mentionsSponsorship = sponsorshipIn(asked);
     // ("… with no sponsorship needed" reads as "without sponsorship": a plain Yes, 2026-11-27.)
-    const combined = workRight && mentionsSponsorship && !/\b(without|with no|no|not requiring|not needing)\b.{0,30}\b(sponsor\w*|visa)\b/.test(label);
+    // ("Are you able to work in Germany, or do you need a visa?" asks both too, and so do two questions in
+    // one label, 2026-11-29.)
+    const bothIn = (text) => (WORK_RIGHT_QUESTION.test(text) || mayWorkWords.test(text)) && sponsorshipIn(text)
+      && !/\b(without|with no|no|not requiring|not needing)\b.{0,30}\b(sponsor\w*|visa)\b/.test(text);
+    const combined = (String(field.label || '').match(/\?/g) || []).length > 1 ? bothIn(label) : bothIn(asked);
     // "Your work authorization status" as a choice list: a citizen of the country asked about picks the citizen choice.
-    if (!negated && hasOptions(field) && /\b(work )?authori[sz]ation (status|to work)\b|\bstatus that allows you to work\b|\bwork (permit|eligibility) status\b/.test(label)) {
+    // (A plain Yes / No list is a yes/no question, below, 2026-11-29: "Authorization to work in Germany is
+    // required. Do you need sponsorship?")
+    if (!negated && hasOptions(field) && !(yesNoAnswer(field, true) && yesNoAnswer(field, false)) && /\b(work )?authori[sz]ation (status|to work)\b|\bstatus that allows you to work\b|\bwork (permit|eligibility) status\b/.test(label)) {
       const target = targetOf();
       if (nationality && target === nationality) {
         const citizen = field.options.filter((option) => /\bcitizen\b/i.test(String(option)) && !/\bnon-?citizen\b|\bnot a citizen\b/i.test(String(option)));
@@ -901,14 +935,88 @@
       if (target && place) return derived(`None at the moment, I would need visa sponsorship to work in ${place}.`, `${candidate.nationality || ''} national, not ${where(target)}`);
     }
     // "If no, on what basis are you authorized…? eg F1, H1": an open question, never Yes or No.
-    if (!negated && !combined && (workRight || mentionsSponsorship) && !/\b(on what basis|what (kind|type) of|which (visa|permit|status)|e\.?g\.?)\b/.test(label)) {
+    // (2026-11-29: "e.g." in a yes/no question, "Will you now or in the future require sponsorship (e.g.
+    // H-1B status)?", is only an example, and the question is answered.)
+    const asking = askingPart(field.label);
+    const yesNoForm = asksYesOrNo(field.label) || field.kind === 'checkbox' || hasOptions(field);
+    const openForm = /\b(on what basis|what (kind|type) of|which (visa|permit|status))\b/.test(label) || (/\be\.?g\.?(?=\W|$)/.test(label) && !yesNoForm);
+    // ("Since we cannot sponsor, will you be able to work in Germany?": "able to work" asks the right to work
+    // where the question is about sponsorship.)
+    if (!combined && (workRight || mentionsSponsorship || (mayWorkWords.test(asked) && sponsorshipIn(label))) && !openForm) {
       const target = targetOf();
-      if (mayWorkIn(target)) return fit(workRight, `${candidate.nationality} national, work in ${where(target)}`);
+      // May the candidate work there: in the EU always; elsewhere only in the country of their nationality.
       // A country outside the EU that is not the candidate's (the U.S., the UK): no right to work there,
       // sponsorship needed (2026-11-27: a saved EU answer gave "Yes" to "right to work in the U.S.?").
-      if (target && target !== 'EU' && nationality && nationality !== target) return fit(!workRight, `${candidate.nationality} national, not ${where(target)}`);
+      const may = mayWorkIn(target) ? true : target && target !== 'EU' && nationality && nationality !== target ? false : null;
+      if (may !== null) {
+        // Which way the question points (2026-11-29): "Are you authorised to work…?" and "Can you work …
+        // without sponsorship?" ask whether the candidate may work there; "Do you (now or in the future)
+        // need sponsorship?" whether they may not. A "not / never / unable" in the asking words turns it
+        // around ("Do you NOT require sponsorship?" Yes, "Are you NOT authorised to work in the EU?" No);
+        // "without sponsorship / restrictions" is the question's meaning, never a turn; and words before
+        // the asking part ("We cannot sponsor visas. Do you need sponsorship?") are not read for it.
+        const withoutSponsorship = /\b(without|with no|not requiring|not needing|no need (for|of))\b.{0,40}\b(sponsor\w*|visa|work permit)\b/.test(asked);
+        const asksMayWork = workRight || withoutSponsorship || mayWorkWords.test(asked);
+        const turned = turnsCount(field.label) && polarDirection(asking.replace(MEANING_NOT_TURN, ' ')) === -1;
+        const yes = (asksMayWork ? may : !may) !== turned;
+        return fit(yes, may ? `${candidate.nationality || 'every'} candidate may work in ${where(target)}` : `${candidate.nationality} national, not ${where(target)}`);
+      }
     }
     return null;
+  }
+
+  // "Without sponsorship / a visa / restrictions": what a work question means, not a turn of its direction.
+  const MEANING_NOT_TURN = /\b(without|with no|not requiring|not needing|no need (for|of))\b[^?]*?\b(sponsor\w*|visas?|h-?1b|work permits?|permits?|restrictions?|limitations?|conditions?)\b/;
+
+  const AUX_YOU = /\b(are|do|does|did|have|has|can|could|will|would|is|was|were|may|should|shall)\s+you\b/;
+
+  /**
+   * A question's asking sentence, in small letters (2026-11-29): the last one ending in "?" that asks
+   * ("Do you need sponsorship? If yes, please explain?" → the first), else the last ending in "?", else
+   * the first sentence.
+   */
+  function askingSentence(text) {
+    const sentences = String(text || '').toLowerCase().replace(/\s+/g, ' ').trim()
+      // (Never inside "U.S." or "e.g.": a sentence ends after a word of two letters or more.)
+      .split(/(?<=[?!])\s+|(?<=\p{L}{2}\.)\s+(?=\p{L})/u).filter(Boolean).map((entry) => entry.trim());
+    const asks = (entry) => YES_NO_QUESTION.test(entry.replace(/^[^\p{L}]+/u, '')) || AUX_YOU.test(entry);
+    const last = (test) => [...sentences].reverse().find(test);
+    return last((entry) => entry.endsWith('?') && asks(entry)) || last((entry) => entry.endsWith('?')) || last(asks) || sentences[0] || '';
+  }
+
+  /**
+   * The words of a question that ask it (2026-11-29): its asking sentence, from its last "are / do / can /
+   * will … you". "We cannot sponsor visas. Do you need sponsorship?" → "do you need sponsorship?"; a
+   * statement ("I do not require sponsorship") stays whole. For which way a question points, not whether
+   * it asks yes or no ("How many years … do you have?" is no yes/no question): see asksYesOrNo.
+   */
+  function askingPart(text) {
+    const sentence = askingSentence(text);
+    const at = [...sentence.matchAll(new RegExp(AUX_YOU.source, 'g'))].pop()?.index;
+    return (at === undefined ? sentence : sentence.slice(at)).trim();
+  }
+
+  /** What a question is about: its asking sentence from its first "are / do / can … you" (a statement before it left out). */
+  function askedPart(text) {
+    const sentence = askingSentence(text);
+    const at = sentence.search(AUX_YOU);
+    return (at > 0 ? sentence.slice(at) : sentence).trim();
+  }
+
+  /**
+   * Whether a "not" in the asking words turns the answer around (2026-11-29): a yes/no question, or a
+   * statement to tick or confirm ("I do not require sponsorship", "Please confirm you are not…"); never a
+   * request to choose or describe ("Please select what right to work you hold: some roles may not…").
+   */
+  function turnsCount(text) {
+    return asksYesOrNo(text) || /^(i|we)\b|^(please )?confirm\b/.test(askingSentence(text).replace(/^[^\p{L}]+/u, ''));
+  }
+
+  /** Whether a question asks yes or no: its asking sentence, or its last clause ("…, are you authorised?"). */
+  function asksYesOrNo(text) {
+    const sentence = askingSentence(text).replace(/^[^\p{L}]+/u, '');
+    const clause = sentence.split(/[,;:–—]\s*/).pop().trim();
+    return [sentence, clause].some((part) => YES_NO_QUESTION.test(part) && !POLITE_REQUEST.test(part));
   }
 
   /**
@@ -1305,7 +1413,10 @@
       }
       // "Are you legally authorized to work in Ireland?" for an EU citizen: Yes, from the nationality,
       // as Normal Apply does (2026-11-26: Greenhouse's question waited for the AI).
-      if (WORK_RIGHT_QUESTION.test(label)) {
+      // So is a sponsorship question (2026-11-29, the EU rule): "Will you now or in the future require visa
+      // sponsorship?" No for a job in the EU, Yes for the UK or the U.S. unless the candidate is a citizen;
+      // it went to the AI, or took a saved "No" meant for the EU.
+      if (WORK_RIGHT_QUESTION.test(label) || /sponsor/.test(label) || /\b(require|need)\w*\b.{0,30}\bvisa\b/.test(label)) {
         const right = derivedFromProfile(field, label, candidate, context, savedAnswers);
         if (right && right.value !== undefined) return { value: right.value, source: 'profile', fact: 'answer', note: right.provenance?.reason || 'work rights from the nationality' };
       }
@@ -1377,9 +1488,24 @@
       }
       // Relatives working here, a non-compete still in effect: No (the favourable answer, 2026-11-27).
       // So is "an active member or contributor to any of our communities?" (nothing in the profile says so).
-      if ((/\b(active )?(member|contributor|volunteer)\b.*\b(of|to|in) (any of )?(our|the company'?s?) (communit\w*|projects?|open source)\b|\brelatives?\b.*\b(employed|work(ing|s)?)\b|\bnon-?compete\b|\bnon-?solicitation\b|\brestrictive covenants?\b/.test(label)) && (YES_NO_QUESTION.test(label) || hasOptions(field))) {
-        const no = hasOptions(field) ? yesNoAnswer(field, false) : field.kind === 'checkbox' ? false : null;
-        if (no !== null && no !== undefined) return { value: no, source: 'profile', fact: 'answer', note: 'no relatives here, no non-compete' };
+      // (2026-11-29: also a conflict of interest, "related to anyone employed at …" and family members
+      // working there, read the way the question points: "Are you free of any conflict of interest?" Yes.
+      // A text box asked yes or no gets the word; a tick box that states the favourable side ("I have no
+      // conflict of interest") is ticked, one stating the other side is not; a list worded as statements
+      // takes the one that says there is none.)
+      if (/\b(active )?(member|contributor|volunteer)\b.*\b(of|to|in) (any of )?(our|the company'?s?) (communit\w*|projects?|open source)\b|\brelatives?\b.*\b(employed|work(ing|s)?)\b|\bnon-?compete\b|\bnon-?solicitation\b|\brestrictive covenants?\b|\bconflicts? of interests?\b|\brelated to (anyone|any|an?|one of|someone)\b.*\b(employ\w*|work\w*|staff|board|directors?|officers?)\b|\bfamily members?\b.*\b(employ\w*|work\w*)\b/.test(label)) {
+        const turns = (text) => (String(text).toLowerCase().replace(/\(?\b(yes ?\/ ?no|y ?\/ ?n|yes or no)\b\)?/g, ' ').replace(/\b(whether )?or not\b/g, ' ')
+          .match(/\b(not|never|no|none|without|unable|cannot|can't|don't|doesn't|haven't|aren't|isn't|won't|free (of|from))\b/g) || []).length;
+        // The favourable side as this question words it: "none" (false) unless the question is turned around.
+        const favourable = turnsCount(field.label) && turns(askingPart(field.label)) % 2 === 1;
+        const note = 'no relatives here, no non-compete, no conflict of interest';
+        if (field.kind === 'checkbox' && !hasOptions(field)) return { value: favourable, source: 'profile', fact: 'answer', note };
+        if (asksYesOrNo(field.label) || YES_NO_QUESTION.test(label) || hasOptions(field)) {
+          const statesNone = hasOptions(field) ? field.options.filter((option) => yesOrNo(option) === null && turns(option) % 2 === 1) : [];
+          const no = hasOptions(field) ? yesNoAnswer(field, favourable) ?? (statesNone.length === 1 ? statesNone[0] : null)
+            : ['text', 'textarea'].includes(field.kind) ? (favourable ? 'Yes' : 'No') : null;
+          if (no !== null && no !== undefined) return { value: no, source: 'profile', fact: 'answer', note };
+        }
       }
       // "Preferred method of contact": email.
       if (/\bpreferred (method|way|mode|means) of (contact|communication)\b|\bhow (should|would you like|do you prefer) (we|us to) contact you\b/.test(label)) {
@@ -1627,10 +1753,18 @@
         const fact = rule.yesNo(candidate, label);
         if ((fact === null || fact === undefined) && context.autoApply) return { missing: rule.name };
         if (fact === null || fact === undefined) return { missing: rule.name };
-        const value = yesNoAnswer(field, fact);
+        // Read the way the question points (2026-11-29): "Do you NOT require sponsorship?" and "Can you start
+        // without sponsorship?" turn the fact around ("needs sponsorship: no" → Yes). Only a plain negation
+        // in the asking words turns it ("Would you relocate without assistance?" stays No), and for
+        // sponsorship "without sponsorship / a visa".
+        const asking = askingPart(field.label).replace(/\(?\b(yes ?\/ ?no|y ?\/ ?n|yes or no)\b\)?/g, ' ').replace(/\b(whether )?or not\b/g, ' ');
+        const negations = (asking.match(/\b(not|never|unable|cannot|can't|cant|don't|dont|doesn't|doesnt|won't|wont|isn't|aren't|no longer|nie|nicht|kein\w*)\b/g) || []).length
+          + (rule.name === 'visa sponsorship' && /\bwithout\b[^?]{0,40}\b(sponsor\w*|visas?|h-?1b)\b/.test(asking) ? 1 : 0);
+        const said = turnsCount(field.label) && negations % 2 === 1 ? !fact : fact;
+        const value = yesNoAnswer(field, said);
         // Choices that are not yes/no (a list of visa types) go to the AI with the profile's yes or no.
         // The AI's pick is then checked to keep the yes or the no (fact 'answer').
-        return value !== null ? { value, source: 'profile' } : { ask: `${rule.name}: ${fact ? 'yes' : 'no'}`, fact: 'answer', intended: fact ? 'Yes' : 'No' };
+        return value !== null ? { value, source: 'profile' } : { ask: `${rule.name}: ${fact ? 'yes' : 'no'}`, fact: 'answer', intended: said ? 'Yes' : 'No' };
       }
       if (rule.salary) {
         return resolveSalary(field, label, candidate, context.exchangeRates, false, context.currencyOnPage === true) ?? { ask: salaryText(candidate) };
@@ -1643,6 +1777,13 @@
       }
       const fact = rule.fact(candidate, context, label, field);
       if (fact === null || fact === undefined || fact === '') {
+        // Auto Apply (2026-11-29, the Manager: "ask AI"): a GitHub box the profile has no link for, required
+        // or optional, goes to the AI, which takes the link the résumé shows, else the address made from
+        // the name ("Andrei Victor" → https://github.com/andrei-victor).
+        if (rule.fromName && context.autoApply && !hasOptions(field)) {
+          const made = rule.fromName(candidate);
+          return { missing: rule.name, ...(made ? { note: `use the ${rule.name} link the résumé shows; if it shows none, answer "${made}"` } : {}) };
+        }
         // A required GitHub the profile lacks: made from the name, and marked for the Manager to check.
         if (rule.fromName && field.required && !hasOptions(field)) {
           const made = rule.fromName(candidate);
@@ -1657,8 +1798,10 @@
         return { missing: rule.name };
       }
       if (hasOptions(field)) {
-        // A rule that knows its choice's words ("Mobile", "Mobile phone", "Cell").
-        const chosen = rule.choose ? field.options.find((entry) => rule.choose.test(String(entry))) : null;
+        // A rule that knows its choice's words ("Mobile", "Mobile phone", "Cell"); one its avoid words name
+        // ("Work Mobile") only when no other fits (2026-11-29).
+        const chosen = rule.choose ? field.options.find((entry) => rule.choose.test(String(entry)) && !rule.avoid?.test(String(entry)))
+          ?? field.options.find((entry) => rule.choose.test(String(entry))) : null;
         if (chosen) return { value: chosen, source: 'profile' };
         // (A place also without its accents, or with "County" around it: "Maramures", "Maramureș County".)
         const option = field.options.find((entry) => String(entry).toLowerCase() === String(fact).toLowerCase())
@@ -1955,6 +2098,9 @@
       // A yes or a no in the list's own words: "Yes" is "Yes, I am authorised to work", "Tak".
       const option = polarity !== null && hasOptions(field) ? yesNoAnswer(field, polarity) : null;
       if (option) return { value: option, ...saved, intended: answer };
+      // Not what the question asks (the answer check, 2026-11-29: "Negotiable" for an amount): the AI is
+      // told why, and the box is listed with it until then.
+      if (fits.typeProblem) return { ask: answer, from: 'reusable', note: row.note || null, fact: 'answer', typeProblem: fits.reason };
     }
     return { ask: answer, from: 'reusable', note: row.note || null, fact: 'answer' };
   }
@@ -2257,6 +2403,9 @@
       const numeric = checkAnswer(field, number[0]);
       if (numeric.ok) return { value: numeric.value, source: 'reusable' };
     }
+    // Not what the question asks (the answer check, 2026-11-29: a saved "Negotiable" for an amount): the AI
+    // is asked, told why, and the box is listed with the reason until then.
+    if (fits.typeProblem) return { ask: String(value), from: 'reusable', fact: 'answer', typeProblem: fits.reason };
     return { skip: 'Saved answer does not fit this field.', byHand: 'Edit and explicitly Save the answer (or Check in legacy review).' };
   }
 
@@ -2451,7 +2600,7 @@
       }
       if (resolved.missing) {
         missing.push({ id: field.id, label: field.label, fact: resolved.missing });
-        open.push({ ...field, hint: `The candidate's profile has no ${resolved.missing}; give the most suitable answer.` });
+        open.push({ ...field, hint: `The candidate's profile has no ${resolved.missing}; ${resolved.note || 'give the most suitable answer'}.` });
         continue;
       }
       if (resolved.ask) {
@@ -2462,8 +2611,10 @@
             ? `Use the generated cover letter as the source for this field. "${resolved.ask}"${note}`
             : `The candidate's profile says "${resolved.ask}"${note}; give it in a form this field takes.`;
         // The value meant: a remembered choice for it may fill the field without the AI. A personal
-        // fact's name (fact) lets Apply check that the AI's pick still says the same.
-        open.push({ ...field, hint, intended: String(resolved.intended ?? resolved.ask), ...(resolved.fact ? { fact: resolved.fact } : {}) });
+        // fact's name (fact) lets Apply check that the AI's pick still says the same. (typeProblem: the saved
+        // answer is not what the question asks, the answer check's reason, 2026-11-29.)
+        open.push({ ...field, hint: resolved.typeProblem ? `${hint} As written it does not fit: ${resolved.typeProblem}.` : hint, intended: String(resolved.intended ?? resolved.ask),
+          ...(resolved.fact ? { fact: resolved.fact } : {}), ...(resolved.typeProblem ? { typeProblem: resolved.typeProblem } : {}) });
         continue;
       }
       if (resolved.skip) {
@@ -2681,18 +2832,192 @@
     return `${prompt}\n\n${answerReplyFormat(autoApply, apiFlow)}`;
   }
 
+  // ---- The answer check (2026-11-29, the Manager's rule: no WRONG answer is filled, on any site) ----
+  // What a question asks for, read from the question itself (its label; a date's format also from its
+  // placeholder or note), the box's type, input mode and pattern, and its choices. A type is given only
+  // where the question names it plainly, and each check refuses only an answer that cannot be one (an
+  // amount with no figure, a "city" that is a country, a link that is not one), so a right answer is
+  // never held back. Every answer goes through it before it is filled: the profile's, a rule's, a saved
+  // answer, a site's form of it, and the AI's (checkAnswer, planApiFields, and auto-apply-api.js).
+  const DATE_FORMAT_HINT = /^\s*(d{1,2}|m{1,2}|y{2}|y{4})(\s?[./-]\s?|\s)(d{1,2}|m{1,2}|y{2}|y{4})((\s?[./-]\s?|\s)(d{1,2}|m{1,2}|y{2}|y{4}))?\s*$/i;
+  const NATIVE_DATES = { month: { format: /^\d{4}-\d{2}$/, shown: 'YYYY-MM' }, week: { format: /^\d{4}-W\d{2}$/i, shown: 'YYYY-Www' }, time: { format: /^\d{1,2}:\d{2}$/, shown: 'HH:MM' }, 'datetime-local': { format: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, shown: 'YYYY-MM-DDTHH:MM' } };
+  const EMAIL_QUESTION = /^(your |candidate'?s? |personal |private |primary |contact |work )?e-?mail( address)?$|^(confirm|re-?enter|repeat|retype|verify) (your )?e-?mail( address)?$|^e-?mail( address)? (confirm\w*|again)$|^(correo( electr[oó]nico)?|courriel|adres e-?mail|e-?mail-?adresse)$/;
+  // A box for the number itself, not its kind, code or extension, nor someone else's number.
+  const PHONE_QUESTION = /\b(phone|mobile|telephone|cell ?phone|cell number|cellular)\b|^cell$|^(your )?contact (phone )?number$|^whats ?app( number)?$|^tel\.?$|^telefon(nummer| kom[oó]rkowy)?$|^(num[ée]ro de )?t[ée]l[ée]phone$|^tel[ée]fono( m[oó]vil)?$|^handy(nummer)?$/;
+  const NOT_THE_PHONE_NUMBER = /\b(type|device|kind|extension|ext|code|country|prefix|screen\w*|interview\w*|calls?|consent|sms|text|carrier|provider|verif\w*|otp|preferred|best time|availab\w*|fax|emergency|referr\w*|references?|manager|supervisor|recruiter|employer|company|their|e-?mail)\b/;
+  // A salary question asking something else than the amount: its period, currency, type or basis.
+  const SALARY_NOT_AMOUNT = /\b(pay(ment)?|salary|compensation|wage|rate) (period|frequency|type|basis|structure|schedule|unit|cycle|method)\b|^(payment |salary |pay )?(frequency|period)$|\bfrequency of (pay|payment)\b|\b(gross|net) or (gross|net)\b|\bhourly or (salaried|salary)\b|\bnegotiable\b|\bprefer not\b|\bopen to (discuss|negotiat)\w*/;
+  const COUNT_QUESTION = /^how many\b|\bhow many (years|months|weeks|days|hours|people|persons|employees|engineers|companies|employers|projects|times|direct reports|team members|languages)\b|^(total |overall )?years of (\w+ ){0,3}experience\b|^(number|no\.?) of (years|months|weeks|days|hours|people|employees|direct reports|team members)\b|\((in )?(years|months|weeks|days)\)|\bin (years|months|weeks|days)\s*$/;
+  const COUNT_WORDS = /\b(zero|none|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|a few|several|half|a dozen|dozens?|hundreds?|no (experience|years?))\b/i;
+  // A question that asks for the country itself (its asking sentence starts so), never one that only names
+  // it ("…your authorization to work in your country of residence").
+  const RESIDENCE_COUNTRY = /^(what is |what's )?(your |the )?(current )?country of (current |permanent )?residence\b|^(in )?(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|^(please )?(select|choose|enter|state|tell us) (the |your )?country (in which|where|you)\b|^(the )?country (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/;
+  const NATIONALITY_QUESTION = /nationalit|citizenship|staatsangeh|ciudadan[ií]a|obywatelstwo|\bpassport (country|issuing country|nationality)\b|\bcountry (of|on|that issued) (your )?passport\b/;
+  // Work rights and sponsorship, whose answers are a status or a yes or no, never a country or a nationality.
+  const WORK_STATUS_QUESTION = /\b(authori[sz]\w*|eligib\w*|permit\w*|entitled|right to work|sponsor\w*|visas?|immigration|status)\b/;
+  // A box for a written answer: why, describe, tell us… (never "If yes, describe", which may be "Not applicable").
+  const WRITING_QUESTION = /\b(why|describe|explain|tell (us|me)|walk (us|me) through|share (an? |some )?(example|experience|story|project)|give (us )?(an? )?example|motivat\w*|cover letter|about yourself|introduce yourself|what (excites|interests|motivates|attracts|appeals to) you|what makes you|elaborate|summar(y|ise|ize)|in your own words|how (would|do|did|have) you (approach|handle|solve|deal|tackle|manage|ensure|build|design|lead|improve))\b/;
+  // A follow-up that asks for more than a yes or a no ("If so, which?", "Please describe").
+  const MORE_THAN_YES_NO = /\b(if (so|yes|not|no)|please|which|what|where|when|how|why|who|whom|list|describe|explain|specify|provide|share|tell|give|details?|elaborate|state|indicate|links?|urls?|name|number|e-?mail|address|amount|date|level)\b/;
+  // Words that answer a yes/no question without being "Yes" or "No" ("Not at the moment", "Immediately").
+  const YES_NO_LEAD = /^(yes|no|not|never|none|nope|yeah|yep|sure|absolutely|definitely|certainly|correct|indeed|of course|ok|okay|agreed?|affirmative|negative|maybe|possibly|depends|i|i'm|i am|we|my|n\/a|na|true|false|tak|nie|ja|nein|oui|non|si|sí|sim|nao|não|da|ne|immediately|currently|flexible|negotiable)\b/i;
+  const NOTHING_SAID = /^(n\/?a|none|nil|nothing|not applicable|no comment|-+|\.+|tbd|test)\.?$/i;
+  // City-states, whose city has the country's name ("Luxembourg", "Singapore").
+  const CITY_STATES = new Set(['LU', 'SG', 'MC', 'SM', 'VA', 'GI', 'HK', 'MO', 'KW', 'DJ', 'AD']);
+  const MOBILE_WORDS = /\b(mobile|mobil|cell|cellular|cellphone|handy|portable|m[oó]vil|kom[oó]rk\w*|cellulare)\b/i;
+  const NOT_A_MOBILE = /\b(home|work|business|office|fax|landline|land line|pager|evening|day ?time)\b/i;
+
+  /** A date format ("DD/MM/YYYY", "MM.YYYY") as the pattern of a date written that way. */
+  function dateFormatPattern(format) {
+    const parts = String(format).trim().match(/[a-z]+|[^a-z]+/gi) || [];
+    const source = parts.map((part) => (/^y{4}$/i.test(part) ? '\\d{4}' : /^y{2}$/i.test(part) ? '\\d{2}' : /^(d{1,2}|m{1,2})$/i.test(part) ? '\\d{1,2}'
+      : part.replace(/\s+/g, ' ').replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&').replace(/ /g, '\\s?'))).join('');
+    return new RegExp(`^${source}$`, 'i');
+  }
+
+  // "Currency" or "Salary currency" alone, "Which currency…?": the currency itself, not an amount (as resolveSalary reads it).
+  const currencyItselfAsked = (label) => (/^\W*((preferred|desired|expected|salary|payment|pay|compensation|wage)\s+)?currency(\s+(code|type|of (your )?(salary|payment|pay|compensation)))?\W*$/i.test(String(label).trim())
+    || /\b(which|what) currency\b|\bcurrency (code|type)\b|\bin which currency\b/i.test(label))
+    && !/\b(amount|how much|figure|and currency|includ\w* (?:the )?currency|with (?:the )?currency|(specify|state|mention|indicate|add|note) (?:the |your )?currency|expectations?)\b/.test(label);
+
+  /**
+   * What an answer to this question must be: { type, format?, shown? } with type email, phone, linkedin,
+   * github, url, date, amount, number, country, nationality, city, phoneType, yesNo or writing; null when
+   * the question could take many kinds of answer (then any answer that fits the box goes).
+   */
+  function expectedAnswerType(field) {
+    if (!field || ['checkbox', 'file', 'range'].includes(field.kind)) return null;
+    const label = labelOf(field);
+    // (Hints in brackets, "Phone (with country code)", say how to write it, not what is asked.)
+    const base = label.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!base) return null;
+    const yesNo = asksYesOrNo(field.label);
+    // The phone's kind (Mobile / Cell), a list's choice too: never Home or Work, never the number itself.
+    if (RULES.find((rule) => rule.name === 'phone type')?.test.test(label)) return { type: 'phoneType' };
+    // A list's choices say it all (checkAnswer takes one of them), unless only some of them are known.
+    if (hasOptions(field) && !field.optionsPartial) return null;
+    // What the box itself says it takes.
+    if (field.kind === 'email') return { type: 'email' };
+    if (field.kind === 'url') return { type: /linked ?in/.test(base) ? 'linkedin' : /github/.test(base) ? 'github' : 'url' };
+    if (field.kind === 'date' && !field.dateParts?.length) return { type: 'date', format: /^\d{4}-\d{2}-\d{2}$/, shown: 'YYYY-MM-DD' };
+    if (NATIVE_DATES[field.nativeType]) return { type: 'date', ...NATIVE_DATES[field.nativeType] };
+    if (field.dateParts?.length) return { type: 'date' };
+    const dateFormat = [field.placeholder, field.note].map((text) => String(text || '').trim()).find((text) => DATE_FORMAT_HINT.test(text));
+    if (dateFormat) return { type: 'date', format: dateFormatPattern(dateFormat), shown: dateFormat.toUpperCase() };
+    // What the question names plainly.
+    if (EMAIL_QUESTION.test(base)) return { type: 'email' };
+    if (!yesNo && /linked ?in/.test(base) && /\b(url|link|profile|page|address|account)\b|^(your )?linked ?in$/.test(base) && !/github|portfolio|web ?site|personal site|blog|username|handle/.test(base)) return { type: 'linkedin' };
+    if (!yesNo && /github/.test(base) && !/github actions/.test(base) && /\b(url|link|profile|page|address|account)\b|^(your )?github$/.test(base) && !/linked ?in|portfolio|web ?site|personal site|blog|username|handle/.test(base)) return { type: 'github' };
+    if (!yesNo && PHONE_QUESTION.test(base) && !NOT_THE_PHONE_NUMBER.test(base)) return { type: 'phone' };
+    if (!yesNo && SALARY_QUESTION.test(label) && !NOTICE_QUESTION.test(label) && !currencyItselfAsked(label) && !SALARY_NOT_AMOUNT.test(label)) return { type: 'amount' };
+    if (field.kind === 'number') return { type: 'number', strict: true };
+    if (!yesNo && COUNT_QUESTION.test(label)) return { type: 'number' };
+    if (!yesNo && /\bbirth ?(day|date)\b|\bdate of birth\b|^d\.?o\.?b\.?$/.test(base)) return { type: 'date' };
+    if (!yesNo && NATIONALITY_QUESTION.test(base) && !WORK_STATUS_QUESTION.test(base)) return { type: 'nationality' };
+    if (!yesNo && !WORK_STATUS_QUESTION.test(base) && (RULES.find((rule) => rule.name === 'country')?.test.test(label) || RESIDENCE_COUNTRY.test(askingSentence(field.label)))) return { type: 'country' };
+    const city = RULES.find((rule) => rule.name === 'city');
+    if (!yesNo && (city?.test.test(label) || city?.autoTest?.test(label))) return { type: 'city' };
+    // A box that takes digits only (its pattern, or a number keyboard), unless its question is a personal
+    // fact in words (a site's numeric keyboard on a name box is the site's slip, not a number question).
+    const rule = RULES.find((entry) => entry.test.test(label));
+    if ((numberBox(field) || /^(numeric|decimal)$/i.test(String(field.inputMode || ''))) && !(rule?.personal && rule.name !== 'postal code')) return { type: 'number' };
+    if (yesNo && ['text', 'textarea'].includes(field.kind) && !MORE_THAN_YES_NO.test(label)) return { type: 'yesNo' };
+    if (!yesNo && field.kind === 'textarea' && WRITING_QUESTION.test(label) && !/^if\b/.test(label)) return { type: 'writing' };
+    return null;
+  }
+
+  /**
+   * Why an answer does not fit what its question asks ('' when it fits, or when the question names no
+   * kind of answer). context.candidate (optional): the profile, so its own country and city always fit.
+   */
+  function answerProblem(field, value, context = {}) {
+    const expected = expectedAnswerType(field);
+    if (!expected || value === null || value === undefined || typeof value === 'boolean') return '';
+    for (const entry of [].concat(value)) {
+      const text = String(entry ?? '').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const problem = answerTypeProblem(expected, text, context.candidate || {});
+      if (problem) return problem;
+    }
+    return '';
+  }
+
+  function answerTypeProblem(expected, text, candidate) {
+    const quoted = `"${text.length > 60 ? `${text.slice(0, 57)}...` : text}"`;
+    const digits = text.replace(/\D/g, '');
+    const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text);
+    const isLink = /^(https?:\/\/)?(www\.)?[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$/u.test(text);
+    const words = text.split(' ').filter((word) => /\p{L}/u.test(word));
+    // A bare "Yes" or "No" answers only a yes/no question.
+    const bareYesNo = yesOrNo(text) !== null && text.split(' ').length <= 2 && !/\d/.test(text);
+    const same = (one, other) => Boolean(one) && Boolean(other) && plain(one) === plain(other);
+    switch (expected.type) {
+      case 'email':
+        return isEmail ? '' : `the question asks for an email address, and ${quoted} is not one`;
+      case 'phone':
+        return digits.length >= 6 && !isEmail && !isLink ? '' : `the question asks for a phone number, and ${quoted} has fewer than 6 digits`;
+      case 'linkedin':
+        return /(^|[/.])linkedin\.com\b|\blnkd\.in\//i.test(text) && !/\s/.test(text) ? '' : `the question asks for a LinkedIn link, and ${quoted} is not one`;
+      case 'github':
+        return /(^|[/.])github\.(com|io)\b/i.test(text) && !/\s/.test(text) ? '' : `the question asks for a GitHub link, and ${quoted} is not one`;
+      case 'url':
+        return isLink && !isEmail ? '' : `the question asks for a link, and ${quoted} is not one`;
+      case 'date':
+        if (expected.format) return expected.format.test(text) ? '' : `the question asks for a date written ${expected.shown}, and ${quoted} is not one`;
+        return /\d/.test(text) && !bareYesNo ? '' : `the question asks for a date, and ${quoted} is not one`;
+      case 'amount':
+        if (!/\d/.test(text)) return `the question asks for an amount, and ${quoted} has no figure`;
+        return isEmail || isLink || /^\d{4}-\d{2}-\d{2}$/.test(text) ? `the question asks for an amount, and ${quoted} is not one` : '';
+      case 'number':
+        if (expected.strict) return /^-?\d+([.,]\d+)?$/.test(text) ? '' : `the question asks for a number, and ${quoted} is not one`;
+        return (/\d/.test(text) || COUNT_WORDS.test(text)) && !isEmail && !isLink ? '' : `the question asks for a number, and ${quoted} has none`;
+      case 'country': {
+        if (!allCountryNames().size || same(text, candidate.country)) return '';
+        // ("UK" or "USA" beside a city, "London, UK", which the country names leave out as too short.)
+        const named = countryCode(text) || countriesNamed(text).length > 0 || /\b(uk|u\.k\.|usa|u\.s\.a?\.?)(?=\W|$)/i.test(text);
+        return named && !bareYesNo ? '' : `the question asks for a country, and ${quoted} is not one`;
+      }
+      case 'nationality':
+        // (Nationalities have too many forms to list: only what cannot be one is refused.)
+        return words.length && !bareYesNo && !isEmail && !isLink && !NOTHING_SAID.test(text) ? '' : `the question asks for a nationality, and ${quoted} is not one`;
+      case 'city': {
+        if (!words.length || bareYesNo || isEmail || isLink || NOTHING_SAID.test(text)) return `the question asks for a city, and ${quoted} is not one`;
+        if (!allCountryNames().size || same(text, candidate.city)) return '';
+        const country = countryCode(text);
+        return country && !CITY_STATES.has(country) ? `the question asks for a city, and ${quoted} is a country` : '';
+      }
+      case 'phoneType':
+        if (MOBILE_WORDS.test(text)) return '';
+        return NOT_A_MOBILE.test(text) || digits.length >= 6 || bareYesNo ? `the question asks the phone's kind (Mobile / Cell), and ${quoted} is not that` : '';
+      case 'yesNo':
+        // Only an answer that cannot say yes or no is refused: a number, a link, a single other word.
+        if (yesOrNo(text) !== null || YES_NO_LEAD.test(text)) return '';
+        return !words.length || isEmail || isLink || words.length === 1 ? `the question asks yes or no, and ${quoted} says neither` : '';
+      case 'writing':
+        return words.length >= 2 && !bareYesNo && !NOTHING_SAID.test(text) ? '' : `the question asks for a written answer, and ${quoted} is not one`;
+      default:
+        return '';
+    }
+  }
+
   /** { ok: true, value } with the cleaned answer, or { ok: false, reason }. */
   function checkAnswer(field, value) {
     if (value === null || value === undefined) return { ok: false, reason: 'no answer' };
     const text = String(value).trim();
     if (!text) return { ok: false, reason: 'empty answer' };
+    // The answer check (2026-11-29): what fits the box must also be what the question asks (an amount,
+    // a country, a link…); typeProblem marks the reason as that check's, for the panel.
+    const fitting = (checked) => {
+      const wrong = checked.ok ? answerProblem(field, checked.value) : '';
+      return wrong ? { ok: false, reason: wrong, typeProblem: true } : checked;
+    };
     // Only some of a list's choices known (sample searches, a datalist): one of them, or the AI's own
     // wording, which filling then searches for.
     if (hasOptions(field) && field.optionsPartial) {
       const known = (wanted) => field.options.find((entry) => String(entry).trim().toLowerCase() === wanted.toLowerCase())
         ?? field.options.find((entry) => squashText(entry) && squashText(entry) === squashText(wanted)) ?? wanted;
-      if (field.multiple) return { ok: true, value: text.split(/\s*\|\s*/).filter(Boolean).map(known) };
-      return { ok: true, value: known(text) };
+      if (field.multiple) return fitting({ ok: true, value: text.split(/\s*\|\s*/).filter(Boolean).map(known) });
+      return fitting({ ok: true, value: known(text) });
     }
     if (hasOptions(field)) {
       const find = (wanted) => field.options.find((entry) => String(entry).trim() === wanted)
@@ -2708,10 +3033,10 @@
       const option = find(text);
       return option === undefined
         ? { ok: false, reason: `"${text}" is not one of the options` }
-        : { ok: true, value: option };
+        : fitting({ ok: true, value: option });
     }
     // A list whose choices show only while typing: each choice is searched for in turn.
-    if (field.multiple) return { ok: true, value: text.split(/\s*\|\s*/).filter(Boolean) };
+    if (field.multiple) return fitting({ ok: true, value: text.split(/\s*\|\s*/).filter(Boolean) });
     if (field.maxLength && text.length > field.maxLength) {
       return { ok: false, reason: `longer than ${field.maxLength} characters` };
     }
@@ -2722,7 +3047,7 @@
     }
     if (field.kind === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(text)) return { ok: false, reason: 'not a date as YYYY-MM-DD' };
     if (field.kind === 'email' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) return { ok: false, reason: 'not an email address' };
-    return { ok: true, value: text };
+    return fitting({ ok: true, value: text });
   }
 
   /**
@@ -2767,20 +3092,22 @@
       // A list: every choice that fits, for a list that takes several; otherwise wordings of the one
       // answer, the best first, tried in turn on a dropdown whose choices could not be read.
       if (Array.isArray(reply) && field.kind !== 'checkbox-group' && !field.multiple) {
-        const usable = [...new Set(reply.map((entry) => String(entry ?? '').trim()).filter(Boolean))]
-          .map((entry) => checkAnswer(field, entry))
-          .filter((entry) => entry.ok);
+        const tried = [...new Set(reply.map((entry) => String(entry ?? '').trim()).filter(Boolean))]
+          .map((entry) => checkAnswer(field, entry));
+        const usable = tried.filter((entry) => entry.ok);
         if (usable.length) {
           const [best, ...others] = usable.map((entry) => entry.value);
           answers[field.id] = { value: best, ...(others.length ? { alternatives: others.slice(0, 3) } : {}), source: 'ai' };
         } else {
-          invalid.push({ id: field.id, label: field.label, reason: reply.length ? `"${reply.join('", "')}" is not one of the options` : 'no answer' });
+          // (A wording that does not fit the question, 2026-11-29: that reason, for the one fix-up.)
+          const misfit = tried.find((entry) => entry.typeProblem);
+          invalid.push({ id: field.id, label: field.label, reason: misfit ? misfit.reason : reply.length ? `"${reply.join('", "')}" is not one of the options` : 'no answer', ...(misfit ? { typeProblem: true } : {}) });
         }
         continue;
       }
       const checked = checkAnswer(field, Array.isArray(reply) ? reply.join(' | ') : reply);
       if (checked.ok) answers[field.id] = { value: checked.value, source: 'ai' };
-      else invalid.push({ id: field.id, label: field.label, reason: checked.reason });
+      else invalid.push({ id: field.id, label: field.label, reason: checked.reason, ...(checked.typeProblem ? { typeProblem: true } : {}) });
     }
     return { answers, invalid, review };
   }
@@ -2938,7 +3265,8 @@
     ['travel', /\btravel(l?ing)?\b|\bbusiness trips?\b|\bdelegacj\w*|\bdienstreise\w*|\bdéplacements?\b|\bviajar\b/],
     ['remote', /\bremote(ly)?\b|\bwork(ing)? from home\b|\bzdaln\w*|\bhome ?office\b|\btélétravail\b|\bteletrabajo\b/],
     ['onsite', /\bon-?site\b|\bin (the )?office\b|\bhybrid\b|\bstacjonarn\w*|\bvor ort\b|\bprésentiel\b|\bpresencial\b/],
-    ['adult', /\b18 years\b|\b(over|at least|older than) (the age of )?18\b|\b18 or (older|over)\b|\blegal (working )?age\b|\bpełnolet\w*|\bvolljährig\b|\bmajeur\b|\bmayor de edad\b/],
+    // (2026-11-29: also "under 18" and "a minor", answered turned around: "Are you under 18 years of age?" No.)
+    ['adult', /\b(18|eighteen) years\b|\b(over|at least|older than) (the age of )?(18|eighteen)\b|\b(18|eighteen) or (older|over)\b|\b(under|younger than|below|less than) (the age of )?(18|eighteen)\b|\ba minor\b|\blegal (working )?age\b|\bpełnolet\w*|\bvolljährig\b|\bmajeur\b|\bmayor de edad\b/],
     ['formerEmployee', /\b(ever|previously|formerly|currently or (have you )?ever) (been )?(employed|worked)\b|\bformer employee\b|\bhave you (ever )?worked (for|at)\b|\bemployee, temporary worker, or contingent worker\b/],
     ['drivingLicence', /\bdriv(er'?s|ing) licen[cs]e\b|\bprawo jazdy\b|\bführerschein\b|\bpermis de conduire\b/],
     ['sanctioned', /\b(citizen|national|resident)s?\b[^?]*\b(cuba|iran|north korea|syria|sudan|crimea|embargo\w*|sanction\w*)\b/],
@@ -3003,6 +3331,9 @@
       const age = today.getFullYear() - y - ((today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) ? 1 : 0);
       return { value: age >= 18 };
     }
+    // No birthday saved: every candidate is an adult professional with years of work (2026-11-29, the
+    // Manager's list: "at least 18?" Yes), so it is never left for the AI or the Manager.
+    if (meaning === 'adult') return { value: true };
     if (meaning === 'formerEmployee' && context.jobCompany && Array.isArray(context.experiences)) {
       const squash = (text) => String(text || '').toLowerCase().replace(/\b(inc|ltd|llc|gmbh|sp\.? z o\.?o|s\.?a|corp(oration)?|technologies|group)\b|[^\p{L}\p{N}]+/gu, '');
       const company = squash(context.jobCompany);
@@ -3095,7 +3426,9 @@
       // "Now or in the future": a saved "no sponsorship now" says nothing about later.
       if (meaning === 'sponsorship' && asksFuture(label) && !asksFuture(fact.row.questionText) && fact.value === false) return null;
     }
-    const value = polarDirection(label) === -1 ? !fact.value : fact.value;
+    // ("Are you under 18?" / "a minor?" asks the other way round from "at least 18?", 2026-11-29.)
+    const minor = meaning === 'adult' && /\b(under|younger than|below|less than) (the age of )?(18|eighteen)\b|\ba minor\b/.test(polarClause(label));
+    const value = (polarDirection(label) === -1) !== minor ? !fact.value : fact.value;
     const option = polarOption(field, meaning, value);
     if (option === null) return null;
     return { value: option, source, fact: 'answer', intended: value ? 'Yes' : 'No', polar: meaning };
@@ -3158,6 +3491,10 @@
     const byHand = new Map(resolved.byHand.map((entry) => [entry.id, entry.message]));
     const plan = { uploads: [], autofillUpload: null, code: [], ai: [], manager: [] };
     const askManager = (field, message) => plan.manager.push({ field, message });
+    // The answer check (2026-11-29): an answer QTS decided itself (the profile, a rule, a saved answer, a
+    // site's form of it) that is not what the question asks is never filled: the next way to answer it is
+    // tried, else the AI is asked, told why; until then the box stays empty and is listed with the reason.
+    const misfit = (field, answer) => (answer && answer.value !== undefined && !answer.file ? answerProblem(field, answer.value, { candidate: profile }) : '');
     for (const field of shown) {
       const label = labelOf(field);
       const answer = resolved.answers[field.id];
@@ -3197,14 +3534,14 @@
       // (an option, a number). A profile fact stays the profile's.
       if (answer?.source !== 'profile') {
         const fitted = siteFormAnswer(field, savedAnswers, context.siteKey || '');
-        if (fitted && (fitted.siteForm || !alreadyKnown || hasOptions(field) || numberBox(field))) {
+        if (fitted && !misfit(field, fitted) && (fitted.siteForm || !alreadyKnown || hasOptions(field) || numberBox(field))) {
           plan.ai.push({ field: asked || field, check: fitted });
           continue;
         }
       }
       if (!alreadyKnown) {
         const polar = polarAnswer(field, savedAnswers, profile, context);
-        if (polar) {
+        if (polar && !misfit(field, polar)) {
           plan.ai.push({ field: asked || field, check: polar });
           continue;
         }
@@ -3215,13 +3552,22 @@
       }
       // The prompt decides how to answer: no hint written here, except what the profile itself says.
       let sent = asked || field;
-      if (asked && (lacking.has(field.id) || /^Use the (supplied candidate facts|generated cover letter)/.test(asked.hint || ''))) {
+      // (A GitHub the profile lacks keeps its note: the résumé's link, else the name-made one, 2026-11-29.)
+      if (asked && ((lacking.has(field.id) && lacking.get(field.id) !== 'GitHub') || /^Use the (supplied candidate facts|generated cover letter)/.test(asked.hint || ''))) {
         const { hint: _hint, intended: _intended, ...rest } = asked;
         sent = rest;
       }
       const exact = (savedAnswers || []).some((row) => sameQuestion(row.questionKey, normalizeQuestionKey(field.label)));
       const known = answer && answer.value !== undefined && (answer.source === 'profile' || answer.source === 'rule' || (answer.source === 'reusable' && (exact || answer.topicMatch || FACT_TOPICS.has(topicOf(field.label))) && (answer.fact === 'answer' || !hasOptions(field))) || (answer.source === 'reusable' && (NOTICE_QUESTION.test(labelOf(field)) || correctionKey(field.label) === 'application source')));
-      plan.ai.push({ field: sent, ...(known ? { check: answer } : {}), ...(lacking.has(field.id) ? { lacking: lacking.get(field.id) } : {}) });
+      const wrong = known ? misfit(field, answer) : '';
+      if (wrong) {
+        // Not filled (2026-11-29): asked of the AI with the reason, and listed for the Manager until then.
+        plan.ai.push({ field: { ...sent, hint: `QTS's own answer ${JSON.stringify(answerWords(answer.value).slice(0, 80))} does not fit: ${wrong}. Give an answer that does.` }, typeProblem: wrong,
+          ...(lacking.has(field.id) ? { lacking: lacking.get(field.id) } : {}) });
+        continue;
+      }
+      plan.ai.push({ field: sent, ...(known ? { check: answer } : {}), ...(lacking.has(field.id) ? { lacking: lacking.get(field.id) } : {}),
+        ...(!known && asked?.typeProblem ? { typeProblem: asked.typeProblem } : {}) });
     }
     return plan;
   }
@@ -3236,6 +3582,20 @@
     const [yesMeant, yesSaid] = [yesOrNo(meant), yesOrNo(said)];
     if (yesMeant !== null && yesSaid !== null) return yesMeant === yesSaid;
     const intended = String(check.intended ?? answerWords(check.value));
+    // A phone's country code ("+40", "Romania (+40)"): the same code, however the box words it; a box that
+    // shows only a country is compared by the country (2026-11-29: the whole number's last 7 digits were
+    // compared with the code, so every code box looked wrong).
+    const codeOf = (text) => String(text).match(/\+\s?(\d{1,4})\b/)?.[1] || (/^\s*\(?\d{1,4}\)?\s*$/.test(String(text)) ? String(text).replace(/\D/g, '') : '');
+    const meantCode = check.fact === 'phone' && answerWords(check.value).replace(/\D/g, '').length <= 4 ? codeOf(answerWords(check.value)) : '';
+    if (meantCode) {
+      const shownCode = codeOf(answerWords(value));
+      if (shownCode) return shownCode === meantCode;
+      const [meantPlace, shownPlace] = [answerWords(check.value).replace(/\+\s?\d{1,4}/, ' '), answerWords(value)].map((text) => countryCode(text.replace(/[()[\]]/g, ' ').trim()));
+      return !meantPlace || !shownPlace || meantPlace === shownPlace;
+    }
+    // A city searched as "City, Country" may show more words ("Cluj-Napoca, Cluj County, Romania"): the
+    // same city when it holds the city's own name (2026-11-29).
+    if (check.fact === 'city' && loose && plain(intended.split(',')[0]) && ` ${said} `.includes(` ${plain(intended.split(',')[0])} `)) return true;
     if (check.fact === 'location') {
       const city = plain(intended.split(',')[0]);
       const country = countryCode(intended.split(',').pop());
@@ -3262,6 +3622,12 @@
       if (keepsMeaning(field, answer.value)) return { answer };
       return { refused: `the ${field.fact === 'answer' ? 'saved answer' : 'profile'} says "${field.intended}", and the AI's answer does not say the same` };
     }
+    // A GitHub the profile lacks (2026-11-29, the Manager: "ask AI"): the AI's github.com link is taken
+    // (the résumé's, else the one made from the name, as its note says); anything else is not.
+    if (lacking === 'GitHub') {
+      return /^(https?:\/\/)?(www\.)?github\.com\/[A-Za-z0-9-]{1,39}\/?$/i.test(String(answerWords(answer.value)).trim())
+        ? { answer } : { refused: 'the AI gave no github.com link' };
+    }
     if (lacking) {
       const said = plain(answerWords(answer.value));
       const digits = said.replace(/\D/g, '');
@@ -3282,9 +3648,22 @@
     for (const field of checked) {
       const answer = answers[field.id];
       if (!answer?.fact || answer.fact === 'answer' || answer.source !== 'profile' || answer.value === undefined) continue;
-      if (!sameAsProfile(answer, field.value, { loose: true })) wrong.push({ id: field.id, label: field.label, shown: String(field.value), profile: answerWords(answer.value) });
+      if (!sameAsProfile(answer, field.value, { loose: true })) wrong.push({ id: field.id, label: field.label, shown: String(field.value), profile: answerWords(answer.value), fact: answer.fact });
     }
     return wrong;
+  }
+
+  // Personal facts that win over a value the site put in their box itself (2026-11-29, the Manager's rule).
+  const SITE_VALUE_FACTS = new Set(['name', 'first name', 'last name', 'email', 'phone', 'city', 'location', 'country', 'postal code', 'nationality', 'passport country']);
+
+  /**
+   * Boxes that hold a value the site put there which is not the candidate's personal fact (a country taken
+   * from where the visitor is, a city or a name read wrongly from the résumé), to be filled with the
+   * profile's value even though they are not empty. fields: each with its shown value, answered and
+   * managerChanged (a box the Manager changed is never one). { id, label, shown, profile, fact }.
+   */
+  function siteValuesToReplace(fields, profile, savedAnswers, context = {}) {
+    return personalMismatches(fields, profile, savedAnswers, context).filter((entry) => SITE_VALUE_FACTS.has(entry.fact));
   }
 
   /**
@@ -3327,7 +3706,7 @@
     return bullets.join('\n');
   }
 
-  const api = { resumeSkills, resumeBullets, planApiFields, polarAnswer, siteFormAnswer, siteKeyOf, verifyApiAnswer, personalMismatches, changedCorrections, correctionKey, controlledAnswer, checkboxAnswerValue, normalizeQuestionKey, resolveField, resolveFields, worthReading, isAutofillUpload, buildAnswerPrompt, checkAnswer, parseAnswerReply, buildFixPrompt, optionsKey, findRememberedChoice, sameFactOption, keepsMeaning, factSources, verifyAiAnswer, DEFAULT_ANSWER_PROMPT };
+  const api = { resumeSkills, resumeBullets, planApiFields, polarAnswer, siteFormAnswer, siteKeyOf, verifyApiAnswer, personalMismatches, siteValuesToReplace, expectedAnswerType, answerProblem, changedCorrections, correctionKey, controlledAnswer, checkboxAnswerValue, normalizeQuestionKey, resolveField, resolveFields, worthReading, isAutofillUpload, buildAnswerPrompt, checkAnswer, parseAnswerReply, buildFixPrompt, optionsKey, findRememberedChoice, sameFactOption, keepsMeaning, factSources, verifyAiAnswer, DEFAULT_ANSWER_PROMPT };
   global.__qtsApplyAnswers = Object.freeze(api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

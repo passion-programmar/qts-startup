@@ -26,18 +26,50 @@
   // English first, then the words Polish, German, French, Spanish, Portuguese, and Italian sites use.
   const SUBMIT_TEXT = /^(submit|submit application|submit your application|send application|apply|apply now|send|send (my |your )?(cv|resume|application)|submit (my |your )?(cv|resume)|aplikuj|wyślij( zgłoszenie| aplikację| cv)?|zaaplikuj|(bewerbung )?(absenden|senden)|jetzt bewerben|envoyer( ma candidature)?|postuler|enviar( candidatura| solicitud)?|candidatar(-se)?|invia( candidatura)?)$/i;
   const NEXT_TEXT = /^(next|continue|save (and|&) continue|next step|proceed|dalej|weiter|suivant|siguiente|continuar|avanti)$/i;
-  const START_TEXT = /^(apply|apply now|apply (for|to) (this |the |a )?[^|]{2,60}|apply (online|here|today)|apply for job|start (your |my )?application|begin (your )?application|i['’]?m interested|aplikuj( teraz)?|zaaplikuj|(jetzt )?bewerben|postuler|aplicar( ahora)?|candidatar(-se)?|candidati( ora)?|apply (directly )?(on|at|via|through) (the )?(employer|company|hiring company|recruiter)['’]?s? (site|website|page|career(s)? (site|page))|apply (on|at) (company|employer) (site|website)|apply externally|apply on website|(continue|go|proceed) to (the )?(application|apply|employer['’]?s? site))$/i;
+  // (2026-11-29: also "I am interested", "Click here to apply", "Quick apply", "View & apply", "Start
+  // applying", "Apply in 2 minutes", "Apply via email", "Continue to company site".)
+  const START_TEXT = /^(apply|apply now|apply (for|to) (this |the |a )?[^|]{2,60}|apply (online|here|today)|apply for job|start (your |my )?application|begin (your )?application|i(['’]?m| am) interested( in this (job|role|position|opportunity|vacancy))?|click (here )?to apply|quick ?apply|express apply|start applying|view (&|and) apply|apply in \d+ (clicks?|minutes?|mins?)|apply (via|by|with|using) e-?mail( only)?|aplikuj( teraz)?|zaaplikuj|(jetzt )?bewerben|postuler|aplicar( ahora)?|candidatar(-se)?|candidati( ora)?|apply (directly )?(on|at|via|through) (the )?(employer|company|hiring company|recruiter)['’]?s? (site|website|page|career(s)? (site|page))|apply (on|at) (company|employer) (site|website)|apply externally|apply on website|(continue|go|proceed) to (the )?(application|apply|employer['’]?s? site)|(continue|go|proceed) to (the )?(company|employer)['’]?s? (site|website|page|career(s)? (site|page)))$/i;
+  // The start of an application in the other languages of MSK's job sites (2026-11-29): German, French,
+  // Spanish, Portuguese, Italian, Dutch, Polish and Romanian ("Online bewerben", "Postuler maintenant",
+  // "Postúlate", "Candidate-se", "Candidati subito", "Solliciteer nu", "Aplikuj szybko", "Aplică acum").
+  // A localized Apply was no start at all, and the English "Login" beside it was clicked instead. The
+  // whole control text, as START_TEXT; the u flag reads the letters outside a–z.
+  const START_TEXT_INTL = new RegExp(`^(${[
+    String.raw`(jetzt |hier |direkt |schnell |einfach |gleich )?(online[- ])?bewerben( sie sich)?( jetzt| hier| online)?`,
+    String.raw`bewirb dich( jetzt| hier| online)?|zu[rm] (online[- ])?bewerbung(sformular)?|(jetzt )?(online[- ])?bewerbung starten`,
+    String.raw`(jetzt )?schnell ?bewerbung|(auf|f(ü|ue)r) diese (stelle|position|stellenanzeige|anzeige) bewerben|manuell bewerben`,
+    String.raw`postuler( maintenant| en ligne| ici| directement| manuellement| (à|a) (cette |l['’] ?)offre| (à|a) ce poste)?|postulez( maintenant| ici| en ligne)?`,
+    String.raw`je (postule|candidate)( maintenant)?|candidater( maintenant| en ligne| manuellement)?|(d(é|e)poser|envoyer) (ma|une|votre) candidature`,
+    String.raw`aplica( ahora| ya)?|aplicar( ahora| ya| manualmente| a (esta|la) (oferta|vacante|posici(ó|o)n))?|quiero (postularme|aplicar)`,
+    String.raw`post(u|ú)la(r|rme|rse|te)( ahora| ya| manualmente| a (esta|la) (oferta|vacante))?|inscr(i|í)birme( (a|en) (esta|la) oferta)?|inscr(i|í)b(irse|ete) (a|en) (esta|la) oferta`,
+    String.raw`solicitar( empleo| (el|este) (puesto|empleo|trabajo))?|enviar (mi )?candidatura`,
+    String.raw`candidat(e-se|ar-me|ar-se)( agora| j(á|a)| manualmente| (à|a) vaga)?|candidatar (à|a) vaga|quero (me )?candidatar(-me)?|aplicar (agora|para (a|esta) vaga)`,
+    String.raw`candidati( subito| adesso| ora| online| manualmente)?|invia (la tua |la )?candidatura|rispondi all['’] ?annuncio`,
+    String.raw`solliciteer( nu| direct| online| hier)?|reageer( nu| direct| online| op (deze )?vacature)|(direct |nu |online |handmatig )?solliciteren|(direct|nu|online) reageren`,
+    String.raw`aplikuj( teraz| szybko| online| tutaj| r(ę|e)cznie| na (to|te) stanowisko| na stronie pracodawcy)?|zaaplikuj( teraz)?|aplikuj(ę|e)`,
+    String.raw`z(ł|l)(ó|o)(ż|z) (aplikacj(ę|e)|cv)|wy(ś|s)lij (cv|aplikacj(ę|e)|zg(ł|l)oszenie)|przejd(ź|z) do aplikacji`,
+    String.raw`aplic(ă|a)( acum| online| manual| (pentru|la) (acest|aceast(ă|a)) (job|post|pozi(ț|ţ|t)ie|ofert(ă|a)))?|candideaz(ă|a)( acum)?|trimite (cv|cv-ul|candidatura)( t(ă|a))?`,
+  ].join('|')})$`, 'iu');
   // Starting with the résumé read by the site (Workday's "Autofill with Resume").
   const RESUME_START = /^(autofill|apply|start|continue) with (your |my )?(r[eé]sum[eé]|cv)$/i;
   const MANUAL_TEXT = /^(apply manually|manual application|apply without .{1,30}|fill (out|in) (the )?(form|application)( manually)?|fill (it|this|everything) (in|out)( manually)?|fill in manually|enter (it )?manually|type (it )?in manually|enter (your )?(details|information) manually|continue (manually|without .{1,30})|(continue|apply|proceed|check ?out) as (a )?guest|guest (application|apply|checkout)|skip( for now| this step| sign[ -]?in| login)?|i don['’]?t have an account)$/i;
   const ACCOUNT_ACTION_TEXT = /^(sign ?in|log ?in|register|sign ?up|create (an |your )?account|candidate login|candidate portal|apply with an account)$/i;
-  const NOT_START = /linkedin|indeed|seek|xing|glassdoor|easy apply|with (google|facebook|apple|github|resume|cv)|later|save|share|refer|alert|similar|sign ?in|log ?in|register|autofill/i;
+  // (2026-11-29: whole words, so a job title in "Apply for …" is never refused: "Registered Nurse",
+  // "SharePoint Developer", "UX Design Intern", "Audio Mixing Engineer", "Blog Integrations Lead".)
+  const NOT_START = /\b(linkedin|indeed|seek|xing|glassdoor)\b|\beasy apply\b|\bwith (google|facebook|apple|github|resume|cv|r[eé]sum[eé])(?![a-z])|\b(later|save|share|refer|alerts?|similar)\b|\b(sign|log)[- ]?in\b|\bregister\b|\bautofill\b/i;
   // Auto Apply with APIs: more ways of saying "start the application".
   const API_START_TEXT = /^(get started|start now|start here|apply to this job|i want to apply|continue to apply|continue application|proceed to apply|apply on (the )?(company|employer)['’]?s? (site|website|page)|view and apply|go to application)$/i;
   // Job boards whose own "Apply" is their hosted application: only a way out to the employer counts there.
   const HOSTED_BOARD = /(^|\.)(indeed|ziprecruiter|glassdoor|monster|simplyhired)\.[a-z.]+$/i;
   const EMPLOYER_WORDS = /company|employer|external|website|career/i;
-  const startWords = (text, apiFlow) => (START_TEXT.test(text) || (apiFlow && API_START_TEXT.test(text))) && !NOT_START.test(text);
+  const isStartText = (text) => START_TEXT.test(text) || START_TEXT_INTL.test(text);
+  // "Apply for <job title>": only the words around the title are judged; the title itself refuses only
+  // an alert, similar jobs or a job board ("Apply for a job alert", "Apply to similar jobs").
+  const notStart = (text) => {
+    const titled = /^apply (for|to) (this |the |a )?(.+)$/i.exec(String(text || ''));
+    return titled ? /\b(job ?alerts?|alerts?|similar (jobs?|roles?|positions?)|linkedin|indeed|xing|seek|glassdoor)\b/i.test(titled[3]) : NOT_START.test(text);
+  };
+  const startWords = (text, apiFlow) => (isStartText(text) || (apiFlow && API_START_TEXT.test(text))) && !notStart(text);
   // Job-site systems whose form a company page embeds in a frame; opening the frame shows the form.
   const FORM_FRAME = /greenhouse\.io\/(embed\/)?job_app|boards(\.eu)?\.greenhouse\.io|jobs(\.eu)?\.lever\.co|jobs\.ashbyhq\.com|apply\.workable\.com|smartrecruiters\.com|recruitee\.com|teamtailor\.com|personio\.(de|com)|bamboohr\.com|jobvite\.com|breezy\.hr|comeet\.(co|com)|pinpointhq\.com|join\.com|homerun\.co|applytojob\.com/i;
   const DROP_TEXT = /\b(drag|drop)\b[^.]{0,40}\b(files?|here|cv|resume|résumé|document)\b|\bclick to upload\b|\bbrowse (files|computer)\b|\bchoose (a )?file\b/i;
@@ -45,8 +77,14 @@
   const POPUP_ITEM = /^(option|menuitem|menuitemcheckbox|menuitemradio)$/;
   const CONFIRMED_TEXT = /thank(s| you) for (applying|your application|your interest|submitting)|application (has been |was )?(received|submitted|sent)|we['’]?ve received your application|we have received your application|successfully (applied|submitted)|your application (is|was|has been) (complete|submitted|received)|application submitted/i;
   // "Please select" in the languages job sites use: a dropdown's placeholder, never an answer.
-  const PLACEHOLDER_WORDS = String.raw`(please )?(select|choose|pick)\b|bitte (aus)?w(ä|ae)hlen|(aus)?w(ä|ae)hlen sie|ausw(ä|ae)hlen|veuillez (s(é|e)lectionner|choisir)|s(é|e)lectionne(r|z)?\b|choisi(r|ssez)\b|seleccion(e|a|ar)\b|elija\b|selecione\b|escolha\b|selezion(a|are)\b|scegli\b|wybierz|kliknij|kies\b|selecteer\b|maak een keuze`;
-  const PLACEHOLDER_OPTION = new RegExp(String.raw`^(-+$|—|–|-+\s*none\s*-+|${PLACEHOLDER_WORDS})`, 'i');
+  // (2026-11-29: also "Nothing selected", "Start typing…" and the other EU languages the candidates apply
+  // in: Romanian "Selectați", Czech "Vyberte", Hungarian "Válasszon", Nordic "Välj", Turkish "Seçiniz",
+  // Greek, Cyrillic, Croatian, Lithuanian, Latvian. Read as answers, such lists were never filled or listed.)
+  const PLACEHOLDER_WORDS = String.raw`(please )?(select|choose|pick)\b|bitte (aus)?w(ä|ae)hlen|(aus)?w(ä|ae)hlen sie|ausw(ä|ae)hlen|veuillez (s(é|e)lectionner|choisir)|s(é|e)lectionne(r|z)?\b|choisi(r|ssez)\b|seleccion(e|a|ar)\b|elija\b|selecione\b|escolha\b|selezion(a|are)\b|scegli\b|wybierz|kliknij|kies\b|selecteer\b|maak een keuze`
+    + String.raw`|nothing selected|none selected|not selected|no selection|make a (selection|choice)|(click|tap) to (select|choose)|start typing|begin typing|type to search`
+    + String.raw`|selecta(ț|ţ|t)i\b|selecteaz(ă|a)\b|alege(ț|ţ|t)i\b|alege\b|vyberte|zvolte|(kérjük )?v(á|a)lasszon|v(á|a)lassz\b|v(ä|a)lj\b|v(æ|ae)lg\b|velg\b|valitse|se(ç|c)iniz|se(ç|c)in\b|επιλέξτε|выберите|оберіть|виберіть|изберете|odaberite|izaberite|izberite|pasirinkite|izv(ē|e)lieties`;
+  // (A placeholder in a frame too, 2026-11-29: "-- Select --", "[Select]", "(Choose one)".)
+  const PLACEHOLDER_OPTION = new RegExp(String.raw`^(-+$|—|–|-+\s*none\s*-+|[\s\-–—_*.…\[(<«]*(${PLACEHOLDER_WORDS}))`, 'i');
   const answerable = (text) => Boolean(text) && !PLACEHOLDER_OPTION.test(text);
   const IMAGE_CAPTCHA = /\bcaptcha\b|type (the )?(below |above )?(image )?(text|characters|letters|code|word)s? (shown |in |from |below |above )*(the )?(image|picture)?|type (the )?below image|enter (the )?(code|characters|text|letters) (shown |in |from )+(the )?(image|picture)/i;
 
@@ -202,6 +240,35 @@
     return cleanText(element?.innerText || element?.textContent || '');
   }
 
+  /**
+   * A box's words without the choices a list inside it holds (2026-11-29): "Gender" for <label>Gender
+   * <select>…</select></label> and "Highest degree *" for a table row, never "Gender Please select Female
+   * Male" (the AI was asked the wrong question). A box with no list inside: its text, as textOf.
+   */
+  function textBesides(node) {
+    if (!node?.querySelector?.('select, [role="listbox"], datalist')) return textOf(node);
+    const parts = [];
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) parts.push(child.textContent || '');
+      else if (child.nodeType === 1 && !child.matches('select, [role="listbox"], datalist, option, script, style, template')
+        && !(typeof child.checkVisibility === 'function' && !child.checkVisibility())) {
+        parts.push(child.querySelector('select, [role="listbox"], datalist') ? textBesides(child) : (child.innerText ?? child.textContent ?? ''));
+      }
+    }
+    return cleanText(parts.join(' '));
+  }
+
+  /**
+   * The nearest enclosing element matching a selector, out of page components too (2026-11-29:
+   * Element.closest stops at a shadow root, so a dropdown inside <x-select> in a form was in no form).
+   */
+  function closestAcross(element, selector) {
+    for (let node = element; node; node = node.parentElement || node.getRootNode?.()?.host || null) {
+      if (node.matches?.(selector)) return node;
+    }
+    return null;
+  }
+
   /** The question a control answers: its label, aria label, fieldset legend, or nearby question text. */
   /**
    * A page component's own label attribute around the control (Zoho's cx-prop-label="Last Name",
@@ -258,20 +325,26 @@
     return label && !label.contains(control) && textOf(label) ? label : null;
   }
 
-  function labelFor(control) {
+  // ariaLabel false (a dropdown button, 2026-11-29): its aria-label is skipped, as it often adds the
+  // value shown and "Required" ("Do you require sponsorship? Select One Required").
+  function labelFor(control, { ariaLabel: useAria = true } = {}) {
     const root = control.getRootNode();
     // aria-labelledby first, as browsers name a field: a wrapping <label> may hold only an icon's
     // fallback text ("SVGs not supported by this browser.", Workable).
+    // (Never a text that holds the control itself, 2026-11-29: vue-select's box names its input and
+    // shows the value chosen, so "Hybrid" became the question.)
     const labelledBy = control.getAttribute('aria-labelledby');
     if (labelledBy) {
-      const text = worded(labelledBy.split(/\s+/).map((id) => (root.getElementById?.(id) === control ? '' : textOf(root.getElementById?.(id)))).filter(Boolean).join(' '));
+      const text = worded(labelledBy.split(/\s+/).map((id) => root.getElementById?.(id))
+        .map((node) => (!node || node === control || node.contains(control) ? '' : textOf(node))).filter(Boolean).join(' '));
       if (text) return text;
     }
     if (control.id) {
       const label = worded(textOf(root.querySelector?.(`label[for="${CSS.escape(control.id)}"]`)));
       if (label) return label;
     }
-    const wrapping = worded(textOf(control.closest('label')));
+    // (Without the choices of a list inside the label, 2026-11-29.)
+    const wrapping = worded(textBesides(control.closest('label')));
     if (wrapping) return wrapping;
     // A list component whose <label for> names the component, not its inner input (Angular ng-select:
     // <ng-select id="language0">…<input role="combobox"></ng-select><label for="language0">), catchHR.
@@ -287,7 +360,7 @@
       }
       return named;
     }
-    const ariaLabel = worded(cleanText(control.getAttribute('aria-label')));
+    const ariaLabel = useAria ? worded(cleanText(control.getAttribute('aria-label'))) : '';
     if (ariaLabel) return ariaLabel;
     const component = worded(componentLabel(control));
     if (component) return component;
@@ -327,8 +400,20 @@
     if (outside) return outside;
     // Nothing names it for sure: its own placeholder or title, or text around it that holds no other
     // field. '' when none: the question is unresolved (scanForm marks it), never guessed.
-    return worded(cleanText(control.getAttribute('placeholder') || control.getAttribute('aria-placeholder') || control.getAttribute('title')))
-      || worded(ownTextAround(control));
+    const hint = worded(cleanText(control.getAttribute('placeholder') || control.getAttribute('aria-placeholder') || control.getAttribute('title')));
+    // A placeholder that is only an example or a format ("e.g. Berlin", "DD/MM/YYYY") is no question
+    // (2026-11-29): the text around the box ("Current city") goes first.
+    if (hint && exampleText(hint)) return worded(ownTextAround(control)) || hint;
+    return hint || worded(ownTextAround(control));
+  }
+
+  // An example or a format written in a box (2026-11-29): "e.g. Berlin", "z.B. 5000", "Example: Ana",
+  // "DD/MM/YYYY", "+40 712 345 678", "name@example.com", "https://…".
+  const EXAMPLE_TEXT = /^(e\.\s?g\.|e\.?g\b|eg[.:]|z\.\s?b\.|ex(ample)?\s*[.:]|for example|i\.\s?e\.|par ex|por ej|np\.)/i;
+  function exampleText(text) {
+    const words = cleanText(text);
+    return EXAMPLE_TEXT.test(words) || DATE_FORMAT.test(words) || /^[\d\s+().\/-]+$/.test(words)
+      || /^[\w.+-]+@[\w-]+\.[\w.]+$/.test(words) || /^(https?:\/\/|www\.)/i.test(words);
   }
 
   // Elements that are a field (or one option of one).
@@ -385,7 +470,8 @@
     const up = (node) => node.parentElement || node.parentNode?.host || null;
     for (let node = up(control), depth = 0; node && depth < 4; node = up(node), depth += 1) {
       if (deepQuery(node, FIELD_CONTROLS).some((other) => other !== control && !other.contains(control) && isShown(other))) return '';
-      const text = textOf(node);
+      // (A list's own choices are not its question, 2026-11-29: a cell holding only the select is passed.)
+      const text = textBesides(node);
       if (hasWords(text)) return text.slice(0, 300);
     }
     return '';
@@ -399,7 +485,7 @@
     // Out of a page component too: its option sits in a shadow root, the question outside it.
     const up = (node) => node.parentElement || node.parentNode?.host || null;
     for (let node = up(control), depth = 0; node && depth < 7; node = up(node), depth += 1) {
-      let text = textOf(node);
+      let text = textBesides(node);
       for (const option of optionTexts) if (option) text = text.split(option).join(' ');
       text = cleanText(text.replace(/\b(attach|dropbox|google drive|enter manually|remove|upload|browse)\b/gi, ' '));
       if (text.replace(/[*✱:]/g, '').trim().length > 2) return text.slice(0, 300);
@@ -407,10 +493,23 @@
     return '';
   }
 
+  // "Required" in the languages job sites use (2026-11-29), for a mark written after the question.
+  const REQUIRED_WORDS = String.raw`required|mandatory|obligatory|pflicht(?:feld|angabe)?|obligatoire|obligatorio|obbligatorio|obrigat[oó]rio|wymagane|obowi[aą]zkowe|obligatoriu|verplicht|povinn[éeýá]|k[öo]telez[őo]`;
+  // A required mark in a label (2026-11-29: also "Full name*:", "City * :", "Phone (mandatory)",
+  // "Geburtsdatum (Pflichtfeld)", "Email - Required"; they read as optional and never held Submit).
+  const REQUIRED_LABEL = new RegExp(String.raw`[*✱]\s*[:：]?\s*$|[*✱]\s|\(required\)|^[*✱]|^required\b|[(\[]\s*(?:${REQUIRED_WORDS})\s*[)\]]|[-–—·|,]\s*(?:${REQUIRED_WORDS})\s*[:：]?\s*$`, 'i');
+  // A label that ends with the word itself ("Email Required", Workday's aria-labels), unless the question
+  // asks about something required ("Is visa sponsorship required").
+  const TRAILING_REQUIRED = new RegExp(String.raw`\s(?:${REQUIRED_WORDS})\s*[:：]?\s*$`, 'i');
+  const ASKS_ABOUT_REQUIRED = /\b(is|are|be|been|not|if|when|visa|sponsorship|permit|authori[sz]ation|documents?|experience|years?|skills?|qualifications?|travel|relocation|degree|licen[cs]e)\s+(required|mandatory)\s*[:：]?\s*$/i;
+  const labelSaysRequired = (label) => REQUIRED_LABEL.test(label || '') || (TRAILING_REQUIRED.test(label || '') && !ASKS_ABOUT_REQUIRED.test(label || ''));
+
   function isRequired(control, label) {
     return control.required
       || control.getAttribute('aria-required') === 'true'
-      || /[*✱]\s*$|[*✱]\s|\(required\)|^[*✱]|^required\b/i.test(label)
+      || labelSaysRequired(label)
+      // A choice group that says it is required (aria-required on its radiogroup, group or fieldset).
+      || Boolean(control.closest?.('[role="radiogroup"][aria-required="true"], [role="group"][aria-required="true"], fieldset[aria-required="true"]'))
       || labelMarkedRequired(control)
       || drawnRequired(control);
   }
@@ -749,16 +848,75 @@
       if (named) return named;
     }
     const own = textOf(control);
-    let label = blockQuestion(control).text || labelFor(control);
-    if (own && label.endsWith(own)) label = label.slice(0, -own.length).trim();
-    return label;
+    const withoutOwn = (text) => {
+      const label = cleanText(text);
+      return own && label.endsWith(own) ? label.slice(0, -own.length).trim() : label;
+    };
+    const root = control.getRootNode();
+    // (2026-11-29) What names this very button first: its <label for>, then what its aria-labelledby
+    // points to (never the button or a box holding it, which add the value shown). Then the question its
+    // own group declares (Workday's role="group" box, a fieldset's legend), then the nearest text before
+    // it with no other question between (labelFor's rule: the old block search took the first label of
+    // any box around the button, another question's on a page without one box per question), then the
+    // words around it without its value. Last its aria-label without the value and "Required": a
+    // dropdown is never left without its question when the page names it at all.
+    const forLabel = control.id ? worded(textOf(root.querySelector?.(`label[for="${CSS.escape(control.id)}"]`))) : '';
+    if (forLabel) return forLabel;
+    const pointed = worded(withoutOwn((control.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean)
+      .map((id) => root.getElementById?.(id)).filter((node) => node && node !== control && !node.contains(control)).map(textOf).join(' ')));
+    if (pointed) return pointed;
+    const OTHER_QUESTIONS = `${FIELD_CONTROLS}, button[aria-haspopup], [role="button"][aria-haspopup]`;
+    const elsewhere = (node) => deepQuery(node, OTHER_QUESTIONS).some((other) => other !== control && !other.contains(control) && !control.contains(other) && isShown(other));
+    const declared = declaredGroupName(control);
+    if (declared.text && declared.group && !elsewhere(declared.group)) return withoutOwn(declared.text);
+    const near = worded(withoutOwn(labelFor(control, { ariaLabel: false })));
+    if (near && near !== own && !placeholderLike(near)) return near;
+    const up = (node) => node.parentElement || node.parentNode?.host || null;
+    for (let node = up(control), depth = 0; node && depth < 4; node = up(node), depth += 1) {
+      if (elsewhere(node)) break;
+      const text = worded(withoutOwn(cleanText(textBesides(node).replace(own, ' '))));
+      if (text && !placeholderLike(text)) return text.slice(0, 300);
+    }
+    return ariaQuestion(control);
+  }
+
+  // A dropdown's aria-label as its question (2026-11-29): without the value it shows and a trailing
+  // "Required" / "Optional" ("Do you require sponsorship? Select One Required" → "Do you require
+  // sponsorship?"). '' when it has no words of its own.
+  function ariaQuestion(control) {
+    let text = cleanText(control.getAttribute('aria-label'));
+    if (!ASKS_ABOUT_REQUIRED.test(text)) text = text.replace(new RegExp(String.raw`[\s,;:–—-]*[(\[]?\s*(?:${REQUIRED_WORDS}|optional)\s*[)\]]?\s*$`, 'i'), '').trim();
+    const own = textOf(control);
+    if (own && text.endsWith(own)) text = text.slice(0, -own.length).trim();
+    return worded(text.replace(/[\s,;:–—-]+$/, '').trim());
+  }
+
+  /** Whether a dropdown's own aria-label ends with "Required" (Workday: "… Select One Required"). */
+  function ariaSaysRequired(control) {
+    const name = cleanText(control.getAttribute('aria-label'));
+    return !ASKS_ABOUT_REQUIRED.test(name) && new RegExp(String.raw`(^|[\s,;:–—-])[(\[]?\s*(?:${REQUIRED_WORDS})\s*[)\]]?\s*$|[*✱]\s*$`, 'i').test(name);
+  }
+
+  /** Whether a hidden helper box beside a dropdown button says the question is required (2026-11-29). */
+  function helperRequired(control) {
+    for (let node = control.parentElement, depth = 0; node && depth < 2; node = node.parentElement, depth += 1) {
+      if ([...node.querySelectorAll('input, select')].some((box) => box !== control && !isShown(box) && (box.required || box.getAttribute('aria-required') === 'true'))) return true;
+    }
+    return false;
   }
 
   // A chosen chip's remove mark ("None of the above ✕", "Yes✕") is not part of the choice; only the
   // marks at the very end are removed, so "C++", "R&D", or "2×2 grid" keep every character.
   const CHIP_REMOVE_MARK = /\s*[✕✖×✗]+$/u;
   function itemText(item) {
-    return cleanText(item.getAttribute('data-search-text') || textOf(item)).replace(CHIP_REMOVE_MARK, '');
+    const own = cleanText(item.getAttribute('data-search-text') || textOf(item)).replace(CHIP_REMOVE_MARK, '');
+    if (own || !item.getAttribute) return own;
+    // A choice with no words of its own (Radix's <button role="radio"> beside its <label for>,
+    // 2026-11-29): its aria-label, the texts it is labelled by, or its <label for>.
+    const root = item.getRootNode();
+    return cleanText(item.getAttribute('aria-label')
+      || (item.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => textOf(root.getElementById?.(id))).join(' ')
+      || (item.id ? textOf(root.querySelector?.(`label[for="${CSS.escape(item.id)}"]`)) : ''));
   }
 
   // What opens a menu of choices: a button, or a non-text element marked as a dropdown (Zoho's
@@ -782,6 +940,90 @@
     return control.tagName === 'BUTTON' || role === 'button'
       || (control.tagName === 'INPUT' && control.type === 'button' && /^(listbox|menu|true)$/i.test(control.getAttribute('aria-haspopup') || ''))
       || (role === 'combobox' && control.tagName !== 'INPUT' && control.hasAttribute('aria-haspopup'));
+  }
+
+  // A dropdown that opens a list without saying aria-haspopup (Radix / shadcn SelectTrigger:
+  // <button role="combobox" aria-controls aria-expanded>, 2026-11-29); outside a form no native select
+  // sits beside it, and it was read nowhere.
+  const radixTrigger = (control) => control.getAttribute('role') === 'combobox' && control.tagName !== 'INPUT'
+    && (control.hasAttribute('aria-controls') || control.hasAttribute('aria-expanded'));
+
+  // The page's own parts, never the application (2026-11-29): header, menus, toolbars, tabs, search, footer.
+  const PAGE_PARTS = 'header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [role="toolbar"], [role="menubar"], [role="menu"], [role="tablist"], [role="search"], search';
+  // A results list's own tools (filters, sorting), not questions.
+  const RESULT_TOOLS = '[class*="filter" i], [class*="facet" i], [class*="sort-by" i], [class*="sortby" i], [id*="filter" i], [data-automation-id*="filter" i]';
+  // A page tool's own words ("Sort by", "Share", "Language", "All locations"), never a question's value.
+  const PAGE_TOOL_WORDS = /^(sort|filter|share|view|language|lang|currency|menu|more|options|actions|settings|account|profile|help|all)\b/i;
+  // A dropdown that imports or attaches, not a question: told by its OWN words only (2026-11-29: the
+  // question's label was tested too, so "Is all the information in your resume accurate?" was dropped).
+  const MENU_ACTION = /^\s*(import|auto-?fill|upload|attach)\b|\bapply with\b|\b(import|auto-?fill|fill( in)?) (from|with)\b|\bfrom (linkedin|indeed|(your |my )?(r[eé]sum[eé]|cv))\b/i;
+  // (Its shown words only: a résumé picker, an icon's "SVGs not supported" fallback text.)
+  const MENU_ACTION_SHOWN = /\bsvgs?\b|\b(r[eé]sum[eé]|cv)s?\b/i;
+
+  /**
+   * Whether a dropdown button is a question of the application (2026-11-29, the Manager's rule that no
+   * question is missed). Inside the form, a fieldset or Workday's question box it is, as before (across
+   * page components too). Elsewhere (a page without <form>: Workday steps whose boxes are no
+   * "formField-…", React and Vue forms) it is when it sits in none of the page's own parts, is no page
+   * tool, has its question, and shows it asks something: a placeholder ("Select One"), a required mark,
+   * a question ending in "?", or the site's own error mark. A job page's filters stay out. (Read after
+   * menuMayAsk, which leaves out the page's own tools.)
+   */
+  function menuQuestion(control, label) {
+    if (closestAcross(control, QUESTION_HOLDER)) return true;
+    if (!hasWords(label)) return false;
+    if (isRequired(control, label) || ariaSaysRequired(control) || helperRequired(control) || /\?\s*[*✱]?\s*$/.test(label)
+      || control.getAttribute('aria-invalid') === 'true') return true;
+    // A placeholder alone counts only under a question of three words or more: a job page's filter
+    // ("Location", "Select location") is no question. (A shorter one is still listed by the page's audit.)
+    const own = textOf(control);
+    return (placeholderLike(own) || control.hasAttribute('data-placeholder'))
+      && label.split(/\s+/).filter((word) => /\p{L}{2}/u.test(word)).length >= 3;
+  }
+
+  /** A dropdown outside the form that is one of the page's own tools: in its parts, a filter, sort, share, language. */
+  function pageToolMenu(control) {
+    const own = textOf(control);
+    return PAGE_TOOL_WORDS.test(own) || CHOICE_ACTION.test(own) || Boolean(closestAcross(control, PAGE_PARTS)) || Boolean(closestAcross(control, RESULT_TOOLS))
+      || insideQtsUi(control) || cookieBanner(control);
+  }
+  // Read before a dropdown's question is looked for (cheap): one in the form, or one that is no page tool.
+  const menuMayAsk = (control) => Boolean(closestAcross(control, QUESTION_HOLDER)) || !pageToolMenu(control);
+
+  /**
+   * A box a person types into, in a dropdown button's own small box (2026-11-29): a phone number beside
+   * its country-flag button, an amount beside its currency. The button is then that box's, not a
+   * question of its own. Helper inputs a list library keeps beside its button (hidden, see-through, out
+   * of the keyboard order, 1 px, read-only) are no such box (Workday, MUI: the dropdown was dropped), nor
+   * a box with a question's words between it and the button (another row's "First name"), and the climb
+   * stops at the question's own label, before another question's box.
+   */
+  function typedBoxBeside(control) {
+    const TYPED = ['', 'text', 'tel', 'number', 'email', 'search', 'url'];
+    const typed = (box) => box !== control && !control.contains(box) && box.getAttribute('aria-hidden') !== 'true'
+      && box.getAttribute('tabindex') !== '-1' && !box.disabled && !box.readOnly
+      && (box.tagName === 'TEXTAREA' || (box.tagName === 'INPUT' && TYPED.includes((box.getAttribute('type') || '').toLowerCase())))
+      && isShown(box) && (() => { const rect = box.getBoundingClientRect(); return rect.width > 2 && rect.height > 2; })();
+    const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    // Question words between the button and the box: the box is another question's.
+    const wordsBetween = (node, box) => {
+      const [first, last] = follows(control, box) ? [control, box] : [box, control];
+      return [...node.querySelectorAll('label, legend, [class*="question" i], [class*="label" i], h2, h3, h4, h5, h6, p')]
+        .some((text) => follows(first, text) && follows(text, last) && !text.contains(first) && !text.contains(last)
+          && !control.contains(text) && !box.contains(text) && hasWords(textOf(text)));
+    };
+    // (A button inside its own label, Revolut People's, is looked at within that label only.)
+    const wrapping = control.closest('label');
+    if (wrapping) return deepQuery(wrapping, 'input, textarea').some(typed);
+    const up = (node) => node.parentElement || node.parentNode?.host || null;
+    // (At most three boxes up, and no further than the first box holding another question's box or
+    // words: the climb stays small on a long form.)
+    for (let node = up(control), depth = 0; node && depth < 3; node = up(node), depth += 1) {
+      const boxes = (depth === 0 ? deepQuery(node, 'input, textarea') : [...node.querySelectorAll('input, textarea')]).filter(typed);
+      if (boxes.some((box) => !wordsBetween(node, box))) return true;
+      if (boxes.length || [...node.querySelectorAll('label, legend, [class*="question" i]')].some((text) => !text.contains(control) && hasWords(textOf(text)))) return false;
+    }
+    return false;
   }
 
   // Choice buttons a page draws itself: pressable ones side by side (Ashby's Yes / No).
@@ -876,7 +1118,10 @@
    */
   function realOptions(select) {
     return [...select.options]
-      .filter((option) => option.value !== '' && !option.disabled)
+      // (Nor a hidden one, nor a first option kept as a sentinel, "-1" / "null", 2026-11-29; "none" may
+      // be a real answer, "None" years.)
+      .filter((option) => option.value !== '' && !option.disabled && !option.hidden
+        && !(option.index === 0 && /^(-1|null|select|undefined)$/i.test(String(option.value).trim())))
       .map(optionText)
       .filter((text) => text && !PLACEHOLDER_OPTION.test(text));
   }
@@ -889,8 +1134,15 @@
   // A remembered box counts only while it is still on the page with that id; else it is searched.
   const fieldCache = global.__qtsApplyFieldCache ||= new Map();
   function fieldId(element) {
-    if (!element.getAttribute(FIELD_ATTRIBUTE)) element.setAttribute(FIELD_ATTRIBUTE, `f${idPrefix}${nextFieldNumber++}`);
-    const id = element.getAttribute(FIELD_ATTRIBUTE);
+    let id = element.getAttribute(FIELD_ATTRIBUTE);
+    // A copy of a box QTS already marked (2026-11-29: a site's "Add another language" clones the row
+    // with QTS's mark): the copy is another question and gets its own id, so both are filled and listed.
+    const holder = id ? fieldCache.get(id) : null;
+    if (holder && holder !== element && holder.isConnected && holder.getAttribute(FIELD_ATTRIBUTE) === id) id = '';
+    if (!id) {
+      id = `f${idPrefix}${nextFieldNumber++}`;
+      element.setAttribute(FIELD_ATTRIBUTE, id);
+    }
     fieldCache.set(id, element);
     return id;
   }
@@ -916,6 +1168,9 @@
     const fields = [];
     const groups = new Map();
     const firstControls = new Map();
+    // Choice groups read in this scan (2026-11-29): by their element, never by a mark a copied row carries.
+    const ariaGroups = new Set();
+    const tickGroupsRead = new Set();
     for (const control of allElements()) {
       const tag = control.tagName;
       const type = (control.getAttribute('type') || '').toLowerCase();
@@ -963,7 +1218,8 @@
       // Tick boxes that are one choice (Revolut People's "RadioButtons-…"): the group is the question.
       const tickGroup = tag === 'INPUT' && control.type === 'checkbox' ? control.closest(TICK_CHOICE_GROUP) : null;
       if (tickGroup) {
-        if (tickGroup.getAttribute(RADIO_GROUP_ATTRIBUTE) === '1' && fields.some((field) => field.id === tickGroup.getAttribute(FIELD_ATTRIBUTE))) continue;
+        if (tickGroupsRead.has(tickGroup)) continue;
+        tickGroupsRead.add(tickGroup);
         const items = groupItems(tickGroup);
         // The question is the text just before the group (its options are inside it), or before one of
         // its boxes a few levels up ("Interview transcripts" sits above the group's wrapper).
@@ -1027,7 +1283,8 @@
       }
       // Menus count only inside the form (a "Share page" menu is not a question). Workday's form has
       // no <form>: each question sits in its own "formField-…" box (Country, Phone Device Type, Degree).
-      if (isMenuButton(control) && control.closest(QUESTION_HOLDER) && !control.closest(DATE_WRAPPER) && menuChoices(control)) {
+      // (And anywhere in the application that is no page tool, 2026-11-29: see menuQuestion.)
+      if (isMenuButton(control) && !control.closest(DATE_WRAPPER) && menuChoices(control) && menuMayAsk(control) && menuQuestion(control, labelFor(control))) {
         const label = labelFor(control);
         mark(control, MENU_ATTRIBUTE, '1');
         fields.push({
@@ -1053,26 +1310,33 @@
       }
       // A menu whose choices exist only while it is open (Radix DropdownMenu): read by opening it.
       // A menu button beside an input (a phone number's country flag) belongs to that input.
-      if (isMenuButton(control) && control.closest(QUESTION_HOLDER) && !control.closest(DATE_WRAPPER)
+      // (2026-11-29: anywhere in the application, not only in a form or Workday's question box (see
+      // menuQuestion); a Radix trigger that says no aria-haspopup too; never dropped for the hidden helper
+      // boxes a list library keeps beside its button (typedBoxBeside), nor for a question that only
+      // mentions a résumé: the button's own words decide. A box holding its own typed input is that
+      // input's (the input is the question).)
+      if ((isMenuButton(control) || radixTrigger(control)) && !control.closest(DATE_WRAPPER)
         && !/calendar|date ?picker/i.test(control.getAttribute('aria-label') || '')
-        && /^(menu|listbox|true)$/i.test(control.getAttribute('aria-haspopup') || '') && !listboxChoices(control)
-        // (A button inside its own label, Revolut People's, is looked at within that label only.)
-        && !deepQuery(control.closest('label') || blockQuestion(control).block, 'input:not([type="hidden"]):not([aria-hidden="true"]), textarea').filter((box) => box !== control && box.type !== 'button').length
+        && (/^(menu|listbox|true)$/i.test(control.getAttribute('aria-haspopup') || '') || radixTrigger(control)) && !listboxChoices(control)
+        && menuMayAsk(control) && !typedBoxBeside(control)
+        && !deepQuery(control, 'input:not([type="hidden"]), textarea').some((box) => isShown(box) || isTypedList(box))
         // "Import resume from…" and autofill pickers are not questions.
-        && !/import|autofill|upload|attach|apply with|\bresume\b|\bcv\b|svg/i.test(`${textOf(control)} ${labelFor(control)}`)) {
+        && !MENU_ACTION.test(textOf(control)) && !MENU_ACTION.test(cleanText(control.getAttribute('aria-label'))) && !MENU_ACTION_SHOWN.test(textOf(control))) {
         const label = menuLabel(control);
-        mark(control, MENU_ATTRIBUTE, 'lazy');
-        fields.push({
-          id: fieldId(control),
-          label,
-          kind: 'menu',
-          lazy: true,
-          required: isRequired(control, label),
-          options: [],
-          hidden: !isShown(control),
-          disabled: control.disabled,
-        });
-        continue;
+        if (menuQuestion(control, label)) {
+          mark(control, MENU_ATTRIBUTE, 'lazy');
+          fields.push({
+            id: fieldId(control),
+            label,
+            kind: 'menu',
+            lazy: true,
+            required: isRequired(control, label) || ariaSaysRequired(control) || helperRequired(control),
+            options: [],
+            hidden: !isShown(control),
+            disabled: control.disabled,
+          });
+          continue;
+        }
       }
       if (tag !== 'INPUT' && listboxChoices(control)) {
         const label = menuLabel(control);
@@ -1089,7 +1353,8 @@
         continue;
       }
       // A styled tick box (role="checkbox" on a button) is one yes/no box.
-      if (tag !== 'INPUT' && control.getAttribute('role') === 'checkbox') {
+      // (So is a switch, 2026-11-29: Radix's <button role="switch"> was no field, only its hidden box.)
+      if (tag !== 'INPUT' && ['checkbox', 'switch'].includes(control.getAttribute('role'))) {
         // Its own words sit next to it ("I agree to the terms"); a far-off heading would be another question.
         const label = cleanText(control.getAttribute('aria-label')) || questionAround(control) || labelFor(control);
         fields.push({
@@ -1103,11 +1368,21 @@
         continue;
       }
       // A styled radio group (role="radiogroup" around role="radio" buttons) is one question.
-      if (control.getAttribute('role') === 'radiogroup' && !control.querySelector('input[type="radio"]')) {
+      // (Also when the page keeps hidden radios beside the buttons for its form, 2026-11-29: Radix and
+      // shadcn put an aria-hidden <input type="radio"> next to each <button role="radio"> inside a form;
+      // the group was read only through those hidden radios, so it was never filled or listed.)
+      const bubbleRadios = (group) => {
+        const natives = [...group.querySelectorAll('input[type="radio"]')];
+        return natives.length > 0 && natives.every((input) => input.getAttribute('aria-hidden') === 'true' && !input.closest('[role="radio"]'));
+      };
+      if (control.getAttribute('role') === 'radiogroup' && (!control.querySelector('input[type="radio"]') || bubbleRadios(control))) {
         const items = [...control.querySelectorAll('[role="radio"]')];
         if (items.length >= 2) {
-          const label = cleanText(control.getAttribute('aria-label')) || labelForGroup(items[0]) || labelFor(control);
+          // (Its declared name first, every id of its aria-labelledby, 2026-11-29: a two-id name found
+          // nothing and the first option's neighbour, "No", became the question.)
+          const label = cleanText(control.getAttribute('aria-label')) || declaredGroupName(control).text || labelForGroup(items[0]) || labelFor(control);
           mark(control, RADIO_GROUP_ATTRIBUTE, '1');
+          ariaGroups.add(control);
           fields.push({
             id: fieldId(control),
             label,
@@ -1116,6 +1391,33 @@
             options: items.map(itemText).filter(Boolean),
             hidden: !isShown(control),
             disabled: control.getAttribute('aria-disabled') === 'true',
+          });
+        }
+        continue;
+      }
+      // The hidden radios of a group read above are that group's, not a second question.
+      if (tag === 'INPUT' && type === 'radio' && ariaGroups.size && ariaGroups.has(control.closest('[role="radiogroup"]'))) continue;
+      // Choices marked role="radio" with no role="radiogroup" around them (2026-11-29: a role="group", a
+      // fieldset or a plain box holds them, "Work arrangement: Remote / Hybrid / On-site"): one question,
+      // answered like a styled radio group, held by the nearest box with two or more of them.
+      if (tag !== 'INPUT' && control.getAttribute('role') === 'radio' && !control.closest('[role="radiogroup"]') && !closestAcross(control, PAGE_PARTS)) {
+        let holder = null;
+        for (let node = control.parentElement, depth = 0; node && depth < 4 && !holder; node = node.parentElement, depth += 1) {
+          if (node.querySelectorAll('[role="radio"]').length >= 2) holder = node;
+        }
+        if (holder && !ariaGroups.has(holder) && !holder.closest(`[${RADIO_GROUP_ATTRIBUTE}="press"]`)) {
+          const items = [...holder.querySelectorAll('[role="radio"]')];
+          const label = declaredGroupName(holder).text || labelForGroup(control) || labelFor(holder);
+          mark(holder, RADIO_GROUP_ATTRIBUTE, '1');
+          ariaGroups.add(holder);
+          fields.push({
+            id: fieldId(holder),
+            label,
+            kind: 'radio',
+            required: holder.getAttribute('aria-required') === 'true' || isRequired(holder, label) || isRequired(control, label),
+            options: items.map(itemText).filter(Boolean),
+            hidden: !items.some((item) => isShown(item)),
+            disabled: items.every((item) => item.getAttribute('aria-disabled') === 'true'),
           });
         }
         continue;
@@ -1175,7 +1477,12 @@
       // A typed list: role="combobox" (also on type="search" boxes), or a box that says it suggests
       // from a list (aria-autocomplete, aria-haspopup="listbox") without that role.
       const isCombobox = isTypedList(control);
-      if (tag === 'INPUT' && ['hidden', 'submit', 'button', 'image', 'reset', 'search', 'password'].includes(type) && !isCombobox) continue;
+      // A search box inside the form is a question too (2026-11-29: "Which university did you attend?"
+      // typed into a type="search" box was never read). The site's own search stays out: one outside any
+      // form, in role="search", <search>, the header, navigation or footer, or a list's own filter box.
+      const siteSearch = type === 'search' && (!insideForm(control) || Boolean(closestAcross(control, PAGE_PARTS))
+        || Boolean(control.closest('[role="listbox"], [class*="dropdown" i], [class*="popover" i], [class*="popup" i], [class*="select2" i], [class*="chosen" i], .bs-searchbox')));
+      if (tag === 'INPUT' && (['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type) || siteSearch) && !isCombobox) continue;
       if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && !isCombobox) continue;
       // No text names this box for sure: its name attribute is only a hint ("first_name"), and the
       // question is marked unresolved, so it is never answered as if it were another question.
@@ -1213,7 +1520,9 @@
       if (type === 'file' && control.getRootNode?.()?.host?.querySelector?.('input[type="file"]')) continue;
       // A slider's own "edit number" box (Teamtailor) is the same question as the slider: read once.
       if (type === 'number' && !labelFor(control) && control.closest('[data-controller*="range"]')?.querySelector('input[type="range"]')) continue;
-      const nameless = type === 'checkbox' ? namelessGroup(control) : null;
+      // (Radios without a name too, 2026-11-29: each was a "text" question named by its option and read
+      // as answered, its value being "on"; now one question per holder, see namelessRadios.)
+      const nameless = type === 'checkbox' ? namelessGroup(control) : type === 'radio' && !control.name ? namelessRadios(control) : null;
       if ((type === 'radio' || type === 'checkbox') && (control.name || nameless)) {
         const key = nameless ? `${type}:nameless:${groupKeyOf(nameless)}` : `${type}:${control.name}`;
         const option = choiceText(control);
@@ -1238,7 +1547,10 @@
       }
       // A text box that only shows an upload's file name (SoftServe's "Attach Resume/CV" beside its
       // file input) is the upload's, not a question of its own.
+      // (Only a box nobody types into, or one showing a file's name, 2026-11-29: "Full name as it appears
+      // on your CV *" and "Resume headline" in a section with the upload were dropped.)
       if (tag === 'INPUT' && type !== 'file' && /attach|upload|r[eé]sum[eé]|\bcv\b/i.test(label)
+        && (control.readOnly || control.disabled || SHOWN_FILE_NAME.test(String(control.value || '')))
         && deepQuery(blockQuestion(control).block || control.parentElement || document.body, 'input[type="file"]').length) continue;
       // A styled upload's input has no useful label of its own ("Attach"); its question names it.
       const blockLabel = type === 'file' ? blockQuestion(control).text : '';
@@ -1270,6 +1582,9 @@
         ...(control.readOnly && readOnlyPicker(control) ? { readOnlyPicker: true } : {}),
         // The browser's own month, week and time boxes take one exact format.
         ...(['month', 'week', 'time', 'datetime-local'].includes(type) ? { nativeType: type } : {}),
+        // A text box that searches a list (a city box with map suggestions): its answer is chosen from
+        // the list, so a city is searched with its country ("Cluj-Napoca, Romania", 2026-11-29).
+        ...(tag === 'INPUT' && !isCombobox && suggestsFromList(control) ? { suggest: true } : {}),
         ...(labelUnresolved ? { labelUnresolved: true } : {}),
         // Named only by its placeholder ("Your city"): usable, but the question text is less sure.
         ...(named && type !== 'file' && cleanText(control.placeholder) === named ? { labelConfidence: 'low' } : {}),
@@ -1366,6 +1681,18 @@
       field.required = field.required || isRequired(control, field.label);
     }
     markOtherLinks(fields);
+    // The same words asked more than once on the page (2026-11-29: two language rows "Language" /
+    // "Level", a reference's "Phone"): from the second on, each question says which one it is
+    // ("Language (2)"), so no record, list or check takes one for the other. The first keeps the page's
+    // words; repeatOf keeps them for the second on.
+    const repeats = new Map();
+    for (const field of fields) {
+      if (field.hidden || field.kind === 'file' || !hasWords(field.label)) continue;
+      const key = `${field.kind}|${cleanText(field.label).toLowerCase()}`;
+      const count = (repeats.get(key) || 0) + 1;
+      repeats.set(key, count);
+      if (count > 1) Object.assign(field, { repeatOf: field.label, label: `${field.label} (${count})` });
+    }
     return fields;
   }
 
@@ -1423,13 +1750,19 @@
     const prefixed = prefixLabel(control);
     if (prefixed) return textOf(prefixed);
     const group = control.closest('[role="radiogroup"], [role="group"]');
+    // (Every id it names, 2026-11-29: "a1 a2" was looked up as one id and found nothing.)
     if (group?.getAttribute('aria-labelledby')) {
-      const text = textOf(group.getRootNode().getElementById?.(group.getAttribute('aria-labelledby')));
+      const root = group.getRootNode();
+      const text = cleanText(group.getAttribute('aria-labelledby').split(/\s+/).filter(Boolean)
+        .map((id) => root.getElementById?.(id)).filter((node) => node && !node.contains(control)).map(textOf).join(' '));
       if (text) return text;
     }
     if (group?.getAttribute('aria-label')) return cleanText(group.getAttribute('aria-label'));
+    // The text before the group, never another option of it (2026-11-29: the first option's neighbour,
+    // "No" or "Night", became the question).
+    const CHOICE = '[role="radio"], [role="option"], [role="checkbox"], [role="switch"], input, select, textarea';
     for (let node = control.parentElement, depth = 0; node && depth < 6; node = node.parentElement, depth += 1) {
-      const heading = [...node.children].find((child) => !child.contains(control) && textOf(child) && !child.querySelector('input'));
+      const heading = [...node.children].find((child) => !child.contains(control) && textOf(child) && !child.matches(CHOICE) && !child.querySelector(CHOICE));
       if (heading) return textOf(heading).slice(0, 300);
     }
     return '';
@@ -1769,10 +2102,28 @@
     return groupKeys.get(holder);
   }
 
+  /**
+   * Radios without a name that share one question (2026-11-29: React forms bind radios by state and give
+   * them no name; each became a "text" question named by its option and read as answered, its value
+   * being "on"): the nearest box holding two or more of them; a lone one is its own group.
+   */
+  function namelessRadios(control) {
+    if (control.type !== 'radio' || control.name) return null;
+    for (let node = control.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth += 1) {
+      if ([...node.querySelectorAll('input[type="radio"]')].filter((radio) => !radio.name).length >= 2) return node;
+    }
+    return control;
+  }
+
   function controlsOfGroup(first) {
     const holder = namelessGroup(first);
     if (holder) return [...holder.querySelectorAll('input[type="checkbox"]')];
     if (first.type === 'checkbox' && !first.name) return [first];
+    // Nameless radios: the ones of their own box, never every nameless radio of the page (2026-11-29).
+    if (first.type === 'radio' && !first.name) {
+      const radios = namelessRadios(first);
+      return radios === first ? [first] : [...radios.querySelectorAll('input[type="radio"]')].filter((radio) => !radio.name);
+    }
     const root = first.getRootNode();
     const local = [...root.querySelectorAll(`input[type="${first.type}"][name="${CSS.escape(first.name)}"]`)];
     // Page components keep each option in its own shadow root: the group spans them.
@@ -1798,7 +2149,7 @@
   }
 
   /** Fills one field; returns { ok, value } with what the field holds afterwards. */
-  async function fillField(id, value, file = null, guard = null) {
+  async function fillField(id, value, file = null, guard = null, { quick = false } = {}) {
     if (managerEditedSince({ ...guard, id })) return { preserved: true };
     const element = findField(id);
     if (!element) return { ok: false, error: 'The field is no longer on the page.' };
@@ -1821,7 +2172,8 @@
       const marked = item.tagName === 'BUTTON' && !item.hasAttribute('aria-pressed') && String(item.className) !== before;
       return { ok: isChosen(item) || marked, value: itemText(item) };
     }
-    if (element.tagName !== 'INPUT' && element.getAttribute('role') === 'checkbox') {
+    // (A switch too, 2026-11-29: Radix's <button role="switch">, set by a click like a styled tick box.)
+    if (element.tagName !== 'INPUT' && ['checkbox', 'switch'].includes(element.getAttribute('role'))) {
       if ((element.getAttribute('aria-checked') === 'true') !== Boolean(value)) element.click();
       await new Promise((resolve) => setTimeout(resolve, 150));
       return { ok: (element.getAttribute('aria-checked') === 'true') === Boolean(value), value: element.getAttribute('aria-checked') === 'true' };
@@ -1921,18 +2273,35 @@
     element.focus();
     setNativeValue(element, typed);
     let suggestion = null;
-    for (let waited = 0; waited < (mayList ? 700 : 100); waited += mayList ? 50 : 100) {
+    // Filled with others at once (fillAndInspectMany, 2026-11-29): a box that says nothing of a list is
+    // not waited for one by one; the batch waits once for all of them.
+    const waitFor = mayList ? 700 : quick ? 0 : 100;
+    for (let waited = 0; waited < waitFor; waited += mayList ? 50 : 100) {
       await new Promise((resolve) => setTimeout(resolve, mayList ? 50 : 100));
       suggestion = mayList ? pickSuggestion(element, typed) : null;
       if (suggestion) break;
     }
     if (managerEditedSince({ ...guard, id })) return { preserved: true };
+    // A box that turned out to search a list ("No Items." or choices under it, none of them this
+    // answer): typed text alone is no answer there (Workday's "Type to Add Skills" kept the text and
+    // the site took nothing). It is marked as a search box, emptied, and filled with real input
+    // (search, Enter, pick) by the worker.
+    // (Only on real evidence, 2026-11-29: suggestions of its own showed, or a box with its own list says it
+    // found nothing. A free-text Company or City box beside a page-wide "no results" message is no search box.)
+    const ownListBox = Boolean(element.getAttribute('aria-autocomplete') || element.getAttribute('role') === 'combobox'
+      || element.getAttribute('aria-controls') || element.getAttribute('aria-owns') || element.hasAttribute('list'));
+    if (!suggestion && mayList && (suggestionElements(id).length || (ownListBox && listSaysNothing(id)))) {
+      element.setAttribute(SEARCH_BOX_ATTRIBUTE, '1');
+      setNativeValue(element, '');
+      return { ok: false, suggest: true, error: 'a search box: searched and picked with real input' };
+    }
     if (suggestion) {
       suggestion.click();
       await new Promise((resolve) => setTimeout(resolve, 300));
     }
+    // Left, as a person leaves it: sites that keep a value only on leaving the box (focus-out) take it.
     element.blur();
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!quick || mayList) await new Promise((resolve) => setTimeout(resolve, 100));
     // Sites reformat numbers: "5000" shows as "5,000", and a country picker keeps "600 100 200" of "+48 600 100 200".
     const digits = (text) => String(text).replace(/\D/g, '');
     const reformatted = digits(element.value).length >= 4 && digits(String(value)).endsWith(digits(element.value));
@@ -2110,11 +2479,17 @@
       // code it cannot be switched from, keeps the whole number.
       const coded = separateCodeField(element);
       if (!coded) return value;
-      let code = coded.code || (/(^|\.)myworkday(jobs|site)\.com$/i.test(location.hostname) ? separateCallingCode(element) : '');
+      let code = coded.code || separateCallingCode(element) || '';
       // A typed code box still empty (filled after this box, as a search list is): QTS puts the
       // number's own code there, so the number goes without it.
       if (!code && coded.node.tagName === 'INPUT' && !coded.node.readOnly && !coded.node.disabled
         && !String(coded.node.value || '').trim()) code = numberCallingCode(digits);
+      // A code question still on ANOTHER code (the site's default, "United States of America (+1)"):
+      // QTS puts it on the number's own code (its own question, from the profile), so the number goes
+      // without its code (2026-11-29: "+40 252233356" stayed whole and Workday said "Enter a valid
+      // format for Phone Number" once the code was Romania (+40)). A real <select> is switched below.
+      const own = numberCallingCode(digits);
+      if (own && code && code !== own && coded.node.tagName !== 'SELECT') code = own;
       if (coded.node.tagName === 'SELECT' && !(code && digits.startsWith(code))) {
         const wanted = best([...coded.node.options].map(optionText));
         const option = wanted && [...coded.node.options].find((entry) => optionText(entry) === wanted);
@@ -2539,15 +2914,60 @@
    * autocomplete. It gets the service worker's real input (Chrome's own), never simulated typing.
    */
   const SUGGEST_HINT = /(autocomplete|auto-complete|typeahead|type-ahead|suggest|places|pac-target|location-input|tag-?input|tagsinput|select2-search|chosen-search)/i;
-  function suggestionBox(id) {
+  // A box that searches a list or adds a tag only when Enter is pressed (2026-11-29): Workday's "Type to
+  // Add Skills" (data-automation-id "searchBox"), "Press Enter to add", "Type and hit enter".
+  const ENTER_HINT = /\b(type to (add|search|select)|press enter|hit enter|enter to (add|search|select|confirm)|type and (press|hit) enter)\b/i;
+  const SEARCH_AUTOMATION = /searchBox|multiselectInput|typeahead|autocomplete|promptSearch/i;
+  // A box seen to behave as a search (a list or "No Items" appeared when text went in): one from then on.
+  const SEARCH_BOX_ATTRIBUTE = 'data-qts-search-box';
+  function enterHint(id) {
     const element = findField(id);
+    if (!element || element.tagName !== 'INPUT') return false;
+    const words = cleanText(`${element.placeholder || ''} ${element.getAttribute('aria-label') || ''} ${labelFor(element) || ''} ${element.getAttribute('aria-description') || ''}`);
+    return ENTER_HINT.test(words) || SEARCH_AUTOMATION.test(element.getAttribute('data-automation-id') || '');
+  }
+  function suggestionBox(id) {
+    return suggestsFromList(findField(id));
+  }
+  /** Whether a text box searches a list as it is typed into (Google Places, a skills or school search). */
+  function suggestsFromList(element) {
     if (!element || element.tagName !== 'INPUT' || element.readOnly || element.disabled) return false;
     const type = (element.getAttribute('type') || 'text').toLowerCase();
     if (!['text', 'search', ''].includes(type)) return false;
+    if (element.hasAttribute(SEARCH_BOX_ATTRIBUTE)) return true;
+    const words = cleanText(`${element.placeholder || ''} ${element.getAttribute('aria-label') || ''} ${labelFor(element) || ''} ${element.getAttribute('aria-description') || ''}`);
+    if (ENTER_HINT.test(words) || SEARCH_AUTOMATION.test(element.getAttribute('data-automation-id') || '')) return true;
     if (isTypedList(element) || element.hasAttribute('list')) return true;
     const hints = [element.className, element.id, element.name, element.getAttribute('data-role'), element.getAttribute('data-type'), element.parentElement?.className]
       .map((value) => String(value || '')).join(' ');
     return SUGGEST_HINT.test(hints);
+  }
+
+  /**
+   * Enter pressed in a search or tag box must never send the form (2026-11-29): a one-line box in a
+   * form with a submit button submits it on Enter (the browser's "implicit submission"). For ms
+   * milliseconds the form's submit, and the click a browser makes on its default button (detail 0, never
+   * a real mouse click), are stopped before the page sees them. The box's own Enter (search, add a tag)
+   * still works.
+   */
+  function guardImplicitSubmit(ms = 900) {
+    const until = Date.now() + ms;
+    const stop = (event) => {
+      if (Date.now() > until) return;
+      if (event.type === 'submit') { event.preventDefault(); event.stopImmediatePropagation(); return; }
+      if (event.detail !== 0) return;
+      const button = event.target?.closest?.('button, input[type="submit"], input[type="image"]');
+      if (!button) return;
+      const type = (button.getAttribute('type') || (button.tagName === 'BUTTON' ? 'submit' : '')).toLowerCase();
+      if (type === 'submit' || type === 'image') { event.preventDefault(); event.stopImmediatePropagation(); }
+    };
+    window.addEventListener('submit', stop, true);
+    window.addEventListener('click', stop, true);
+    setTimeout(() => {
+      window.removeEventListener('submit', stop, true);
+      window.removeEventListener('click', stop, true);
+    }, ms + 100);
+    return true;
   }
 
   /** The suggestions this box shows now (its own list, or ones that appeared since markShownChoices). */
@@ -2567,6 +2987,8 @@
       || /(^|\s)[\w-]*select__list-item-container(\s|$)/i.test(entry.className || '')
       // SmartRecruiters' city search: <div class="c-spl-autocomplete-default-option">.
       || /(^|\s)[\w-]*autocomplete[\w-]*-option(\s|$)/i.test(entry.className || '')
+      // Workday's search results (after Enter): <div data-automation-id="promptOption">.
+      || entry.getAttribute('data-automation-id') === 'promptOption'
     )).filter((entry) => (ownList ? ownList.contains(entry) : !entry.hasAttribute(SEEN_ATTRIBUTE)))
       .filter((entry) => answerable(itemText(entry)));
   }
@@ -2704,6 +3126,8 @@
     if (managerEditedSince({ ...field, id })) return { result: { preserved: true } };
     if (value != null && typeof value !== 'boolean' && suggestionBox(id)) return { suggest: true };
     const result = await fillField(id, value, null, field);
+    // Turned out to be a search box while typing: the worker searches and picks with real input.
+    if (result?.suggest) return { suggest: true };
     if (!result?.ok) return { result };
     // About the time the next trip used to take: a site that checks on change has shown its message.
     await sleep(60);
@@ -2725,7 +3149,9 @@
         if (onlyEmpty && !isUnanswered(entry)) { out[id] = { skipped: true }; continue; }
         if (managerEditedSince(entry)) { out[id] = { result: { preserved: true } }; continue; }
         if (value != null && typeof value !== 'boolean' && suggestionBox(id)) { out[id] = { suggest: true }; continue; }
-        out[id] = { result: await fillField(id, value, null, field) };
+        // quick: no wait per box; the one wait below covers them all.
+        const result = await fillField(id, value, null, field, { quick: true });
+        out[id] = result?.suggest ? { suggest: true } : { result };
       } catch (error) {
         out[id] = { error: String(error?.message || error).slice(0, 160) };
       }
@@ -2744,7 +3170,9 @@
   // A watcher on the form (2026-11-29): from the moment QTS read the questions, it counts questions that
   // appear or go, so after filling QTS knows without reading the whole page again whether anything new
   // showed up ("If yes, explain…"). QTS's own panels are never counted.
-  const WATCHED_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [role="radiogroup"], [role="listbox"]';
+  // (Also dropdown buttons, 2026-11-29: Workday's "Select One" questions are buttons; a Languages entry
+  // added by a fill brings "Language" and "Overall" as buttons only, and they were never read.)
+  const WATCHED_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [role="radiogroup"], [role="listbox"], [role="radio"], [role="checkbox"], [role="switch"], [contenteditable="true"], button[aria-haspopup], [role="button"][aria-haspopup]';
   let formWatch = null;
   function watchForm() {
     formWatch?.observer.disconnect();
@@ -2785,7 +3213,43 @@
       .filter((node) => errorMarked(node) && isShown(node) && !node.contains(element) && textOf(node) && textOf(node).length < 300)
       .map(textOf)[0];
     if (message) return message;
-    return element.getAttribute('aria-invalid') === 'true' ? 'The site marks this answer as invalid.' : '';
+    // The marks CSS-in-JS sites use (2026-11-29: Workday's data-automation-id="errorMessage" with
+    // generated classes was never read): looked for in the field's own box only, never another
+    // question's, and only when the block shows such a mark at all.
+    if (block?.querySelector?.('[data-automation-id*="error" i], [id*="error" i]')) {
+      const own = ownQuestionBox(element);
+      const marked = own !== element ? blockError(own) : '';
+      if (marked) return marked;
+    }
+    // The error the box points to itself: aria-errormessage while it is marked invalid, or an error in
+    // its aria-describedby ("This field is required").
+    const root = element.getRootNode();
+    const invalid = element.getAttribute('aria-invalid') === 'true';
+    for (const [attribute, always] of [['aria-errormessage', invalid], ['aria-describedby', false]]) {
+      for (const ref of String(element.getAttribute(attribute) || '').split(/\s+/).filter(Boolean)) {
+        const node = root.getElementById?.(ref) || document.getElementById(ref);
+        const text = node && isShown(node) ? textOf(node) : '';
+        if (text && text.length < 300 && (always || ERROR_START.test(text) || DESCRIBED_ERROR.test(text))) return text;
+      }
+    }
+    return invalid ? 'The site marks this answer as invalid.' : '';
+  }
+
+  // An error a box's own description says (2026-11-29); help that only asks or explains ("Please enter
+  // your name", "Must be a valid email") is none, since it is shown all the time.
+  const DESCRIBED_ERROR = /\b(is required|is mandatory|cannot be (empty|blank)|is (not valid|invalid)|invalid (format|value|email|phone|date|number))\b/i;
+
+  /** A field's own box: the largest one around it that holds no other question (2026-11-29). */
+  function ownQuestionBox(element) {
+    const group = element.tagName === 'INPUT' && ['radio', 'checkbox'].includes(element.type) ? new Set(controlsOfGroup(element)) : null;
+    let own = element;
+    for (let node = element.parentElement, depth = 0; node && depth < 6 && node !== document.body; node = node.parentElement, depth += 1) {
+      const other = [...node.querySelectorAll(`${FIELD_CONTROLS}, button[aria-haspopup], [role="button"][aria-haspopup]`)]
+        .some((control) => control !== element && !element.contains(control) && !control.contains(element) && !group?.has(control) && control.type !== 'hidden' && isShown(control));
+      if (other) break;
+      own = node;
+    }
+    return own;
   }
 
   // For real clicks (the service worker's debugger input), which some dropdowns require: Greenhouse's
@@ -3021,7 +3485,8 @@
     if (element.hasAttribute(RADIO_GROUP_ATTRIBUTE)) {
       return groupItems(element).find((entry) => itemText(entry).toLowerCase() === wanted) || null;
     }
-    const control = element.name ? controlsOfGroup(element).find((entry) => choiceText(entry).toLowerCase() === wanted) : null;
+    // (A radio without a name too, 2026-11-29: its own box's radios.)
+    const control = element.name || element.type === 'radio' ? controlsOfGroup(element).find((entry) => choiceText(entry).toLowerCase() === wanted) : null;
     if (!control) return null;
     // The label is what a person clicks; a styled radio hides the input itself.
     return control.closest('label') || (control.id && control.getRootNode().querySelector?.(`label[for="${CSS.escape(control.id)}"]`)) || control;
@@ -3044,11 +3509,60 @@
   }
 
   const PLACEHOLDER = new RegExp(String.raw`^(|-+|–|—|-+\s*none\s*-+|–?\s*select\s*–?|(${PLACEHOLDER_WORDS}).*)$`, 'i');
+  // A placeholder in its frame (2026-11-29): "-- Select --", "[Select]", "— Please choose —", "(none)",
+  // or nothing but dashes, dots, stars and arrows ("▼", "...").
+  const PLACEHOLDER_FRAME = /^[\s\-–—_*.…\[\](){}<>«»▼▾⌄↓:|]+|[\s\-–—_*.…\[\](){}<>«»▼▾⌄↓:|]+$/g;
+  /** Whether a shown text is a placeholder, not an answer. */
+  function placeholderLike(text) {
+    const raw = cleanText(text);
+    if (PLACEHOLDER.test(raw)) return true;
+    if (raw.length > 60) return false;
+    const inner = raw.replace(PLACEHOLDER_FRAME, '');
+    return !inner || PLACEHOLDER.test(inner) || (inner !== raw && /^none$/i.test(inner));
+  }
+
+  /**
+   * Whether a native select shows its placeholder (2026-11-29): no value, a choice nobody can pick (a
+   * disabled or hidden "Choose…"), a first option kept as a sentinel ("-1", "null"), or placeholder
+   * words ("Selectați", "-- Select --").
+   */
+  function selectShowsPlaceholder(select) {
+    const option = select.selectedOptions?.[0];
+    return !select.value || !option || option.disabled || option.hidden
+      || (option.index === 0 && /^(-1|null|select|undefined)$/i.test(String(option.value).trim()))
+      || placeholderLike(optionText(option));
+  }
+
+  /**
+   * What a list widget itself says about showing its placeholder, before any words are read
+   * (2026-11-29): true (Radix's data-placeholder, an aria-placeholder shown, the hidden native select or
+   * MUI's value box it keeps beside its button left empty), false (that select or box holds a choice),
+   * null (the widget does not say).
+   */
+  function placeholderShownBy(element) {
+    if (element.tagName === 'SELECT') return null;
+    const shown = textOf(element);
+    const marked = element.getAttribute('data-placeholder');
+    if (marked !== null && (marked === '' || cleanText(marked) === shown)) return true;
+    const aria = cleanText(element.getAttribute('aria-placeholder') || '');
+    if (aria && aria === shown) return true;
+    for (let node = element.parentElement, depth = 0; node && depth < 2; node = node.parentElement, depth += 1) {
+      const native = node.querySelector('input[class*="nativeInput" i]');
+      if (native) return !String(native.value || '').trim();
+      const selects = [...node.querySelectorAll('select')].filter((select) => !isShown(select));
+      // (Only a select that is this widget's: no other list in the same box.)
+      if (selects.length === 1 && !deepQuery(node, 'button[aria-haspopup], [role="combobox"], select').some((other) => other !== element && other !== selects[0]
+        && !element.contains(other) && !other.contains(element) && isShown(other))) return selectShowsPlaceholder(selects[0]);
+    }
+    return null;
+  }
 
   /** Whether a scanned field still has no answer, whatever kind it is. */
   function isUnanswered(field) {
     const element = findField(field.id);
-    if (!element) return false;
+    // (A question QTS no longer finds is not answered, 2026-11-29: the site redrew it or the page moved
+    // on; read as answered, it dropped out of the panel's open list and "Needs you".)
+    if (!element) return true;
     // A date in parts is answered only when every part shows a number ("MM/2016" is not).
     if (datePartOf(element)) return !dateComplete(element);
     if (element.hasAttribute(RADIO_GROUP_ATTRIBUTE)) return !groupItems(element).some(isChosen);
@@ -3057,29 +3571,50 @@
     if (isEditorHost(element)) return !textOf(element);
     // A slider still at its lowest value (Teamtailor's "How many years…?" starts at 0): not answered yet.
     if (element.tagName === 'INPUT' && element.type === 'range') return String(element.value) === String(element.min || 0) && !element.hasAttribute('data-qts-range-set');
-    if (field.kind === 'select') return !element.value || PLACEHOLDER.test(optionText(element.selectedOptions?.[0] || {}));
+    if (field.kind === 'select') return element.tagName === 'SELECT' ? selectShowsPlaceholder(element) : !element.value;
     if (field.kind === 'menu' || field.kind === 'combobox') {
+      // (The widget's own signs first, then its words, frames and other languages too, 2026-11-29.)
+      const structural = placeholderShownBy(element);
+      if (structural !== null) return structural;
       const shown = shownValue(field.id).replace(/[×✕]/g, '').trim();
-      return PLACEHOLDER.test(shown);
+      return placeholderLike(shown);
     }
-    return !String(element.value || '').trim() || onlyDialCode(element, field.label);
+    // (Only an input mask is no answer either, 2026-11-29: "__/__/____", "(___) ___-____", nor the box's
+    // own format written into it, "DD/MM/YYYY".)
+    const value = String(element.value || '').trim();
+    return !value || onlyDialCode(element, field.label) || !/[\p{L}\p{N}]/u.test(value)
+      || (DATE_FORMAT.test(value) && value === cleanText(element.placeholder || ''));
   }
 
-  // An upload the site took: the box still holds the file, or the site shows it as attached (its
-  // name, "Remove file", "Success") in the upload's own block (Greenhouse moves the file out of the box).
-  const ATTACHED = /\.(pdf|docx?|rtf|txt|odt)\b|remove file|replace file|success|uploaded|attached/i;
+  // An upload the site took: the box still holds the file, or the site shows it as attached in the
+  // upload's own area (Greenhouse moves the file out of the box). Real evidence only (2026-11-29): the
+  // file's name, a control that removes or replaces it, or a short status of its own ("Uploaded",
+  // "Upload successful"). An instruction line ("Accepted file types: .pdf, .doc", "Files must be
+  // uploaded in PDF format") is none: an empty upload counted as attached.
+  const ATTACHED_STATUS = /^[✓✔]?\s*(uploaded|attached|upload(ed)? (complete|completed|successful(ly)?|succeeded)|successfully (uploaded|attached)|file (uploaded|attached)|success)[.!]?$/i;
+  const ATTACHED_ACTION = /\b(remove|replace|delete|change) (the )?(file|attachment|document|r[eé]sum[eé]|cv)\b/i;
   function uploadAccepted(id) {
     const element = findField(id);
     if (!element) return false;
     const inner = componentFileBox(element);
     if (element.files?.length || inner?.files?.length) return true;
-    if (inner && ATTACHED.test(cleanText(shadowRootOf(element.parentElement)?.textContent || ''))) return true;
-    const { block } = blockQuestion(element);
-    if (ATTACHED.test(textOf(block || element.parentElement))) return true;
+    const evidence = (scope) => {
+      if (!scope) return false;
+      const text = textOf(scope);
+      if (SHOWN_FILE_NAME.test(text) || ATTACHED_ACTION.test(text) || removeControls(scope, element).length) return true;
+      return deepQuery(scope, '*').some((node) => !node.children.length && isShown(node) && ATTACHED_STATUS.test(textOf(node)));
+    };
+    if (inner) {
+      const words = cleanText(shadowRootOf(element.parentElement)?.textContent || '');
+      if (SHOWN_FILE_NAME.test(words) || ATTACHED_ACTION.test(words)) return true;
+    }
+    if (fileNameBox(element) || evidence(uploadScope(element))) return true;
     // An input kept in a hidden box (Teamtailor): the visible upload area around it shows the file.
+    // (Never past a box holding another question, whose words may name another file.)
     for (let node = element.parentElement, up = 0; node && node !== document.body && up < 6; node = node.parentElement, up += 1) {
       if (node.querySelectorAll('input[type="file"]').length > 1) break;
-      if (isShown(node) && ATTACHED.test(textOf(node))) return true;
+      if (deepQuery(node, 'input:not([type="file"]):not([type="hidden"]), select, textarea').some(isShown)) break;
+      if (isShown(node) && evidence(node)) return true;
     }
     return false;
   }
@@ -3091,12 +3626,17 @@
    * Nothing is filled or clicked.
    */
   function auditForm() {
-    const values = new Map(currentAnswers().map((entry) => [entry.id, entry.value]));
+    // One read of the page's questions for the whole look (2026-11-29: it read them three times).
+    const scanned = scanForm();
+    const values = new Map(currentAnswers(scanned).map((entry) => [entry.id, entry.value]));
     // Hidden boxes too: a site hides its file inputs and a list's input once a choice is made; only
     // shown ones count as new questions (shown).
-    const fields = scanForm().filter((field) => !field.disabled || field.kind === 'file').map((field) => {
+    const fields = scanned.filter((field) => !field.disabled || field.kind === 'file').map((field) => {
+      const answered = field.kind === 'file' ? uploadAccepted(field.id) : !isUnanswered(field);
       // A list drawn by the page (React Select) shows its choice next to its input, not in it.
-      const value = ['combobox', 'menu'].includes(field.kind) ? shownValue(field.id).replace(/[×✕]/g, '').trim() || values.get(field.id) : values.get(field.id);
+      // (No answer shows no value, 2026-11-29: never its placeholder, "Select One".)
+      const value = !answered && field.kind !== 'file' ? ''
+        : ['combobox', 'menu'].includes(field.kind) ? shownValue(field.id).replace(/[×✕]/g, '').trim() || values.get(field.id) : values.get(field.id);
       return {
         id: field.id,
         label: field.label,
@@ -3104,14 +3644,15 @@
         shown: !field.hidden,
         required: Boolean(field.required),
         labelUnresolved: Boolean(field.labelUnresolved),
-        answered: field.kind === 'file' ? uploadAccepted(field.id) : !isUnanswered(field),
+        answered,
         value: String(Array.isArray(value) ? value.join(', ') : value ?? ''),
         issue: fieldIssue(field.id),
       };
     });
     // File names the page shows as attached (a site that removes its file box after an upload).
     const fileNames = [...new Set(String(document.body?.innerText || '').match(/[\w .()'-]{1,80}\.(pdf|docx?|rtf|txt|odt)\b/gi) || [])].map((name) => name.trim()).slice(0, 10);
-    return { fields, fileNames, errors: fieldErrors(), unread: unreadRequired(), frames: unreadableFrames(), gate: pageGate(), blockers: detectBlockers() };
+    const audit = questionAudit(scanned);
+    return { fields, fileNames, errors: fieldErrors(), unread: audit.unread, unreadAnswered: audit.answered, frames: unreadableFrames(), gate: pageGate(), blockers: detectBlockers() };
   }
 
   /**
@@ -3120,8 +3661,55 @@
    * page shows come with it, so a refused Next is seen too.
    */
   function stepShape() {
-    const labels = scanForm().filter((field) => !field.hidden && field.kind !== 'file' && field.label).map((field) => String(field.label).trim().slice(0, 80));
-    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10) };
+    // (scanForAssist marks the site's own search, newsletter and sign-in boxes, which are no step's questions.)
+    const labels = scanForAssist().filter((field) => !field.hidden && field.kind !== 'file' && field.label && !field.unrelated && !field.account).map((field) => String(field.label).trim().slice(0, 80));
+    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10), stepName: stepNameNow() };
+  }
+
+  /**
+   * The step's own name where the site shows one (2026-11-29): the current item of its progress bar
+   * (aria-current="step", Workday's progressBarActiveStep: "My Information", "Application Questions").
+   * Two steps with different names are different steps, however alike their questions are.
+   */
+  function stepNameNow() {
+    const current = deepQuery(document, '[data-automation-id="progressBarActiveStep"], [aria-current="step"]')
+      .find((node) => isShown(node) && !QTS_UI_HOSTS.some((name) => node.closest?.(`[${name}]`)));
+    return current ? cleanText(textOf(current)).slice(0, 80) : '';
+  }
+
+  /**
+   * Whether the page shows it is still loading (2026-11-29): something marked busy, an indefinite
+   * progress bar or spinner, Workday's loading marks. A form's own "Step 2 of 5" bar (a progress bar with
+   * a value) is no loading. QTS's own panels never count.
+   */
+  function pageLoading() {
+    const ours = (node) => QTS_UI_HOSTS.some((name) => node.closest?.(`[${name}]`));
+    return deepQuery(document.body || document, '[aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), [data-automation-id*="loading" i], [class*="spinner" i], [class*="loading" i]')
+      .some((node) => {
+        if (ours(node) || !isShown(node) || node === document.body || node === document.documentElement) return false;
+        // (Not a form control, e.g. a "ui-spinner" number box, nor a wrapper over most of the page, 2026-11-29.)
+        if (node.matches('input, select, textarea, button') || node.querySelector('input:not([type="hidden"]), select, textarea')) return false;
+        const box = node.getBoundingClientRect();
+        if (box.width < 8 || (box.width * box.height > 0.5 * innerWidth * innerHeight)) return false;
+        return !/\b(complete|step \d)/i.test(cleanText(node.getAttribute('aria-label') || ''));
+      });
+  }
+
+  /**
+   * A new step read only once it has finished drawing (2026-11-29: Workday draws a step in parts, and
+   * the questions that came last were never filled): the page unchanged for quietMs and showing nothing
+   * loading, at most maxMs. Resolves true when ready, false when the time ran out.
+   */
+  async function stepReady({ quietMs = 500, maxMs = 5000 } = {}) {
+    const started = Date.now();
+    while (Date.now() - started < maxMs) {
+      const left = maxMs - (Date.now() - started);
+      const quiet = await settled({ quietMs, maxMs: Math.max(quietMs + 50, Math.min(left, 2000)) });
+      if (quiet && !pageLoading()) return true;
+      if (!quiet && Date.now() - started >= maxMs) break;
+      await sleep(150);
+    }
+    return false;
   }
 
   /**
@@ -3137,7 +3725,9 @@
     for (const element of allElements()) {
       if (element.matches(INTERACTIVE)) boxes += 1;
       if (element.getAttribute('aria-invalid') === 'true') invalid += 1;
-      else if (element.getAttribute('role') === 'alert' || /(^|\s|-)error(-message)?($|\s|-)/i.test(typeof element.className === 'string' ? element.className : '')) {
+      else if (element.getAttribute('role') === 'alert' || /(^|\s|-)error(-message)?($|\s|-)/i.test(typeof element.className === 'string' ? element.className : '')
+        // (And Workday's own error marks, 2026-11-29: its red outlines after Save and Continue changed nothing here.)
+        || /error/i.test(element.getAttribute('data-automation-id') || '')) {
         alerts += `${(element.textContent || '').trim().slice(0, 120)}|`;
       }
     }
@@ -3157,14 +3747,26 @@
       .map((field) => ({ id: field.id, label: field.label }));
   }
 
-  // ---- The safety net: required questions read the way a person reads them ----
+  // ---- The safety net: questions read the way a person reads them (the coverage audit) ----
 
   // A question shown as required: "Name *", "Email (required)", or a heading styled required (Ashby).
-  const REQUIRED_MARK = /[*✱]\s*$|\(required\)\s*$/i;
+  // (2026-11-29: also "City *:", a leading "* Name", "Phone (mandatory)", "Geburtsdatum (Pflichtfeld)",
+  // "Email - Required", "Email Required".)
+  const REQUIRED_MARK = new RegExp(String.raw`[*✱]\s*[:：]?\s*$|^\s*[*✱]\s*[^\s*✱]|[(\[]\s*(?:${REQUIRED_WORDS})\s*[)\]]\s*[:：]?\s*$|[-–—·|,]\s*(?:${REQUIRED_WORDS})\s*[:：]?\s*$`, 'i');
+  const requiredMarked = (text) => REQUIRED_MARK.test(text) || (TRAILING_REQUIRED.test(text) && !ASKS_ABOUT_REQUIRED.test(text));
+  /** A question's words without its required mark ("Phone (mandatory)" → "Phone"); '' when no words are left. */
+  function markless(text) {
+    let question = cleanText(String(text || '').replace(/[*✱]/g, ' ').replace(new RegExp(String.raw`[(\[]\s*(?:${REQUIRED_WORDS})\s*[)\]]`, 'gi'), ' '));
+    if (!ASKS_ABOUT_REQUIRED.test(question)) question = cleanText(question.replace(new RegExp(String.raw`(^|\s)[-–—·|,]?\s*(?:${REQUIRED_WORDS})\s*[:：]?\s*$`, 'i'), ' '));
+    question = question.replace(/[\s:：]+$/, '');
+    return /\p{L}{2}/u.test(question) ? question : '';
+  }
   // "* indicates a required field" is a note, not a question.
   const REQUIRED_NOTE = /indicates? (a )?required|required fields?|fields? (marked|with)|are (required|mandatory)|mandatory fields?/i;
+  // (Also sliders, number spinners and role="button" dropdowns, 2026-11-29: a question answered with one
+  // had no block, so the audit never saw it.)
   const INTERACTIVE = 'input:not([type="hidden"]), textarea, select, button, [role="radio"], [role="checkbox"], '
-    + '[role="combobox"], [role="listbox"], [role="switch"], [contenteditable="true"]';
+    + '[role="combobox"], [role="listbox"], [role="switch"], [contenteditable="true"], [role="slider"], [role="spinbutton"], [role="button"][aria-haspopup]';
   const QTS_UI = ['data-qts-apply-review', 'data-qts-page-launcher', 'data-qts-page-toast', 'data-qts-get-jd-ui'];
   const UPLOAD_QUESTION = /resume|résumé|\bcv\b|cover letter|upload|attach|\bfiles?\b|\bdocuments?\b/i;
 
@@ -3176,15 +3778,32 @@
     return false;
   }
 
-  function requiredHeadingText(element) {
-    if (!['LABEL', 'LEGEND', 'SPAN', 'DIV', 'P', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(element.tagName)) return '';
-    const text = textOf(element);
-    if (!text || text.length > 300 || REQUIRED_NOTE.test(text)) return '';
+  // The elements a question's words are written in (2026-11-29: also a table's cells and terms, and
+  // bold text, as older and design-system forms write them).
+  const QUESTION_TAGS = new Set(['LABEL', 'LEGEND', 'SPAN', 'DIV', 'P', 'H2', 'H3', 'H4', 'H5', 'H6', 'DT', 'TH', 'TD', 'STRONG', 'B']);
+
+  function requiredHeadingText(element, text = null) {
+    if (!QUESTION_TAGS.has(element.tagName)) return '';
+    const words = text ?? textOf(element);
+    if (!words || words.length > 300 || REQUIRED_NOTE.test(words)) return '';
     const styledRequired = ['LABEL', 'LEGEND'].includes(element.tagName) && /required/i.test(String(element.className));
-    if (!REQUIRED_MARK.test(text) && !styledRequired) return '';
+    if (!requiredMarked(words) && !styledRequired) return '';
     // A question has words besides its mark.
-    const question = cleanText(text.replace(/[*✱]/g, ' ').replace(/\(required\)/ig, ' '));
-    return /\p{L}{2}/u.test(question) ? question : '';
+    return markless(words);
+  }
+
+  /**
+   * A shown text that asks something without a required mark (2026-11-29, the coverage audit of
+   * optional questions): a label, legend, term or table head, or a text ending with "?" or styled as a
+   * question or label. '' otherwise.
+   */
+  function questionHeadingText(element, text = null) {
+    if (!QUESTION_TAGS.has(element.tagName)) return '';
+    const words = text ?? textOf(element);
+    if (!words || words.length > 300 || REQUIRED_NOTE.test(words) || !hasWords(words)) return '';
+    const styled = `${typeof element.className === 'string' ? element.className : ''} ${element.getAttribute('data-automation-id') || ''}`;
+    const asks = ['LABEL', 'LEGEND', 'DT', 'TH'].includes(element.tagName) || /\?\s*[*✱]?\s*$/.test(words) || /question|label|prompt/i.test(styled);
+    return asks ? markless(words) : '';
   }
 
   // Page components that are controls (<spl-button>, <x-input>…): their real control is in a shadow root.
@@ -3204,82 +3823,258 @@
    * Whether a block shows more than its question and buttons: entries a section already lists
    * ("Experience" with jobs added), which count as answered.
    */
+  // A question's help and hint texts (2026-11-29): no answer, and no entries a section lists.
+  const HELP_NODES = 'p, small, [class*="help" i], [class*="hint" i], [class*="description" i], [class*="instruction" i], [class*="subtext" i], [class*="caption" i], [id*="help" i], [id*="hint" i], [id*="description" i]';
+
+  /**
+   * Whether a block shows more than its question and buttons: entries a section already lists
+   * ("Experience" with jobs added), which count as answered.
+   * (Never the site's error or the question's help, 2026-11-29: a help paragraph, or Workday's "Error:
+   * The field … is required and must have a value.", made an unanswered question look answered.)
+   */
   function blockHasContent(block, question) {
     let rest = textOf(block);
+    const described = new Set([...block.querySelectorAll('[aria-describedby]')].flatMap((node) => String(node.getAttribute('aria-describedby')).split(/\s+/)).filter(Boolean));
     for (const element of block.querySelectorAll('*')) {
-      if (isControl(element)) rest = rest.replace(textOf(element), ' ');
+      if (isControl(element) || siteErrorNode(element) || element.matches(HELP_NODES) || (element.id && described.has(element.id))) rest = rest.replace(textOf(element), ' ');
     }
     rest = cleanText(rest.replace(question, ' ').replace(/[*✱+]/g, ' '));
     return rest.length > 30;
   }
 
+  // Controls a person answers with, for the coverage audit (2026-11-29): boxes, lists, choices, switches,
+  // sliders, pressable choices and dropdown buttons. Never a password, a page's own button or an upload
+  // (uploads have their own check).
+  const AUDIT_CONTROLS = 'input:not([type="hidden"]):not([type="password"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]):not([type="file"]), textarea, select, '
+    + '[role="radio"], [role="checkbox"], [role="switch"], [role="combobox"], [role="listbox"], [role="radiogroup"], [role="slider"], [role="spinbutton"], '
+    + 'button[aria-haspopup], [role="button"][aria-haspopup], button[aria-pressed], [contenteditable="true"]';
+
+  /** Whether a control QTS did not read shows an answer, as a person sees it (2026-11-29). */
+  function controlShowsAnswer(control) {
+    const role = control.getAttribute('role');
+    const type = (control.getAttribute('type') || '').toLowerCase();
+    if (control.tagName === 'INPUT' && ['checkbox', 'radio'].includes(type)) return control.checked;
+    if (control.tagName === 'SELECT') return !selectShowsPlaceholder(control);
+    if (control.tagName === 'INPUT' || control.tagName === 'TEXTAREA') {
+      const value = String(control.value || '').trim();
+      return Boolean(value) && !onlyDialCode(control) && !/^[\s_\-–/().:]+$/.test(value);
+    }
+    if (['radio', 'checkbox', 'switch', 'option'].includes(role)) return control.getAttribute('aria-checked') === 'true' || control.getAttribute('aria-selected') === 'true';
+    if (['radiogroup', 'listbox'].includes(role)) return Boolean(control.querySelector('[aria-checked="true"], [aria-selected="true"]'));
+    if (control.hasAttribute('aria-pressed')) return control.getAttribute('aria-pressed') === 'true';
+    if (control.isContentEditable) return Boolean(textOf(control));
+    // A slider's start value is no answer.
+    if (['slider', 'spinbutton'].includes(role)) return false;
+    // A dropdown button or a list box: its own signs, else its words unless they are a placeholder.
+    const structural = placeholderShownBy(control);
+    if (structural !== null) return !structural;
+    const shown = textOf(control);
+    return hasWords(shown) && !placeholderLike(shown);
+  }
+
   /**
-   * The safety net behind the scanner: every question the page shows as required whose block holds
-   * no field Apply recognised ("unread"), or only recognised fields that are still empty and were
-   * not known to be required ("empty"). Nothing is filled from here; the Manager is asked to check.
+   * An upload's own parts in a block (2026-11-29): its file's name once uploaded (Greenhouse swaps the
+   * input for it), a control that removes the file, or its Attach / Upload / Dropbox / Enter manually
+   * buttons. A question that only mentions a document is no upload.
    */
-  function unreadRequired() {
-    const fields = new Map(scanForm().filter((field) => !field.disabled).map((field) => [field.id, field]));
-    const found = [];
+  function uploadParts(block) {
+    if (SHOWN_FILE_NAME.test(textOf(block)) || removeControls(block).length) return true;
+    return deepQuery(block, 'button, a, [role="button"]').some((node) => isShown(node) && !node.hasAttribute('aria-haspopup')
+      && /^(or )?(attach|upload|browse|choose (a )?file|select (a )?file|add (a )?file|drop|drag)\b|dropbox|google drive|one ?drive|enter manually|paste/i.test(textOf(node) || node.getAttribute('aria-label') || ''));
+  }
+
+  // A site's error mark on any site (2026-11-29): role="alert", an error class, and the marks CSS-in-JS
+  // sites use instead (Workday's data-automation-id="errorMessage", an "…error…" id, a short text
+  // starting "Error:"). Never a list's item, a button, a box, or a success notice.
+  const ERROR_NODES = '[role="alert"], [class*="error" i], [class*="invalid" i], [data-automation-id*="error" i], [id*="error" i]';
+  // (Also the site's short "required" message on its own: "This field is required", "Required".)
+  const ERROR_START = /^(error|fehler|erreur|eroare|b[łl][aą]d|errore)\s*[:!]|^(this field is required|this is a required field|this field is mandatory|field is required|required|please (fill (in|out) this field|select an option|make a selection|answer this question))[.!]?$/i;
+  function siteErrorNode(node) {
+    if (!node?.getAttribute || node.matches?.('button, [role="button"], a, input, select, textarea, option, label') || node.closest?.('[role="listbox"], [role="option"], select')) return false;
+    const marked = errorMarked(node) || /error/i.test(node.getAttribute('data-automation-id') || '') || /(^|[-_])error|error([-_]|msg|message|text|$)/i.test(node.id || '');
+    if (!marked && (node.children?.length || !ERROR_START.test(textOf(node)))) return false;
+    const text = textOf(node);
+    return Boolean(text) && text.length < 300 && isShown(node)
+      && !/\b(autofill|auto-fill|import|upload)\w* (completed|complete|succeeded|successful|done)\b|\bsuccessfully\b/i.test(text);
+  }
+
+  /** The site's own error shown in a block, or '' (2026-11-29). */
+  function blockError(block) {
+    const node = deepQuery(block, ERROR_NODES).find(siteErrorNode)
+      || [...block.querySelectorAll('p, span, div, small')].find((leaf) => !leaf.children.length && ERROR_START.test(textOf(leaf)) && siteErrorNode(leaf));
+    return node ? textOf(node).slice(0, 200) : '';
+  }
+
+  /**
+   * The coverage audit behind the scanner (2026-11-29, the Manager's rule: no question is ever missed,
+   * required or optional): every shown question text whose block holds no field QTS read, required or
+   * optional ("unread"; an optional one only when its block holds a control a person answers with),
+   * or a question shown as required whose fields QTS read but did not know were required and are still
+   * empty ("empty"). Help text and the site's own error never make a question look answered; the
+   * site's error makes it required. No cap. answered: the unread ones the page shows answered (the
+   * Manager picked in a dropdown QTS cannot read), so the checklist can stop asking for them. Nothing
+   * is filled from here; the Manager is asked to check. scanned: this look's scanForm, when the
+   * caller already has it.
+   */
+  function questionAudit(scanned = scanForm()) {
+    const fields = new Map(scanned.map((field) => [field.id, field]));
+    // The other options of each group QTS read: only a group's first radio or tick box carries its mark,
+    // so an option's own label ("No") is that group's, never a question of its own.
+    const memberOf = new Map();
+    for (const field of scanned) {
+      if (!['radio', 'checkbox-group', 'checkbox'].includes(field.kind)) continue;
+      const element = findField(field.id);
+      if (element?.tagName === 'INPUT') for (const control of controlsOfGroup(element)) memberOf.set(control, field);
+    }
+    const unread = [];
+    const answered = [];
     const blocks = new Set();
+    const candidate = (element) => QUESTION_TAGS.has(element.tagName) && isShown(element) && (requiredHeadingText(element) || questionHeadingText(element));
     for (const heading of allElements()) {
-      if (!isShown(heading) || insideQtsUi(heading)) continue;
-      const question = requiredHeadingText(heading);
-      // The innermost element saying it: a wrapper around the same question is skipped.
-      if (!question || [...heading.children].some((child) => isShown(child) && requiredHeadingText(child))) continue;
+      if (!QUESTION_TAGS.has(heading.tagName) || !isShown(heading) || insideQtsUi(heading)) continue;
+      const text = textOf(heading);
+      if (!text || text.length > 300) continue;
+      const requiredQuestion = requiredHeadingText(heading, text);
+      const question = requiredQuestion || questionHeadingText(heading, text);
+      if (!question) continue;
+      // The innermost element saying it: a wrapper around the same question is skipped (a required one
+      // only for a required one inside it, so "Question? *" over a "Question?" label keeps its mark).
+      if ([...heading.children].some((child) => QUESTION_TAGS.has(child.tagName) && isShown(child)
+        && (requiredQuestion ? requiredHeadingText(child) : candidate(child)))) continue;
+      // A control's own words (a button's, a list's) and the page's own parts are no question.
+      // (A real <label> inside a role="button" box is still a question: Vuetify draws its select so.)
+      if (heading.closest('button, a, select, option, [role="option"], [role="listbox"], [role="menu"], [role="menuitem"], [role="tab"]')
+        || (!['LABEL', 'LEGEND'].includes(heading.tagName) && heading.closest('[role="button"]'))
+        || closestAcross(heading, PAGE_PARTS) || cookieBanner(heading)) continue;
       const block = questionBlock(heading);
       if (!block || blocks.has(block)) continue;
       blocks.add(block);
-      // Uploads have their own check (a failed upload is marked for the Manager): a block with a
-      // file input or a drop box, or a question asking for a document, is left to it. Sites swap
-      // the input for the file's name once uploaded (Greenhouse).
-      if (deepQuery(block, `input[type="file"], [${DROP_ATTRIBUTE}]`).length || UPLOAD_QUESTION.test(question)) continue;
+      // Uploads have their own check (a failed upload is marked for the Manager): a block with a file
+      // input or a drop box is left to it. A password is the Manager's to type (the panel's password row).
+      if (deepQuery(block, `input[type="file"], input[type="password"], [${DROP_ATTRIBUTE}]`).length) continue;
       // An employment entry's "To Date" while its "I currently work here" is ticked (Dropbox): not needed.
       const entryEnd = block.querySelector('[name^="work_enddate_"]');
       if (entryEnd && document.querySelector(`[name="work_current_${/_(\d+)$/.exec(entryEnd.name)?.[1]}"]`)?.checked) continue;
       // Inside page components too: SmartRecruiters keeps its phone input in a shadow root.
-      const marked = [block, ...deepQuery(block, `[${FIELD_ATTRIBUTE}]`)];
+      // (Also the field the block sits in, a styled group's option label, and a group's other options.)
+      const holder = block.parentElement?.closest(`[${FIELD_ATTRIBUTE}]`);
+      const marked = [block, ...(holder ? [holder] : []), ...deepQuery(block, `[${FIELD_ATTRIBUTE}]`)];
       // A field the page hid once answered (a picked dropdown, an uploaded file) still counts; a
-      // hidden one with no answer (a box behind buttons Apply did not read) does not.
-      const known = marked.map((element) => fields.get(element.getAttribute(FIELD_ATTRIBUTE)))
-        .filter((field) => field && (!field.hidden || !isUnanswered(field)));
+      // hidden one with no answer (a box behind buttons Apply did not read) does not, nor a locked
+      // box left empty (a list drawn over a read-only box, Element UI and Vuetify, QTS cannot fill).
+      const known = [...marked.map((element) => fields.get(element.getAttribute(FIELD_ATTRIBUTE))),
+        ...deepQuery(block, 'input[type="radio"], input[type="checkbox"]').map((control) => memberOf.get(control))]
+        .filter((field, index, all) => field && all.indexOf(field) === index && (!field.hidden || !isUnanswered(field)) && (!field.disabled || !isUnanswered(field)));
+      const controls = deepQuery(block, AUDIT_CONTROLS).filter((control) => isShown(control) && !insideQtsUi(control));
+      // A question asking for a document whose block shows only an upload's parts (or nothing to answer
+      // with) is left to the uploads' check; one with a real control ("Is all the information in your
+      // resume accurate? *" and its dropdown) is a question like any other.
+      if (!known.length && UPLOAD_QUESTION.test(question) && (!controls.length || uploadParts(block))) continue;
+      const shownError = blockError(block);
+      // A bare "Required" (a badge, or the site's own message) only says the question is required; any
+      // other message says its answer is missing or wrong.
+      const error = /^(this field is required|this is a required field|this field is mandatory|field is required|required)[.!]?$/i.test(shownError) ? '' : shownError;
+      const required = Boolean(requiredQuestion) || Boolean(shownError)
+        || controls.some((control) => control.required || control.getAttribute('aria-required') === 'true');
       if (!known.length) {
-        // Entries a section lists may sit next to its heading's box: the section counts when it
-        // holds no other question.
+        const entry = { id: fieldId(heading), label: question.slice(0, 200), kind: 'unread', required, ...(error ? { issue: error } : {}) };
+        if (!error && controls.some(controlShowsAnswer)) {
+          answered.push(entry);
+          continue;
+        }
+        const askable = controls.filter((control) => !control.disabled && control.getAttribute('aria-disabled') !== 'true');
+        // An optional text is a question only when its block holds a control a person answers with.
+        if (!required && !askable.length) continue;
+        // Entries a section lists may sit next to its heading's box: the section counts when it holds
+        // no other question.
         const section = block.parentElement;
-        const ownSection = section && !deepQuery(section, `[${FIELD_ATTRIBUTE}]`).length
+        // (Nor another question's control, 2026-11-29: the other questions' words read as this one's entries.)
+        const ownSection = section && !deepQuery(section, `[${FIELD_ATTRIBUTE}]`).some((element) => fields.has(element.getAttribute(FIELD_ATTRIBUTE)))
+          && !deepQuery(section, AUDIT_CONTROLS).some((control) => !block.contains(control) && isShown(control))
           && ![...section.querySelectorAll('label, legend, h2, h3, h4, h5, h6')].some((element) => !block.contains(element) && requiredHeadingText(element));
-        if (blockHasContent(block, question) || (ownSection && blockHasContent(section, question))) continue;
-        found.push({ id: fieldId(heading), label: question.slice(0, 200), kind: 'unread' });
-      } else if (!known.some((field) => field.required || field.kind === 'file') && known.every(isUnanswered)) {
+        if (!error && (blockHasContent(block, question) || (ownSection && blockHasContent(section, question)))) continue;
+        unread.push(entry);
+      } else if (requiredQuestion) {
+        const open = known.filter((field) => !field.disabled);
         // A field required only on screen (emptyRequired covers the ones known to be required).
-        found.push({ id: known[0].id, label: question.slice(0, 200), kind: 'empty' });
+        if (open.length && !open.some((field) => field.required || field.kind === 'file') && open.every(isUnanswered)) {
+          unread.push({ id: open[0].id, label: question.slice(0, 200), kind: 'empty', required: true });
+        }
       }
     }
-    return found.slice(0, 10);
+    return { unread, answered };
+  }
+
+  /** The audit's open questions (the safety net's list, as before; no longer only required ones nor 10). */
+  function unreadRequired(scanned) {
+    return questionAudit(scanned).unread;
   }
 
   /**
    * Whether a picked choice shows in its question: in the field's own box, or as a chip ("Model
    * explainability ✕") that a list taking several choices adds beside it. Never an open list's option.
    */
+  /**
+   * Whether Enter made a tag / skills box take the typed text itself (2026-11-29): the box emptied and a
+   * chip with exactly that text is shown in its question (never a choice still listed under it). The
+   * typed text sitting in the box is no answer.
+   */
+  function enterTook(id, text) {
+    const element = findField(id);
+    const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const wanted = squash(text);
+    if (!element || !wanted || squash(element.value || '')) return false;
+    const { block } = blockQuestion(element.getRootNode()?.host || element);
+    return deepQuery(block, '*').some((node) => node !== element && isShown(node) && squash(itemText(node)) === wanted
+      && !node.closest('[role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [data-automation-id="promptOption"]'));
+  }
+
   function choiceShown(id, text) {
     const element = findField(id);
     const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const wanted = squash(text);
     if (!element || !wanted) return false;
-    if (squash(shownValue(id)).includes(wanted)) return true;
+    // A radio or tick-box group shows a choice only by having it ticked (2026-11-29: its first option's
+    // own label read as the choice shown, so an unanswered "Please confirm" held "Yes").
+    if (element.hasAttribute(RADIO_GROUP_ATTRIBUTE) || (element.tagName === 'INPUT' && ['radio', 'checkbox'].includes(element.type))) return optionChecked(id, text);
+    // The box's own value, never its placeholder; a short answer only as a whole word (2026-11-29:
+    // "Select an option" held "No", "Select One" held "One").
+    const shown = shownValue(id);
+    const words = (value) => ` ${String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+    if (!placeholderLike(shown) && (wanted.length >= 5 ? squash(shown).includes(wanted) : words(shown).includes(words(text)))) return true;
     const { block } = blockQuestion(element.getRootNode()?.host || element);
+    // (Never a radio's or tick box's own option, 2026-11-29: an unanswered "Please confirm" group shows
+    // "Yes" as its option, and read as holding "Yes" it was never filled.)
+    const optionLabel = (node) => {
+      const label = node.closest('label');
+      if (label && (label.querySelector('input[type="radio"], input[type="checkbox"]') || /^(radio|checkbox)$/i.test(label.control?.type || ''))) return true;
+      return Boolean(node.closest('[role="radio"], [role="checkbox"], [role="switch"]'));
+    };
     return deepQuery(block, '*').some((node) => isShown(node) && squash(itemText(node)) === wanted
-      && !node.closest('[role="listbox"], [role="option"], [role="menu"], [role="menuitem"]'));
+      && !node.closest('[role="listbox"], [role="option"], [role="menu"], [role="menuitem"]') && !optionLabel(node));
   }
+
+  // What a box draws that is no value (2026-11-29): its placeholder, text only screen readers get, an
+  // error, a hint or a live message. Read as the value, "Select an option" held "No" and "This field is
+  // required" was an answer.
+  const NOT_VALUE = '[class*="placeholder" i], [class*="sr-only" i], [class*="visually-hidden" i], [class*="visuallyhidden" i], [class*="screen-reader" i], '
+    + '[role="alert"], [role="status"], [role="log"], [aria-live], [class*="error" i], [class*="invalid-feedback" i], [class*="hint" i], [class*="helper" i], [data-automation-id*="error" i]';
+  // A list box's own toggle or clear button's words: arrows, "Toggle menu", "Clear all", "Open".
+  const TOGGLE_WORDS = /^[\s▾▼⌄⌵↓×✕✖]*((open|close|toggle|show|hide|clear)( (the )?(menu|list|options|suggestions|all|selection|dropdown))?)?[\s▾▼⌄⌵↓×✕✖]*$/i;
 
   /** What a field shows now: a button's text, or an input's value with the text of its box. */
   function shownValue(id) {
     const element = findField(id);
     if (!element) return '';
     if (datePartOf(element)) return dateText(element);
-    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName)) return textOf(element);
+    if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName)) {
+      let text = textOf(element);
+      for (const node of element.querySelectorAll(NOT_VALUE)) {
+        const words = textOf(node);
+        if (words) text = text.split(words).join(' ');
+      }
+      return cleanText(text);
+    }
     // React Select shows the choice in its control box, not in the input's own small container.
     // Only a box around this field alone: a wrapper of several questions holds their answers too.
     const container = element.closest('[class*="container" i]');
@@ -3287,7 +4082,9 @@
     // The box's own words only: never the question's label, nor a list of choices open in it
     // (which would make every choice look chosen).
     let text = textOf(box);
-    const notValue = deepQuery(box, 'label, legend, [role="listbox"], [role="menu"], [role="option"]').filter((node) => !node.contains(element));
+    const notValue = deepQuery(box, `label, legend, [role="listbox"], [role="menu"], [role="option"], ${NOT_VALUE}`).filter((node) => !node.contains(element));
+    // (Nor the box's own toggle or clear button, "Toggle menu ▾", 2026-11-29.)
+    notValue.push(...deepQuery(box, 'button, [role="button"]').filter((node) => !node.contains(element) && TOGGLE_WORDS.test(textOf(node))));
     if (element.id) notValue.push(element.getRootNode().querySelector?.(`label[for="${CSS.escape(element.id)}"]`));
     for (const node of notValue) {
       const words = textOf(node);
@@ -3309,7 +4106,9 @@
       if (!isShown(element)) continue;
       if (element.getAttribute('aria-invalid') === 'true') {
         errors.push(`${labelFor(element) || 'A field'} is marked invalid`);
-      } else if (element.getAttribute('role') === 'alert' || /(^|\s|-)error(-message)?($|\s|-)/i.test(element.className || '')) {
+      } else if (element.getAttribute('role') === 'alert' || /(^|\s|-)error(-message)?($|\s|-)/i.test(element.className || '')
+        // (And the marks CSS-in-JS sites use, 2026-11-29: Workday's data-automation-id="errorMessage".)
+        || /error/i.test(element.getAttribute('data-automation-id') || '')) {
         const text = textOf(element);
         // A success notice in an alert box ("Autofill completed! Please review…", Workable) is no error.
         if (/\b(autofill|auto-fill|import|upload)\w* (completed|complete|succeeded|successful|done)\b|\bsuccessfully (uploaded|imported|parsed)\b/i.test(text || '')) continue;
@@ -3383,14 +4182,26 @@
   /** What stands in front of the application on this page: { kind: 'bot_check' | 'login', text }, or null. */
   function pageGate() {
     const text = cleanText(String(document.body?.innerText || '').slice(0, 5000));
-    const questions = scanForm().filter((field) => !field.hidden && field.kind !== 'file').length;
-    const botText = text.match(BOT_CHECK_TEXT)?.[0];
-    if (BOT_CHECK_HOST.test(location.hostname) || (botText && questions < 2) || /^just a moment/i.test(document.title)) {
+    // (2026-11-29) The application's own questions only, counted when a check or a wall is named: the
+    // site's search, newsletter and sign-in boxes are none of them.
+    let counted = null;
+    const questions = () => (counted ??= scanForm().filter((field) => !field.hidden && field.kind !== 'file'
+      && !unrelatedBox(findField(field.id) || document.body)).length);
+    // A human check says so in its title or heading, or is a short page of its own (DataDome's
+    // "Verification Required"); a job ad's "Background verification required" is no check.
+    const heads = cleanText([document.title, ...[...document.querySelectorAll('h1, h2')].filter(isShown).slice(0, 8).map(textOf)].join(' · '));
+    const challengeFrame = [...document.querySelectorAll('iframe')].some((frame) => isShown(frame)
+      && /captcha-delivery\.com|hcaptcha\.com|challenges\.cloudflare\.com|recaptcha\/(api2|enterprise)\/bframe/i.test(frame.src || ''));
+    // (A short page that shows an Apply is a short job ad, not a check.)
+    const shortCheck = () => text.length < 600 && !allElements().some((element) => clickable(element) && isStartText(startText(element)));
+    const bodyBot = text.match(BOT_CHECK_TEXT)?.[0];
+    const botText = heads.match(BOT_CHECK_TEXT)?.[0] || (bodyBot && (challengeFrame || shortCheck()) ? bodyBot : undefined);
+    if (BOT_CHECK_HOST.test(location.hostname) || (botText && questions() < 2) || /^just a moment/i.test(document.title)) {
       return { kind: 'bot_check', text: botText || document.title || location.hostname };
     }
     const password = allElements().some((element) => element.tagName === 'INPUT' && element.type === 'password' && isShown(element));
     const wall = text.match(SIGN_IN_WALL)?.[0];
-    if ((password && /\b(sign|log) ?in\b|create (an )?account|password/i.test(text)) || (wall && questions < 2)) {
+    if ((password && /\b(sign|log) ?in\b|create (an )?account|password/i.test(text)) || (wall && questions() < 2)) {
       return { kind: 'login', text: wall || 'a sign-in form' };
     }
     return null;
@@ -3448,14 +4259,27 @@
   /** Closes a cookie banner the way a person would, declining what is optional; true when clicked. */
   // A cookie or consent banner (Cookiebot, OneTrust, Usercentrics, Didomi, CookieYes…): its tick boxes
   // (Necessary, Statistics, Marketing) are never application questions.
-  const COOKIE_BANNER = /cookie|CybotCookiebot|onetrust|usercentrics|didomi|cookieyes|\bcky-|\bcmp[-_]|consent[-_]?(banner|manager|dialog|modal)|gdpr[-_]?(banner|cookie)/i;
+  // (2026-11-29: also Osano, TrustArc, Termly, iubenda, Axeptio, Quantcast's "qc-cmp2", consentmanager's
+  // "cmpbox", Sourcepoint, CookieHub, Klaro and Ketch, whose toggles made a job page look like a form.)
+  const COOKIE_BANNER = /cookie|CybotCookiebot|onetrust|usercentrics|didomi|cookieyes|\bcky-|\bcmp[-_]|consent[-_]?(banner|manager|dialog|modal)|gdpr[-_]?(banner|cookie)|osano|\btruste[-_]|trustarc|termly|iubenda|axeptio|qc-cmp|cmpbox|cmpwrapper|\bsp_message|klaro|\bketch[-_]/i;
+  // A layer that floats over the page (fixed or sticky) or is a dialog, and speaks of cookies or tracking.
+  const COOKIE_WORDS = /\bcookies?\b|\btracking\b|\btraceurs\b/i;
+  const COOKIE_REAL_BOX = 'textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="button"]):not([type="submit"])';
   function cookieBanner(element) {
+    // Only a tick box, a switch or a button is judged by the words of the layer around it.
+    const toggle = (element.tagName === 'INPUT' && ['checkbox', 'radio'].includes(element.type))
+      || ['checkbox', 'switch', 'button'].includes(element.getAttribute?.('role') || '') || element.tagName === 'BUTTON';
     for (let node = element, depth = 0; node && depth < 15; node = node.parentElement || node.getRootNode?.()?.host || null, depth += 1) {
       // Never the page itself ("cookies-accepted" on <body>), and only a block holding tick boxes and
       // buttons, as banners do: one with text, email, upload or list fields is a real form.
       if (['BODY', 'HTML'].includes(node.tagName)) return false;
-      if (!COOKIE_BANNER.test(`${node.id || ''} ${typeof node.className === 'string' ? node.className : ''}`)) continue;
-      return !node.querySelector?.('textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="button"]):not([type="submit"])');
+      if (COOKIE_BANNER.test(`${node.id || ''} ${typeof node.className === 'string' ? node.className : ''}`)) return !node.querySelector?.(COOKIE_REAL_BOX);
+      // (2026-11-29) A consent tool QTS does not know by name: a floating layer or dialog about cookies or
+      // tracking, with tick boxes only (never an application dialog's "I consent to the processing…").
+      if (toggle && node !== element && (node.getAttribute?.('role') === 'dialog' || node.tagName === 'DIALOG' || node.getAttribute?.('aria-modal') === 'true'
+        || ['fixed', 'sticky'].includes(getComputedStyle(node).position))) {
+        return COOKIE_WORDS.test(cleanText(String(node.textContent || '').slice(0, 3000))) && !node.querySelector?.(COOKIE_REAL_BOX);
+      }
     }
     return false;
   }
@@ -3477,18 +4301,34 @@
   }
 
   /**
+   * A start control that is no link or button (2026-11-29): a role="link", "menuitem" or "tab" in the
+   * keyboard order, or a picture button (<input type="image" alt="Apply">). Never found before, so the
+   * page's Sign in was clicked instead.
+   */
+  function startClickable(element) {
+    if (clickable(element)) return true;
+    if (element.disabled || element.getAttribute('aria-disabled') === 'true') return false;
+    const role = element.getAttribute('role') || '';
+    if (['link', 'menuitem', 'tab'].includes(role) && element.tabIndex >= 0) return isShown(element);
+    return element.tagName === 'INPUT' && element.type === 'image' && isShown(element);
+  }
+
+  /**
    * Auto Apply with APIs: a start control a page draws without a real button (a <div> with a click
    * handler or a pointer cursor) whose own words are a start word. The innermost such element, so a
    * click reaches whichever element holds the handler.
    */
   function plainStartControl(element) {
-    if (!['DIV', 'SPAN', 'LI', 'TD', 'P'].includes(element.tagName)) return false;
+    // (2026-11-29: also a <label>, a bold or small word inside a clickable block, and a page component of
+    // its own, <apply-button>, whose click handler a script added.)
+    if (!['DIV', 'SPAN', 'LI', 'TD', 'P', 'LABEL', 'STRONG', 'B', 'EM', 'SMALL'].includes(element.tagName) && !element.tagName.includes('-')) return false;
     const quick = cleanText(element.textContent || '');
     if (!quick || quick.length > 80) return false;
     const text = startText(element);
     if (!(startWords(text, true) || NEXT_TEXT.test(text) || MANUAL_TEXT.test(text)) || !isShown(element) || element.getAttribute('aria-disabled') === 'true') return false;
     if (element.closest('a, button, [role="button"]')) return false;
-    if (!element.hasAttribute('onclick') && getComputedStyle(element).cursor !== 'pointer') return false;
+    // Something says it takes a click: a handler, a pointer cursor, or a place in the keyboard order.
+    if (!element.hasAttribute('onclick') && !(element.hasAttribute('tabindex') && element.tabIndex >= 0) && getComputedStyle(element).cursor !== 'pointer') return false;
     return ![...element.children].some(plainStartControl);
   }
 
@@ -3511,11 +4351,54 @@
       && !NOT_FORM_FRAME.test(frame.src) && !/indeed|linkedin|glassdoor|ziprecruiter/i.test(frame.src);
   }
 
-  function startText(element) {
-    return buttonText(element)
-      .replace(/[→›»↗➔>]+/g, ' ')
+  // Words a person does not see on a control (2026-11-29): text kept for screen readers ("(opens in a new
+  // tab)") and an icon font's ligature ("arrow_forward"). They kept "Apply now" from reading as a start.
+  const UNSEEN_WORDS = '[class*="sr-only" i], [class*="visually-hidden" i], [class*="visuallyhidden" i], [class*="screen-reader" i], [class*="screenreader" i], [class*="assistive" i], [class*="a11y-hidden" i], [class*="material-icons" i], [class*="material-symbols" i]';
+  /** A control's words as a person sees them on it. */
+  function shownWords(element) {
+    const own = buttonText(element);
+    if (!element.firstElementChild) return own;
+    const unseen = element.querySelector?.(UNSEEN_WORDS);
+    // (Words in boxes side by side with no space between them, "<span>Apply</span><span>now</span>", are read apart.)
+    if (!unseen && (/\s/.test(own) || element.childElementCount < 2)) return own;
+    const skip = unseen ? [...element.querySelectorAll(UNSEEN_WORDS)] : [];
+    const parts = [];
+    const walker = (element.ownerDocument || document).createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (skip.some((hidden) => hidden.contains(node)) || node.parentElement?.checkVisibility?.() === false) continue;
+      parts.push(node.nodeValue);
+    }
+    return cleanText(parts.join(' ')) || own;
+  }
+
+  // Arrows and pointers drawn as letters beside a start word ("Apply ->", "Apply now ⟶", "Next ❯").
+  const ARROWS = /[→›»↗➔>⟶➜➝➞➟➠➡⇒⇨❯❱▸▶►‣⟩〉⮕↘]+/g;
+  /**
+   * A control's words without what is no word (2026-11-29): emoji, arrows, an icon's name, "(opens in a
+   * new tab)", a duration ("Apply (2 min)"), a "+" or "•" in front; its end punctuation kept. A control
+   * showing only a symbol ("×") is named by its own label ("Close"); one showing no words, by its
+   * picture's alt text (an image link, <input type="image" alt="Apply">).
+   */
+  function controlText(element) {
+    let text = shownWords(element);
+    if (text && !/[\p{L}\p{N}]/u.test(text)) text = cleanText(element.getAttribute('aria-label') || element.getAttribute('title') || '') || text;
+    if (!text) text = cleanText(element.getAttribute('alt') || element.getAttribute('title') || element.querySelector?.('img[alt]')?.getAttribute('alt') || '');
+    return text
+      .replace(/​/g, ' ')
+      .replace(/[‌‍⁠︎️]/g, '')
+      .replace(/\p{Extended_Pictographic}/gu, ' ')
+      .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, ' ')
+      .replace(ARROWS, ' ')
+      .replace(/[\s,–—-]*[([]?\s*opens? (in )?(a )?new (browser )?(tab|window)\s*[)\]]?\s*$/i, '')
+      .replace(/\s*\(\s*\d+\s*(min(ute)?s?|sec(ond)?s?|clicks?)\.?\s*\)\s*$/i, '')
       .replace(/\s+/g, ' ')
       .trim()
+      .replace(/^[\s+\-–—•·*|]+|[\s+\-–—•·*|]+$/gu, '')
+      .trim();
+  }
+
+  function startText(element) {
+    return controlText(element)
       .replace(/[!?.,:;…]+$/u, '')
       .trim();
   }
@@ -3652,18 +4535,37 @@
    * a social sign-in is never clicked.
    */
   const EMAIL_SIGN_IN = /^((sign ?in|log ?in|sign ?up|register|continue|apply|create (an )?account)\s+(with|using|via|by)\s+(your\s+|an?\s+)?e-?mail(\s+address)?|(use|with)\s+(your\s+)?e-?mail(\s+address)?(\s+instead)?|e-?mail)$/i;
-  function emailSignInControl() {
+  // Words of a sign-in chooser around a bare "Email" option.
+  const SIGN_IN_AROUND = /\b(sign ?in|log ?in|sign ?up|register|create (an )?account|password|continue with|account)\b/i;
+  function emailSignInControl(skip = []) {
+    const tried = new Set(skip);
+    // (2026-11-29) Never a mail link ("Apply via email", mailto:) or a share bar's "Email" icon: those sent
+    // a job page into the account steps, which clicked them round after round. A bare "Email" counts
+    // only in a sign-in chooser: a dialog, tabs or a form that speak of signing in (or hold a password),
+    // beside a social sign-in, or on a page showing a password box.
+    const passwordShown = () => [...document.querySelectorAll('input[type="password"]')].some(isShown);
+    const chooser = (element) => {
+      const around = closestAcross(element, '[role="dialog"], dialog, [aria-modal="true"], [role="tablist"], form');
+      if (around && (SIGN_IN_AROUND.test(textOf(around).slice(0, 1500)) || around.querySelector('input[type="password"]'))) return true;
+      for (let node = element.parentElement, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) {
+        if ([...node.querySelectorAll('a, button, [role="button"]')].some((other) => other !== element && SOCIAL_SIGN_IN.test(startText(other)))) return true;
+      }
+      return passwordShown();
+    };
     return allElements().find((element) => isShown(element) && clickable(element)
       && (element.tagName === 'A' || element.tagName === 'BUTTON' || element.getAttribute('role') === 'button'
         || (element.tagName === 'INPUT' && ['button', 'submit'].includes(element.type)))
       && !insideQtsUi(element)
-      && EMAIL_SIGN_IN.test(startText(element))) || null;
+      && !/^mailto:/i.test(element.getAttribute('href') || '')
+      && !element.closest('[class*="share" i], [id*="share" i], [aria-label*="share" i], .a2a_kit, .addthis_toolbox')
+      && EMAIL_SIGN_IN.test(startText(element)) && !tried.has(startText(element))
+      && (!/^e-?mail$/i.test(startText(element)) || chooser(element))) || null;
   }
   function hasEmailSignIn() {
     return Boolean(emailSignInControl());
   }
-  function clickEmailSignIn() {
-    const control = emailSignInControl();
+  function clickEmailSignIn(skip = []) {
+    const control = emailSignInControl(skip);
     if (!control) return { ok: false };
     control.scrollIntoView({ block: 'center' });
     control.click();
@@ -3676,27 +4578,84 @@
    * guest", "Skip sign in", "Not now" on a sign-in pop-up), or a guest choice ("( ) Sign in  (•) Apply
    * as guest") followed by the page's Continue. Never a social sign-in, never QTS's own panel.
    */
-  const GUEST_WAY = /\b((apply|continue|proceed|check ?out|go on) as (a )?guest|as a guest|guest (application|apply|checkout|user|access)|apply as guest|(apply|continue|proceed)( now)? without (an? |creating (an? )?|having (an? )?)?(account|registering|registration|signing (in|up)|sign[- ]?(in|up)|log(ging)? ?in|profile)|no (account|sign[- ]?up|registration) (needed|required|necessary)|skip (sign[- ]?in|log ?in|registration|account( creation)?|creating an account)|continue without (an? )?(account|signing in|logging in|registering))\b/i;
-  const NOT_NOW = /^(not now|maybe later|no,? thanks|skip( for now)?|later|close)$/i;
+  // (2026-11-29) The control's WHOLE words, never a guest phrase inside a longer text: an FAQ link "Can I
+  // apply without an account?", "Join us as a guest at our Open Day" or "Webinar ohne Anmeldung" are no
+  // way to apply. A question may come first ("No account? Continue as guest"): the way on is what follows it.
+  const GUEST_WAY = /^((apply|continue|proceed|check ?out|go on|start)( now)? as (a )?guest( user)?|as a guest|guest (application|apply|checkout|user|access|login|sign[- ]?in)|(apply|continue|proceed|start)( now)? without (an? |creating (an? )?|having (an? )?)?(account|registering|registration|signing (in|up)|sign[- ]?(in|up)|log(ging)? ?in|profile)|no (account|sign[- ]?up|registration|login) (needed|required|necessary)|skip (sign[- ]?in|log ?in|registration|account( creation)?|creating an account)|continue without (an? )?(account|signing in|logging in|registering))( now| here| instead)?$/i;
+  const NO_ACCOUNT_ASKED = /^(no account|(you )?don['’]?t have an? (account|profile)|not registered( yet)?|new (here|user|candidate)|first time( here)?|no (login|profile))$/i;
+  const AFTER_NO_ACCOUNT = /^(apply|apply (here|now|directly)|continue|start( (your |the )?application)?)$/i;
+  const GUEST_NOT = /(^|[^\p{L}])(webinars?|events?|faq|help|hilfe|veranstaltung\w*|messe|aide|(é|e)v(é|è|e)nements?|ayuda|ajuda|aiuto|eventos?|wydarzeni\w*|eveniment\w*|evenementen)(?![\p{L}])/iu;
+  function guestWords(raw) {
+    const text = cleanText(raw);
+    if (!text || text.length > 80 || GUEST_NOT.test(text)) return false;
+    const asked = text.lastIndexOf('?');
+    const question = asked >= 0 ? cleanText(text.slice(0, asked)).replace(/^[¿¡]/, '') : '';
+    const rest = cleanText(asked >= 0 ? text.slice(asked + 1) : text).replace(/[!.,:;…]+$/u, '').trim();
+    if (!rest || question.split(' ').length > 6) return false;
+    if (GUEST_WAY.test(rest)) return true;
+    if (question && NO_ACCOUNT_ASKED.test(question) && AFTER_NO_ACCOUNT.test(rest)) return true;
+    // Other languages: the guest words with at most a verb or two around them ("Als Gast bewerben",
+    // "Weiter ohne Anmeldung", "Kein Konto? Als Gast fortfahren").
+    return GUEST_WAY_INTL.test(rest) && rest.split(' ').length <= 6;
+  }
+  /** A guest way shown as a control: its whole words, never a help, FAQ or event link, or a link inside a paragraph. */
+  function guestControl(element) {
+    if (!guestWords(controlText(element))) return false;
+    try {
+      const href = element.getAttribute('href');
+      if (href && /faq|help|support|blog|event|webinar|news|article|press/i.test(new URL(href, location.href).pathname)) return false;
+    } catch { /* not an address */ }
+    const paragraph = element.closest('p, li');
+    return !paragraph || textOf(paragraph).length <= 120;
+  }
+  // The same in the other languages of MSK's job sites (2026-11-29): German, French, Spanish, Portuguese,
+  // Italian, Dutch, Polish, Romanian ("Als Gast bewerben", "Postuler sans compte", "Continuar como
+  // invitado", "Aplikuj bez logowania", "Aplică fără cont"…). Letters outside a–z need \p{L} edges.
+  const GUEST_WAY_INTL = /(^|[^\p{L}])(als gast|ohne (konto|benutzerkonto|registrierung|anmeldung|login|einloggen)|(en tant qu['’]|comme )invit[ée]|sans (compte|inscription|connexion|vous connecter|cr[ée]er de compte)|como (invitado|convidado)|sin (cuenta|registro|registrarse|iniciar sesi[oó]n)|sem (conta|cadastro|registo|registro|login|iniciar sess[aã]o)|come ospite|senza (account|registrazione|accesso|login)|als gast|zonder (account|registratie|registreren|in te loggen|inloggen)|jako go[śs][ćc]|bez (logowania|rejestracji|konta|zak[łl]adania konta|zalogowania)|ca (invitat|vizitator)|f[ăa]r[ăa] (cont|[îi]nregistrare|autentificare|logare))(?![\p{L}])/iu;
+  // "Not now", "Close", "Cancel" on a sign-in pop-up, in the languages of MSK's job sites.
+  const NOT_NOW = /^(not now|maybe later|no,? thanks|no thank you|skip( for now)?|later|close|dismiss|cancel|no,? continue|nicht jetzt|sp(ä|ae)ter|schlie(ß|ss)en|abbrechen|pas maintenant|plus tard|fermer|annuler|ahora no|m(á|a)s tarde|cerrar|cancelar|agora n(ã|a)o|mais tarde|fechar|non ora|pi(ù|u) tardi|chiudi|annulla|niet nu|sluiten|annuleren|nie teraz|p(ó|o)(ź|z)niej|zamknij|anuluj|nu acum|mai t(â|a)rziu|(î|i)nchide|anuleaz(ă|a))$/iu;
+  const CLOSE_NAME = /^(close|dismiss|schlie(ß|ss)en|fermer|cerrar|fechar|chiudi|sluiten|zamknij|(î|i)nchide)\b/iu;
+  // A pop-up asking to sign in: a short dialog or floating layer that says so, holding a sign-in form
+  // (its password) or no box at all ("Sign in to save jobs", Sign in, Create account, ×).
+  const SIGN_IN_PROMPT = /\b(sign ?in|log ?in|create (an )?account|sign ?up|register)\b|(^|[^\p{L}])(anmelden|einloggen|registrieren|connexion|se connecter|s['’]inscrire|iniciar sesi(ó|o)n|reg(í|i)strate|registrarse|entrar|accedi|registrati|inloggen|registreren|zaloguj|zarejestruj|autentific\w*|conecteaz(ă|a)|(î|i)nregistr\w*)(?![\p{L}])/iu;
+  const APPLICATION_HEADING = /^(apply|application|your application|bewerb|postul|candidat|sollicit|aplic|aplik)/i;
+  const LAYER_NAME = /modal|pop-?up|dialog|overlay|lightbox|interstitial/i;
+  function signInPrompt(layer) {
+    const words = textOf(layer);
+    if (!words || words.length > 800 || !SIGN_IN_PROMPT.test(words)) return false;
+    // An application's own dialog ("Apply for Engineer" with its email box) keeps its Close.
+    const heading = textOf(layer.querySelector('h1, h2, h3, [role="heading"]'));
+    if (heading && APPLICATION_HEADING.test(heading) && !SIGN_IN_PROMPT.test(heading)) return false;
+    const boxes = [...layer.querySelectorAll('input, select, textarea')].filter((box) => isShown(box)
+      && !['hidden', 'submit', 'button', 'image', 'reset', 'checkbox', 'radio'].includes((box.type || 'text').toLowerCase()));
+    return !boxes.length || boxes.some((box) => box.type === 'password');
+  }
   function guestWayControl(skip = []) {
     // (A guest way already taken once and still shown is not taken again: no loop on a page that does not change.)
     const tried = new Set(skip);
-    const controls = allElements().filter((element) => isShown(element) && !insideQtsUi(element) && !SOCIAL_SIGN_IN.test(startText(element)) && !tried.has(startText(element)));
-    const button = controls.find((element) => clickable(element)
+    // (A control's words are read only once it is a shown button or link: reading every element's text was slow.)
+    const button = allElements().find((element) => clickable(element) && !insideQtsUi(element)
       && (element.tagName === 'A' || element.tagName === 'BUTTON' || element.getAttribute('role') === 'button' || element.getAttribute('role') === 'link'
         || (element.tagName === 'INPUT' && ['button', 'submit'].includes(element.type)))
-      && GUEST_WAY.test(startText(element)));
+      && !SOCIAL_SIGN_IN.test(startText(element)) && !tried.has(startText(element)) && guestControl(element));
     if (button) return { kind: 'button', element: button };
-    // A guest choice: a radio (or a role="radio" option) whose label says it.
+    // A guest choice: a radio (or a role="radio" option) whose label says it (each of its texts on its own).
     const choice = allElements().find((element) => ((element.tagName === 'INPUT' && element.type === 'radio') || element.getAttribute('role') === 'radio')
-      && !insideQtsUi(element) && GUEST_WAY.test(cleanText(`${labelFor(element)} ${element.getAttribute('aria-label') || ''} ${textOf(element.closest('label') || element)}`)));
+      && !insideQtsUi(element) && [labelFor(element), element.getAttribute('aria-label'), textOf(element.closest('label') || element)].some((text) => guestWords(text || '')));
     if (choice) return { kind: 'choice', element: choice };
-    // "Not now" on a sign-in pop-up (a dialog asking to sign in): closes it, the page behind goes on.
-    const dialog = allElements().find((element) => isShown(element) && !insideQtsUi(element)
-      && (element.getAttribute('role') === 'dialog' || element.tagName === 'DIALOG' || element.getAttribute('aria-modal') === 'true')
-      && /\b(sign ?in|log ?in|create (an )?account|sign ?up|register)\b/i.test(textOf(element)));
-    const notNow = dialog && [...dialog.querySelectorAll('button, a, [role="button"]')].find((element) => isShown(element) && NOT_NOW.test(startText(element)));
-    if (notNow) return { kind: 'button', element: notNow };
+    // "Not now" on a sign-in pop-up: closes it, the page behind goes on. (2026-11-29: also its "×" named
+    // Close, a pop-up drawn as a floating layer, and one that hides the page behind it with aria-hidden:
+    // once it is closed, the page's own Apply shows again. Never on an application's own dialog.)
+    const layers = allElements().filter((element) => isShown(element) && !insideQtsUi(element)
+      && (element.getAttribute('role') === 'dialog' || element.tagName === 'DIALOG' || element.getAttribute('aria-modal') === 'true'
+        || (LAYER_NAME.test(`${element.id || ''} ${typeof element.className === 'string' ? element.className : ''}`) && getComputedStyle(element).position === 'fixed')));
+    for (const layer of layers) {
+      if (!signInPrompt(layer)) continue;
+      const notNow = deepQuery(layer, 'button, a, [role="button"]').find((element) => isShown(element) && !tried.has(startText(element))
+        && (NOT_NOW.test(startText(element)) || /^[×✕✖✗]$/.test(startText(element))
+          || (/^[xX]$/.test(startText(element)) && CLOSE_NAME.test(cleanText(element.getAttribute('aria-label') || element.getAttribute('title') || '')))));
+      if (notNow) return { kind: 'button', element: notNow, closes: true };
+    }
     return null;
   }
   function hasGuestWay(skip = []) {
@@ -3710,7 +4669,8 @@
     if (found.kind === 'button') {
       found.element.scrollIntoView({ block: 'center' });
       found.element.click();
-      return { ok: true, text };
+      // (closed: a sign-in pop-up was closed; no page or tab comes of it, 2026-11-29.)
+      return { ok: true, text, ...(found.closes ? { closed: true } : {}) };
     }
     (found.element.closest('label') || found.element).click();
     const scope = formOf(found.element) || document;
@@ -3724,18 +4684,34 @@
    * Auto Apply: the page's way to the other account step. "Sign up", "Register" and "Create account"
    * are one ('create'); "Sign in", "Log in" and "Login" are one ('sign_in'). Social sign-ins never.
    */
+  // (2026-11-29: 'create' is the control's whole words: "Join our Talent Community", "Sign up for job
+  // alerts", "Register your interest" and the careers menu's "Join us" are no account.)
   const ACCOUNT_SWITCH = {
-    create: /^((create|open) (an |your |a new |new )?account|sign ?up|register|join( now| us)?|new (user|account|candidate)|i'?m new( here)?)\b/i,
+    create: /^((create|open) (an |your |a new |new )?(candidate )?account( (now|here|to apply))?|sign ?up( (now|here|to apply))?|register( (now|here|to apply))?|join( now)?|new (user|account|candidate)(\?? ?(register|sign ?up|create (an )?account)( here| now)?)?|i'?m new( here)?|(new here|no account|don['’]?t have an account)\?? ?(create (an |your |one )?account|create one|sign ?up|register)( here| now)?)$/i,
     sign_in: /^(sign ?in|log ?in|login)\b/i,
   };
+  const NOT_ACCOUNT_SWITCH = /\b(alerts?|news ?letters?|talent|interest|community|network|pool|team|events?|webinars?)\b/i;
   const SOCIAL_SIGN_IN = /\b(with|using|via)\s+(google|apple|linkedin|microsoft|facebook|github|indeed|twitter|x|seek|xing)\b/i;
   function accountSwitchControl(kind) {
     const pattern = ACCOUNT_SWITCH[kind];
     if (!pattern) return null;
-    return allElements().find((element) => isShown(element) && clickable(element) && !insideQtsUi(element)
+    const found = allElements().filter((element) => isShown(element) && clickable(element) && !insideQtsUi(element)
       && (element.tagName === 'A' || element.tagName === 'BUTTON' || element.getAttribute('role') === 'button' || element.getAttribute('role') === 'link'
         || (element.tagName === 'INPUT' && ['button', 'submit'].includes(element.type)))
-      && pattern.test(startText(element)) && !SOCIAL_SIGN_IN.test(startText(element))) || null;
+      && pattern.test(startText(element)) && !SOCIAL_SIGN_IN.test(startText(element))
+      && !(kind === 'create' && NOT_ACCOUNT_SWITCH.test(startText(element))));
+    if (kind !== 'create' || found.length < 2) {
+      // A bare "Join" leads to an account only when its address says so (or it sits by the sign-in form, below).
+      const lone = found[0];
+      if (!lone || kind !== 'create' || !/^join( now)?$/i.test(startText(lone))) return lone || null;
+    }
+    // Several (or a bare "Join"): the one by the page's sign-in or account form first, then one outside the
+    // header and menus, then any. A bare "Join" only with an address that says registration.
+    const anchor = [...document.querySelectorAll('input[type="password"]')].find(isShown) || [...document.querySelectorAll('input[type="email"]')].find(isShown) || null;
+    const byForm = (element) => Boolean(anchor && (sameBlock(anchor, element) || closestAcross(anchor, 'section, aside, [role="dialog"], dialog, main, article')?.contains(element)));
+    const registers = (element) => /register|sign-?up|create-?account|registration|account\/(new|create)|new-?account/i.test(element.getAttribute('href') || '');
+    const usable = found.filter((element) => !/^join( now)?$/i.test(startText(element)) || registers(element) || byForm(element));
+    return usable.find(byForm) || usable.find((element) => !closestAcross(element, PAGE_FRAME)) || usable[0] || null;
   }
   function hasAccountSwitch(kind) {
     return Boolean(accountSwitchControl(kind));
@@ -3762,7 +4738,11 @@
   function pageLook() {
     const fields = scanForm().filter((field) => !field.hidden && !field.disabled).length;
     const page = classifyPage();
-    return { fields, page, gate: pageGate(), start: clickStart([], { assistant: true, probe: true }), emailSignIn: hasEmailSignIn() };
+    const start = clickStart([], { assistant: true, probe: true });
+    // (2026-11-29) A guest way, or a sign-in pop-up's "Not now" / "×" over the job page, is a way on too:
+    // the finder takes it, then the Apply behind it (a pop-up hiding the page left no start to see).
+    const guest = start?.ok ? null : guestWayControl([]);
+    return { fields, page, gate: pageGate(), start: guest ? { ok: true, action: 'guest', text: startText(guest.element) || cleanText(labelFor(guest.element)) } : start, emailSignIn: hasEmailSignIn() };
   }
   /** Auto Apply: an account page's kind and what it says now, in one look. */
   function accountLook() {
@@ -3792,6 +4772,41 @@
     return { ok: true, text: startText(button) };
   }
 
+  // A control's words starting an application in some language ("Apply …", "Bewerben …", "Postuler …"):
+  // while one is on the page, its Sign in is not clicked in its place (2026-11-29).
+  const APPLY_LIKE = /^(apply(?![\p{L}])|bewerben|bewirb|zur bewerbung|bewerbung starten|postul|sollicit|aplic(ă|a|ar)(?![\p{L}])|aplikuj|zaaplikuj|candidat(e-se|ar|eaz|er)|candidati(?![\p{L}])|reageer|inscr(i|í)b|solicitar)/iu;
+  // Blocks of other jobs on a job page: their Apply is another job's (2026-11-29, Phenom's similar-job cards).
+  const OTHER_JOBS = /\b(similar|related|recommended|suggested|other|more|recently viewed) (jobs?|roles?|positions?|openings?|vacancies|opportunities)\b|\b(jobs?|roles?|positions?) you (may|might) (also )?(like|be interested in)\b|\byou (may|might) also like\b|\bpeople also viewed\b|(ä|ae)hnliche (jobs|stellen(angebote)?)|weitere (jobs|stellen(angebote)?)|(offres|emplois) similaires|autres offres|(ofertas|empleos) similares|otras ofertas|vagas (semelhantes|similares)|outras vagas|(offerte|annunci|lavori) simili|altre offerte|(vergelijkbare|soortgelijke|andere) vacatures|(podobne|inne) oferty|(joburi|locuri de munc(ă|a)|anun(ț|ţ|t)uri) similare/iu;
+  const OTHER_JOBS_NAME = /\b(similar|related|recommended|suggested|more|other) ?(jobs?|roles?|positions?)\b|\bjob ?(carousel|recommendations?|suggestions?)\b|\brecently ?viewed\b/i;
+  /** Whether a control sits in a block of other jobs ("Similar jobs", "You may also like"), not the job's own. */
+  function inOtherJobs(control) {
+    for (let node = control.parentElement, depth = 0; node && depth < 10 && !['BODY', 'HTML', 'MAIN'].includes(node.tagName); node = node.parentElement, depth += 1) {
+      // The block holding the page's own title is the job's.
+      if (node.querySelector('h1')) return false;
+      const named = `${node.id || ''} ${typeof node.className === 'string' ? node.className : ''} ${node.getAttribute('aria-label') || ''}`
+        .replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ');
+      if (OTHER_JOBS_NAME.test(named) || OTHER_JOBS.test(named)) return true;
+      const heading = node.querySelector(':scope > h2, :scope > h3, :scope > h4, :scope > [role="heading"], :scope > header h2, :scope > header h3, :scope > div > h2, :scope > div > h3');
+      if (heading && OTHER_JOBS.test(textOf(heading).slice(0, 120))) return true;
+    }
+    return false;
+  }
+  /** The job's own number in the page's address (its longest run of 5 or more digits) or its id, lower case; '' when none. */
+  function pageJobId() {
+    const address = `${location.pathname}${location.search}`;
+    const uuid = address.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)?.[0];
+    if (uuid) return uuid.toLowerCase();
+    return (address.match(/\d{5,}/g) || []).sort((a, b) => b.length - a.length)[0] || '';
+  }
+  // A question that only an application asks: a required one, a long text, a name or a phone, or an email
+  // or upload inside a form (a stray "Your email" or CV drop zone on a job page is none of them).
+  const NAME_OR_PHONE = /\b((first|last|full|given|family|sur|middle) ?name|your name|name|phone|mobile|telephone)\b/i;
+  function strongBox(field, element) {
+    if (field.required || field.kind === 'textarea' || NAME_OR_PHONE.test(String(field.label || ''))) return true;
+    const emailOrFile = field.kind === 'file' || field.kind === 'email' || /e-?mail/i.test(String(field.label || ''));
+    return emailOrFile && Boolean(ownForm(element) || element?.closest?.('[data-automation-id^="formField-"], fieldset'));
+  }
+
   /**
    * On a job page without a form: clicks what starts the application ("Apply for this job"; on a
    * second screen "Apply manually"), or a plain Next/Continue on a page without application fields.
@@ -3808,6 +4823,9 @@
     if (!form) return false;
     const boxes = [...form.querySelectorAll('input, select, textarea')].filter((box) => isShown(box)
       && !['hidden', 'submit', 'button', 'image', 'reset', 'checkbox', 'radio'].includes((box.type || '').toLowerCase()));
+    // (2026-11-29) One form around the whole page (ASP.NET, Sitecore) holding a header or side login:
+    // only a control in the login's own small block is the login's, never the job's "Apply now".
+    if (pageWideForm(form)) return boxes.some((box) => box.type === 'password' && smallShared(box, element, { boxes: 6, chars: 1000 }));
     if (boxes.some((box) => box.type === 'password')) return true;
     return boxes.length === 1 && (boxes[0].type === 'email' || /e-?mail/i.test(labelFor(boxes[0])));
   }
@@ -3819,28 +4837,45 @@
    */
   function clickStart(alreadyClicked = [], { assistant = false, probe = false, apiFlow = false } = {}) {
     const tried = new Set(alreadyClicked);
-    const candidates = allElements().filter((element) => (clickable(element) || (apiFlow && plainStartControl(element))) && !tried.has(startText(element))
+    // (2026-11-29: also a role="link", "menuitem" or "tab" control and a picture button, startClickable.)
+    const candidates = allElements().filter((element) => (startClickable(element) || (apiFlow && plainStartControl(element))) && !tried.has(startText(element))
       && !(assistant && insideAccountForm(element)));
     const manual = candidates.find((element) => MANUAL_TEXT.test(startText(element)) && !/linkedin|indeed/i.test(startText(element)));
     const area = (element) => element.getBoundingClientRect().width * element.getBoundingClientRect().height;
+    // The job's own start, as a person picks it (2026-11-29): an Apply word before the API flow's other
+    // words ("Get started" on a recommendations pop-up); never one in another job's card ("Similar jobs",
+    // "You may also like"); a link holding this job's own number before a bigger one; then the biggest.
+    const jobId = pageJobId();
+    const tier = (element) => (isStartText(startText(element)) ? 0 : 1);
+    const ownJob = (element) => (jobId && String(element.closest?.('a[href]')?.href || '').toLowerCase().includes(jobId) ? 0 : 1);
     const starts = candidates
-      .filter((element) => startWords(startText(element), apiFlow) && (!apiFlow || !HOSTED_BOARD.test(location.hostname) || leadsToEmployer(element)))
-      .sort((a, b) => {
-        const area = (element) => element.getBoundingClientRect().width * element.getBoundingClientRect().height;
-        return area(b) - area(a);
-      });
-    const fields = assistant ? scanForAssist() : scanForm();
-    const hasApplicationFields = fields.some((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account
-      && !unrelatedBox(findField(field.id) || document.body));
+      .filter((element) => startWords(startText(element), apiFlow) && (!apiFlow || !HOSTED_BOARD.test(location.hostname) || leadsToEmployer(element))
+        && !inOtherJobs(element))
+      .sort((a, b) => tier(a) - tier(b) || ownJob(a) - ownJob(b) || area(b) - area(a));
+    // The application's own boxes, by the one shared filter (never the site's search, alert, newsletter,
+    // chat, save, share, cookie or sign-in boxes). (2026-11-29) A box holds back only the start controls of
+    // its own form or block: one stray box elsewhere on the job page (a job search, a language list, a CV
+    // drop zone "to get matched") held back every Apply, and Sign in was clicked instead. A form the page
+    // shows (3 boxes, a required one, or 2 with an email, upload, long text, name or phone) holds back
+    // every start, as before.
+    const boxes = scanForAssist().filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account)
+      .map((field) => ({ field, element: findField(field.id) })).filter((entry) => entry.element);
+    const formHere = boxes.length >= 3 || boxes.some(({ field }) => field.required)
+      || (boxes.length >= 2 && boxes.some(({ field, element }) => strongBox(field, element)));
+    const heldBack = (control) => formHere || boxes.some(({ element }) => sameBlock(element, control));
+    const hasApplicationFields = boxes.length > 0;
     // Auto Apply no longer uses a site's résumé import (2026-11-26): where a site offers "Apply Manually"
     // beside "Autofill with Resume" (Workday's choice), the manual way comes first, so QTS fills the site's
     // own pages. Normal Apply keeps "Autofill with Resume" first (the Manager's choice of 2026-11-22).
     // Never LinkedIn or Indeed.
     const withResume = candidates.find((element) => RESUME_START.test(startText(element)));
     const offersBoth = Boolean(withResume && manual);
-    const button = !hasApplicationFields
-      ? (apiFlow && offersBoth ? manual : withResume) || starts.find((element) => !/^mailto:/i.test(element.getAttribute('href') || '')) || manual || null
-      : null;
+    // ("Skip …" goes past a question: never while the page shows one.)
+    const manualOpen = manual && !heldBack(manual) && !(hasApplicationFields && /^skip\b/i.test(startText(manual))) ? manual : null;
+    const resumeOpen = withResume && !heldBack(withResume) ? withResume : null;
+    const openStarts = starts.filter((element) => !heldBack(element));
+    const button = (apiFlow && offersBoth ? manualOpen : resumeOpen)
+      || openStarts.find((element) => !/^mailto:/i.test(element.getAttribute('href') || '')) || manualOpen || null;
     if (button) {
       if (probe) return { ok: true, action: 'application', text: startText(button) };
       // A link's own address, for when the page catches the click instead (an aggregator's sign-up box).
@@ -3855,14 +4890,17 @@
       }
       button.scrollIntoView({ block: 'center' });
       button.click();
-      const href = [button, button.closest('a[href]'), ...starts].find(away)?.href || null;
+      // (Only the clicked control's own address, 2026-11-29: another start's was another job's.)
+      const href = [button, button.closest('a[href]')].find(away)?.href || null;
       return { ok: true, action: 'application', text: startText(button), ...(href ? { href } : {}) };
     }
-    if (starts.length && !hasApplicationFields) return { ok: false, email: true };
+    // Every start left open is a mail link: the job takes applications by email.
+    if (openStarts.length) return { ok: false, email: true };
     // "To apply for this job please visit the following URL: https://airtable.com/… →" (a job board
     // that shows the employer's form as a written address after its Apply): that link, before any
-    // Log In or account button of the board itself.
-    if (!hasApplicationFields) {
+    // Log In or account button of the board itself. (2026-11-29: held back, as a start is, only by a form
+    // the page shows or a box in its own block.)
+    if (!formHere) {
       const written = (text) => /^(https?:\/\/|www\.)\S{6,}/i.test(String(text).trim());
       const near = (element) => {
         for (let node = element.parentElement, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) {
@@ -3874,7 +4912,7 @@
       };
       const link = candidates.find((element) => element.tagName === 'A' && /^https?:/i.test(element.href || '')
         && (() => { try { return new URL(element.href).hostname.replace(/^www\./, '') !== location.hostname.replace(/^www\./, ''); } catch { return false; } })()
-        && written(startText(element) || element.textContent || '') && near(element) && isShown(element));
+        && written(startText(element) || element.textContent || '') && near(element) && isShown(element) && !heldBack(element));
       if (link) {
         if (probe) return { ok: true, action: 'application', text: startText(link) };
         link.scrollIntoView({ block: 'center' });
@@ -3896,6 +4934,17 @@
     const frame = allElements().find((element) => element.tagName === 'IFRAME' && isShown(element)
       && /^https?:/i.test(element.src || '') && (FORM_FRAME.test(element.src) || (apiFlow && likelyFormFrame(element))));
     if (frame) return { ok: true, action: 'application', frameUrl: frame.src };
+    // (2026-11-29, the Manager: "sign in / register only when nothing else leads on".) A start the page
+    // shows, held back by boxes beside it (or a Continue held back by a question on the page), is no
+    // reason to sign in: nothing is clicked, and the runner looks once more or says what it saw.
+    const held = starts[0] || (manual && !manualOpen ? manual : null) || (withResume && !resumeOpen ? withResume : null)
+      || (hasApplicationFields ? candidates.find((element) => NEXT_TEXT.test(startText(element))) : null);
+    if (held) return { ok: false, blockedBy: 'fields', text: startText(held) };
+    // Nor is a control that says Apply in words QTS does not know as a start ("Apply via our careers
+    // portal", "Apply here, it takes 2 minutes"): the Manager is told instead.
+    const applyLike = assistant ? null : candidates.find((element) => startText(element).length <= 60 && APPLY_LIKE.test(startText(element))
+      && !notStart(startText(element)) && !ACCOUNT_ACTION_TEXT.test(startText(element)));
+    if (applyLike) return { ok: false, blockedBy: 'start', text: startText(applyLike) };
     // Normal Apply never clicks Sign in / Register / Create account: those are the Manager's.
     const account = assistant ? null : candidates.find((element) => ACCOUNT_ACTION_TEXT.test(startText(element)));
     if (account) {
@@ -3994,7 +5043,8 @@
     if (forms.length < 2) return null;
     const boxesIn = (form) => [...form.querySelectorAll('input, select, textarea')]
       .filter((element) => !['hidden', 'submit', 'button', 'image', 'reset'].includes((element.type || '').toLowerCase())).length;
-    const withCv = forms.filter((form) => form.querySelector('input[type="file"]'));
+    // (2026-11-29: never a talent-community or job-alert form with its own CV upload: "Join our Talent Community".)
+    const withCv = forms.filter((form) => form.querySelector('input[type="file"]') && !UNRELATED_HEADING.test(formHeading(form)));
     if (withCv.length === 1) return withCv[0];
     const ranked = forms.map((form) => ({ form, boxes: boxesIn(form) })).sort((a, b) => b.boxes - a.boxes);
     return ranked[0].boxes >= 3 && ranked[0].boxes >= 2 * (ranked[1]?.boxes || 0) ? ranked[0].form : null;
@@ -4010,6 +5060,143 @@
       if (node.tagName === 'FORM') return node;
     }
     return null;
+  }
+
+  /** The element a node hangs from, out of page components too. */
+  const parentAcross = (node) => node?.parentElement || node?.getRootNode?.()?.host || null;
+  // (closestAcross, the nearest element matching a selector out of page components too, is defined once
+  // near labelFor; the same walk as parentAcross.)
+  /** Whether outer holds inner, also through page components. */
+  function deepContains(outer, inner) {
+    if (!outer || !inner) return false;
+    if (outer.contains(inner)) return true;
+    for (let at = inner; at; at = parentAcross(at)) if (at === outer) return true;
+    return false;
+  }
+  // (2026-11-29) A form around the whole page (ASP.NET WebForms, Sitecore, DNN): it holds the page's
+  // title, main part, menus or footer, or many links. Its boxes are judged by their own blocks, as on a
+  // page without forms: a header login or newsletter inside it made the whole job page a sign-in or a form.
+  const pageWideSeen = new WeakMap();
+  function pageWideForm(form) {
+    if (!form?.querySelector) return false;
+    const seen = pageWideSeen.get(form);
+    if (seen && Date.now() - seen.at < 2000) return seen.wide;
+    const wide = Boolean(form.querySelector('h1, main, nav, footer, [role="main"], [role="navigation"], [role="contentinfo"]'))
+      || form.querySelectorAll('a[href]').length > 20;
+    pageWideSeen.set(form, { at: Date.now(), wide });
+    return wide;
+  }
+  /** formOf, except a form around the whole page, which is no form of the box's own. */
+  function ownForm(control) {
+    const form = formOf(control);
+    return form && !pageWideForm(form) ? form : null;
+  }
+  const BOX_SELECTOR = 'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="reset"]), select, textarea';
+  /**
+   * Whether two elements sit in one small block: the smallest element holding both holds few boxes and
+   * little text (a question and its own button, a sign-in box and its Sign in), never the page's main part.
+   */
+  function smallShared(a, b, { boxes = 8, chars = 1500 } = {}) {
+    for (let node = parentAcross(a), depth = 0; node && depth < 14; node = parentAcross(node), depth += 1) {
+      if (['BODY', 'HTML', 'MAIN'].includes(node.tagName) || node.getAttribute?.('role') === 'main') return false;
+      if (!deepContains(node, b)) continue;
+      if (node.tagName === 'FORM' && pageWideForm(node)) return false;
+      return (node.querySelectorAll?.(BOX_SELECTOR).length || 0) <= boxes && String(node.textContent || '').length <= chars;
+    }
+    return false;
+  }
+  /**
+   * Whether a box and a control belong together (2026-11-29): the same form of their own, the same dialog,
+   * or (with no form) one small block. A box elsewhere on the page has nothing to do with that control.
+   */
+  function sameBlock(box, control) {
+    const [boxForm, controlForm] = [ownForm(box), ownForm(control)];
+    if (boxForm || controlForm) return boxForm === controlForm;
+    const dialog = '[role="dialog"], dialog, [aria-modal="true"]';
+    const [boxDialog, controlDialog] = [closestAcross(box, dialog), closestAcross(control, dialog)];
+    if (boxDialog || controlDialog) return boxDialog === controlDialog;
+    return smallShared(box, control);
+  }
+
+  // ---- The one filter of the application's boxes (2026-11-29), for classifyPage, pageLook and clickStart ----
+  // The site's widgets in more words and in the other languages of MSK's job sites: job alerts and jobs by
+  // email, similar jobs, a status check for those who applied, saving or sharing the job, sorting or
+  // searching a job list, a talent community. Read in a small form's words, the heading just above it, and
+  // the small block around a box that has no form.
+  const UNRELATED_WORDS = new RegExp([
+    String.raw`\b(news ?letters?|subscri(be|ption)|job ?alerts?|jobs? by e-?mail|e-?mail me (similar |new |matching )?jobs|similar jobs|new jobs (like|by)|job updates|get (job )?notified|notify me|mailing list|talent (community|network|pool|club)|join our (talent|community|network)|keep in touch|stay (in touch|updated|informed)|already applied\? ?(log|sign|check|track|view|see)|check (your )?(application )?status|track (your )?application|save (this )?job|share (this )?job|send (this )?job to a friend|was this .{0,40}helpful|sort by|search (jobs|for jobs|positions|roles|vacancies|openings)|find (a |your next |the right )?jobs?|refine (your )?search)\b`,
+    String.raw`(^|[^\p{L}])(jobalarm|job-?abo|jobagent|stellenalarm|newsletter abonnieren|benachrichtig\w*|(ä|ae)hnliche (jobs|stellen)|job (merken|teilen)|stelle (merken|teilen)|alertes? (e-?mail|emploi)|offres par e-?mail|offres similaires|alertas? de (empleo|trabajo|vagas)|ofertas similares|vagas semelhantes|avvisi di lavoro|offerte simili|vacature ?alert|vergelijkbare vacatures|powiadomieni\w*|podobne oferty|alert(ă|a) (de )?(job|locuri)|joburi similare)(?![\p{L}])`,
+  ].join('|'), 'iu');
+  // A bigger form is the application unless its own heading says it is one of these ("Join our Talent Community").
+  const UNRELATED_HEADING = /\b(talent (community|network|pool|club)|join our (talent|community|network)|job ?alerts?|jobs? by e-?mail|news ?letters?|subscribe|similar jobs|search (jobs|for jobs)|find (a |your next )?jobs?|keep in touch|stay (in touch|updated|informed)|get (job )?notified)\b|(^|[^\p{L}])(talentpool|talent-?pool|jobalarm|stellenalarm|vivier de talents|bolsa de talento|comunidad de talento|banco de talentos)(?![\p{L}])/iu;
+  // A box's own names saying it is a widget (camelCase split): "searchForm", "notifiedEmail",
+  // "PhenomChatbotFooterInput", "saveJob-…". Its classes only with the clearest words (a class such as
+  // Tailwind's "filter" says nothing).
+  const WIDGET_NAME = /\b(site ?search|search ?(bar|box|form|query|term|field|jobs?|keywords?)|job ?search|keywords?|subscri\w*|newsletters?|job ?alerts?|notif(y|ied|ication|ications)|talent ?(community|network|pool)|chat ?bot|chatbot|chat ?(input|message|widget|box|window)|live ?chat|save ?jobs?|saved ?jobs?|bookmark\w*|favou?rites?|share ?(job|this|bar|buttons?|links?|e ?mail|widget|by|via)|social ?share|sharing|sort ?(by|order)|sorting|filters?|radius|goog ?te|language ?(switch\w*|select\w*|picker|chooser|menu)|lang ?(switch\w*|select\w*|picker))\b/i;
+  const WIDGET_CLASS = /\b(site ?search|search ?(bar|box|form|field|jobs?)|job ?search|subscri\w*|newsletters?|job ?alerts?|talent ?(community|network|pool)|chat ?bot|chatbot|live ?chat|save ?jobs?|bookmark\w*|share ?(job|bar|buttons?|links?|widget)|social ?share|goog ?te ?combo|language ?(switch\w*|select\w*|picker))\b/i;
+  // What a site's search box says in it ("Search jobs", "Job title, keywords", "Stichwort", "Mots-clés").
+  const SEARCH_WORDS = /^(search|suche|suchen|rechercher|recherche|buscar|pesquisar|cerca|ricerca|zoeken|zoek|szukaj|wyszukaj|caut(ă|a)|c(ă|a)utare)(?![\p{L}])|\b(search (jobs|for jobs|by keyword|positions|roles|vacancies|openings)|job title,? (or )?keywords?|keywords?|find (a |your next )?jobs?)\b|(^|[^\p{L}])(stichw(o|ö)rt\w*|schlagw(o|ö)rt\w*|suchbegriff\w*|mots?[- ]cl(é|e)s?|palabras? clave|palavras?[- ]chave|parole chiave|trefwoord(en)?|zoekterm\w*|s(ł|l)owa? kluczowe|cuvinte cheie)(?![\p{L}])/iu;
+  const splitNames = (text) => String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_.:[\]()/?=&]+/g, ' ');
+  /** A page's language list: language codes as its choices ("EN", "DE", "en-US"), or Google's translate list. */
+  function languagePicker(select) {
+    if (select.matches?.('.goog-te-combo')) return true;
+    const options = [...(select.options || [])].map((option) => cleanText(option.textContent || option.value || '')).filter(Boolean);
+    const label = labelFor(select);
+    if (options.length < 3 || (label && !/lang|sprache|langue|idioma|lingua|taal|j(ę|e)zyk|limb/i.test(label))) return false;
+    return options.filter((text) => /^[a-z]{2}([-_][a-z]{2})?$/i.test(text)).length >= options.length * 0.6;
+  }
+  /** Whether a box's own names, words or choices say it is the site's widget (search, alerts, chat, save, share, language). */
+  function widgetBox(control) {
+    const parent = control.parentElement;
+    const names = splitNames([control.id, control.getAttribute('name'), control.getAttribute('aria-label'), control.getAttribute('data-automation-id'),
+      control.getAttribute('data-testid'), parent?.id].filter(Boolean).join(' '));
+    const classes = splitNames([typeof control.className === 'string' ? control.className : '', typeof parent?.className === 'string' ? parent.className : ''].join(' '));
+    if (WIDGET_NAME.test(names) || WIDGET_CLASS.test(classes)) return true;
+    if (/^(q|s|query|keywords?|kw|search|searchterm|search_term)$/i.test(String(control.getAttribute('name') || '').trim())) return true;
+    // (Never by "Search…" alone in a list that searches its own choices: an application's school or city list says so too.)
+    const typedList = control.getAttribute('role') === 'combobox' || control.hasAttribute('aria-autocomplete') || control.hasAttribute('list');
+    const words = cleanText(`${control.getAttribute('placeholder') || ''} ${control.getAttribute('aria-label') || ''} ${control.getAttribute('title') || ''}`);
+    if (words && !typedList && SEARCH_WORDS.test(words)) return true;
+    return control.tagName === 'SELECT' && languagePicker(control);
+  }
+  /** A form's own heading, or the heading just above it (its title often sits outside it: "Get notified for similar jobs"). */
+  function formHeading(form) {
+    const own = form.querySelector('h1, h2, h3, h4, legend, [role="heading"]');
+    if (own && textOf(own)) return textOf(own).slice(0, 160);
+    for (let node = form, depth = 0; node && depth < 3; node = node.parentElement, depth += 1) {
+      for (let sibling = node.previousElementSibling, steps = 0; sibling && steps < 3; sibling = sibling.previousElementSibling, steps += 1) {
+        const heading = sibling.matches('h1, h2, h3, h4, h5, [role="heading"]') ? sibling : sibling.querySelector('h2, h3, h4, h5, [role="heading"]');
+        if (heading && textOf(heading)) return textOf(heading).slice(0, 160);
+        // Text in between: a heading further up is not this form's.
+        if (cleanText(sibling.textContent || '').length > 300) return '';
+      }
+    }
+    return '';
+  }
+  // A block named as the page's footer (not a dialog's or a card's own footer).
+  const FOOTER_NAME = /(^|[\s_-])(site|page|global|main)?[-_]?footer([\s_-]|$)/i;
+  const NOT_PAGE_FOOTER = /modal|dialog|card|form|panel|step|wizard|drawer|sheet|popup|actions|button/i;
+  /**
+   * A box with no form of its own (or in a form around the whole page) that is not the application's: in
+   * the page's header, menus or footer, named or worded as a widget, in a small block that speaks of
+   * alerts, newsletters, similar jobs or saving the job. A question block of the application itself
+   * (Workday's formField-…, Oracle's apply-flow blocks) is never judged by those words.
+   */
+  function looseUnrelated(control) {
+    if (closestAcross(control, PAGE_FRAME)) return true;
+    if (control.closest?.('[data-automation-id^="formField-"], .apply-flow-block')) return false;
+    if (widgetBox(control)) return true;
+    for (let node = parentAcross(control), depth = 0; node && depth < 4; node = parentAcross(node), depth += 1) {
+      const words = String(node.textContent || '');
+      if (words.length > 400) break;
+      if (UNRELATED_WORDS.test(cleanText(words))) return true;
+    }
+    if (closestAcross(control, '[role="dialog"], dialog, [aria-modal="true"]')) return false;
+    for (let node = parentAcross(control), depth = 0; node && depth < 14; node = parentAcross(node), depth += 1) {
+      const name = `${node.id || ''} ${typeof node.className === 'string' ? node.className : ''}`;
+      if (FOOTER_NAME.test(name) && !NOT_PAGE_FOOTER.test(name)) return true;
+    }
+    return false;
   }
 
   /**
@@ -4028,7 +5215,9 @@
     const section = control.closest?.('section, aside');
     if (section && EMPLOYEE_BOX.test(cleanText(section.innerText || '').slice(0, 300))) return true;
     const form = formOf(control);
-    if (!form) return Boolean(control.closest(PAGE_FRAME));
+    // (2026-11-29) A box with no form, or in a form around the whole page, is judged by its own names,
+    // words and block (it used to count unless it sat in a header, menu or footer).
+    if (!form || pageWideForm(form)) return looseUnrelated(control);
     // Only the application form is filled (the Manager's rule of 2026-11-22): on a page with several
     // forms, a box in any form other than the application's is not touched.
     const main = applicationForm();
@@ -4046,11 +5235,26 @@
     })();
     if (main && form !== main && !main.contains(form) && !form.contains(main) && !besideMain) return true;
     const named = `${form.id} ${typeof form.className === 'string' ? form.className : ''} ${form.getAttribute('name') || ''} ${form.getAttribute('action') || ''} ${form.getAttribute('aria-label') || ''}`;
-    if (UNRELATED_FORM.test(named.replace(/[-_/.?=&]+/g, ' '))) return true;
+    // (2026-11-29: camelCase split too, "searchForm", "jobAlertForm".)
+    if (UNRELATED_FORM.test(named.replace(/[-_/.?=&]+/g, ' ')) || UNRELATED_FORM.test(splitNames(named))) return true;
     const boxes = [...form.querySelectorAll('input, select, textarea')]
       .filter((element) => !['hidden', 'submit', 'button', 'image', 'reset'].includes((element.type || '').toLowerCase()) && isShown(element)).length;
-    if (boxes > 2) return false;
-    return UNRELATED_FORM.test(cleanText(form.innerText || '').slice(0, 300)) || Boolean(form.closest(PAGE_FRAME));
+    // A bigger form is the application's, unless its own heading says otherwise ("Join our Talent
+    // Community" with a CV upload, "Get job alerts"), 2026-11-29. One of 3 to 5 boxes without an upload,
+    // a long text or an email (a job search: keyword, location, category) is judged by its words too.
+    if (boxes > 2) {
+      if (UNRELATED_HEADING.test(formHeading(form))) return true;
+      if (boxes > 5 || form.querySelector('input[type="file"], textarea, input[type="email"]')) return false;
+    }
+    if (UNRELATED_FORM.test(cleanText(form.innerText || '').slice(0, 300)) || Boolean(closestAcross(form, PAGE_FRAME))) return true;
+    // (2026-11-29) A small form's other attributes, camelCase split (Phenom's submit.delegate="subscribe()"),
+    // its names written as one word ("jobsearch", "mc4wp-form"; never the address it sends to), its
+    // words and the heading just above it in more words and languages ("Get new jobs by email",
+    // "Already applied? Log in to see your status", "Jobalarm"), and the box's own names.
+    const attributes = [...form.attributes].filter((attribute) => !['style', 'action'].includes(attribute.name) && attribute.value.length <= 200).map((attribute) => attribute.value).join(' ');
+    const ownNames = `${form.id} ${typeof form.className === 'string' ? form.className : ''} ${form.getAttribute('name') || ''} ${form.getAttribute('aria-label') || ''}`;
+    if (UNRELATED_FORM.test(splitNames(attributes)) || /(?<!re)search|newsletter|subscri|job-?alert|mc4wp|mailchimp|talent-?(community|network|pool)/i.test(ownNames)) return true;
+    return UNRELATED_WORDS.test(`${cleanText(form.innerText || '').slice(0, 300)} ${formHeading(form)}`) || widgetBox(control);
   }
 
   /**
@@ -4059,8 +5263,40 @@
    */
   function accountBox(control) {
     const form = formOf(control);
-    const scope = form || document;
-    return [...scope.querySelectorAll('input[type="password"]')].some((box) => isShown(box) && box.autocomplete !== 'one-time-code');
+    const live = (box) => isShown(box) && box.autocomplete !== 'one-time-code';
+    if (form && !pageWideForm(form)) return [...form.querySelectorAll('input[type="password"]')].some(live) || emailSignInForm(form);
+    // (2026-11-29) No form of its own (or one around the whole page): a password's own block holds it, so
+    // a sign-in box in the header or a side box leaves the job page's other boxes alone; or the page
+    // itself is the sign-in (its password outside the header, menus, footer, side boxes and pop-ups, on a
+    // page without forms), as before.
+    const passwords = [...(form || document).querySelectorAll('input[type="password"]')].filter(live);
+    return passwords.some((box) => {
+      const block = passwordBlock(box, form);
+      if (block && deepContains(block, control)) return true;
+      if (smallShared(box, control)) return true;
+      return !form && !closestAcross(box, SIDE_FRAME);
+    });
+  }
+  const SIDE_FRAME = 'header, nav, footer, aside, [role="banner"], [role="navigation"], [role="contentinfo"], [role="complementary"], [role="dialog"], dialog, [aria-modal="true"]';
+  const ACCOUNT_BLOCK = 'form, fieldset, section, aside, header, nav, footer, dialog, [role="dialog"], [aria-modal="true"], [role="form"], [role="region"], [role="complementary"], [role="banner"]';
+  /** The block a password box belongs to (its form, section, side box or dialog), below a form around the whole page. */
+  function passwordBlock(box, wide) {
+    for (let node = parentAcross(box); node && node !== wide && !['BODY', 'HTML', 'MAIN'].includes(node.tagName); node = parentAcross(node)) {
+      if (!node.matches?.(ACCOUNT_BLOCK)) continue;
+      return node.tagName === 'FORM' && pageWideForm(node) ? null : node;
+    }
+    return null;
+  }
+  // A form asking only for an email to sign in or to see one's applications ("Already applied? Log in to
+  // see your status"): a sign-in, never the application's question (2026-11-29).
+  const EMAIL_SIGN_IN_WORDS = /\b(sign ?in|log ?in|my applications?|application status|already applied|check (your )?(application )?status|track (your )?application)\b/i;
+  function emailSignInForm(form) {
+    // (A bigger form is never one: counted before anything is measured, as every box of a form asks this.)
+    const all = form.querySelectorAll(BOX_SELECTOR);
+    if (!all.length || all.length > 4) return false;
+    const boxes = [...all].filter((box) => isShown(box) && !['checkbox', 'radio'].includes((box.type || '').toLowerCase()));
+    if (boxes.length !== 1 || !(boxes[0].type === 'email' || /e-?mail/i.test(`${labelFor(boxes[0])} ${boxes[0].placeholder || ''}`))) return false;
+    return EMAIL_SIGN_IN_WORDS.test(`${cleanText(form.innerText || '').slice(0, 300)} ${formHeading(form)}`);
   }
 
   /**
@@ -4116,7 +5352,8 @@
       for (const item of groupItems(element).filter(isChosen)) press(item);
       return;
     }
-    if (element.tagName !== 'INPUT' && element.getAttribute('role') === 'checkbox') {
+    // (A switch too, 2026-11-29: read like a tick box.)
+    if (element.tagName !== 'INPUT' && ['checkbox', 'switch'].includes(element.getAttribute('role'))) {
       element.click();
       return;
     }
@@ -4451,6 +5688,8 @@
         ...(['number', 'range'].includes(field.kind) ? { unit: unitOf(element, field.label, true) } : {}),
         ...(phone ? { phoneCallingCode: `+${phone.code}` } : {}),
         ...(element.pattern ? { pattern: element.pattern } : {}),
+        // What keyboard the box asks for ("numeric": digits), for the answer check (2026-11-29).
+        ...(element.inputMode ? { inputMode: String(element.inputMode).toLowerCase() } : {}),
         ...(['number', 'range'].includes(field.kind) ? { step: element.step === 'any' ? null : Number(element.step || 1) } : {}),
         ...(field.kind === 'range' ? { min: field.min ?? 0, max: field.max ?? 100 } : {}),
         ...(field.kind === 'date' ? { minDate: element.min || null, maxDate: element.max || null, dateStep: element.step === 'any' ? null : Number(element.step || 1) } : {}),
@@ -4727,6 +5966,9 @@
   /** The entries of one kind: [{ node, fields: { role: field | { month, year } } }] in page order. */
   function entryBlocks(kind, fields) {
     const roles = ENTRY_ROLES[kind];
+    // (Each entry's boxes by the page's own words: a repeated box's number, "Title (2)", is left out
+    // here, 2026-11-29; entries are told apart by where they sit.)
+    fields = fields.map((field) => (field.repeatOf ? { ...field, label: field.repeatOf } : field));
     const elementOf = new Map(fields.map((field) => [field, findField(field.id)]).filter(([, element]) => element));
     const listed = [...elementOf.keys()];
     const anchors = listed.filter((field) => roles.anchor.test(field.label)
@@ -5094,6 +6336,9 @@
   }
 
   global.__qtsApplyForm = {
+    // (2026-11-29: the read-back after filling asks for it; missing, every box read back as "gone" and an
+    // answer the site dropped was never filled again.)
+    findField,
     cardSections,
     deleteSectionCards,
     openFlaggedCard,
@@ -5157,6 +6402,9 @@
     boxOf,
     cursorInField,
     suggestionBox,
+    enterHint,
+    enterTook,
+    guardImplicitSubmit,
     suggestionTexts,
     listOpen,
     boxValue,
@@ -5179,6 +6427,8 @@
     pageGate,
     auditForm,
     stepShape,
+    stepReady,
+    pageLoading,
     stepGlance,
     revealLazySections,
     uploadAccepted,
@@ -5219,7 +6469,9 @@
     if (!element) return '';
     let value = '';
     if (element.hasAttribute(RADIO_GROUP_ATTRIBUTE)) {
-      value = textOf(groupItems(element).find(isChosen) || {});
+      // (A choice with no words of its own, Radix's, by its label: itemText, 2026-11-29.)
+      const chosen = groupItems(element).find(isChosen);
+      value = chosen ? itemText(chosen) : '';
     } else if (field.kind === 'radio' || field.kind === 'checkbox-group') {
       value = controlsOfGroup(element).filter((control) => control.checked)
         .map((control) => labelFor(control) || control.value).filter(Boolean).join(' | ');
@@ -5227,10 +6479,11 @@
       const ticked = element.tagName === 'INPUT' ? element.checked : element.getAttribute('aria-checked') === 'true';
       value = ticked ? 'Ticked' : 'Not ticked';
     } else if (field.kind === 'select') {
+      // A placeholder is no value (2026-11-29): "Select One" was stored as the Manager's answer.
       value = element.multiple ? [...element.selectedOptions].map(optionText).join(' | ')
-        : element.value ? optionText(element.selectedOptions?.[0] || {}) : '';
+        : element.tagName === 'SELECT' && !selectShowsPlaceholder(element) ? optionText(element.selectedOptions?.[0] || {}) : '';
     } else if (field.kind === 'menu' || field.kind === 'combobox') {
-      value = shownValue(field.id).replace(/[×✕]/g, '').trim();
+      value = isUnanswered(field) ? '' : shownValue(field.id).replace(/[×✕]/g, '').trim();
     } else if (field.kind === 'file') {
       value = element.files?.[0]?.name || '';
     } else if (datePartOf(element)) {
@@ -5313,13 +6566,15 @@
     return rows;
   }
 
-  function currentAnswers() {
-    return scanForm()
+  // answered (2026-11-29): whether the box shows an answer at all, so a placeholder or an unticked box is
+  // never taken for the Manager's answer. fields: a scan the caller already has (an array).
+  function currentAnswers(fields = null) {
+    return (Array.isArray(fields) ? fields : scanForm())
       .filter((field) => !field.hidden && field.kind !== 'file')
       .map((field) => {
         const element = findField(field.id);
         return element && field.kind !== 'password' && element.type !== 'password'
-          ? { id: field.id, label: field.label, value: valueOf(field, element), kind: field.kind, options: field.options || [] } : null;
+          ? { id: field.id, label: field.label, value: valueOf(field, element), kind: field.kind, options: field.options || [], answered: !isUnanswered(field) } : null;
       })
       .filter(Boolean);
   }
@@ -5465,14 +6720,28 @@
    * Next/Continue (a navigation candidate, its effect unverified), Submit (final, the Manager's), a
    * start button, sign-in or account creation (never Apply's), back.
    */
+  const ACTION_KINDS = [
+    ['submit', SUBMIT_TEXT, 'final_submit'],
+    ['next', NEXT_TEXT, 'unverified'],
+    // (2026-11-29: also the start words of the other languages, START_TEXT_INTL.)
+    ['start', { test: (text) => isStartText(text) }, 'start_application'],
+    ['sign_in', /^(sign ?in|log ?in|create (an )?account|register|sign ?up|continue with (google|linkedin|apple|microsoft|facebook))\b/i, 'never_automatic'],
+    ['back', /^(back|previous|zurück|wstecz|retour|atrás|anterior)$/i, 'navigation'],
+  ];
+  /** The page's action controls with their kind, as elements: { element, text, type } (classifyPage's "in the same block" tests). */
+  function actionElements() {
+    return allElements()
+      .filter((element) => (element.tagName === 'BUTTON' || element.tagName === 'A' || (element.tagName === 'INPUT' && ['submit', 'button'].includes(element.type))
+        || element.getAttribute('role') === 'button') && isShown(element) && !insideQtsUi(element))
+      .map((element) => {
+        const text = startText(element).slice(0, 60);
+        const kind = ACTION_KINDS.find(([, pattern]) => pattern.test(text));
+        return kind ? { element, text, type: kind[0] } : null;
+      })
+      .filter(Boolean);
+  }
   function formActions() {
-    const kinds = [
-      ['submit', SUBMIT_TEXT, 'final_submit'],
-      ['next', NEXT_TEXT, 'unverified'],
-      ['start', START_TEXT, 'start_application'],
-      ['sign_in', /^(sign ?in|log ?in|create (an )?account|register|sign ?up|continue with (google|linkedin|apple|microsoft|facebook))\b/i, 'never_automatic'],
-      ['back', /^(back|previous|zurück|wstecz|retour|atrás|anterior)$/i, 'navigation'],
-    ];
+    const kinds = ACTION_KINDS;
     const seen = new Set();
     let count = 0;
     return allElements()
@@ -5497,8 +6766,31 @@
   }
 
   // A one-time code or verification step ("Enter the 6-digit code we sent you").
-  const VERIFICATION_TEXT = /\b(verification code|one[- ]time (code|password)|enter the (\d-digit )?code|we (have )?sent (you )?(a|an|the) (code|link|email)|check your (email|inbox)|magic link)\b/i;
+  // (2026-11-29: "check your email" only with a code, a link or a verification in the same sentence; "Please
+  // check your email address carefully" on an application form is no code step.)
+  const VERIFICATION_TEXT = /\b(verification code|one[- ]time (code|password)|enter the (\d-digit )?code|we (have )?sent (you )?(a|an|the) (code|link|email)|check your (e-?mail|inbox)[^.]{0,80}\b(code|link|verif\w*)|magic link)\b/i;
   const REGISTRATION_TEXT = /\b(create (an |your )?account|register|sign ?up|confirm (your )?password)\b/i;
+  // A box for a code sent to the candidate (2026-11-29): a one-time-code box, or one named for a
+  // verification, security or sign-in code ("Enter the code", "OTP"); never a Postal, Zip, Country,
+  // Referral or promo code, nor a "Code of Conduct" tick.
+  const CODE_LABEL = /\b(verification|verify|security|confirmation|one[- ]time|access|sms|login|sign[- ]?in|2fa|two[- ]factor|authentication|e-?mail)\b.{0,20}\bcode\b|^\s*(enter |type )?(the |your )?(\d[- ]digit )?(code|otp|pin|passcode|pin code)\s*\*?\s*$|\b(otp|passcode)\b/i;
+  const NOT_CODE = /\b(zip|postal|post|postcode|country|area|dial(ling)?|phone|promo|promotion|referral|reference|ref|job|discount|voucher|coupon|tax|bank|sort|swift|bic|iban|conduct|ethics|currency|language|course|class)\b/i;
+  function codeInput(element) {
+    if (element.autocomplete === 'one-time-code') return true;
+    if (!['text', 'number', 'tel', 'password', ''].includes((element.getAttribute('type') || '').toLowerCase())) return false;
+    const label = labelFor(element);
+    return CODE_LABEL.test(label) && !NOT_CODE.test(label) && !unrelatedBox(element);
+  }
+  /** A scanForm field as scanForAssist marks it (unrelated, account), for a caller that passed scanForm's own fields. */
+  function judgedField(field) {
+    if (!field || 'policyContext' in field || field.unrelated || field.account) return field;
+    const element = findField(field.id);
+    if (!element) return field;
+    if (unrelatedBox(element)) return { ...field, unrelated: true };
+    return accountBox(element) ? { ...field, account: true } : field;
+  }
+  // A side box a sign-in sits in beside the job page: the header, menus, footer, a side bar or a pop-up.
+  const LOGIN_ASIDE = `${SIDE_FRAME}, [class*="sidebar" i], [id*="sidebar" i], [class*="login-widget" i], [class*="user-menu" i], [class*="topbar" i], [class*="navbar" i]`;
 
   /**
    * What kind of page this is, for deciding what Apply may do. { type, reason }. One of:
@@ -5506,49 +6798,91 @@
    * authentication_required, registration_required, verification_required, captcha_required,
    * application_closed, application_submitted, unsupported_page, unknown.
    */
-  function classifyPage(fields = scanForAssist()) {
+  function classifyPage(given) {
+    // (2026-11-29) Boxes a caller read with scanForm alone are judged here as scanForAssist judges them,
+    // so the site's search, newsletter, alert and sign-in boxes never decide what the page is.
+    const fields = given ? given.map(judgedField) : scanForAssist();
     const shown = fields.filter((field) => !field.hidden && !field.disabled && !field.unrelated);
+    // The application's own questions: no box of a sign-in or create-account form.
+    const asked = shown.filter((field) => !field.account);
     const blockers = detectBlockers();
     const text = cleanText(document.body?.innerText || '').slice(0, 20000);
     const isEmail = (field) => field.kind === 'email' || /e-?mail/i.test(field.label);
-    const actions = formActions();
+    const actions = actionElements();
     const passwords = allElements().filter((element) => element.tagName === 'INPUT' && element.type === 'password' && isShown(element));
-    const codeBox = allElements().some((element) => element.tagName === 'INPUT' && isShown(element)
-      && (element.autocomplete === 'one-time-code' || /\b(code|otp|pin)\b/i.test(labelFor(element))));
+    const codeBox = allElements().some((element) => element.tagName === 'INPUT' && isShown(element) && codeInput(element));
+    // A start the page shows for the job: never in the header or menus, nor inside a sign-in form.
+    const isStartAction = (action) => (action.type === 'start' || isStartText(action.text)) && !notStart(action.text);
+    let starts = null;
+    const mainStarts = () => (starts ??= actions.filter((action) => isStartAction(action) && !closestAcross(action.element, PAGE_FRAME) && !insideAccountForm(action.element)));
     if (blockers.includes('captcha') && shown.length < 3) return { type: 'captcha_required', reason: 'A security check (CAPTCHA) is on the page.' };
-    if (codeBox && VERIFICATION_TEXT.test(text)) return { type: 'verification_required', reason: 'The page asks for a code sent by email or text.' };
-    if (passwords.length >= 2 || (passwords.length && REGISTRATION_TEXT.test(text) && !/\bsign ?in\b|\blog ?in\b/i.test(actions.map((action) => action.text).join(' ')))) {
+    if (codeBox && VERIFICATION_TEXT.test(text) && asked.filter((field) => !CODE_LABEL.test(String(field.label || ''))).length < 3) {
+      return { type: 'verification_required', reason: 'The page asks for a code sent by email or text.' };
+    }
+    // (2026-11-29) A sign-in box elsewhere on the page does not make the page a sign-in: not beside the
+    // application's own questions (3, or 2 with an email, upload, long text or phone), nor while the
+    // sign-in sits in the header, a menu, a side box or a pop-up and the job's own Apply is outside it.
+    const applicationShown = asked.length >= 3 || (asked.length >= 2 && asked.some((field) => isEmail(field) || ['file', 'textarea', 'tel'].includes(field.kind)));
+    const loginAside = passwords.length > 0 && passwords.every((box) => closestAcross(box, LOGIN_ASIDE));
+    const besideApplication = passwords.length > 0 && (applicationShown || (loginAside && mainStarts().length > 0));
+    if (!besideApplication && (passwords.length >= 2 || (passwords.length && REGISTRATION_TEXT.test(text) && !/\bsign ?in\b|\blog ?in\b/i.test(actions.map((action) => action.text).join(' '))))) {
       return { type: 'registration_required', reason: 'The page asks to create an account.' };
     }
-    if (blockers.includes('login')) return { type: 'authentication_required', reason: 'The page asks to sign in.' };
-    if (shown.length <= 1 && CONFIRMED_TEXT.test(text)) return { type: 'application_submitted', reason: 'The page confirms an application was sent.' };
+    if (!besideApplication && passwords.length) return { type: 'authentication_required', reason: 'The page asks to sign in.' };
+    // A sign-in address alone ("/careers/Register?jobId=1") decides only on a page with little else on it.
+    const signInPath = /\/(auth\/)?(sign-?in|log-?in|register|sign-?up|create-account)(\/|$)/i.test(location.pathname);
+    if (!passwords.length && signInPath && asked.length < 3 && !mainStarts().length) return { type: 'authentication_required', reason: 'The page asks to sign in.' };
+    // (2026-11-29: SUBMITTED_SIGN, not "Thank you for your interest", which job pages say before anyone applies.)
+    if (shown.length <= 1 && SUBMITTED_SIGN.test(text)) return { type: 'application_submitted', reason: 'The page confirms an application was sent.' };
     const closed = jobClosed();
     if (closed && shown.length < 2) return { type: 'application_closed', reason: `The page says "${closed}".` };
-    if (shown.some(isEmail) && shown.length >= 3) return { type: 'application_form', reason: `${shown.length} questions, including an email.` };
+    if (asked.some(isEmail) && asked.length >= 3) return { type: 'application_form', reason: `${asked.length} questions, including an email.` };
     // Only an email (and maybe a name) with a Continue: the next page may be a sign-in or a code sent by email.
     // Not when the page already holds the application's later steps (hidden questions other than a
     // password or email a sign-in would reveal): that is step 1 of a multi-step form, which the
     // Manager moves on, not an account gate QTS continues by itself.
-    // A hidden bot trap ("honeypot", Oracle's email page) is no later step.
+    // A hidden bot trap ("honeypot", Oracle's email page) is no later step. (2026-11-29: only the email's
+    // own form's hidden questions; a hidden form elsewhere, a pop-up's, is no later step of an alert box.)
+    const emailBoxes = shown.filter(isEmail).map((field) => findField(field.id)).filter(Boolean);
+    const emailForms = new Set(emailBoxes.map(ownForm));
     const laterSteps = fields.filter((field) => field.hidden && !field.disabled && !field.unrelated
-      && field.kind !== 'password' && !isEmail(field) && !/honey ?pot/i.test(String(field.label || '')));
+      && field.kind !== 'password' && !isEmail(field) && !/honey ?pot/i.test(String(field.label || ''))
+      && (!emailBoxes.length || emailForms.has(ownForm(findField(field.id)))));
     // An email gate goes on with Continue / Next / Start; a page whose button is a real submit word
     // ("Submit application", "Send application") is a short application form, filled and reviewed.
     const realSubmit = (action) => action.type === 'submit' && /^(submit|send)\b|bewerbung|wyślij|envoyer|enviar/i.test(action.text);
+    // (2026-11-29) The job's own Apply outside the email's form or block (beside a job-alert, newsletter or
+    // "Already applied? Check your status" box): the job page, never an email gate.
+    const startBesideEmail = () => mainStarts().some((action) => !emailBoxes.some((box) => sameBlock(box, action.element)));
     if (shown.some(isEmail) && shown.length <= 2 && laterSteps.length < 2
       && actions.some((action) => action.type === 'next' || action.type === 'start' || (action.type === 'submit' && !realSubmit(action)))
-      && !actions.some(realSubmit)) {
+      && !actions.some(realSubmit) && !startBesideEmail()) {
+      // A short guest first step (Email + CV, or Name + Email) is the application's first page, unless its
+      // form speaks of signing in or a code: the account steps would refuse its CV or name box.
+      const others = shown.filter((field) => !isEmail(field));
+      const block = ownForm(emailBoxes[0]) || closestAcross(emailBoxes[0], '[role="dialog"], dialog, [aria-modal="true"]') || document.body;
+      if (others.length && others.every((field) => field.kind === 'file' || NAME_OR_PHONE.test(String(field.label || '')))
+        && !/\b(sign ?in|log ?in|account|verif\w*|code|password)\b/i.test(cleanText(block?.innerText || '').slice(0, 2000))) {
+        return { type: 'partial_application_form', multiStep: true, reason: `${shown.length} questions on a short first step.` };
+      }
       return { type: 'email_first_application', reason: 'The page asks only for an email before going on.' };
     }
     if (shown.some(isEmail) && laterSteps.length >= 2) {
       return { type: 'partial_application_form', multiStep: true, reason: `${shown.length} questions on the first step of a multi-step form.` };
     }
-    if (shown.length >= 2) return { type: 'partial_application_form', reason: `${shown.length} questions, no email.` };
+    // (2026-11-29) One or two loose boxes (none required; two only when neither asks what an application
+    // asks) beside the job's own Apply outside their blocks: the job page itself, as a person sees it.
+    const loose = asked.length > 0 && asked.length <= 2 && !asked.some((field) => field.required)
+      && (asked.length === 1 || !asked.some((field) => strongBox(field, findField(field.id))));
+    if (loose && mainStarts().some((action) => !asked.some((field) => { const box = findField(field.id); return box && sameBlock(box, action.element); }))) {
+      return { type: 'application_navigation', reason: 'A button starts the application; the boxes beside it are not the application\'s.' };
+    }
+    if (asked.length >= 2) return { type: 'partial_application_form', reason: `${asked.length} questions, no email.` };
     // No questions: an "Apply" button (also a Submit word) can only start the application.
-    if (!shown.length && actions.some((action) => action.type === 'start' || START_TEXT.test(action.text))) {
+    if (!asked.length && actions.some(isStartAction)) {
       return { type: 'application_navigation', reason: 'A button starts the application.' };
     }
-    if (!shown.length) return { type: 'unsupported_page', reason: 'No application questions were found.' };
+    if (!asked.length) return { type: 'unsupported_page', reason: 'No application questions were found.' };
     return { type: 'unknown', reason: 'One question and nothing that says what the page is.' };
   }
 
