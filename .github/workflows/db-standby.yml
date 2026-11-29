@@ -1,0 +1,86 @@
+# The standby database (2026-11-26): every Sunday night, and whenever "Run workflow" is clicked (for
+# example when the Database usage page shows 85% of Neon's compute), the main database is copied into
+# the standby Neon project. On a day the main one stops, the site is switched to the standby by setting
+# Vercel's DATABASE_URL to it (and the two secrets below are swapped, so the copy then goes the other way).
+#
+# Secrets (repository → Settings → Secrets and variables → Actions):
+#   BACKUP_SOURCE_DATABASE_URL  the main database, owner role, direct address (Neon "Connection pooling" off)
+#   BACKUP_TARGET_DATABASE_URL  the standby database, owner role, direct address
+#
+# Only the standby is ever written to. Nothing is kept on GitHub: the copy file is deleted at the end
+# and never uploaded (this repository is public). GitHub hides secret values in the log.
+name: Database standby copy
+
+on:
+  schedule:
+    # Sundays 02:30 UTC (04:30 Romania), when nobody works.
+    - cron: "30 2 * * 0"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-standby
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install the PostgreSQL 18 tools (the database runs PostgreSQL 18)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-18
+          /usr/lib/postgresql/18/bin/pg_dump --version
+
+      - name: Copy the main database into the standby
+        env:
+          SOURCE: ${{ secrets.BACKUP_SOURCE_DATABASE_URL }}
+          TARGET: ${{ secrets.BACKUP_TARGET_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          bin=/usr/lib/postgresql/18/bin
+          if [ -z "${SOURCE:-}" ] || [ -z "${TARGET:-}" ]; then
+            echo "The secrets BACKUP_SOURCE_DATABASE_URL and BACKUP_TARGET_DATABASE_URL are not both set."
+            exit 1
+          fi
+          # Never the same database twice: the copy would overwrite the main one with itself.
+          host() { printf '%s' "$1" | sed -E 's#^[a-z]+://[^@]*@([^/:?]+).*#\1#; s#-pooler\.#.#'; }
+          if [ "$(host "$SOURCE")" = "$(host "$TARGET")" ]; then
+            echo "The source and the target are the same database: nothing was copied."
+            exit 1
+          fi
+
+          # 1. Read the main database. If this fails (the main one stopped), the standby keeps its last copy.
+          "$bin/pg_dump" --format=custom --no-owner --no-acl --dbname="$SOURCE" --file=main.dump
+          echo "Read: $(du -h main.dump | cut -f1)"
+
+          # 2. Replace the standby's contents in one all-or-nothing step: a failure leaves it as it was.
+          "$bin/pg_restore" --clean --if-exists --no-owner --no-acl --single-transaction --exit-on-error --dbname="$TARGET" main.dump
+          rm -f main.dump
+
+          # 3. The live site's own login (qts_runtime) gets its rights again: rows only, never tables.
+          "$bin/psql" "$TARGET" -v ON_ERROR_STOP=1 -q <<'SQL'
+          GRANT USAGE ON SCHEMA public TO qts_runtime;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO qts_runtime;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qts_runtime;
+          ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO qts_runtime;
+          ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO qts_runtime;
+          SQL
+
+          # 4. A look at both: the same tables, and the same rows in the main ones.
+          count() { "$bin/psql" "$1" -At -c "select (select count(*) from information_schema.tables where table_schema = 'public') || ' tables, ' || (select count(*) from users) || ' users, ' || (select count(*) from jobs) || ' jobs, ' || (select count(*) from bids) || ' bids'"; }
+          main_now="$(count "$SOURCE")"
+          standby_now="$(count "$TARGET")"
+          echo "Main:    $main_now"
+          echo "Standby: $standby_now"
+          if [ "$main_now" != "$standby_now" ]; then
+            echo "The standby does not match the main database (it may have changed during the copy): check it."
+            exit 1
+          fi
+          echo "Standby copy done."

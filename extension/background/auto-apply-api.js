@@ -285,16 +285,18 @@ async function greenhouseChoices(url) {
   if (!job || !/^[\w-]{1,100}$/.test(job.board)) return null;
   const key = `${job.board}/${job.id}`;
   if (siteChoicesCache.has(key)) return siteChoicesCache.get(key);
+  // Both hosts at once (an EU board), 3 s at most (2026-11-29: one after the other, 6 s each, took ~8 s).
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  const ask = async (host) => {
+    const response = await fetch(`https://${host}/v1/boards/${encodeURIComponent(job.board)}/jobs/${job.id}?questions=true`, { signal: controller.signal, credentials: 'omit' });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+  };
   let data = null;
-  for (const host of job.eu ? ['boards-api.eu.greenhouse.io', 'boards-api.greenhouse.io'] : ['boards-api.greenhouse.io']) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const response = await fetch(`https://${host}/v1/boards/${encodeURIComponent(job.board)}/jobs/${job.id}?questions=true`, { signal: controller.signal, credentials: 'omit' });
-      if (response.ok) data = await response.json();
-    } catch { /* No data: the lists are read on the page, as before. */ } finally { clearTimeout(timer); }
-    if (data) break;
-  }
+  try {
+    data = await Promise.any((job.eu ? ['boards-api.eu.greenhouse.io', 'boards-api.greenhouse.io'] : ['boards-api.greenhouse.io']).map(ask));
+  } catch { /* No data: the lists are read on the page, as before. */ } finally { clearTimeout(timer); controller.abort(); }
   const choices = new Map();
   // Every question in the data, wherever it sits (questions, location_questions, compliance,
   // demographic_questions): its words, and the labels of its choices.
@@ -926,7 +928,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const attached = await attachDocuments(filePlan);
       if (!attached) break;
       uploadedFirst = true;
-      await settle(400, 3000);
+      // (attachDocuments already waited for the page to settle: no second wait here, 2026-11-29.)
       // The site rebuilds its form after an import or upload (Oracle: "Uploading…", fields loading):
       // looked at again only once it is done and its boxes are there and steady (at most 90 s: the form
       // is hidden while a file is still uploading, and a cover letter can take a minute).
@@ -955,6 +957,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   const reviewed =new Set(options.again || options.onlyEmpty ? [] : (cleaned.boxKeys || []).filter(([, key]) => metBefore.has(key)).map(([id]) => id));
   for (const box of cleaned.stuck || []) application.stuckBoxes.set(box.id ?? box.label, box);
   emptiedCount = (cleaned.emptied || []).length;
+  // A short wait until the page is quiet (0.3 s when it already is), also after uploads: a site that reads
+  // the résumé without showing it is busy may still be redrawing its form (kept, 2026-11-29 review).
   if (!quick) await settle(300, 1500);
   phase('settle');
 
@@ -1001,8 +1005,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     }
     // 2. Read every question the page shows now.
     const fields = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })) || [];
+    // Whether the page's watcher is there (2026-11-29, started right before the filling, see 5. and 6.).
+    const watching = lightFill && await inForm(tabId, () => typeof globalThis.__qtsApplyForm.watchForm === 'function').catch(() => false);
     // The page as this round read it, to tell after the filling whether anything new appeared.
-    const readKey = lightFill ? await glanceKey() : null;
+    const readKey = lightFill && !watching ? await glanceKey() : null;
     let fresh = [];
     for (const field of fields) {
       // (A card form's box is the entry step's; one it left that is required and still empty, Oracle's
@@ -1041,6 +1047,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Lists the AI must choose from are opened; a list the profile answers is not.
     await say('Reading the questions…');
     const discoveryStarted = Date.now();
+    // React Select lists (Greenhouse…): every choice from the page's own list data at once, none opened
+    // (2026-11-29), so the plan already takes each list's own wording. First: a list read here needs no
+    // download below (Greenhouse's choices download took ~8 s on an EU board).
+    await reactListOptions(tabId, fresh).catch(() => 0);
     // Choices the job site publishes (Greenhouse) fill in lists that show none until opened.
     await addSiteChoices(tabId, fresh).catch(() => 0);
     let plan = helpers.planApiFields(fresh, application.candidate, application.savedAnswers, answerContext(application));
@@ -1057,8 +1067,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const trial = helpers.planApiFields([{ ...field, options: SAMPLE_CHOICES }], application.candidate, application.savedAnswers, answerContext(application));
       return trial.code.some((entry) => entry.field.id === field.id) || trial.ai.some((entry) => entry.field.id === field.id && entry.check);
     })();
+    // (Ask AI: the lists of the plan's AI questions, 2026-11-29; was every list on the page.)
     const unread = options.onlyEmpty && !options.noAi
-      ? [...fresh]
+      ? plan.ai.map((entry) => fresh.find((field) => field.id === entry.field.id)).filter(Boolean)
       : plan.ai.filter((entry) => !entry.check).map((entry) => fresh.find((field) => field.id === entry.field.id)).filter(Boolean)
         .filter((field) => !options.noAi || answerableWithChoices(field));
     // A phone's country-code list is looked up too: one search for the candidate's country, then the
@@ -1125,13 +1136,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       toAsk.push(entry);
     }
-    // Alt+A sends every remaining empty question, including profile/saved-answer and
-    // manual-review questions. The plan still controls which replies may be filled.
-    // Read emptiness again after option discovery, which can take time.
-    // Never a link other than LinkedIn or GitHub (2026-11-26: left empty); a question the plan wrote
-    // an instruction for (a declaration's favorable answer, the profile's value) goes with it.
+    // Ask AI (and ChatGPT's own send right after a fill) sends the plan's AI questions that are still
+    // empty, required and optional (2026-11-29: was every empty box on the page, whose replies were then
+    // thrown away for all but these). Never sent: diversity questions (profile only), newsletter /
+    // marketing / job-alert tick boxes, uploads, links other than LinkedIn or GitHub (2026-11-26), boxes
+    // left for the Manager. Emptiness is read again after option discovery, which can take time. A
+    // question the plan wrote an instruction for (a declaration's favorable answer) goes with it.
     const requestFields = (options.onlyEmpty && !options.noAi
-      ? await onlyEmptyFields(tabId, fresh, seen)
+      ? await onlyEmptyFields(tabId, toAsk.map((entry) => entry.field), seen)
       : toAsk.map((entry) => entry.field))
       .filter((field) => !field.otherLink)
       .map((field) => asked.get(field.id)?.field || field);
@@ -1193,11 +1205,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
 
     // 4. Documents a box that appeared later still needs (the page's own went up before the filling).
     await throwIfStopped();
-    const uploaded = uploadedFirst || await attachDocuments(plan);
+    // Always looked at (2026-11-29 review): an upload box the site shows only after taking the résumé
+    // (no busy sign meanwhile) is attached here. Boxes that already hold their file are skipped, and a
+    // file is never sent twice.
+    const uploaded = (await attachDocuments(plan)) || uploadedFirst;
 
     // 5. Everything, in page order, replacing anything the site put there.
     await throwIfStopped();
     await say('Filling the answers…');
+    // From here the watcher counts the questions the answers make appear or go (lists QTS opened earlier
+    // to read their choices are not counted).
+    if (watching) await inForm(tabId, () => globalThis.__qtsApplyForm.watchForm()).catch(() => false);
     const fillStarted = Date.now();
     const fromCode = new Map(plan.code.map((entry) => [entry.field.id, entry.answer]));
     const record = (field, answer) => {
@@ -1205,10 +1223,45 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       application.stuckBoxes.delete(field.id);
     };
     /** Fills one answer: the AI's wordings, then the profile's value. { outcome, chosen }. */
+    // A list or a search box (its choices show when it opens or as it is typed into).
+    const listLike = (field, outcome) => ['combobox', 'menu'].includes(field.kind) || Boolean(field.searchable)
+      || Boolean(outcome?.pickYourself) || (field.kind === 'text' && Boolean(outcome?.choices?.length));
+    const squashOption = (text) => String(text ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
     const fillOne = async (field, given, entry) => {
       const { alternatives = [], ...first } = forField(field, given);
       let chosen = first;
       let outcome = await fillAndCheck(tabId, field, first, null, seen);
+      // A list or search box (2026-11-29, the Manager's rule): one search with the answer, then a pick
+      // from what the list shows. Not taken: at most ONE more pick, and only of a choice the list SHOWED
+      // (another wording of the answer, the profile's value, the same fact in the list's words, or the
+      // answer decided again with those choices); never typed again with other words or letters.
+      if (!outcome.ok && !outcome.gone && !outcome.preserved && !Array.isArray(first.value) && listLike(field, outcome)) {
+        const shown = [...new Set((outcome.choices || []).map((option) => String(option)).filter(Boolean))];
+        const inShown = (value) => {
+          if (value == null || Array.isArray(value)) return null;
+          const want = squashOption(answerText(value));
+          return want ? shown.find((option) => squashOption(option) === want) ?? null : null;
+        };
+        let pick = null;
+        for (const value of alternatives) { pick = inShown(value); if (pick) break; }
+        if (!pick && entry?.check && first.source === 'ai') pick = inShown(entry.check.value);
+        const fact = first.fact || entry?.check?.fact;
+        const meant = first.intended ?? entry?.check?.intended ?? entry?.check?.value;
+        if (!pick && fact && meant && shown.length) pick = inShown(helpers.sameFactOption(fact, String(meant), shown));
+        if (!pick && shown.length && first.source !== 'ai') {
+          const known = { ...field, ...choicesSeen(field, shown), options: shown };
+          const again = helpers.planApiFields([known], application.candidate, application.savedAnswers, answerContext(application));
+          const next = again.code.find((item) => item.field.id === field.id)?.answer || again.ai.find((item) => item.field.id === field.id)?.check;
+          pick = next ? inShown(next.value) : null;
+        }
+        if (pick && squashOption(pick) !== squashOption(answerText(first.value))) {
+          const next = { ...first, value: pick, ...(meant ? { intended: String(meant) } : {}) };
+          const tried = await fillAndCheck(tabId, field, next, null, seen);
+          if (tried.ok || tried.gone || tried.preserved) chosen = next;
+          outcome = tried.ok || tried.gone || tried.preserved ? tried : { ...tried, choices: tried.choices?.length ? tried.choices : outcome.choices };
+        }
+        return { outcome, chosen };
+      }
       for (const value of alternatives) {
         if (outcome.ok || outcome.gone || outcome.preserved) break;
         const next = { ...first, value };
@@ -1251,10 +1304,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     };
     const issues = [];
     const later = [];
-    for (const field of fresh) {
-      await throwIfStopped();
+    // One question, one by one (lists that open, search boxes, dates in parts, and any plain box the
+    // batch below did not plainly fill).
+    // emptyChecked: a box the batch already found empty and wrote into (its emptiness is not read again:
+    // it now holds QTS's own answer, which the site refused, and must be retried or reported, 2026-11-29).
+    const fillSingly = async (field, { emptyChecked = false } = {}) => {
       // The Manager may answer while discovery or the AI request is in flight.
-      if (options.onlyEmpty && !(await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [field]).catch(() => false))) continue;
+      if (options.onlyEmpty && !emptyChecked && !(await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [field]).catch(() => false))) return;
       const code = fromCode.get(field.id);
       const given = answers[field.id] || code;
       if (!given) {
@@ -1265,13 +1321,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
             used[usedKey(used, field)] = { value, source: 'site', step, fieldId: field.id, ...fieldFacts(field) };
           }
         }
-        continue;
+        return;
       }
       const { outcome, chosen } = await fillOne(field, given, asked.get(field.id));
-      if (outcome.gone || outcome.preserved) continue;
+      if (outcome.gone || outcome.preserved) return;
       if (outcome.ok) {
         record(field, chosen);
-        continue;
+        return;
       }
       if (asked.has(field.id) && chosen.source === 'ai') {
         const sent = asked.get(field.id).field;
@@ -1282,7 +1338,63 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         // meanwhile (Oracle after a Country pick) closes a list mid-pick, or marks a good answer late.
         later.push({ field, given, chosen, error: outcome.error });
       }
+    };
+    // Plain boxes in a row (text, email, numbers, native lists, radio and tick boxes) are filled at once,
+    // in one trip into the page (2026-11-29): the page order stays, since each run of them is filled
+    // where it stands, before the next list or upload. What the batch did not plainly fill goes one by one.
+    let batch = [];
+    // React Select lists whose choices came from React (part 1): picked together in one trip into the
+    // page's world (2026-11-29). (Not for Ask AI's empty-only pass: there each list is looked at right
+    // before it is filled, since the Manager may have answered it meanwhile.)
+    let reactBatch = [];
+    const reactBatchable = (field) => !options.onlyEmpty && ['combobox', 'menu'].includes(field.kind) && field.optionsSource === 'react' && !field.optionsPartial;
+    const fillBatch = async () => {
+      if (batch.length) {
+        const items = batch;
+        batch = [];
+        await throwIfStopped();
+        const results = await fillManyAndCheck(tabId, items.map(({ field, chosen }) => ({ field, answer: chosen })), { onlyEmpty: options.onlyEmpty === true });
+        for (const { field, chosen } of items) {
+          const outcome = results.get(field.id);
+          if (outcome?.ok) record(field, chosen);
+          else if (!outcome?.preserved && !outcome?.skipped) {
+            await throwIfStopped();
+            // (The batch already found it empty before writing: not read again, see fillSingly.)
+            await fillSingly(field, { emptyChecked: true });
+          }
+        }
+      }
+      if (reactBatch.length) {
+        const items = reactBatch;
+        reactBatch = [];
+        await throwIfStopped();
+        const results = await reactListPickMany(tabId, items.map(({ field, chosen }) => ({ field, answer: chosen })));
+        for (const { field, chosen } of items) {
+          const outcome = results.get(field.id);
+          if (outcome?.ok) record(field, chosen);
+          else if (!outcome?.preserved) {
+            // Not taken at once (no React list after all, a choice it lacks, a site mark): one by one,
+            // with every fallback (deciding again with the list's choices, real clicks).
+            await throwIfStopped();
+            await fillSingly(field);
+          }
+        }
+      }
+    };
+    for (const field of fresh) {
+      await throwIfStopped();
+      const given = answers[field.id] || fromCode.get(field.id);
+      if (given && (fillsAtOnce(field) || reactBatchable(field))) {
+        const { alternatives = [], ...first } = forField(field, given);
+        if (!alternatives.length) {
+          (fillsAtOnce(field) ? batch : reactBatch).push({ field, chosen: first });
+          continue;
+        }
+      }
+      await fillBatch();
+      await fillSingly(field);
     }
+    await fillBatch();
     if (later.length) await settle(800, 5000);
     for (const { field, given, chosen, error } of later) {
       await throwIfStopped();
@@ -1295,7 +1407,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         return Boolean(own) && (own === squashed(wanted) || (field.kind === 'combobox' && own.length >= 2 && squashed(wanted).startsWith(own)));
       };
       if (holdsAnswer(held)) { record(field, chosen); continue; }
-      const again = await fillOne(field, given, asked.get(field.id));
+      // A list or search box already had its one search and pick: not typed again (2026-11-29), only
+      // looked at once more below (a late red mark, Oracle).
+      const listBox = ['combobox', 'menu'].includes(field.kind) || Boolean(field.searchable);
+      const again = listBox ? { outcome: { ok: false, error } } : await fillOne(field, given, asked.get(field.id));
       if (again.outcome.ok || again.outcome.gone || again.outcome.preserved) { if (again.outcome.ok) record(field, again.chosen); continue; }
       // The site's red mark can stay a moment after a good pick (Oracle): the box holding the answer
       // with no error left on it after a short wait is done.
@@ -1347,7 +1462,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
     }
     timings.fill += Date.now() - fillStarted;
-    // 6. Let the page show the questions these answers unlock, then look again.
+    // 6. The questions these answers unlock (2026-11-29): the watcher started at the read says, once the
+    // page is quiet (at most 1.2 s), whether any question appeared. None: no re-read and no re-check of the
+    // whole page: the read-back below checks every box QTS filled. New ones (or another address): the next
+    // round reads the page again, as before. Without the watcher: the old quick look.
+    const changes = watching ? await inForm(tabId, () => globalThis.__qtsApplyForm.formChanges?.({ quietMs: 250, maxMs: 1200 }) ?? null).catch(() => null) : null;
+    if (changes) {
+      diag('form-changes', { step, round, added: changes.added, removed: changes.removed, addressChanged: changes.addressChanged });
+      // (A list opened and closed while picking adds and removes the same: only more added than removed counts.)
+      if (changes.added <= changes.removed && !changes.addressChanged) break;
+      continue;
+    }
     await settle(350, 1500);
     // Nothing new on the page (same address, boxes and error marks): the next full read is skipped.
     if (lightFill && readKey !== null && (await glanceKey()) === readKey) quietAfterFill = true;

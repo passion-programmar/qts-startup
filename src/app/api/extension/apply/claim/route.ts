@@ -5,8 +5,6 @@ import { authorizeApplyRequest, isUuid } from "@/server/apply/apply-route-auth";
 import { scheduleDailyCleanup } from "@/server/database/database-usage";
 import { readWorkSelection } from "@/server/work/work-selection";
 
-const AUTO_APPLY_OFF_MESSAGE = "Auto Apply is not turned on for you. Ask your Super Admin to turn on Auto Apply with APIs.";
-
 // The next application for this Chrome: the oldest eligible job, at most 2 open per Chrome.
 export async function POST(request: Request): Promise<NextResponse> {
   const auth = await authorizeApplyRequest(request);
@@ -18,19 +16,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (mode !== "apply" && mode !== "auto_apply") {
       return NextResponse.json({ success: false, message: "Choose Apply or Auto Apply." }, { status: 400 });
     }
-    // Auto Apply answers only with Gemini and Groq, so only a Manager whose Super Admin turned on
-    // "Auto Apply with APIs" may use it. (Read with the session check: no second read.)
-    if (mode === "auto_apply" && auth.applySettings.autoApplyApi !== true) {
-      return NextResponse.json({ success: false, message: AUTO_APPLY_OFF_MESSAGE }, { status: 403 });
-    }
+    // Auto Apply comes with Apply (2026-11-28): with Super Admin's ChatGPT choice it answers with
+    // ChatGPT, with AI APIs with Gemini and Groq. (Apply itself is checked by authorizeApplyRequest.)
     let selection;
     try { selection = readWorkSelection(body?.selection); }
     catch (error) { return NextResponse.json({ success: false, message: (error as Error).message }, { status: 400 }); }
     // Apply and Auto Apply both take the panel's candidate and checked jobs; none means every account.
     const skipJobIds = Array.isArray(body?.skipJobIds) ? body.skipJobIds.filter(isUuid).slice(0, 200) : [];
-    // Auto Apply sends the applications it works on now: this Chrome's other holds are let go first, so
-    // its jobs-at-once slots are only the ones really open (2026-11-25).
-    if (mode === "auto_apply" && Array.isArray(body?.keepAttemptIds)) {
+    // Apply and Auto Apply send the applications they work on now: this Chrome's other holds are let go
+    // first, so its jobs-at-once slots are only the ones really open (2026-11-25; Apply since 2026-11-28).
+    if (Array.isArray(body?.keepAttemptIds)) {
       await releaseUnheldAttempts(auth.manager.id, auth.browser.id, body.keepAttemptIds.filter(isUuid).slice(0, 20));
     }
     const application = await claimNextApplication(auth.manager.id, auth.browser, skipJobIds, selection, {

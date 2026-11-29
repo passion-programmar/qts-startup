@@ -2560,7 +2560,7 @@
   // itself): left out of Auto Apply's prompts.
   const NOT_FOR_AI = ['email', 'phone', 'address', 'linkedin', 'github', 'portfolio', 'diversityAnswers'];
 
-  function candidateFacts(candidate, job, fields, exchangeRates, today, { minimal = false, apiFlow = false } = {}) {
+  function candidateFacts(candidate, job, fields, exchangeRates, today, { minimal = false, apiFlow = false, noContact = false } = {}) {
     const facts = {
       name: [candidate.firstName, candidate.lastName].filter(Boolean).join(' '),
       email: candidate.email,
@@ -2598,7 +2598,7 @@
       facts.salaryExpectation = salaryText(candidate);
       facts.salaryEquivalents = salaryEquivalents(candidate, asked, exchangeRates);
     }
-    if (minimal) for (const key of NOT_FOR_AI) delete facts[key];
+    if (minimal || noContact) for (const key of NOT_FOR_AI) delete facts[key];
     // Auto Apply with APIs: the AI gets the profile, but never race, gender, disability or the like;
     // QTS fills those from the profile itself.
     if (apiFlow) delete facts.diversityAnswers;
@@ -2645,7 +2645,7 @@
    * The AI request for a page's open questions: Super Admin's prompt (or the default) with its
    * placeholders filled, then the fixed reply format. One message, answered as strict JSON.
    */
-  function buildAnswerPrompt({ template, job, candidate: profile, resumeText, coverLetterText, documentsJson, fields, exchangeRates, today, savedAnswers, minimal = false, autoApply = minimal, apiFlow = false }) {
+  function buildAnswerPrompt({ template, job, candidate: profile, resumeText, coverLetterText, documentsJson, fields, exchangeRates, today, savedAnswers, minimal = false, autoApply = minimal, apiFlow = false, noContact = false }) {
     // The AI sees the salary, notice, and sponsorship Apply uses: Super Admin's reusable ones first.
     const candidate = withReusableFacts(profile, savedAnswers, exchangeRates);
     const questions = JSON.stringify(questionList(fields, { apiFlow }));
@@ -2665,7 +2665,7 @@
       job_location: job.location || 'not stated',
       job_description: String(job.description || '').slice(0, minimal ? 6000 : apiFlow ? undefined : 12000),
       today: formatDate(new Date(today || Date.now())),
-      candidate_profile: JSON.stringify(candidateFacts(candidate, job, fields, exchangeRates, today, { minimal, apiFlow })),
+      candidate_profile: JSON.stringify(candidateFacts(candidate, job, fields, exchangeRates, today, { minimal, apiFlow, noContact })),
       resume: resume || '(none)',
       cover_letter: coverLetter || '(none)',
       resume_and_cover_letter: documents,

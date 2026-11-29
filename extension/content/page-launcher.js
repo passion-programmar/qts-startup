@@ -319,11 +319,6 @@ async function initializeQtsPageLauncher() {
     .details dt { color: #64748b; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
     .details dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
     .description { max-height: 180px; overflow: auto; padding: 9px; border-radius: 8px; background: #f8fafc; }
-    .apply-pick .pick-job { margin: 0 0 4px; font-weight: 700; }
-    .apply-pick .pick-note { margin: 0 0 6px; color: #475569; }
-    .apply-pick .pick-account { display: block; width: 100%; margin-top: 8px; padding: 9px 12px; border: 1px solid #10b981; border-radius: 10px; background: #ecfdf5; color: #065f46; font: 700 13px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; }
-    .apply-pick .pick-account:hover:not(:disabled) { background: #d1fae5; }
-    .apply-pick .pick-account:disabled { opacity: .6; cursor: wait; }
     .launcher.get-jd-active { right: min(384px, 48vw); }
     /* A Get JD page that needs the Manager keeps an orange badge until the notice is resolved. */
     .outcome { position: fixed; right: 16px; bottom: 100px; z-index: 5; width: min(340px, calc(100vw - 32px)); padding: 14px 14px 12px; border: 1px solid #e2e8f0; border-left: 4px solid #10b981; border-radius: 14px; background: #fff; color: #0f172a; box-shadow: 0 18px 44px -12px #0f172a59; font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; pointer-events: auto; animation: qts-card-in .28s cubic-bezier(.2,.9,.3,1.2) both; }
@@ -1182,11 +1177,6 @@ async function initializeQtsPageLauncher() {
   details.className = 'details';
   preview.append(previewHeader, localNote, details);
 
-  // "Apply this page" while Apply is on: the accounts with this page's generated job, to start one here.
-  const applyPick = document.createElement('section');
-  applyPick.className = 'preview apply-pick';
-  applyPick.hidden = true;
-  applyPick.setAttribute('aria-label', 'Apply this page');
 
   // How Get JD ended on this page: a closing countdown, or a notice with the actions that resolve it.
   const outcomeCard = document.createElement('section');
@@ -1273,7 +1263,7 @@ async function initializeQtsPageLauncher() {
     };
   }
 
-  root.append(style, cleanupStyle, launcher, menu, preview, applyPick, outcomeCard, cleanup);
+  root.append(style, cleanupStyle, launcher, menu, preview, outcomeCard, cleanup);
   (document.documentElement || document.body).appendChild(host);
 
   // The panel is kept up to date only while it shows. Closed, a sync updates just the tab itself
@@ -1352,72 +1342,6 @@ async function initializeQtsPageLauncher() {
   // All toasts on the page share one stack (content/page-toast.js).
   function showToast(message, type = 'info') {
     globalThis.__qtsPageToast?.show(message, { type, key: `qts-launcher:${type}:${message}` });
-  }
-
-  /**
-   * While Apply is on, the launcher opened on a job page shows the accounts whose job here is
-   * generated and can be applied to now (no bid, open in no Chrome), as buttons that start it here.
-   * Nothing shows when no account has one.
-   */
-  async function showApplyPick() {
-    let reply = null;
-    try {
-      reply = await chrome.runtime.sendMessage({ type: 'QTS_APPLY_PAGE_ACCOUNTS' });
-    } catch {
-      reply = null;
-    }
-    // Only the accounts whose job here is generated and can be applied to now.
-    const applications = (reply?.applications || []).filter((application) => application.state === 'ready');
-    if (!reply?.ok || !reply.applyOn || (!reply.openHere && !applications.length)) {
-      applyPick.hidden = true;
-      return;
-    }
-    const header = document.createElement('div');
-    header.className = 'preview-header';
-    const title = document.createElement('h2');
-    title.textContent = 'Apply this page';
-    const closeButton = document.createElement('button');
-    closeButton.className = 'close';
-    closeButton.type = 'button';
-    closeButton.setAttribute('aria-label', 'Close Apply this page');
-    closeButton.textContent = '×';
-    closeButton.addEventListener('click', () => { applyPick.hidden = true; });
-    header.append(title, closeButton);
-    const line = (className, text) => Object.assign(document.createElement('p'), { className, textContent: text });
-    applyPick.replaceChildren(header);
-    if (reply.openHere) {
-      applyPick.append(line('pick-note', `This tab is already ${reply.openHere}'s application.`));
-    } else {
-      applyPick.append(line('pick-job', `${applications[0].title} · ${applications[0].company}`), line('pick-note', 'Choose the account to apply for:'));
-      for (const application of applications) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'pick-account';
-        button.textContent = application.candidateName;
-        button.addEventListener('click', () => startPick(application));
-        applyPick.append(button);
-      }
-    }
-    applyPick.hidden = false;
-  }
-
-  async function startPick(application) {
-    const buttons = [...applyPick.querySelectorAll('.pick-account')];
-    for (const button of buttons) button.disabled = true;
-    let reply = null;
-    try {
-      reply = await chrome.runtime.sendMessage({ type: 'QTS_APPLY_PAGE_START', jobId: application.jobId });
-    } catch {
-      reply = null;
-    }
-    if (reply?.ok) {
-      applyPick.hidden = true;
-      setOpen(false);
-      showToast(`Applying for ${application.candidateName}: QTS fills this page.`, 'success');
-      return;
-    }
-    for (const button of buttons) button.disabled = false;
-    showToast(reply?.error || 'QTS could not start this job.', 'error');
   }
 
   function showSignInForm() {
@@ -1518,12 +1442,12 @@ async function initializeQtsPageLauncher() {
       applyPdfFolderButton.hidden = response?.ok !== true;
     }
     if (autoApplyRow) {
-      // Apply set to Off in Settings, or no "Auto Apply with APIs" (Auto Apply answers only with Gemini
-      // and Groq), hides Auto Apply. A run already going stays visible so the Manager can still stop it,
-      // and an unknown answer (offline) changes nothing.
+      // Apply set to Off in Settings hides Auto Apply (ChatGPT and AI APIs both show it; they only pick
+      // its AI). A run already going stays visible so the Manager can still stop it, and an unknown
+      // answer (offline) changes nothing.
       const stored = await chrome.storage.local.get(['qtsExtensionStatus', 'qtsApplyKind']);
       const running = stored.qtsExtensionStatus === 'apply' && stored.qtsApplyKind === 'auto';
-      autoApplyRow.hidden = response?.ok === true && (response.canUseApply !== true || response.canUseAutoApply !== true) && !running;
+      autoApplyRow.hidden = response?.ok === true && response.canUseApply !== true && !running;
     }
     toolsHeading.hidden = Boolean(
       highlightButton?.hidden !== false
@@ -2095,18 +2019,10 @@ async function initializeQtsPageLauncher() {
     }
     if (render) renderSub('generation', generationCards, jobFailed ? 'failed' : 'running');
 
-    const open = Array.isArray(stored.qtsApplyState?.open) ? stored.qtsApplyState.open : [];
-    if (rows.apply.active) {
-      rows.apply.chip = open.length ? ['Waiting for you', 'needs'] : ['Running', 'on'];
-      rows.apply.detail = open.length
-        ? [open.length === 1
-          ? 'Fill the form, then click Submitted on its panel.'
-          : `${open.length} applications waiting: fill each form, then click Submitted on its panel.`, 'warn']
-        : ['Looking for a ready job.', ''];
-    }
-
-    // Auto Apply's application: its step and what it waits for, from its own run state.
-    const autoRun = autoApplyOn ? (stored.qtsAutoApplyState?.runs || [])[0] : null;
+    // Apply's or Auto Apply's application (one engine since 2026-11-28): its step and what it waits for,
+    // from its run state.
+    const engineRow = autoApplyOn ? 'auto_apply' : workStatus === 'apply' ? 'apply' : null;
+    const autoRun = engineRow ? (stored.qtsAutoApplyState?.runs || [])[0] : null;
     const AUTO_PHASES = {
       starting: 'Opening the form',
       filling: 'Filling',
@@ -2116,10 +2032,10 @@ async function initializeQtsPageLauncher() {
       final: 'Ready: check it, then click the site\'s Submit',
       submitted: 'Submitted? Answer on the panel',
     };
-    if (autoApplyOn) {
+    if (engineRow) {
       const waiting = ['needs_you', 'final', 'submitted'].includes(autoRun?.phase);
-      rows.auto_apply.chip = waiting ? ['Waiting for you', 'needs'] : ['Running', 'on'];
-      rows.auto_apply.detail = autoRun
+      rows[engineRow].chip = waiting ? ['Waiting for you', 'needs'] : ['Running', 'on'];
+      rows[engineRow].detail = autoRun
         ? [`Step ${autoRun.step || 1} · ${autoRun.phase === 'ai' && autoRun.ai ? `Asking ${autoRun.ai.provider}${autoRun.ai.focused ? ' (its tab is shown while it answers)' : ' (in the background)'}` : AUTO_PHASES[autoRun.phase] || 'Working'}${autoRun.unresolved ? ` · ${autoRun.unresolved} left for you` : ''}`, waiting ? 'warn' : '']
         : ['Looking for a ready job.', ''];
     }
@@ -2354,8 +2270,6 @@ async function initializeQtsPageLauncher() {
     setOpen(opening);
     // Opening QTS ends any idle back-off: this Chrome checks for work right away.
     if (opening) chrome.runtime.sendMessage({ type: 'QTS_ACTIVITY' }).catch(() => {});
-    // While Apply is on, a page with saved jobs offers its accounts ("Apply this page").
-    if (opening) showApplyPick().catch(() => {});
     if (opening) loadAllWorkAccounts();
     if (opening) syncTextHighlightAction(true).catch(() => {});
     // A Get JD notice hidden earlier shows again beside the panel (the orange dot stands for it).
@@ -2396,7 +2310,15 @@ async function initializeQtsPageLauncher() {
       if (changes.authExpiresAt.newValue && !changes.authExpiresAt.oldValue) {
         hideSignInForm(false);
         playActivation();
+        // A new sign-in reads what Super Admin allows now (Apply, Auto Apply, tools), not the copy
+        // saved before; the rows follow when it arrives (below).
+        chrome.runtime.sendMessage({ type: 'GET_MANAGER_EXTENSION_FEATURES', refresh: true }).catch(() => {});
       }
+    }
+    // What Super Admin allows changed (a new copy after a sign-in or a settings change): the Auto Apply
+    // row and the tools follow at once, also while the panel is open.
+    if (changes.qtsManagerExtensionFeatures && !changes.authExpiresAt) {
+      syncTextHighlightAction().catch((error) => console.warn('[QTS launcher] Could not refresh Manager tools:', error));
     }
     if (changes.qtsExtensionStatus || changes.qtsGetJdOn || GENERATION_LANE_STATE_KEYS.some((key) => changes[key])
       || changes.qtsGenerationNotice || changes.qtsApplyState || changes.qtsApplyKind || changes.qtsAutoApplyState

@@ -1,16 +1,18 @@
 // A job site's verification page (a code or a link sent by email), done from the Manager's
-// verification mailbox: QTS waits 15 s, then asks the server (which reads the mailbox) up to three
-// times, types the code into the page or opens the link in this Chrome, and Apply goes on. Nothing
+// verification mailbox: the mailbox is looked at 0:30, 1:00, 2:00 and 3:00 after the page asks, all
+// waiting applications of this Chrome in ONE request each time (the server reads the mailbox once);
+// the code is typed into the page or the link opened in this Chrome, and Apply goes on. Nothing
 // found, no mailbox saved, or no code box: the page stays for the Manager, as before.
 // Both Normal Apply and Auto Apply call complete() where they meet such a page.
 
 (function initializeQtsVerificationMail(global) {
-  // Off again (the Manager asked, 2026-11-22: "will do later"); the server part is live since 9fc5f77.
-  // Off, nothing is checked, asked or shown: complete() answers
-  // "not done" at once (the page stays for the Manager, as with no mailbox) and the watcher does nothing.
-  const ENABLED = false;
-  const FIRST_WAIT_MS = 15_000;
-  const ASKS = 3;
+  // On again 2026-11-29 (the first candidate mailbox forwards to the QTS Gmail). Off, nothing is
+  // checked, asked or shown: complete() answers "not done" at once (the page stays for the Manager,
+  // as with no mailbox) and the watcher does nothing.
+  const ENABLED = true;
+  // When the mailbox is looked at, counted from the moment a page asks for a code (2026-11-29, the
+  // Manager's choice): 0:30, 1:00, 2:00 and 3:00; after the last, the page is the Manager's.
+  const CHECK_AT_MS = [30_000, 60_000, 120_000, 180_000];
   const PAGE_MOVE_WAIT_MS = 15_000;
   // At most this many tries per application (a page that keeps asking is the Manager's).
   const TRIES_PER_APPLICATION = 4;
@@ -29,14 +31,6 @@
       func: (text, kind, ms) => globalThis.__qtsPageToast?.show(text, { type: kind, ...(ms ? { durationMs: ms } : {}) }),
       args: [message, type, durationMs],
     }).catch(() => {});
-  }
-
-  async function waitStoppable(ms, stop) {
-    for (let waited = 0; waited < ms; waited += 1000) {
-      if (stop && await stop()) return false;
-      await sleep(Math.min(1000, ms - waited));
-    }
-    return true;
   }
 
   /** Whether the page left the code step (another address, or no code box any more). */
@@ -88,26 +82,65 @@
     return run;
   }
 
+  // ---- The shared check (2026-11-29): every application of this Chrome waiting for a code ----
+  // Each waiting application is a "waiter" with its own schedule (CHECK_AT_MS from its own start). When
+  // any waiter's check is due, ONE request goes to the server with EVERY waiter (those not due yet get an
+  // early look for free; only a due check counts), and the server reads the mailbox once for all.
+  const waiters = new Map();
+  let checking = false;
+
+  /** This waiter's next answer from the mailbox, or null after its last check (or when stopped). */
+  function nextCheck(waiter) {
+    if (waiter.checksDone >= CHECK_AT_MS.length) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      waiter.resolve = resolve;
+      waiters.set(waiter.attemptId, waiter);
+    });
+  }
+
+  async function checkDue() {
+    if (checking || !waiters.size) return;
+    const now = Date.now();
+    for (const waiter of [...waiters.values()]) {
+      if (waiter.stop && await waiter.stop().catch(() => false)) { waiters.delete(waiter.attemptId); waiter.resolve(null); }
+    }
+    const all = [...waiters.values()];
+    const due = all.filter((waiter) => now - waiter.since >= CHECK_AT_MS[waiter.checksDone]);
+    if (!due.length) return;
+    checking = true;
+    try {
+      const reply = await workerApiRequest('POST', '/api/extension/apply/verification', {
+        checks: all.map((waiter) => ({ attemptId: waiter.attemptId, since: waiter.since, pageUrl: waiter.pageUrl, exclude: waiter.exclude })),
+      }, { timeoutMs: 55_000 });
+      for (const waiter of all) {
+        const answer = reply?.success ? reply.results?.[waiter.attemptId] : { status: 'request_error', message: reply?.message };
+        const isDue = due.includes(waiter);
+        // Not due yet and nothing for it: it stays, its own check comes later.
+        if (!isDue && (!answer || answer.status === 'not_yet')) continue;
+        if (isDue) waiter.checksDone += 1;
+        waiters.delete(waiter.attemptId);
+        waiter.resolve({ ...(answer || { status: 'not_yet' }), lastCheck: waiter.checksDone >= CHECK_AT_MS.length });
+      }
+    } finally {
+      checking = false;
+    }
+  }
+  setInterval(() => { if (ENABLED) checkDue().catch(() => {}); }, 1000);
+
   async function search(tabId, attemptId, { stop = null } = {}) {
     const application = perApplication.get(attemptId) || { attemptId, verificationTries: 0, verificationUsed: [] };
     perApplication.set(attemptId, application);
     application.verificationTries += 1;
     if (application.verificationTries > TRIES_PER_APPLICATION) return false;
-    const since = Date.now();
     const pageUrl = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
-    await say(tabId, 'QTS: waiting for the code in the verification mailbox (up to 2–3 minutes)…', 'info', FIRST_WAIT_MS + 5000);
-    if (!(await waitStoppable(FIRST_WAIT_MS, stop))) return false;
+    const waiter = { attemptId, tabId, since: Date.now(), pageUrl, exclude: application.verificationUsed, checksDone: 0, stop, resolve: () => {} };
+    await say(tabId, 'QTS: waiting for the code in the verification mailbox (checks at 0:30, 1:00, 2:00 and 3:00)…', 'info', 35_000);
 
-    for (let ask = 0; ask < ASKS; ask += 1) {
-      if (stop && await stop()) return false;
-      const answer = await workerApiRequest('POST', '/api/extension/apply/verification', {
-        attemptId: application.attemptId,
-        since,
-        pageUrl,
-        exclude: application.verificationUsed,
-      }, { timeoutMs: 70_000 });
-      if (!answer?.success) {
-        await say(tabId, `QTS could not read the verification mailbox: ${answer?.message || 'try again'}. Do the verification yourself.`, 'warn');
+    for (;;) {
+      const answer = await nextCheck(waiter);
+      if (!answer) break;
+      if (answer.status === 'request_error' || answer.status === 'not_held') {
+        await say(tabId, `QTS could not read the verification mailbox${answer.message ? `: ${answer.message}` : ''}. Do the verification yourself.`, 'warn');
         return false;
       }
       if (answer.status === 'no_mailbox') {
@@ -123,7 +156,7 @@
         return false;
       }
       if (answer.status !== 'found') {
-        if (ask < ASKS - 1) await say(tabId, 'QTS: no code yet, still waiting…', 'info', 45_000);
+        if (!answer.lastCheck) await say(tabId, 'QTS: no code yet, looking again soon…', 'info', 30_000);
         continue;
       }
       const before = await onPage(tabId, () => globalThis.__qtsVerificationCode.state()).catch(() => null);

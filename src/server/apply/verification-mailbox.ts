@@ -187,6 +187,75 @@ export async function waitForVerificationMail(
   }
 }
 
+export type VerificationWaiter = { key: string; candidateEmail: string; tokens: string[]; since: Date; exclude: string[]; platform: string };
+
+/**
+ * ONE quick look at the mailbox for every application waiting for a code in a Chrome (2026-11-29, the
+ * Manager's choice: checks at 0:30, 1:00, 2:00 and 3:00, all waiting applications together). No waiting
+ * here: the extension asks again at the next check. Each mail goes to at most one application, and of
+ * one candidate's applications on the same platform (two Workday companies) only the one waiting
+ * longest is matched now, so their codes are never mixed up. The mails used are marked read.
+ */
+export async function checkVerificationMailsOnce(
+  login: MailboxLogin,
+  waiters: VerificationWaiter[],
+  makeClient: (login: MailboxLogin) => MailboxClient = client,
+): Promise<Record<string, VerificationWait>> {
+  const results: Record<string, VerificationWait> = {};
+  if (!waiters.length) return results;
+  const imap = makeClient(login);
+  imap.on("error", () => {});
+  const earliest = new Date(Math.min(...waiters.map((waiter) => waiter.since.getTime())));
+  const mails: (VerificationMail & { folder: string; mailboxUid: number })[] = [];
+  try {
+    await imap.connect();
+    const folders = await imap.list().catch(() => []);
+    const spam = folders.find((folder) => folder.specialUse === "\\Junk")?.path;
+    for (const path of ["INBOX", ...(spam ? [spam] : [])]) {
+      const lock = await imap.getMailboxLock(path);
+      try {
+        const uids = await imap.search({ since: new Date(earliest.getTime() - 24 * 60 * 60 * 1000) }, { uid: true });
+        const recent = (uids || []).slice(-40);
+        if (!recent.length) continue;
+        const heads = await imap.fetchAll(recent.join(","), { uid: true, internalDate: true, size: true }, { uid: true });
+        for (const head of heads) {
+          const receivedAt = head.internalDate ? new Date(head.internalDate) : null;
+          if (!receivedAt || receivedAt < earliest || (head.size ?? 0) > MAX_MAIL_BYTES) continue;
+          const full = await imap.fetchOne(String(head.uid), { uid: true, source: true }, { uid: true });
+          if (full && full.source) mails.push({ ...(await readMail(mails.length + 1, full.source, receivedAt)), folder: path, mailboxUid: head.uid });
+        }
+      } finally {
+        lock.release();
+      }
+    }
+    const usedUids = new Set<number>();
+    const busy = new Set<string>();
+    // The application waiting longest first.
+    for (const waiter of [...waiters].sort((a, b) => a.since.getTime() - b.since.getTime())) {
+      const group = `${waiter.candidateEmail.toLowerCase()}|${waiter.platform}`;
+      if (busy.has(group)) { results[waiter.key] = { status: "not_yet" }; continue; }
+      busy.add(group);
+      const open = mails.filter((mail) => !usedUids.has(mail.uid) && mail.receivedAt >= waiter.since);
+      const found = pickVerification(open, { candidateEmail: waiter.candidateEmail, tokens: waiter.tokens, exclude: waiter.exclude });
+      if (!found) { results[waiter.key] = { status: "not_yet" }; continue; }
+      usedUids.add(found.uid);
+      const used = mails.find((entry) => entry.uid === found.uid);
+      if (used) {
+        const lock = await imap.getMailboxLock(used.folder);
+        try { await imap.messageFlagsAdd(String(used.mailboxUid), ["\\Seen"], { uid: true }); } catch { /* read or not, the code is used */ } finally { lock.release(); }
+      }
+      results[waiter.key] = { status: "found", code: found.code, link: found.link, fromSite: found.fromSite };
+    }
+    return results;
+  } catch (error) {
+    const message = mailboxProblem(error);
+    for (const waiter of waiters) results[waiter.key] = { status: "mailbox_error", message };
+    return results;
+  } finally {
+    await imap.logout().catch(() => imap.close());
+  }
+}
+
 /** The saved mailbox as a login, or null when none is saved or its password cannot be read. */
 export function mailboxLogin(row: { address: string | null; host: string | null; password: string | null }): MailboxLogin | null {
   const password = openMailboxPassword(row.password);

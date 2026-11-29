@@ -38,8 +38,13 @@ export async function GET(request: Request): Promise<NextResponse> {
           canManageJobDetectionUrlRules,
           canUseScanner: false,
           canUseApply: applySettings?.canUseApply === true,
-          // Auto Apply answers only with Gemini and Groq: Apply on and Super Admin's "Auto Apply with APIs".
+          // Auto Apply comes with Apply (2026-11-28): Super Admin's ChatGPT choice answers it with ChatGPT,
+          // AI APIs with Gemini and Groq (autoApplyApi). This extension shows and starts Auto Apply from
+          // canUseApply alone. canUseAutoApply keeps its old meaning (Apply on AND AI APIs) for extensions
+          // 1.62.0 and older, which answer Auto Apply only with Gemini and Groq: under ChatGPT they keep
+          // the row hidden instead of taking a job and dropping it (2026-11-29 review).
           canUseAutoApply: applySettings?.canUseApply === true && applySettings?.autoApplyApi === true,
+          autoApplyApi: applySettings?.canUseApply === true && applySettings?.autoApplyApi === true,
           applyAiMode: applySettings?.applyAiMode === "gemini" ? "gemini" : "chatgpt",
           chatGptUrl: applySettings?.chatGptUrl || "https://chatgpt.com/",
           autoApplyParallelLimit: applySettings?.autoApplyParallelLimit ?? 2,

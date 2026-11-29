@@ -91,6 +91,9 @@ export type ClaimedApplication = {
   rememberedChoices: RememberedChoice[];
   // Super Admin's default answer prompt for the Manager's AI mode; null means Apply's built-in one.
   answerPrompt: { id: string; template: string } | null;
+  // Super Admin's ChatGPT answer prompt (2026-11-29): the extension uses it whenever ChatGPT answers
+  // (Apply, and Auto Apply under the ChatGPT choice), whatever the Manager's old AI mode says.
+  chatGptAnswerPrompt: { id: string; template: string } | null;
   // The Manager's password for the candidates' site accounts (My profile), for sign-in and
   // registration pages; null when none is saved. Never shown in the panel.
   siteAccountPassword: string | null;
@@ -131,23 +134,26 @@ async function profileDetailsOf(candidateId: string): Promise<ClaimedApplication
 }
 
 /**
- * Super Admin's default prompt for Apply answers (Settings) for the Manager's AI mode: the ChatGPT
- * one, or the Gemini one in Gemini mode; null means Apply's built-in prompt.
+ * Super Admin's default prompts for Apply answers (Settings), both in one read: the ChatGPT one
+ * (provider openai) and the Gemini one; null means Apply's built-in prompt.
  */
-async function defaultAnswerPrompt(aiMode: "chatgpt" | "gemini"): Promise<{ id: string; template: string } | null> {
-  const [row] = await db
-    .select({ id: prompts.id, template: prompts.promptTemplate })
+async function defaultAnswerPrompts(): Promise<Record<"chatgpt" | "gemini", { id: string; template: string } | null>> {
+  const rows = await db
+    .select({ id: prompts.id, template: prompts.promptTemplate, provider: prompts.provider })
     .from(prompts)
     .where(and(
-      eq(prompts.provider, aiMode === "gemini" ? "gemini" : "openai"),
+      inArray(prompts.provider, ["openai", "gemini"]),
       eq(prompts.purpose, "application_answer"),
       eq(prompts.isActive, true),
       eq(prompts.isDefault, true),
       isNull(prompts.ownerManagerId),
       isNull(prompts.archivedAt),
-    ))
-    .limit(1);
-  return row?.template.trim() ? row : null;
+    ));
+  const pick = (provider: string) => {
+    const row = rows.find((entry) => entry.provider === provider);
+    return row?.template.trim() ? { id: row.id, template: row.template } : null;
+  };
+  return { chatgpt: pick("openai"), gemini: pick("gemini") };
 }
 
 /** The delivered Generation's documents, for jobs generated before they were saved as text. */
@@ -308,6 +314,7 @@ async function loadApplication(attemptId: string, autoApplyCustomUrlGemini = fal
     deliveredResume, deliveredCoverLetter, aiMode, autoApplyApi, autoSubmit, reviewMode, siteAccountPassword, applyStopVersion, ...candidate
   } = row;
   const savedAnswers = await loadApplicationAnswers(managerId, candidate.candidateId, jobId);
+  const answerPrompts = await defaultAnswerPrompts();
   const effectiveAiMode = autoApplyCustomUrlGemini ? "gemini" : aiMode === "gemini" ? "gemini" : "chatgpt";
   return {
     attemptId,
@@ -340,7 +347,8 @@ async function loadApplication(attemptId: string, autoApplyCustomUrlGemini = fal
     exchangeRates: await loadExchangeRates(),
     rememberedChoices: await rememberedChoices(),
     // With the switch on, Auto Apply answers with Super Admin's Gemini prompt, whichever AI the keys reach.
-    answerPrompt: await defaultAnswerPrompt(autoApplyApi ? "gemini" : effectiveAiMode),
+    answerPrompt: answerPrompts[autoApplyApi ? "gemini" : effectiveAiMode],
+    chatGptAnswerPrompt: answerPrompts.chatgpt,
     siteAccountPassword: decryptSiteAccountPassword(siteAccountPassword),
     applyStopVersion: applyStopVersion ?? 0,
   };

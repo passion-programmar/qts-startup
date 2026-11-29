@@ -24,7 +24,6 @@ const AUTO_APPLY_HEARTBEAT_MS = 15 * 1000;
 const AUTO_APPLY_RENEW_MS = 30 * 1000;
 const AUTO_APPLY_WAITING_RENEW_MS = 60 * 1000;
 const APPLY_FORM_WAIT_MS = 25 * 1000;
-const APPLY_APPLICATIONS_PER_CHAT_TAB = 10;
 const APPLY_MAX_FORM_PAGES = 5;
 // Questions a page shows only after earlier answers (Teamtailor unlocks its form after the requirement
 // questions) are filled in further rounds, until no new question appears.
@@ -132,11 +131,38 @@ async function openApplyTab(url, { active = true } = {}) {
   return tab;
 }
 
-/** Apply's ChatGPT tab stays open for ten jobs; each job gets one fresh chat from its Project URL. */
+/** A fresh chat in Apply's ChatGPT tab (its Project URL loaded again), ready for the next job. */
+async function startNewChatGptChat(chatTabId, chatGptUrl) {
+  // The page now showing is marked, so the readiness check never takes it for the new one (2026-11-29:
+  // instead of a fixed 1.5 s wait), then ready as soon as the new chat's message box shows.
+  await chrome.scripting.executeScript({ target: { tabId: chatTabId }, func: () => { globalThis.__qtsOldChatPage = true; } }).catch(() => {});
+  await chrome.tabs.update(chatTabId, { url: chatGptUrl });
+  await ensureChatGptReady(chatTabId, { fast: true });
+}
+
+/**
+ * A new run (Start of Apply or Auto Apply, 2026-11-29): the ChatGPT tab of an earlier run is closed and
+ * forgotten, so this run opens ONE fresh tab with its first job and keeps it to the end.
+ */
+async function freshChatTab() {
+  const saved = (await chrome.storage.session.get(APPLY_CHAT_TAB_KEY).catch(() => ({})))[APPLY_CHAT_TAB_KEY];
+  await chrome.storage.session.remove(APPLY_CHAT_TAB_KEY).catch(() => {});
+  if (Number.isInteger(saved?.id)) await chrome.tabs.remove(saved.id).catch(() => {});
+}
+
+/** Apply's ChatGPT tab stays open for the whole run; each job gets one fresh chat from its Project URL. */
 async function applyChatTab(attemptId = null, onTab = () => {}) {
   const stored = await chrome.storage.session.get(APPLY_CHAT_TAB_KEY);
   const saved = stored[APPLY_CHAT_TAB_KEY];
-  if (saved && Number.isInteger(saved.id) && saved.uses < APPLY_APPLICATIONS_PER_CHAT_TAB && await getTab(saved.id)) {
+  // The same job's chat (opened in advance, or its earlier round) is kept whatever the uses count
+  // (2026-11-29: a chat prepared as the 10th use was thrown away by that job's own Ask AI).
+  if (saved && Number.isInteger(saved.id) && attemptId != null && saved.attemptId === attemptId && await getTab(saved.id)) {
+    await onTab(saved.id);
+    return saved.id;
+  }
+  // One ChatGPT tab for the whole run (2026-11-29, the Manager's rule): every job uses it, a new chat
+  // each; a new tab only when Start is pressed (freshChatTab) or when this one was closed.
+  if (saved && Number.isInteger(saved.id) && await getTab(saved.id)) {
     // onTab: the tab is known before it is made ready (Auto Apply may show it meanwhile).
     await onTab(saved.id);
     const sameJob = attemptId != null && saved.attemptId === attemptId;
@@ -154,11 +180,13 @@ async function applyChatTab(attemptId = null, onTab = () => {}) {
   const chatGptUrl = await getManagerChatGptUrl();
   const tab = await chrome.tabs.create({ windowId, url: chatGptUrl, active: false, pinned: true });
   await tabOwnership.markTab(tab.id, 'apply');
-  await onTab(tab.id);
-  await ensureChatGptReady(tab.id);
+  // Saved before it is made ready: when ChatGPT does not get ready (a security check, no network), the
+  // next round reuses this tab instead of opening one more pinned tab per job (2026-11-29 review).
   await chrome.storage.session.set({
     [APPLY_CHAT_TAB_KEY]: { id: tab.id, uses: 1, chatGptUrl, ...(attemptId ? { attemptId } : {}) },
   });
+  await onTab(tab.id);
+  await ensureChatGptReady(tab.id, { fast: true });
   return tab.id;
 }
 
@@ -886,10 +914,16 @@ async function realOpen(tabId, field, typed = '') {
   if (!box) return false;
   // A list an earlier attempt left open would count as "already showing" and be ignored: close it first.
   await realEscape(tabId);
-  await sleep(200);
+  await sleep(100);
   await inForm(tabId, () => globalThis.__qtsApplyForm.markShownChoices()).catch(() => false);
   await realClick(tabId, box);
-  await sleep(500);
+  // Goes on as soon as THIS list shows its own choices (2026-11-29: was a fixed 0.5 s); at most 0.5 s.
+  // (Not on "the list says it is open": a list still loading says so before any choice shows.)
+  for (let waited = 0; waited < 500; waited += 100) {
+    await sleep(100);
+    const shown = await inForm(tabId, (id) => (globalThis.__qtsApplyForm.freshChoiceCount?.(id) ?? 0) > 0, [field.id]).catch(() => false);
+    if (shown) break;
+  }
   if (typed) {
     // Real key presses go wherever the cursor is: never into another question.
     if (!(await inForm(tabId, (id) => globalThis.__qtsApplyForm.cursorInField(id), [field.id]).catch(() => false))) return false;
@@ -901,7 +935,8 @@ async function realOpen(tabId, field, typed = '') {
       await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key });
     }
     await debuggerSend(tabId, 'Input.insertText', { text: typed });
-    await sleep(900);
+    // (The search's results are looked for right after, every 0.1 s: was a fixed 0.9 s here.)
+    await sleep(250);
   }
   return true;
 }
@@ -914,9 +949,14 @@ async function readChoicesWithRealClick(tabId, field) {
   const state = await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldStateOf(id), [field.id]).catch(() => null);
   try {
     if (!(await realOpen(tabId, field))) return { options: [], partial: false, changed: false };
+    // A list that loads its choices after opening is given up to 1 s more to show them (read once they do).
+    for (let waited = 0; waited < 1000; waited += 100) {
+      if (await inForm(tabId, (id) => (globalThis.__qtsApplyForm.freshChoiceCount?.(id) ?? 0) > 0, [field.id]).catch(() => false)) break;
+      await sleep(100);
+    }
     const choices = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownChoiceTexts(id), [field.id]).catch(() => []) || [];
     await realEscape(tabId);
-    await sleep(200);
+    await sleep(100);
     const changed = await inForm(tabId, (id, before) => globalThis.__qtsApplyForm.restoreFieldState(id, before), [field.id, state]).catch(() => false);
     return { options: choices, partial: choices.length >= 300, changed: Boolean(changed) };
   } catch {
@@ -944,12 +984,19 @@ async function pickOneWithRealClick(tabId, field, wanted) {
       : '';
     const findChoice = async (waitMs, exact) => {
       let found = null;
-      for (let waited = 0; waited < waitMs && !found; waited += 500) {
-        found = await inForm(tabId, (text, id, same) => globalThis.__qtsApplyForm.choiceBox(text, id, same), [wanted, field.id, exact]).catch(() => null);
-        if (!found) await sleep(500);
+      // Every 0.1 s (2026-11-29: was 0.5 s): the choice is usually there 0.1-0.3 s after opening.
+      for (let waited = 0; waited < waitMs && !found; waited += 100) {
+        // (Also an option the site marks as nothing at all: the element that newly shows exactly the
+        // answer's text, 2026-11-29; answerOptionBox.)
+        found = await inForm(tabId, (text, id, same) => globalThis.__qtsApplyForm.choiceBox(text, id, same)
+          || globalThis.__qtsApplyForm.answerOptionBox?.(id, text) || null, [wanted, field.id, exact]).catch(() => null);
+        if (!found) await sleep(100);
       }
       return found;
     };
+    // What already shows the answer's text before the list opens (a label, a summary) is never taken
+    // for its option.
+    await inForm(tabId, (text) => globalThis.__qtsApplyForm.markAnswerTargets?.(text) ?? 0, [wanted]).catch(() => 0);
     let choice = null;
     // Click first: a list that shows its choices when opened is picked from, with nothing typed. A
     // list that can be searched takes only the same choice then; a menu, which cannot, the closest.
@@ -980,12 +1027,19 @@ async function pickOneWithRealClick(tabId, field, wanted) {
     }
     if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
     await realClick(tabId, choice);
-    await sleep(400);
-    const shown = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownValue(id), [field.id]).catch(() => '');
     const squash = (text) => String(text).toLowerCase().replace(/[^a-z0-9À-ɏ]+/g, '');
-    // A field may show the whole choice or a part of it (a phone country picker shows "+48" for "Poland +48").
-    const [now, picked] = [squash(shown), squash(choice.text)];
-    if (now && (now.includes(picked) || (now.length >= 2 && picked.includes(now)))) return { ok: true };
+    const picked = squash(choice.text);
+    const holds = (text) => { const now = squash(text); return Boolean(now) && (now.includes(picked) || (now.length >= 2 && picked.includes(now))); };
+    // Read back as soon as the field shows the pick (2026-11-29: was a fixed 0.4 s wait), at most 1 s.
+    let shown = '';
+    for (let waited = 0; waited < 1000; waited += 100) {
+      await sleep(100);
+      // The box's value, and (a list taking several choices) the pick shown as a chip beside it, in one look.
+      const look = await inForm(tabId, (id, text) => ({ value: globalThis.__qtsApplyForm.shownValue(id), chip: globalThis.__qtsApplyForm.choiceShown(id, text) }), [field.id, choice.text]).catch(() => null);
+      shown = look?.value || '';
+      // A field may show the whole choice or a part of it (a phone country picker shows "+48" for "Poland +48").
+      if (holds(shown) || look?.chip) return { ok: true };
+    }
     // A list taking several choices shows each as a chip beside its box, which stays empty.
     const chip = await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.choiceShown(id, text), [field.id, choice.text]).catch(() => false);
     return chip ? { ok: true } : { ok: false, error: `it shows "${String(shown).slice(0, 80)}"` };
@@ -1165,12 +1219,12 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
   const before = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.shownValue(fieldId), [id]).catch(() => '');
   if (before && squash(before) === squash(wanted)) return { ok: true };
   if (await inForm(tabId, (fieldId, text) => globalThis.__qtsApplyForm.choiceShown(fieldId, text), [id, wanted]).catch(() => false)) return { ok: true };
+  // One search with the answer, then the pick from what the box shows (2026-11-29, the Manager's rule:
+  // no second search with its first word). A phone code list, searched only by country name, keeps a
+  // search by its longest word: "+40 (Romania)" from "Romania" (Oracle).
   const tries = [wanted];
-  const first = firstWordOf(wanted);
-  if (first && squash(first) !== squash(wanted)) tries.push(first);
-  // Its longest word too: a list searched by name finds "+40 (Romania)" from "Romania" (Oracle).
   const longest = String(wanted).split(/[\s,;/()[\]+]+/).filter((word) => /\p{L}{4,}/u.test(word)).sort((a, b) => b.length - a.length)[0];
-  if (longest && !tries.some((text) => squash(text) === squash(longest))) tries.push(longest);
+  if (isPhoneCodeList(field) && longest && !tries.some((text) => squash(text) === squash(longest))) tries.push(longest);
   let seen = [];
   // The list answered at least one search (choices, or "nothing found"): no second round needed.
   let listAnswered = false;
@@ -1188,6 +1242,8 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       await sleep(250);
     }
     await inForm(tabId, () => globalThis.__qtsApplyForm.markShownChoices()).catch(() => false);
+    // What already shows the answer's text before the list opens is never taken for its option.
+    await inForm(tabId, (value) => globalThis.__qtsApplyForm.markAnswerTargets?.(value) ?? 0, [wanted]).catch(() => 0);
     await realClick(tabId, box);
     await sleep(250);
     // Real input goes wherever the cursor is: never into another question.
@@ -1200,7 +1256,10 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     let choice = null;
     if (text === tries[0]) {
       for (let waited = 0; waited <= 2000; waited += 250) {
-        choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value, true), [id, wanted]).catch(() => null);
+        // (Also an option the site marks as nothing at all: the element that newly shows exactly the
+        // answer's text, 2026-11-29: "Immediately available" in a plain list under a search box.)
+        choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value, true)
+          || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
         if (choice) break;
         const showing = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.suggestionTexts(fieldId).length, [id]).catch(() => 0);
         if (showing) break;
@@ -1217,7 +1276,8 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     let sameFor = 0;
     for (let waited = 0; waited < 6000 && !choice && Date.now() < deadline; waited += 300) {
       await sleep(300);
-      choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value), [id, wanted]).catch(() => null);
+      choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value)
+        || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
       if (choice) break;
       const look = await inForm(tabId, (fieldId) => ({ nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false, shown: globalThis.__qtsApplyForm.suggestionTexts(fieldId).join('|') }), [id]).catch(() => null);
       if (look?.nothing && waited >= 300) { listAnswered = true; break; }
@@ -1417,6 +1477,8 @@ async function readEmptyListChoices(tabId) {
 }
 
 async function readComboboxOptions(tabId, fields, stop = null, candidate = null) {
+  // React Select lists: all their choices at once from the page's own data, none opened (2026-11-29).
+  await reactListOptions(tabId, fields).catch(() => 0);
   // Fields whose box looking at the choices changed (a tag a site created): checked by the Manager.
   const changed = [];
   const keepChoices = (field, read, source) => {
@@ -1478,7 +1540,8 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
       if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
     }
     if (field.kind === 'combobox') {
-      if (keepChoices(field, await inForm(tabId, (id) => globalThis.__qtsApplyForm.discoverComboboxChoices(id), [field.id]).catch(() => null), 'click')) return;
+      // (Skipped on a site whose lists ignore simulated clicks: straight to the real click, 2026-11-29.)
+      if (!(await realPickFirst(tabId)) && keepChoices(field, await inForm(tabId, (id) => globalThis.__qtsApplyForm.discoverComboboxChoices(id), [field.id]).catch(() => null), 'click')) return;
       if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
       // A list that ignores simulated events (React Select) opens for a real click.
       if (keepChoices(field, await readChoicesWithRealClick(tabId, field), 'click')) return;
@@ -1501,16 +1564,20 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
 
 /** The answer prompt for a page's open questions: Super Admin's prompt for the AI mode, or the default. */
 function answerPromptFor(application, fields) {
+  // ChatGPT (2026-11-29, the Manager's choice): the prompt, the job description, the résumé and the
+  // questions, the whole of it on every step; no cover letter and no contact details (QTS fills those).
+  const chatGpt = application.aiMode === 'chatgpt' && application.apiFlow === true;
   return self.__qtsApplyAnswers.buildAnswerPrompt({
     // Auto Apply sends only the context open questions need.
     minimal: application.minimalPrompt === true,
     autoApply: application.minimalPrompt === true,
     apiFlow: application.apiFlow === true,
+    noContact: chatGpt,
     template: application.answerPrompt?.template,
     job: application.job,
     candidate: application.candidate,
     resumeText: application.job.resumeText,
-    coverLetterText: application.job.coverLetterText,
+    coverLetterText: chatGpt ? '' : application.job.coverLetterText,
     fields,
     exchangeRates: application.exchangeRates,
     today: new Date(),
@@ -1558,7 +1625,7 @@ async function askAiToFix(application, problems, fields, keepAlive) {
   return withAutoApplyAiQueue(application, () => {
     if (application.aiMode !== 'gemini' && application.chatFocus !== undefined) {
       const retryFields = fields.filter(field => problems.some(entry => entry.id === field.id));
-      return askChatGptForAutoApply(application, retryFields, keepAlive, self.__qtsApplyAnswers.buildFixPrompt(problems, retryFields, { autoApply: application.minimalPrompt === true }));
+      return askChatGptForAutoApply(application, retryFields, keepAlive, self.__qtsApplyAnswers.buildFixPrompt(problems, retryFields, { autoApply: application.minimalPrompt === true, apiFlow: application.apiFlow === true }));
     }
     return application.aiMode === 'gemini'
       ? askGeminiToFix(application, problems, fields)
@@ -1724,15 +1791,41 @@ function keepChatTabShown(attemptId, chatTabId, windowId, counts) {
  * starts and ends.
  */
 let autoApplyChatQueue = Promise.resolve();
+// Ask AI rounds waiting for or using ChatGPT in this Chrome now.
+let chatGptAsks = 0;
 async function askChatGptForAutoApply(application, fields, keepAlive, correction = '') {
   const previous = autoApplyChatQueue;
   let release;
   autoApplyChatQueue = new Promise(resolve => { release = resolve; });
-  await previous;
+  chatGptAsks += 1;
   try {
+    await previous;
     if (!(await isApplyOn())) throw new Error('Auto Apply was cancelled before its ChatGPT turn.');
     if (!activeReviews.has(application.attemptId)) throw new Error('This application ended before its ChatGPT turn.');
     return await askChatGptForAutoApplyRound(application, fields, keepAlive, correction);
+  } finally { chatGptAsks -= 1; release(); }
+}
+
+/**
+ * The job's fresh ChatGPT chat opened in advance (2026-11-29), as soon as QTS reaches its form, behind
+ * the job's tab: Ask AI then types into a chat that is already loaded. Only while no other job here is
+ * using ChatGPT (it never takes the tab from an answer under way), through the same queue as Ask AI.
+ */
+async function prepareChatGptInAdvance(application) {
+  if (application.aiMode !== 'chatgpt' || application.chatFocus === undefined || application.chatPrepared) return;
+  application.chatPrepared = true;
+  if (chatGptAsks > 0) return;
+  const previous = autoApplyChatQueue;
+  let release;
+  autoApplyChatQueue = new Promise(resolve => { release = resolve; });
+  try {
+    await previous;
+    if (chatGptAsks > 0 || !(await isApplyOn()) || !activeReviews.has(application.attemptId)) return;
+    const started = Date.now();
+    application.chatTabId = await applyChatTab(application.attemptId);
+    diag('chatgpt-prepared', { attempt: String(application.attemptId).slice(0, 8), ms: Date.now() - started });
+  } catch (error) {
+    diag('chatgpt-prepare-failed', { error: String(error instanceof Error ? error.message : error).slice(0, 160) });
   } finally { release(); }
 }
 
@@ -1831,9 +1924,10 @@ async function askChatGpt(chatTabId, application, prompt, keepAlive, timing = nu
       answerStarted = Date.now();
       answer = await waitForLightChatGptAnswer(chatTabId, sent.answersBefore, server);
     } else {
-      await sendGenerationPromptWithRecovery(chatTabId, task);
+      // (Ask AI: the quick readiness check and send, and the answer looked at every 0.3 s.)
+      await sendGenerationPromptWithRecovery(chatTabId, task, { fast: true });
       answerStarted = Date.now();
-      answer = await waitForGenerationAnswer(chatTabId, marker, { local: () => {}, server });
+      answer = await waitForGenerationAnswer(chatTabId, marker, { local: () => {}, server }, 0, { pollMs: 300 });
     }
     if (timing) timing.page = light ? 'light' : 'full';
     const measured = { sendMs: answerStarted - sendStarted, answerMs: Date.now() - answerStarted, promptChars: prompt.length, replyChars: answer.length };
@@ -1953,7 +2047,7 @@ async function waitForLightChatGptAnswer(tabId, answersBefore, server) {
 async function askChatGptToFix(application, problems, fields, keepAlive) {
   const helpers = self.__qtsApplyAnswers;
   const retryFields = fields.filter((field) => problems.some((entry) => entry.id === field.id));
-  const reply = await askChatGpt(application.chatTabId, application, helpers.buildFixPrompt(problems, retryFields, { autoApply: application.minimalPrompt === true }), keepAlive, application.chatRound || null);
+  const reply = await askChatGpt(application.chatTabId, application, helpers.buildFixPrompt(problems, retryFields, { autoApply: application.minimalPrompt === true, apiFlow: application.apiFlow === true }), keepAlive, application.chatRound || null);
   const retried = helpers.parseAnswerReply(reply, retryFields, { autoApply: application.minimalPrompt === true });
   noteForReview(application, retried.review, retryFields);
   noteUnanswered(application, retried.invalid, retryFields);
@@ -2080,16 +2174,295 @@ async function fillAndCheck(tabId, field, answer, file, seen) {
     source: answer?.source || (file ? 'documents' : 'unknown'),
     intended: file ? `[file ${answer?.file}]` : redacted(answer, field),
     verified: Boolean(outcome.ok),
+    ...(outcome.react ? { react: true } : {}),
     ...(outcome.gone ? { gone: true } : {}),
     ...(outcome.error ? { error: String(outcome.error).slice(0, 160) } : {}),
   });
   return outcome;
 }
 
+// ---- React Select lists (2026-11-29): read every choice and pick through the list's own code ----
+// Greenhouse (and any site built with React Select) keeps a closed list's choices only in React, never
+// in the page: QTS used to open each list to read it, then open it again to pick (~1-2 s each). React's
+// data on the field's element leads to the list component itself, which holds every choice and a
+// selectOption() that does exactly what a click on a choice does. Both run in the page's own world
+// (React's data is invisible to QTS's script world). A list that is not React Select, or loads its
+// choices only while typing (a city search), goes the usual way.
+
+/** Runs func in the page's own world, in the document the form engine works in. */
+async function inPageWorld(tabId, func, args = []) {
+  const known = formEngineDocuments.get(tabId);
+  const target = known ? { tabId, documentIds: [known] } : { tabId, frameIds: [0] };
+  try {
+    const [result] = await chrome.scripting.executeScript({ target, world: 'MAIN', func, args });
+    return result?.result;
+  } catch (error) {
+    if (!known || !DOCUMENT_GONE.test(String(error?.message || error))) throw error;
+    const [result] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: 'MAIN', func, args });
+    return result?.result;
+  }
+}
+
+// (Page world.) The React Select component of each field: { [id]: { options, multi } }.
+function pageReactListOptions(attribute, ids) {
+  const find = (id) => {
+    const selector = `[${attribute}="${CSS.escape(id)}"]`;
+    const search = (root) => {
+      const hit = root.querySelector(selector);
+      if (hit) return hit;
+      for (const element of root.querySelectorAll('*')) {
+        if (element.shadowRoot) { const inner = search(element.shadowRoot); if (inner) return inner; }
+        if (element.tagName === 'IFRAME') { try { const doc = element.contentDocument; if (doc) { const inner = search(doc); if (inner) return inner; } } catch { /* another site's frame */ } }
+      }
+      return null;
+    };
+    return search(document);
+  };
+  const instanceOf = (element) => {
+    const key = element && Object.keys(element).find((name) => name.startsWith('__reactFiber'));
+    let fiber = key ? element[key] : null;
+    for (let depth = 0; fiber && depth < 60; depth += 1, fiber = fiber.return) {
+      const node = fiber.stateNode;
+      if (node && typeof node.selectOption === 'function' && node.props && Array.isArray(node.props.options)) return node;
+    }
+    return null;
+  };
+  const out = {};
+  for (const id of ids) {
+    try {
+      const list = instanceOf(find(id));
+      if (!list || list.props.isDisabled) continue;
+      const flat = list.props.options.flatMap((option) => (option && Array.isArray(option.options) ? option.options : [option]));
+      const label = (option) => String(list.props.getOptionLabel ? list.props.getOptionLabel(option) : option?.label ?? option?.value ?? '').trim();
+      const options = [...new Set(flat.map(label).filter(Boolean))];
+      if (options.length) out[id] = { options, multi: Boolean(list.props.isMulti) };
+    } catch { /* this field goes the usual way */ }
+  }
+  return out;
+}
+
+// (Page world.) Picks the wanted choice(s) of several lists through each list's own selectOption, then
+// reads every value back once: { [id]: { handled: false } | { handled, ok, shown, readBack, error, choices } }.
+// handled: false = no React Select list there (the usual way goes on); ok: false with choices = the
+// answer is not among its choices; readBack = picked but not read back as chosen.
+async function pageReactListPickMany(attribute, entries) {
+  const find = (fieldId) => {
+    const selector = `[${attribute}="${CSS.escape(fieldId)}"]`;
+    const search = (root) => {
+      const hit = root.querySelector(selector);
+      if (hit) return hit;
+      for (const element of root.querySelectorAll('*')) {
+        if (element.shadowRoot) { const inner = search(element.shadowRoot); if (inner) return inner; }
+        if (element.tagName === 'IFRAME') { try { const doc = element.contentDocument; if (doc) { const inner = search(doc); if (inner) return inner; } } catch { /* another site's frame */ } }
+      }
+      return null;
+    };
+    return search(document);
+  };
+  const listOf = (element) => {
+    const key = element && Object.keys(element).find((name) => name.startsWith('__reactFiber'));
+    let fiber = key ? element[key] : null;
+    for (let depth = 0; fiber && depth < 60; depth += 1, fiber = fiber.return) {
+      const node = fiber.stateNode;
+      if (node && typeof node.selectOption === 'function' && node.props && Array.isArray(node.props.options)) return node;
+    }
+    return null;
+  };
+  const squash = (text) => String(text).toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
+  const out = {};
+  const picked = [];
+  for (const { id, value, fromReact } of entries || []) {
+    try {
+      const list = listOf(find(id));
+      const flat = list ? list.props.options.flatMap((option) => (option && Array.isArray(option.options) ? option.options : [option])) : [];
+      if (!list || !flat.length) { out[id] = { handled: false }; continue; }
+      if (list.props.isDisabled) { out[id] = { handled: true, ok: false, error: 'the list is disabled' }; continue; }
+      const label = (option) => String(list.props.getOptionLabel ? list.props.getOptionLabel(option) : option?.label ?? option?.value ?? '').trim();
+      const labels = flat.map(label);
+      const pickOne = (text) => {
+        const want = String(text).trim();
+        let index = labels.indexOf(want);
+        if (index < 0) index = labels.findIndex((entry) => entry.toLowerCase() === want.toLowerCase());
+        if (index < 0 && squash(want)) index = labels.findIndex((entry) => squash(entry) === squash(want));
+        return index < 0 ? null : flat[index];
+      };
+      const wantedList = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
+      if (!wantedList.length) { out[id] = { handled: true, ok: false, error: 'no answer' }; continue; }
+      const options = wantedList.map(pickOne);
+      const missing = wantedList.filter((_, index) => !options[index]);
+      // Not among the choices. When the answer was planned with this list's own choices (read from React),
+      // that is final: the choices go back for the answer to be decided again. Otherwise (a list whose
+      // choices were not read first, a Location list) the usual search runs, which also finds near matches.
+      if (missing.length) {
+        out[id] = fromReact
+          ? { handled: true, ok: false, error: `the list has no "${missing.join('", "')}"`, choices: [...new Set(labels.filter(Boolean))].slice(0, 300) }
+          : { handled: false };
+        continue;
+      }
+      const current = () => {
+        const chosen = list.props.value !== undefined ? list.props.value : list.state?.selectValue;
+        return [].concat(chosen ?? []).filter(Boolean);
+      };
+      // Chosen by the list's own test (its option values), not by the label: a phone-code list keeps
+      // "Romania" as its value's label for the choice "Romania +40".
+      const isSelected = (option) => (typeof list.isOptionSelected === 'function'
+        ? list.isOptionSelected(option, current())
+        : current().some((entry) => label(entry) === label(option)));
+      // (selectOption on a choice already chosen in a several-choice list takes it OFF: only new ones.)
+      if (!list.props.isMulti) {
+        if (!isSelected(options[0])) list.selectOption(options[0]);
+      } else {
+        // One choice at a time, each drawn by React before the next (several selectOption calls in one go
+        // keep only the last on React 18 pages: they all start from the same old value).
+        for (const option of options) {
+          if (isSelected(option)) continue;
+          list.selectOption(option);
+          for (let waited = 0; waited < 500 && !isSelected(option); waited += 25) await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+      }
+      // As after a click: the list closes and the field loses the cursor (the site checks it then).
+      try { if (list.props.menuIsOpen || list.state?.menuIsOpen) list.onMenuClose?.(); } catch { /* closes by itself */ }
+      try { list.blurInput?.(); } catch { /* no cursor to take out */ }
+      picked.push({ id, options, isSelected, current, label });
+    } catch (error) {
+      out[id] = { handled: false, error: String(error?.message || error).slice(0, 120) };
+    }
+  }
+  // One wait for all: React has drawn every pick.
+  if (picked.length) await new Promise((resolve) => setTimeout(resolve, 60));
+  for (const { id, options, isSelected, current, label } of picked) {
+    const shown = current().map(label);
+    out[id] = options.every((option) => isSelected(option))
+      ? { handled: true, ok: true, shown }
+      : { handled: true, ok: false, readBack: true, error: `it shows "${shown.join(', ').slice(0, 80)}"` };
+  }
+  return out;
+}
+
+// Lists whose choices change with another answer (a State or City list after the Country): never read early.
+const FOLLOWING_LIST = /\b(state|province|region|county|city|town|district|municipality|prefecture|department|area|location)\b/i;
+
+/**
+ * The choices of every React Select list among fields read at once from the page's own data (no list
+ * opened). Fills field.options like readComboboxOptions does (source 'react'). Returns how many.
+ */
+async function reactListOptions(tabId, fields) {
+  const lists = fields.filter((field) => ['combobox', 'menu'].includes(field.kind) && !field.options?.length && !field.hidden && !field.disabled
+    && !FOLLOWING_LIST.test(String(field.label || '')));
+  if (!lists.length) return 0;
+  const read = await inPageWorld(tabId, pageReactListOptions, ['data-qts-apply-field', lists.map((field) => field.id)]).catch(() => null) || {};
+  let count = 0;
+  for (const field of lists) {
+    const entry = read[field.id];
+    if (!entry?.options?.length) continue;
+    field.options = entry.options;
+    field.optionsSource = 'react';
+    if (entry.options.length >= 300) field.optionsPartial = true;
+    if (entry.multi) field.multiple = true;
+    count += 1;
+    diag('discovery', { id: field.id, question: String(field.label || '').slice(0, 80), source: 'react', options: entry.options.length, partial: entry.options.length >= 300, changed: false });
+  }
+  return count;
+}
+
+/** The answer picked in a React Select list through its own code; { handled: false } when it is none. */
+async function reactListPick(tabId, fieldId, value, fromReact = false) {
+  const out = await inPageWorld(tabId, pageReactListPickMany, ['data-qts-apply-field', [{ id: fieldId, value, fromReact }]]).catch(() => null);
+  return out?.[fieldId] || { handled: false };
+}
+
+/**
+ * Several React Select lists answered in ONE trip into the page's world (2026-11-29), each recorded as
+ * fillAndCheck records it. items: [{ field, answer }]. Returns Map id → { ok, react } | { preserved } |
+ * { ok: false, error, handled } — anything not plainly taken is for the one-by-one fill.
+ */
+async function reactListPickMany(tabId, items) {
+  const results = new Map();
+  if (!items.length) return results;
+  // The Manager's own changes are never overwritten (as managerEditedDuringFill, all at once).
+  const edited = new Set(await inForm(tabId, (list) => list.filter((entry) => globalThis.__qtsApplyForm.managerEditedSince(entry)).map((entry) => entry.id),
+    [items.map(({ field }) => field)]).catch(() => items.map(({ field }) => field.id)) || []);
+  for (const { field } of items) if (edited.has(field.id)) results.set(field.id, { preserved: true });
+  const asked = items.filter(({ field }) => !edited.has(field.id));
+  const out = asked.length
+    ? await inPageWorld(tabId, pageReactListPickMany, ['data-qts-apply-field', asked.map(({ field, answer }) => ({ id: field.id, value: answer.value, fromReact: field.optionsSource === 'react' }))]).catch(() => null) || {}
+    : {};
+  // The site's own marks on the picked lists, read once.
+  const taken = asked.filter(({ field }) => out[field.id]?.handled && out[field.id]?.ok).map(({ field }) => field);
+  const marks = new Map((taken.length ? await inForm(tabId, (list) => list.map((entry) => {
+    const api = globalThis.__qtsApplyForm;
+    const issue = api.fieldIssue(entry.id);
+    return { id: entry.id, issue, unanswered: issue ? api.isUnanswered(entry) : false };
+  }), [taken]).catch(() => []) : []).map((entry) => [entry.id, entry]));
+  for (const { field, answer } of asked) {
+    const picked = out[field.id];
+    const mark = marks.get(field.id);
+    let outcome;
+    if (!picked?.handled || picked.readBack) outcome = { ok: false, handled: false, error: picked?.error || 'one by one' };
+    else if (!picked.ok) outcome = { ok: false, handled: true, error: picked.error || 'not taken', choices: picked.choices || [] };
+    else if (mark?.issue && !(REQUIRED_MESSAGE.test(mark.issue) && !mark.unanswered)) outcome = { ok: false, handled: true, error: mark.issue };
+    else outcome = { ok: true, react: true };
+    results.set(field.id, outcome);
+    if (!outcome.ok && !outcome.handled) continue;
+    stepAttemptsByTab.get(tabId)?.push({ fieldId: field.id, action: 'fill', source: answer?.source || 'unknown', verified: Boolean(outcome.ok), batch: true, react: true });
+    diag('fill', { id: field.id, question: String(field.label || '').slice(0, 80), type: field.kind, source: answer?.source || 'unknown', intended: redacted(answer, field), verified: Boolean(outcome.ok), batch: true, react: true, ...(outcome.error ? { error: String(outcome.error).slice(0, 160) } : {}) });
+  }
+  return results;
+}
+
+// Plain boxes the form engine fills by value (2026-11-29): several at once in one trip into the page.
+// Lists that open, search boxes, uploads and dates in parts stay one by one (fillAndCheck).
+const FILL_AT_ONCE_KINDS = new Set(['text', 'textarea', 'email', 'tel', 'url', 'number', 'date', 'select', 'radio', 'checkbox', 'checkbox-group']);
+const fillsAtOnce = (field) => FILL_AT_ONCE_KINDS.has(field?.kind) && !field.dateParts?.length && !field.buttonUpload;
+
+/**
+ * Fills several plain answers in one trip (fillAndInspectMany), each recorded as fillAndCheck records it.
+ * items: [{ field, answer }]. Returns Map id → { ok } | { preserved } | { skipped } | { ok: false, error }:
+ * anything not plainly taken is for the one-by-one fill.
+ */
+async function fillManyAndCheck(tabId, items, { onlyEmpty = false } = {}) {
+  const results = new Map();
+  if (!items.length) return results;
+  const reply = await inForm(tabId, (entries) => globalThis.__qtsApplyForm.fillAndInspectMany?.(entries) ?? null,
+    [items.map(({ field, answer }) => ({ id: field.id, value: answer.value ?? null, field, onlyEmpty }))]).catch(() => null);
+  for (const { field, answer } of items) {
+    const entry = reply?.[field.id];
+    let outcome;
+    if (!entry || entry.suggest || entry.error) outcome = { ok: false, error: entry?.error || 'one by one' };
+    else if (entry.skipped) outcome = { skipped: true };
+    else if (entry.result?.preserved) outcome = { preserved: true };
+    else if (!entry.result?.ok) outcome = { ok: false, error: entry.result?.error || 'not taken' };
+    else if (entry.issue && !(REQUIRED_MESSAGE.test(entry.issue) && !entry.unanswered)) outcome = { ok: false, error: entry.issue };
+    else outcome = { ok: true };
+    results.set(field.id, outcome);
+    if (!outcome.ok && !outcome.preserved) continue;
+    if (outcome.skipped) continue;
+    stepAttemptsByTab.get(tabId)?.push({ fieldId: field.id, action: 'fill', source: answer?.source || 'unknown', verified: Boolean(outcome.ok), batch: true });
+    diag('fill', { id: field.id, question: String(field.label || '').slice(0, 80), type: field.kind, source: answer?.source || 'unknown', intended: redacted(answer, field), verified: Boolean(outcome.ok), batch: true });
+  }
+  return results;
+}
+
 // Guards are opt-in: API autofill captures the edit revision at the start of its pass.
 async function managerEditedDuringFill(tabId, field) {
   if (!Number.isFinite(field?.managerEditBaseline)) return false;
   return inForm(tabId, entry => globalThis.__qtsApplyForm.managerEditedSince(entry), [field]).catch(() => true);
+}
+
+// Sites whose lists ignore simulated picks (Greenhouse's React Select, Workday, Oracle…), learned on
+// the first one: their lists go straight to the real click (2026-11-29), skipping the try that fails.
+const REAL_PICK_SITES_KEY = 'qtsRealPickSites';
+// Loaded once, shared by every caller (two loads at once could otherwise overwrite each other's changes).
+let realPickSitesReady = null;
+const realPickSitesLoaded = () => (realPickSitesReady ||= Promise.resolve(chrome.storage.local.get(REAL_PICK_SITES_KEY))
+  .then((stored) => new Set(stored?.[REAL_PICK_SITES_KEY] || []), () => new Set()));
+async function siteOfTab(tabId) {
+  try { return new URL((await getTab(tabId))?.url || '').hostname; } catch { return ''; }
+}
+async function realPickFirst(tabId) {
+  const sites = await realPickSitesLoaded();
+  const site = await siteOfTab(tabId);
+  return Boolean(site) && sites.has(site);
 }
 
 async function fillAndCheckField(tabId, field, answer, file, seen) {
@@ -2144,7 +2517,23 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // suggestion box, an upload, or an engine without it takes the separate trips, as before.
   let inspected = null;
   let result = null;
-  if (!file) {
+  // A React Select list (Greenhouse…): the choice set through the list's own code, nothing opened or
+  // clicked (2026-11-29). Not such a list: the usual way below. Its choices without the answer: back to
+  // the caller, which decides again with them (as after opening the list).
+  let viaReact = false;
+  if (!file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && typeof answer.value !== 'boolean') {
+    const picked = await reactListPick(tabId, fieldId, answer.value, field.optionsSource === 'react');
+    // (A pick that did not read back as chosen goes on the usual way below, as before 2026-11-29.)
+    if (picked.handled && !picked.ok && !picked.readBack) return { ok: false, error: picked.error || 'not taken', choices: picked.choices || [], react: true };
+    if (picked.handled && picked.ok) { viaReact = true; result = { ok: true }; }
+  }
+  // A list on a site whose lists ignore simulated picks: straight to the real click below.
+  // Every list (2026-11-29, the Manager's rule): opened with a click and its option clicked, exactly as a
+  // person picks it; no simulated attempt first (that one typed into a list's search box and filtered or
+  // broke it). Only when real input is impossible here, the form engine's own pick (below).
+  const realFirst = !viaReact && !file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && typeof answer.value !== 'boolean';
+  if (realFirst) result = { ok: false, error: 'a list: picked with a click' };
+  if (!file && !realFirst && !viaReact) {
     const once = await inForm(tabId, (id, value, entry) => globalThis.__qtsApplyForm.fillAndInspect?.(id, value, entry) ?? null, [fieldId, answer.value ?? null, field]).catch(() => null);
     if (once?.result) {
       result = once.result;
@@ -2175,10 +2564,28 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (!result?.ok && !result?.pickYourself && (['menu', 'combobox'].includes(field.kind) || emptied) && !file) {
     inspected = null;
     if (await managerEditedDuringFill(tabId, { ...field, id: fieldId })) return { preserved: true };
-    const real = await pickWithRealClick(tabId, { ...field, id: fieldId }, answer.value);
+    let real = await pickWithRealClick(tabId, { ...field, id: fieldId }, answer.value);
+    // A search list that showed nothing at all (its search never woke up: some search only on a key press):
+    // its own way once, the answer pasted whole, then Backspace and its last letter. Still one search with
+    // the answer, never another wording (2026-11-29).
+    if (!real.ok && !real.preserved && !real.choices?.length && realFirst && field.kind === 'combobox' && answer.value != null
+      && !Array.isArray(answer.value) && await inForm(tabId, (id) => globalThis.__qtsApplyForm.suggestionBox(id), [fieldId]).catch(() => false)) {
+      const typedOnce = await realSuggestionFill(tabId, { ...field, id: fieldId }, answer.value);
+      if (typedOnce.preserved) return { preserved: true };
+      real = typedOnce.ok ? { ok: true } : { ...real, choices: typedOnce.choices?.length ? typedOnce.choices : real.choices };
+    }
     // The choices either way of opening it showed go to the AI, so it picks one the field has.
     const choices = real.choices?.length ? real.choices : result?.choices;
     result = real.ok ? { ok: true } : { ok: false, error: `${result?.error || 'not taken'}; with real clicks: ${real.error}`, choices };
+    // Real input impossible here (the box off the screen, the debugger refused): the form engine's own
+    // pick, once. A list that simply lacks the answer is not tried again (it stays for the Manager).
+    if (!result.ok && realFirst && /not on the screen|real clicks failed|cursor could not/i.test(String(real.error || ''))) {
+      const once = await inForm(tabId, (id, value, entry) => globalThis.__qtsApplyForm.fillAndInspect?.(id, value, entry) ?? null, [fieldId, answer.value ?? null, field]).catch(() => null);
+      if (once?.result?.ok) {
+        result = once.result;
+        inspected = { issue: once.issue || '', unanswered: once.unanswered === true };
+      }
+    }
   }
   // Radio and tick-box options a site ignores simulated clicks on get real clicks on their labels.
   if (!result?.ok && ['radio', 'checkbox-group'].includes(field.kind)) {
@@ -2195,9 +2602,9 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (issue && REQUIRED_MESSAGE.test(issue)) {
     const empty = inspected ? inspected.unanswered
       : await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [{ ...field, id: fieldId }]).catch(() => true);
-    if (!empty) return { ok: true };
+    if (!empty) return { ok: true, ...(viaReact ? { react: true } : {}) };
   }
-  return issue ? { ok: false, error: issue } : { ok: true };
+  return issue ? { ok: false, error: issue } : { ok: true, ...(viaReact ? { react: true } : {}) };
 }
 
 /**
@@ -3002,20 +3409,28 @@ function answerManager(attemptId, decision) {
   return true;
 }
 
-// The assistant's panel (state.assist: the job page with the profile) or the review panel.
-async function showReviewPanel(tabId, state, { reveal = false } = {}) {
-  // Auto Apply: what lives with the application (a tab notice, tabs to ask about, the panel's own view).
+// The application's review panel (it shows itself when rendered).
+async function showReviewPanel(tabId, state) {
+  // What lives with the application (a tab notice, tabs to ask about, the panel's own view).
   state = autoPanelExtras(state);
-  const panel = state?.assist ? 'content/apply-assist.js' : 'content/apply-review.js';
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js', panel] });
+  // The panel already on the page is only drawn again (2026-11-29: each progress message used to send
+  // both scripts again first, ~0.2-0.4 s each, 5-6 times a step). Not there (a new page, its box removed,
+  // the extension reloaded): both scripts are sent, then it is drawn.
+  const draw = async () => (await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [0] },
+    func: (next) => {
+      const panel = globalThis.__qtsApplyReview;
+      if (!panel || !document.querySelector('[data-qts-apply-review]')) return false;
+      return panel.render(next) === true;
+    },
+    args: [state],
+  }))?.[0]?.result === true;
+  if (await draw()) return;
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js', 'content/apply-review.js'] });
   await chrome.scripting.executeScript({
     target: { tabId, frameIds: [0] },
-    func: (next, open) => {
-      const panel = next?.assist ? globalThis.__qtsApplyAssist : globalThis.__qtsApplyReview;
-      panel?.render(next);
-      if (open && next?.assist) panel?.reveal?.();
-    },
-    args: [state, reveal],
+    func: (next) => { globalThis.__qtsApplyReview?.render(next); },
+    args: [state],
   });
 }
 
@@ -3024,7 +3439,6 @@ async function removeReviewPanel(tabId) {
     target: { tabId, frameIds: [0] },
     func: () => {
       globalThis.__qtsApplyReview?.remove();
-      globalThis.__qtsApplyAssist?.remove();
     },
   }).catch(() => {});
 }
@@ -3148,47 +3562,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       refreshAutoPanel(review);
       return { ok: true };
     }
-    // New pages or safe navigation controls on an assistant's page.
-    if (msg.action === 'fields_changed') {
-      activeReviews.get(msg.attemptId)?.assistant?.poke(sender.tab?.id);
-      return { ok: true };
-    }
-    // The panel's question list: save this question's answer at the chosen level and fill the box now.
-    if (msg.action === 'save_question_answer') return saveQuestionAnswer(msg, sender);
-    if (msg.action === 'use_offer') return useOfferedAnswer(msg, sender);
-    // The Manager changed a value on the page: only the panel's question list is read again.
-    if (msg.action === 'values_changed') {
-      const review = activeReviews.get(msg.attemptId);
-      if (review?.assist && tabsOf(review).has(sender.tab?.id)) {
-        const edited = Array.isArray(msg.editedIds) ? msg.editedIds.map(String).filter((id) => /^[\w-]{1,40}$/.test(id)).slice(0, 50) : [];
-        review.assistant?.refreshQuestions?.(sender.tab.id, edited);
-      }
-      return { ok: true };
-    }
-    if (msg.action === 'retry_fill') {
-      return retryAssistedAutofill(msg.attemptId, sender.tab?.id);
-    }
-    // Fill again: this page only, once, also while autofill is paused; the Manager's edits stay.
-    // (Auto Apply with APIs: it goes on below, to the application waiting for the Manager.)
-    if (msg.action === 'fill_again' && activeReviews.get(msg.attemptId)?.panel?.apiFlow !== true) {
-      const review = activeReviews.get(msg.attemptId);
-      if (sender.id !== chrome.runtime.id || !review?.assist || !tabsOf(review).has(sender.tab?.id) || review.assistant?.stopped) {
-        return { ok: false, error: 'This page no longer owns an active Apply application.' };
-      }
-      return review.assistant.fillAgain(sender.tab.id);
-    }
-    if (msg.action === 'pause_fill' || msg.action === 'resume_fill') {
-      return setAssistedAutofillPaused(msg, sender);
-    }
-    if (['load_answers', 'save_answer', 'delete_answer'].includes(msg.action)) return editAssistedAnswer(msg, sender);
-    if (msg.action === 'link_pdfs') {
-      const review = activeReviews.get(msg.attemptId);
-      if (sender.id !== chrome.runtime.id || !review?.assist || !tabsOf(review).has(sender.tab?.id)
-        || !review.assistant?.relinkRequired || !(review.assistant.fillError || review.assistant.uploadError) || review.assistant.stopped
-        || !(await isApplyOn()) || await self.__qtsAutoApply?.isOn?.() === true) return { ok: false, error: 'This page no longer owns a recoverable application.' };
-      await chrome.tabs.create({ url: chrome.runtime.getURL(`settings/apply-pdfs.html?attemptId=${encodeURIComponent(msg.attemptId)}`) });
-      return { ok: true };
-    }
     // Auto Apply panel: a required question filled with the profile's answer shown beside it.
     if (msg.action === 'fill_field') {
       const held = activeReviews.get(msg.attemptId);
@@ -3215,9 +3588,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return { ok: true };
     }
     diag('panel-without-runner', { action: msg.action, tabId: sender.tab?.id, held: Boolean(activeReviews.get(msg.attemptId)), waiting: reviewWaiters.has(msg.attemptId) });
-    return msg.assist
-      ? answerAssistWithoutRunner(msg, sender.tab?.id)
-      : answerWithoutRunner(msg.attemptId, msg.action, sender.tab?.id);
+    return answerWithoutRunner(msg.attemptId, msg.action, sender.tab?.id);
   })().then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Failed.' }));
   return true;
 });
@@ -3261,43 +3632,6 @@ async function answerWithoutRunner(attemptId, action, tabId) {
   return result?.success ? { ok: true } : { ok: false, error: result?.message || 'QTS did not record it.' };
 }
 
-/**
- * The assistant's panel answered after the worker restarted (its application is no longer running
- * here). Only Submitted or Yes records anything: the bid, and the job row deleted. Cancel lets the
- * job go with nothing recorded.
- */
-async function answerAssistWithoutRunner(msg, tabId) {
-  const { attemptId, action } = msg;
-  const post = (path, body = {}) => workerApiRequest('POST', `/api/extension/apply/${path}`, { attemptId, ...body });
-  let result;
-  if (action === 'submitted') {
-    // The form's answers as the panel read them (a plain question and answer each).
-    const appliedAnswers = (Array.isArray(msg.answers) ? msg.answers : [])
-      .map((entry) => ({ question: String(entry?.label || '').slice(0, 300), answer: String(entry?.value || '').slice(0, 2000), source: 'manager' }))
-      .filter((entry) => entry.question && entry.answer);
-    await post('submitted', { appliedAnswers });
-    result = await post('result', { submitted: true, removeJob: true, appliedAnswers });
-    // The application record is gone (its hold ran out while QTS was away): the bid from the job.
-    if (!result?.success && result?._httpStatus === 409 && typeof msg.jobId === 'string') {
-      result = await workerApiRequest('POST', '/api/extension/apply/save-bid', { jobId: msg.jobId, appliedAnswers });
-    }
-  } else if (action === 'cancel') {
-    result = await post('release', { mode: 'drop', reason: 'Cancelled by the Manager.' });
-    if (result?.success) await noteCancelledJob(msg.jobId);
-  } else if (action === 'remove') {
-    result = await post('release', { mode: 'remove', reason: 'Removed by the Manager.' });
-    if (result?.success) await deleteRemovedJobPdfs(result.resumeFiles);
-  } else {
-    return { ok: false, error: 'Apply restarted in this Chrome: if the site took the application, click Submitted; else Cancel.' };
-  }
-  if (result?.success) await forgetApplySession(attemptId);
-  if (result?.success && tabId != null) {
-    await removeReviewPanel(tabId);
-    await chrome.tabs.remove(tabId).catch(() => {});
-  }
-  return result?.success ? { ok: true } : { ok: false, error: result?.message || 'QTS did not record it.' };
-}
-
 // The application each tab holds while it waits for the Manager: the panel comes back after the
 // page reloads or moves to the site's next step.
 const activeReviews = new Map();
@@ -3332,14 +3666,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return true;
 });
 
-/** The tabs an application lives in: the assistant's job page and the tabs opened from it. */
+/** The tabs an application lives in (its page). */
 const tabsOf = (review) => review.tabIds || new Set(review.tabId != null ? [review.tabId] : []);
-const assistTabContinued = (review, tabId) => [...(review.continuationParents?.values() || [])].includes(tabId);
-/** The application's page QTS works in: the latest tab that is not an extra one (else the latest). */
-const mainAssistTab = (review) => {
-  const tabs = [...tabsOf(review)];
-  return tabs.filter((tabId) => !review.extraTabs?.has(tabId)).pop() ?? tabs.pop() ?? null;
-};
 
 // The tab a link or pop-up was really opened from (webNavigation's sourceTabId). Chrome's openerTabId
 // can name another tab (one shown at the time), which would hand a page to the wrong application and
@@ -3348,20 +3676,10 @@ const navigationSources = new Map();
 chrome.webNavigation?.onCreatedNavigationTarget?.addListener(({ tabId, sourceTabId }) => {
   if (!Number.isInteger(tabId) || !Number.isInteger(sourceTabId)) return;
   navigationSources.set(tabId, sourceTabId);
-  // Adopted already under another tab (openerTabId was wrong): give it back before its load
-  // completes, so no handoff closes that application's page.
-  for (const review of activeReviews.values()) {
-    const parent = review.continuationParents?.get(tabId);
-    if (parent == null || parent === sourceTabId) continue;
-    review.continuationParents.delete(tabId);
-    review.tabIds?.delete(tabId);
-    if (review.tabId === tabId) review.tabId = parent;
-    rememberApplySession(review).catch(() => {});
-  }
   for (const review of activeReviews.values()) {
     if (review.auto && review.autoChildren?.has(tabId) && review.autoChildren.get(tabId) !== sourceTabId) review.autoChildren.delete(tabId);
   }
-  getTab(tabId).then((tab) => { adoptAssistContinuation(tab); if (typeof adoptAutoContinuation === 'function') adoptAutoContinuation(tab); }).catch(() => {});
+  getTab(tabId).then((tab) => { if (typeof adoptAutoContinuation === 'function') adoptAutoContinuation(tab); }).catch(() => {});
 });
 chrome.tabs.onRemoved.addListener((tabId) => { navigationSources.delete(tabId); });
 
@@ -3369,162 +3687,24 @@ chrome.tabs.onRemoved.addListener((tabId) => { navigationSources.delete(tabId); 
 // (a popup opened to wake the extension must not become the tab Submitted reads answers from).
 const webOrBlank = (tab) => { const url = tab?.pendingUrl || tab?.url || ''; return !url || /^(https?:|about:blank)/i.test(url); };
 
-function adoptAssistContinuation(tab) {
-  if (tab?.id == null || !webOrBlank(tab)) return false;
-  const opener = navigationSources.has(tab.id) ? navigationSources.get(tab.id) : tab.openerTabId;
-  if (opener == null) return false;
-  for (const review of activeReviews.values()) {
-    if (!review.assist || review.assistant?.stopped || !review.tabIds?.has(opener)) continue;
-    if (review.tabIds.has(tab.id)) return true;
-    // Already judged a side tab (a policy page, a PDF): it never joins the application.
-    if (review.sideTabs?.has(tab.id)) return false;
-    review.tabIds.add(tab.id);
-    review.tabId = tab.id;
-    review.continuationParents ||= new Map();
-    review.continuationParents.set(tab.id, opener);
-    review.assistant?.pendingNavigation?.delete(opener);
-    tabOwnership.markTab(tab.id, 'apply').catch(() => {});
-    rememberApplySession(review).catch(() => {});
-    // The panel moves there once the tab is known to be the next application step.
-    finishAssistTabHandoff(review, tab.id).catch(() => {});
-    return true;
-  }
-  return false;
-}
-
-// A new tab opened from an application tab is that application's next step when it shows a form, an
-// account or security step, or a start / continue signal; otherwise (a privacy policy, a PDF, a social
-// site) it is a side tab and the form tab stays the application's page. Pages draw late: up to 12 s.
-const ASSIST_STEP_TAB_WAIT_MS = 12000;
+// Page types of an application's next step (a form, an account or security step, a start signal).
 const ASSIST_STEP_PAGE_TYPES = new Set(['application_form', 'partial_application_form', 'application_navigation',
   'email_first_application', 'authentication_required', 'registration_required', 'verification_required', 'captcha_required']);
-const SIDE_TAB_URL = /\.pdf([?#]|$)|^https?:\/\/([^/]+\.)?(linkedin|facebook|twitter|x|instagram|youtube|tiktok)\.com\//i;
-/** A tab opened from another application tab and not yet judged a step or a side tab: QTS waits. */
-const assistTabPending = (review, tabId) => Boolean(review?.continuationParents?.has(tabId)) && !review.stepTabs?.has(tabId);
-
-async function assistTabIsStep(review, tabId, owned) {
-  if (review.stepTabs?.has(tabId)) return true;
-  for (let waited = 0; waited <= ASSIST_STEP_TAB_WAIT_MS; waited += 1000) {
-    if (!owned()) return null;
-    // QTS's own Apply / Continue click opened it: the next step for certain.
-    if (review.stepTabs?.has(tabId)) return true;
-    const tab = await getTab(tabId);
-    if (!tab) return null;
-    if (tab.status === 'complete' && /^https?:\/\//i.test(tab.url || '')) {
-      if (SIDE_TAB_URL.test(tab.url)) return false;
-      const page = await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
-      if (ASSIST_STEP_PAGE_TYPES.has(page?.type)) return true;
-      const signal = await inForm(tabId, () => globalThis.__qtsApplyForm.clickStart([], { assistant: true, probe: true })).catch(() => null);
-      if (signal?.ok === true) return true;
-    }
-    await sleep(1000);
-  }
-  return false;
-}
-
-/** The tabs this tab came from, nearest first (job page → intro → …). */
-function assistTabAncestors(review, tabId) {
-  const ancestors = [];
-  for (let parent = review.continuationParents?.get(tabId); parent != null && tabsOf(review).has(parent) && !ancestors.includes(parent);
-    parent = review.continuationParents.get(parent)) ancestors.push(parent);
-  return ancestors;
-}
-
-async function finishAssistTabHandoff(review, tabId) {
-  const parentId = review.continuationParents?.get(tabId);
-  const owned = () => parentId != null && review.assist && activeReviews.get(review.attemptId) === review
-    && !review.assistant?.stopped && tabsOf(review).has(tabId);
-  if (!owned()) return;
-  review.handoffTabs ||= new Set();
-  if (review.handoffTabs.has(tabId)) return;
-  review.handoffTabs.add(tabId);
-  try {
-    const tab = await getTab(tabId);
-    if (tab?.status !== 'complete' || !/^https?:\/\//i.test(tab.url || '')) return;
-    const step = await assistTabIsStep(review, tabId, owned);
-    if (step == null || !owned()) return;
-    const ancestors = assistTabAncestors(review, tabId);
-    if (!step && ancestors.length) {
-      // Another tab (a privacy policy, the company's site): it stays with the application and shows
-      // its panel (decision 2026-11-17), but is never closed or clicked in by QTS; the form tab goes
-      // on as the application's page. A form that shows there later is filled (assistFillPass).
-      review.continuationParents.delete(tabId);
-      (review.extraTabs ||= new Set()).add(tabId);
-      if (review.tabId === tabId) review.tabId = ancestors[0];
-      await rememberApplySession(review);
-      if (owned()) await restoreOwnedAssistPanel(review, tabId);
-      review.assistant?.poke(ancestors[0]);
-      return;
-    }
-    // The next step (or the only tab left): the panel moves here and every earlier tab of this job
-    // closes, so one tab is left per job.
-    (review.stepTabs ||= new Set()).add(tabId);
-    if (!(await restoreOwnedAssistPanel(review, tabId)) || !owned()) return;
-    // Persist the child before removing its parents. The same review/run continues to occupy its
-    // queue slot; onRemoved sees the child still owned and must not resolve the application.
-    review.tabId = tabId;
-    await rememberApplySession(review);
-    if (!owned()) return;
-    // (An extra tab is never closed by QTS, also when the next step opened from it.)
-    for (const ancestor of assistTabAncestors(review, tabId)) {
-      if (!review.extraTabs?.has(ancestor)) await chrome.tabs.remove(ancestor).catch(() => {});
-    }
-    review.assistant?.poke(tabId);
-  } finally { review.handoffTabs.delete(tabId); }
-}
-
-async function restoreOwnedAssistPanel(review, tabId, { reveal = false } = {}) {
-  // Every tab of the application shows the panel, also one still being judged (next step or not).
-  const owned = () => review.assist === true && activeReviews.get(review.attemptId) === review
-    && tabsOf(review).has(tabId) && Boolean(review.panel) && !review.assistant?.stopped;
-  if (!owned()) return false;
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId, frameIds: [0] },
-      func: (open) => {
-        const panel = globalThis.__qtsApplyAssist;
-        const mounted = panel && document.querySelector('[data-qts-apply-assist]')?.parentNode === document.documentElement
-          && document.querySelector('[data-qts-apply-dock]')?.isConnected;
-        return Boolean(mounted && (!open || panel.reveal?.() === true));
-      },
-      args: [reveal],
-    });
-    if (!owned()) return false;
-    if (results?.[0]?.result === true) return true;
-    await showReviewPanel(tabId, review.panel, { reveal });
-    // A tab can close or Cancel can finish while Chrome is injecting the panel.
-    if (!owned()) {
-      const replacement = [...activeReviews.values()].find((entry) => entry !== review && tabsOf(entry).has(tabId));
-      if (replacement?.panel) await showReviewPanel(tabId, replacement.panel);
-      else if (!replacement) await removeReviewPanel(tabId);
-    }
-    return owned();
-  } catch { return false; /* Protected/loading documents are retried on completion or activation. */ }
-}
 
 /**
- * Alt+Q (or the QTS icon) on a tab of an application (Normal Apply, Auto Apply, or a stopped Auto
- * Apply tab kept for the Manager): its applying panel shown or hidden, never the QTS launcher. A
- * panel not on the page yet (loading, removed) is shown. false: the tab is no application's.
+ * Alt+Q (or the QTS icon) on a tab of an application (or a stopped one kept for the Manager): its
+ * applying panel shown or hidden, never the QTS launcher. A panel not on the page yet (loading,
+ * removed) is shown. false: the tab is no application's.
  */
 async function toggleOwnedPanel(tabId) {
-  const review = [...activeReviews.values()].find((entry) => (entry.assist || entry.auto) && tabsOf(entry).has(tabId) && entry.panel);
+  const review = [...activeReviews.values()].find((entry) => entry.auto && tabsOf(entry).has(tabId) && entry.panel);
   const kept = !review && Boolean((await chrome.storage.local.get(AUTO_STOPPED_KEY).catch(() => ({})))[AUTO_STOPPED_KEY]?.[tabId]);
   if (!review && !kept) return false;
   const [done] = await chrome.scripting.executeScript({
     target: { tabId, frameIds: [0] },
-    func: (assistFirst) => {
-      const panels = [globalThis.__qtsApplyAssist, globalThis.__qtsApplyReview];
-      for (const panel of assistFirst ? panels : panels.reverse()) {
-        const shown = panel?.toggle?.();
-        if (shown === true || shown === false) return shown;
-      }
-      return null;
-    },
-    args: [review?.assist === true],
+    func: () => globalThis.__qtsApplyReview?.toggle?.() ?? null,
   }).catch(() => [null]);
   if (done?.result === true || done?.result === false) return true;
-  if (review?.assist) return openOwnedAssistPanel(tabId);
   if (review?.panel) {
     await showReviewPanel(tabId, review.panel, { reveal: true }).catch(() => {});
     return true;
@@ -3532,127 +3712,63 @@ async function toggleOwnedPanel(tabId) {
   return false;
 }
 
-async function openOwnedAssistPanel(tabId) {
-  if (!(await isApplyOn())) return false;
-  const review = [...activeReviews.values()].find((entry) => entry.assist && tabsOf(entry).has(tabId));
-  return review ? restoreOwnedAssistPanel(review, tabId, { reveal: true }) : false;
-}
-
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {
   if (change.status !== 'complete' && change.status !== 'loading') return;
   // Chrome can populate openerTabId after onCreated, especially for initially blank tabs.
   const updated = await getTab(tabId);
-  // A blank continuation that became an extension or chrome:// page leaves its application.
-  if (updated && !webOrBlank(updated)) {
-    for (const review of activeReviews.values()) {
-      if (!review.assist || !review.continuationParents?.has(tabId)) continue;
-      const parent = review.continuationParents.get(tabId);
-      review.continuationParents.delete(tabId);
-      review.tabIds?.delete(tabId);
-      if (review.tabId === tabId) review.tabId = parent;
-      rememberApplySession(review).catch(() => {});
-    }
-  }
-  adoptAssistContinuation(updated);
-  // (Auto Apply's tabs: the block at the end of this file.)
+  // (The application's tabs: the block at the end of this file.)
   if (typeof adoptAutoContinuation === 'function') adoptAutoContinuation(updated);
   for (const review of activeReviews.values()) {
     if (!tabsOf(review).has(tabId) || !review.panel) continue;
-    // The page changed under a review: the Manager clicked the site's Next (go on to the next
-    // step) or Submit (ask Yes/No) themselves. Auto Apply never takes the site's Submit as one:
-    // its bid comes only from the panel's Submitted, so after the last step the panel just stays.
+    // The page changed under a review: the Manager clicked the site's Next (go on to the next step)
+    // themselves. The site's Submit is never taken as one: the bid comes only from the panel's
+    // Submitted, so after the last step the panel just stays.
     if (change.status === 'complete' && review.panel.mode === 'review' && !(review.auto && review.panel.final)) {
       answerManager(review.attemptId, { action: review.panel.final ? 'submitted' : 'continue_manual', noticed: true });
     }
     // Inject at document start when possible; the complete event retries if the page was not ready.
-    // (Normal Apply: a new tab still being judged shows the panel too.)
-    if (review.assist || !assistTabPending(review, tabId)) showReviewPanel(tabId, review.panel).catch(() => {});
-    if (change.status === 'complete') finishAssistTabHandoff(review, tabId).catch(() => {});
-    // A new document or visible form (a redirect, sign-in, or next step): resume the flow immediately.
-    review.assistant?.poke(tabId);
+    showReviewPanel(tabId, review.panel).catch(() => {});
   }
 });
 
-// Apply turned off in this Chrome (Cancel, or "Stop all"): a review gives its job back; a question
-// after Submit stays for the Jobs page.
+// Apply turned off in this Chrome (Cancel, or "Stop all"): switched off is not the Manager ending the
+// application: its tab and panel stay.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !changes[EXTENSION_STATUS_KEY] || changes[EXTENSION_STATUS_KEY].newValue === 'apply') return;
   for (const review of activeReviews.values()) {
-    // (Auto Apply: switched off is not the Manager ending the application: its tab and panel stay.)
     answerManager(review.attemptId, { action: review.panel?.mode === 'confirm' || review.auto ? 'stopped' : 'later' });
   }
 });
 
-// An assistant's page ends only when all its tabs are closed; the latest one left is worked in.
+// The application's tab closed.
 chrome.tabs.onRemoved.addListener((tabId) => {
   for (const review of activeReviews.values()) {
-    if (!review.tabIds) {
-      review.askTabs?.delete(tabId);
-      if (review.tabId === tabId) {
-        diag('application-tab-closed', { attempt: String(review.attemptId).slice(0, 8), tabId, children: review.autoChildren?.size || 0 });
-        // Auto Apply: the site closed its own tab after moving on (a next step is opening from it):
-        // moved, not cancelled. Without one in 25 s it counts as closed.
-        const recent = (tabClicks.get(tabId) || []).some((click) => click.kind !== 'side' && Date.now() - click.at < 5000);
-        if (review.auto && (review.autoChildren?.size || recent)) {
-          review.orphaned = true;
-          review.onMoveSignal?.();
-          setTimeout(() => {
-            if (!review.orphaned || review.tabId !== tabId || activeReviews.get(review.attemptId) !== review) return;
-            review.orphaned = false;
-            review.onClosed?.();
-            answerManager(review.attemptId, { action: 'closed' });
-          }, 25000);
-          continue;
-        }
+    review.askTabs?.delete(tabId);
+    if (review.tabId !== tabId) continue;
+    diag('application-tab-closed', { attempt: String(review.attemptId).slice(0, 8), tabId, children: review.autoChildren?.size || 0 });
+    // The site closed its own tab after moving on (a next step is opening from it): moved, not
+    // cancelled. Without one in 25 s it counts as closed.
+    const recent = (tabClicks.get(tabId) || []).some((click) => click.kind !== 'side' && Date.now() - click.at < 5000);
+    if (review.auto && (review.autoChildren?.size || recent)) {
+      review.orphaned = true;
+      review.onMoveSignal?.();
+      setTimeout(() => {
+        if (!review.orphaned || review.tabId !== tabId || activeReviews.get(review.attemptId) !== review) return;
+        review.orphaned = false;
         review.onClosed?.();
         answerManager(review.attemptId, { action: 'closed' });
-      }
+      }, 25000);
       continue;
     }
-    review.sideTabs?.delete(tabId);
-    if (!review.tabIds.delete(tabId)) continue;
-    review.continuationParents?.delete(tabId);
-    review.stepTabs?.delete(tabId);
-    review.extraTabs?.delete(tabId);
-    if (!review.tabIds.size) answerManager(review.attemptId, { action: 'closed' });
-    else {
-      if (review.tabId === tabId) review.tabId = mainAssistTab(review);
-      rememberApplySession(review).catch(() => {});
-    }
+    review.onClosed?.();
+    answerManager(review.attemptId, { action: 'closed' });
   }
 });
 
-// A tab the job page opens ("Apply on the employer's site", a next step) joins its application: the
-// panel shows there, QTS fills there, and its Submit counts.
+// A tab the job page opens ("Apply on the employer's site", a next step): judged first (next step or
+// side tab), then followed.
 chrome.tabs.onCreated.addListener((tab) => {
-  // Normal Apply: adopted at once; webNavigation's real source corrects a wrong opener before load.
-  if (adoptAssistContinuation(tab)) return;
-  for (const review of activeReviews.values()) {
-    if (tab.openerTabId == null || review.assist) continue;
-    if (review.tabIds?.has(tab.openerTabId)) {
-      review.tabIds.add(tab.id);
-      review.tabId = tab.id;
-      tabOwnership.markTab(tab.id, 'apply').catch(() => {});
-      rememberApplySession(review).catch(() => {});
-      restoreOwnedAssistPanel(review, tab.id).catch(() => {});
-      finishAssistTabHandoff(review, tab.id).catch(() => {});
-      continue;
-    }
-  }
-  // Auto Apply: judged first (next step or side tab), then followed.
   if (typeof adoptAutoContinuation === 'function') adoptAutoContinuation(tab);
-});
-
-// The tab the Manager looks at is the one QTS fills.
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  getTab(tabId).then(adoptAssistContinuation).catch(() => {});
-  for (const review of activeReviews.values()) {
-    if (review.tabIds?.has(tabId)) {
-      // An extra tab (a privacy policy) shows the panel but never becomes the page QTS works in.
-      if (!review.extraTabs?.has(tabId)) review.tabId = tabId;
-      restoreOwnedAssistPanel(review, tabId).catch(() => {});
-    }
-  }
 });
 
 /**
@@ -4552,6 +4668,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     let fillAgain = false;
     // Auto Apply: the Manager clicked Ask AI; the step's empty boxes go to the AI on the next fill.
     let askAi = false;
+    // ChatGPT mode (2026-11-29, the Manager's choice): the steps whose empty boxes already went to ChatGPT
+    // by themselves right after the fill (once per step; Ask AI asks again whenever clicked).
+    const autoAskedSteps = new Set();
     // A restart while the last step waited for the Manager: the page may already be past the form
     // (the Manager clicked Submit). Then nothing is filled or given back; the Manager says what happened.
     let checkResumedPage = Boolean(resume && resumedTab) && ['final', 'needs_you'].includes(resume.phase);
@@ -4586,6 +4705,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         if (decision) return await finishBeforeSubmit(decision);
       }
       application.formTabId = tab.id;
+      // Apply / Auto Apply with ChatGPT: its chat opens now, so Ask AI does not wait for it to load.
+      if (auto) prepareChatGptInAdvance(application).catch(() => {});
       currentStep = step;
       await report('review', { review: false, appliedAnswers: keptAnswers() });
       // Alt+F after an Alt+S stop while finding the form: that press fills this form too.
@@ -4788,6 +4909,22 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         return;
       }
 
+      // ChatGPT mode (Apply, and Auto Apply under Super Admin's ChatGPT choice; 2026-11-29, the Manager's
+      // choice): the boxes this fill left empty, optional ones too, go to ChatGPT at once, without waiting
+      // for Ask AI; its answers are filled as they arrive (only empty boxes: what is filled stays). Once per
+      // step; then the review waits for the Manager as before. Gemini and Groq still answer only on Ask AI.
+      if (auto && application.chatGptApply === true && application.autoAi !== false && !aiNow
+        && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step)
+        // (Only when the fill left questions for the AI: not when the empty ones are the Manager's, a
+        // diversity question without a profile answer, or a newsletter box.)
+        && (filled.unresolved || []).some((entry) => /^not asked yet/.test(entry.reason || ''))) {
+        autoAskedSteps.add(step);
+        const forAi = filled.unresolved.filter((entry) => /^not asked yet/.test(entry.reason || ''));
+        diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length });
+        checkBaselines.delete(step);
+        askAi = true;
+        continue;
+      }
       await report('review', { review: true, appliedAnswers: keptAnswers() });
       const problemFieldIds = problems.map((entry) => entry.fieldId).filter(Boolean);
       // Auto Apply: the step's checklist checked on the page itself before the Manager sees it.
@@ -5227,103 +5364,13 @@ async function resumeSubmittedApplication(record) {
   }
 }
 
-// ---- Apply as the Manager's assistant ----
-// Each Chrome keeps the Manager-configured number of applications open, each with a panel: the candidate's profile,
-// experience, education, and Super Admin's reusable answers (every item copied with a click), and
-// two copy buttons (résumé + job description, and with the profile). Normal Apply safely follows
-// Start/Continue actions and fills only saved documents, profile facts, and reusable answers as soon
-// as application fields are visible. The Manager fills the rest and submits on the employer site;
-// only Submitted on the panel records the bid.
+// ---- Apply and Auto Apply: what the queue and the engine share ----
+// What the engine fills by itself (runApplication), and the older non-API fill (fillFormPageBody).
 const ASSIST_SOURCES = new Set(['documents', 'profile', 'reusable', 'consent']);
 // Acknowledgments and consents are accepted automatically in Normal Apply too (decision 2026-11-06).
 const NORMAL_APPLY_SOURCES = new Set(['documents', 'profile', 'reusable', 'consent']);
-const ASSIST_FILL_PAUSED_STATUS = 'Autofill paused. Resolve the issue below, then choose Retry autofill, or Cancel this application.';
 // Jobs cancelled in this Chrome since Apply was turned on: not opened again until Apply restarts.
 const APPLY_CANCELLED_KEY = 'qtsApplyCancelledJobs';
-
-// The assistant's open applications, by attempt: the job and the tabs it lives in. Kept in local
-// storage so that after the extension restarts (reloaded, updated, the worker stopped) the same
-// pages are worked in again and Submitted still saves the bid. Tab ids last while Chrome is open.
-const APPLY_SESSIONS_KEY = 'qtsApplySessions';
-let applySessionWrites = Promise.resolve();
-
-async function applySessions() {
-  const stored = (await chrome.storage.local.get(APPLY_SESSIONS_KEY))[APPLY_SESSIONS_KEY];
-  return stored && typeof stored === 'object' ? stored : {};
-}
-
-/** One write at a time, so two pages saving together never undo each other. */
-function changeApplySessions(change) {
-  applySessionWrites = applySessionWrites.then(async () => {
-    const sessions = await applySessions();
-    change(sessions);
-    await chrome.storage.local.set({ [APPLY_SESSIONS_KEY]: sessions });
-  }).catch(() => {});
-  return applySessionWrites;
-}
-
-function rememberApplySession(review) {
-  const tabIds = [...tabsOf(review)];
-  if (!review.assist || !tabIds.length) return Promise.resolve();
-  return changeApplySessions((sessions) => {
-    sessions[review.attemptId] = {
-      jobId: review.job.id, company: review.job.company, title: review.job.title, tabIds,
-      ...(review.continuationParents?.size ? { continuationParents: [...review.continuationParents] } : {}),
-      ...(review.extraTabs?.size ? { extraTabIds: [...review.extraTabs].filter((tabId) => tabIds.includes(tabId)) } : {}),
-      ...(review.assistant?.fillError ? { fillError: review.assistant.fillError } : {}),
-      ...(review.assistant?.uploadError ? { uploadError: review.assistant.uploadError } : {}),
-      ...(review.assistant?.relinkRequired ? { relinkRequired: true } : {}),
-      ...(review.assistant?.manualPaused ? { manualPaused: true } : {}),
-    };
-  });
-}
-
-function forgetApplySession(attemptId) {
-  return changeApplySessions((sessions) => { delete sessions[attemptId]; });
-}
-
-/**
- * The applications whose pages are still open after the extension restarted: each is taken up
- * again (the server holds it for this Chrome again, or takes its job back when its hold ran out),
- * with its panel shown again. Returns the runs started; a page that cannot be taken up loses its
- * panel and the Manager is told.
- */
-async function resumeApplySessions(limit) {
-  const runs = [];
-  for (const [attemptId, saved] of Object.entries(await applySessions())) {
-    if (activeReviews.has(attemptId)) continue;
-    const tabIds = [];
-    for (const tabId of saved.tabIds || []) if (await getTab(tabId)) tabIds.push(tabId);
-    await forgetApplySession(attemptId);
-    if (!tabIds.length) {
-      // Its pages closed while Chrome or the extension was off: give the job back now (nothing recorded,
-      // as Cancel does), so its place is free at once instead of being held until the hold runs out.
-      await workerApiRequest('POST', '/api/extension/apply/release', { attemptId, mode: 'drop', reason: 'The job page was closed while QTS was not running.' }).catch(() => {});
-      continue;
-    }
-    const reply = runs.length < limit
-      ? await workerApiRequest('POST', '/api/extension/apply/resume', { attemptId, jobId: saved.jobId })
-      : null;
-    if (reply?.success === true && reply.application) {
-      runs.push(runAssistedApplication(reply.application, { resumeTabIds: tabIds, continuationParents: saved.continuationParents, extraTabIds: saved.extraTabIds, manualPaused: saved.manualPaused, fillError: saved.fillError, uploadError: saved.uploadError, relinkRequired: saved.relinkRequired }));
-      continue;
-    }
-    for (const tabId of tabIds) await removeStalePanel(tabId);
-    await notifyApply(`${saved.company || 'A job'}: QTS restarted and could not take this page up again (another Chrome has it, or it has a bid). Its tab stays open.`);
-  }
-  return runs;
-}
-
-/** A panel left by an earlier run of the extension (it can no longer reach QTS) is removed. */
-async function removeStalePanel(tabId) {
-  await chrome.scripting.executeScript({
-    target: { tabId, frameIds: [0] },
-    func: () => {
-      for (const node of document.querySelectorAll('[data-qts-apply-assist], [data-qts-apply-dock]')) node.remove();
-      document.documentElement.removeAttribute('data-qts-apply-docked');
-    },
-  }).catch(() => {});
-}
 
 async function cancelledJobIds() {
   const stored = (await chrome.storage.session.get(APPLY_CANCELLED_KEY))[APPLY_CANCELLED_KEY];
@@ -5350,832 +5397,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   chrome.storage.session.remove(APPLY_CANCELLED_KEY).catch(() => {});
 });
 
-async function retryAssistedAutofill(attemptId, tabId) {
-  const review = activeReviews.get(attemptId);
-  const assistant = review?.assistant;
-  if (!review?.assist || !tabsOf(review).has(tabId) || !assistant || assistant.stopped || !(await isApplyOn())) {
-    return { ok: false, error: 'This page no longer owns an active Assisted Apply application. Turn Apply on again if needed.' };
-  }
-  if (!assistant.fillError && !assistant.uploadError) return { ok: false, error: 'Nothing is waiting for a retry.' };
-  if (assistant.manualPaused) return { ok: false, error: 'Choose Resume autofill first, then Retry autofill to retry the PDF error.' };
-  // Paused uploads: the rest of the form may still be filling; Retry waits for that pass to end.
-  for (let waited = 0; assistant.uploadError && (assistant.navigationRuns.size || assistant.fillingTabs.size) && waited < 15000; waited += 250) {
-    await sleep(250);
-  }
-  if (assistant.navigationRuns.size || assistant.fillingTabs.size) {
-    return { ok: false, error: 'Autofill is still stopping. Choose Retry autofill again in a moment.' };
-  }
-  assistant.fillError = null;
-  assistant.uploadError = null;
-  assistant.relinkRequired = false;
-  assistant.problems = [];
-  assistant.formSignatures.clear();
-  assistant.navigationAttempts.clear();
-  await rememberApplySession(review);
-  if (assistant.stopped || activeReviews.get(attemptId) !== review || !(await isApplyOn())) {
-    return { ok: false, error: 'Apply stopped. Autofill was not restarted.' };
-  }
-  assistant.poke(tabId);
-  return { ok: true };
-}
-
-async function setAssistedAutofillPaused(msg, sender) {
-  const review = activeReviews.get(msg.attemptId), assistant = review?.assistant;
-  const owned = () => review?.assist && assistant && !assistant.stopped
-    && activeReviews.get(msg.attemptId) === review && tabsOf(review).has(sender.tab?.id);
-  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !owned()
-    || !(await isApplyOn()) || await self.__qtsAutoApply?.isOn?.() === true || !owned()) return { ok: false, error: 'This page no longer owns an active normal Apply application.' };
-  const paused = msg.action === 'pause_fill';
-  if (!paused && !assistant.manualPaused) return { ok: false, error: 'Autofill is not paused by you.' };
-  if (!paused && (assistant.navigationRuns.size || assistant.fillingTabs.size)) return { ok: false, error: 'Autofill is still stopping. Resume when the current action finishes.' };
-  assistant.manualPaused = paused;
-  assistant.pendingNavigation.clear();
-  if (!paused) { assistant.formSignatures.clear(); assistant.navigationAttempts.clear(); }
-  await rememberApplySession(review);
-  if (!owned() || !(await isApplyOn())) return { ok: false, error: 'Apply stopped. Autofill was not restarted.' };
-  await assistant.show();
-  if (!paused && !assistant.fillError) assistant.poke(sender.tab.id);
-  return { ok: true };
-}
-
-async function editAssistedAnswer(msg, sender) {
-  const review = activeReviews.get(msg.attemptId), assistant = review?.assistant;
-  const owned = () => review?.assist && assistant && !assistant.stopped && activeReviews.get(msg.attemptId) === review
-    && tabsOf(review).has(sender.tab?.id);
-  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !owned()
-    || !(await isApplyOn()) || await self.__qtsAutoApply?.isOn?.() === true || !owned()) return { ok: false, error: 'This page no longer owns an active normal Apply application.' };
-  const action = msg.action === 'load_answers' ? 'load' : msg.action === 'save_answer' ? 'save' : 'delete';
-  if (assistant.answerEditBusy) return { ok: false, error: 'An answer request is already running.' };
-  if (action !== 'load' && (!assistant.manualPaused || assistant.navigationRuns.size || assistant.fillingTabs.size)) return { ok: false, error: 'Pause autofill and wait for the current action to finish before saving or deleting answers.' };
-  assistant.answerEditBusy = true;
-  try {
-    const fields = await inForm(sender.tab.id, () => {
-      const api = globalThis.__qtsApplyForm;
-      const scanned = api.scanForAssist();
-      const allowed = new Set(scanned.filter((field) => !field.hidden && !field.disabled && !field.account && !field.unrelated && field.kind !== 'file' && field.kind !== 'password').map((field) => field.id));
-      return api.currentAnswers().filter((field) => allowed.has(field.id) && !/password|passcode|captcha|verification code|one.time code|\bOTP\b/i.test(field.label)).map((field) => ({ ...field, policyContext: scanned.find((entry) => entry.id === field.id)?.policyContext, semanticHint: scanned.find((entry) => entry.id === field.id)?.note, placeholder: scanned.find((entry) => entry.id === field.id)?.placeholder, unit: scanned.find((entry) => entry.id === field.id)?.unit, phoneCallingCode: scanned.find((entry) => entry.id === field.id)?.phoneCallingCode }));
-    }).catch(() => []);
-    let answer = msg.input;
-    if (action === 'save' && answer?.fieldId) {
-      const field = fields.find((entry) => entry.id === answer.fieldId);
-      if (!field || self.__qtsApplyAnswers.correctionKey(field.label) !== self.__qtsApplyAnswers.correctionKey(answer.confirmVariation ? answer.fieldQuestion : answer.question)) return { ok: false, error: 'This form question changed. Reload answers and select it again.' };
-      answer = { ...answer, kind: field.kind, options: field.options || [], policyContext: field.policyContext, semanticHint: field.semanticHint,
-        representation: self.__qtsAnswerRepresentations?.describeField({ ...field, ...self.__qtsSemanticFields?.recognize(field.label)?.representation }) };
-      // Persist a significant-national-number claim only after explicit Save and exact proof
-      // against the existing international profile number; never infer trunk prefixes.
-      const phone = review.application?.candidate?.phone;
-      const code = answer.representation?.callingCode;
-      if (self.__qtsSemanticFields?.recognize(field.label)?.definition?.id === 'candidate.phoneNationalNumber'
-        && /^\+[1-9][\d\s().-]+$/.test(phone || '') && code
-        && phone.replace(/\D/g, '').startsWith(code.slice(1))
-        && String(answer.answer).replace(/\D/g, '') === phone.replace(/\D/g, '').slice(code.length - 1)) {
-        answer.representation.nationalSignificant = true;
-      }
-    }
-    if (!owned() || !(await isApplyOn())) return { ok: false, error: 'Apply stopped. No answer request was sent.' };
-    const response = await workerApiRequest('POST', '/api/extension/apply/answer-library', { attemptId: msg.attemptId, action, ...(action !== 'load' ? { answer } : {}) });
-    if (!owned() || !(await isApplyOn())) return { ok: false, error: 'Apply stopped. If a save was already sent, reload your Profile library to check it.' };
-    if (!response.success) return { ok: false, error: response.message || 'Could not confirm the answer change. Reload answers.' };
-    const application = review.application;
-    if (application) {
-      const shared = (response.savedAnswers || []).filter((row) => row.scope === 'manager');
-      for (const other of activeReviews.values()) {
-        if (!other.assist || !other.application || other.assistant?.stopped) continue;
-        const sameCandidate = other === review || (application.candidate?.candidateId && other.application.candidate?.candidateId === application.candidate.candidateId);
-        if (other === review) other.application.savedAnswers = response.savedAnswers || [];
-        else {
-          other.application.savedAnswers = [...(other.application.savedAnswers || []).filter((row) => row.scope !== 'manager' && !(sameCandidate && row.scope === 'candidate')),
-            ...(sameCandidate ? (response.savedAnswers || []).filter((row) => row.scope === 'candidate') : []), ...shared];
-        }
-        if (sameCandidate && response.candidateProfile) for (const key of ['firstName', 'lastName', 'email', 'phone', 'city', 'linkedinUrl']) {
-          if (Object.hasOwn(response.candidateProfile, key)) other.application.candidate[key] = response.candidateProfile[key];
-        }
-        if (response.profileUpdate && sameCandidate) {
-          const keys = { candidateEmail: 'email', firstName: 'firstName', lastName: 'lastName', phone: 'phone', city: 'city', linkedinUrl: 'linkedinUrl' };
-          const key = keys[response.profileUpdate.field];
-          if (key) other.application.candidate[key] = response.profileUpdate.value;
-        }
-        // Refresh only the displayed library; never poke or clear fields after a library edit.
-        await other.assistant?.show();
-      }
-    }
-    return { ok: true, answers: response.editableAnswers || [], fields: fields.map((field) => ({ ...field,
-      saved: (response.editableAnswers || []).find((row) => self.__qtsApplyAnswers.correctionKey(row.questionText) === self.__qtsApplyAnswers.correctionKey(field.label)) || null,
-      compatibleAnswers: (response.editableAnswers || []).filter((row) => self.__qtsAnswerIdentity?.same(row.questionText, field.label)
-        && self.__qtsSemanticFields?.recognize(field.label)?.definition?.allowedScopes.includes(row.scope)).map((row) => ({ id: row.id, version: row.version, questionText: row.questionText, answer: row.answer, scope: row.scope })),
-    })) };
-  } finally { assistant.answerEditBusy = false; }
-}
-
-const QUESTION_REFRESH_MS = 1500;
-const ANSWER_LEVELS = new Set(['application', 'candidate', 'manager']);
-
-/**
- * "Save answer" in the panel's question list (decision 2026-11-06): no Pause needed. The answer is
- * saved at the level the Manager chose (an answer already saved there is updated), other open
- * applications of this Manager get it, and the box on the page is filled at once.
- */
-async function saveQuestionAnswer(msg, sender) {
-  const review = activeReviews.get(msg.attemptId), assistant = review?.assistant, tabId = sender.tab?.id;
-  const owned = () => sender.id === chrome.runtime.id && review?.assist && assistant && !assistant.stopped
-    && activeReviews.get(msg.attemptId) === review && tabsOf(review).has(tabId);
-  if (!owned() || !(await isApplyOn())) return { ok: false, error: 'This page no longer owns an active Apply application.' };
-  const level = ANSWER_LEVELS.has(msg.level) ? msg.level : null;
-  const question = String(msg.question || '').trim().slice(0, 300);
-  const chosen = Array.isArray(msg.answer) ? msg.answer.map(String).filter(Boolean) : null;
-  const answer = (chosen ? chosen.join(' | ') : String(msg.answer ?? '')).trim().slice(0, 4000);
-  if (!level || !question || !answer) return { ok: false, error: 'Choose or type an answer and where to save it.' };
-  const kind = typeof msg.kind === 'string' ? msg.kind : 'text';
-  const options = Array.isArray(msg.options) ? msg.options.map(String).slice(0, 100) : [];
-  const helpers = self.__qtsApplyAnswers;
-  const existing = (review.application.savedAnswers || []).find((row) => row.scope === level
-    && helpers.correctionKey(row.questionText) === helpers.correctionKey(question) && row.id && row.version);
-  const response = await workerApiRequest('POST', '/api/extension/apply/answer-library', { attemptId: msg.attemptId, action: 'save',
-    answer: { question, answer, kind, options, level, ...(existing ? { id: existing.id, version: existing.version } : {}) } });
-  if (!owned()) return { ok: false, error: 'Apply stopped. If the answer was saved, it is in Profile → Reusable answers.' };
-  if (!response.success) return { ok: false, error: response.message || 'Could not save the answer. Try again.' };
-  // This application, and the Manager's other open applications (all-candidates answers; same candidate's own).
-  const saved = response.savedAnswers || [];
-  const candidateId = review.application.candidate?.candidateId;
-  for (const other of activeReviews.values()) {
-    if (!other.assist || !other.application || other.assistant?.stopped) continue;
-    if (other === review) { other.application.savedAnswers = saved; continue; }
-    const sameCandidate = candidateId && other.application.candidate?.candidateId === candidateId;
-    other.application.savedAnswers = [...(other.application.savedAnswers || []).filter((row) => row.scope !== 'manager' && !(sameCandidate && row.scope === 'candidate')),
-      ...(sameCandidate ? saved.filter((row) => row.scope === 'candidate') : []), ...saved.filter((row) => row.scope === 'manager')];
-  }
-  // Fill the box now: each option of a tick-box question, or the one box.
-  const memberIds = Array.isArray(msg.memberIds) ? msg.memberIds.map(String) : [];
-  const fills = memberIds.length && chosen
-    ? memberIds.map((id, index) => [id, chosen.includes(options[index])])
-    : [[String(msg.fieldId), kind === 'checkbox' ? /^(yes|true|1)$/i.test(answer) : answer]];
-  let filledAll = true;
-  for (const [id, value] of fills) {
-    const result = await fillBox(tabId, id, value);
-    if (!result?.ok && value !== false) filledAll = false;
-  }
-  assistant.fillRecords ||= new Map();
-  const record = assistant.fillRecords.get(tabId) || new Map();
-  assistant.fillRecords.set(tabId, record);
-  record.set(String(msg.fieldId), { value: chosen || answer, source: 'reusable', level });
-  await refreshAssistQuestions(tabId, assistant, true);
-  return { ok: true, filled: filledAll };
-}
-/**
- * [Use] on a question QTS only offered (a saved answer with similar wording, decision 2026-11-07): fills
- * the box with it and links this wording to that saved answer, so the next site asking it this way is
- * filled by itself. Nothing is saved without this click.
- */
-async function useOfferedAnswer(msg, sender) {
-  const review = activeReviews.get(msg.attemptId), assistant = review?.assistant, tabId = sender.tab?.id;
-  const owned = () => sender.id === chrome.runtime.id && review?.assist && assistant && !assistant.stopped
-    && activeReviews.get(msg.attemptId) === review && tabsOf(review).has(tabId);
-  if (!owned() || !(await isApplyOn())) return { ok: false, error: 'This page no longer owns an active Apply application.' };
-  const row = (assistant.questions?.rows || []).find((entry) => entry.id === String(msg.fieldId) && entry.offer);
-  if (!row) return { ok: false, error: 'That suggestion is no longer on the page. Use Fill again.' };
-  const offer = row.offer;
-  const value = row.kind === 'checkbox' ? /^(yes|true|1)$/i.test(offer.value) : offer.value;
-  const result = await fillBox(tabId, row.id, value);
-  if (!owned()) return { ok: false, error: 'Apply stopped.' };
-  if (!result?.ok) return { ok: false, error: result?.error || 'The site did not take the answer. Fill it by hand.' };
-  assistant.fillRecords ||= new Map();
-  const record = assistant.fillRecords.get(tabId) || new Map();
-  assistant.fillRecords.set(tabId, record);
-  record.set(row.id, { value, source: 'reusable', level: offer.level, label: row.label });
-  // This wording now means that saved answer (Manager page → Reusable answers shows it under "Wordings").
-  let linked = false;
-  if (offer.savedAnswerId) {
-    const response = await workerApiRequest('POST', '/api/extension/apply/answer-library', { attemptId: msg.attemptId, action: 'link',
-      answer: { id: offer.savedAnswerId, question: row.label, kind: row.kind, options: (row.options || []).slice(0, 100) } });
-    linked = response.success === true;
-    if (linked && Array.isArray(response.savedAnswers) && owned()) review.application.savedAnswers = response.savedAnswers;
-  }
-  await refreshAssistQuestions(tabId, assistant, true);
-  return { ok: true, linked };
-}
-
-/**
- * The panel's "Questions on this page": every box with its current value and status: filled by QTS
- * (with its source), changed (by the Manager or the site), filled on the page, needs you (required and
- * empty, with the reason), or optional and empty. Read only.
- */
-// What the Manager may save after changing a box (decisions 2026-11-07): never a profile fact (the
-// profile changes only on the Profile page), never generated content (cover letter, PDFs), agreements,
-// marketing, files or passwords. A question about this company or role is not saved: a later job is
-// another one (no "this job" level; a site's own wording goes with "Save for this site").
-const NOT_SAVED_QUESTION = /\b(agree|consent|privacy|terms|acknowledg|attest|certif|newsletter|marketing|cover letter|resume|résumé|cv)\b/i;
-const COMPANY_QUESTION = /\b(this|that|our|the)\s+(company|employer|role|position|job|product|service|team)\b|\bwhy (do you want|are you interested|would you like)\b|\bjoin us\b/i;
-function savePromptFor(question, plannedSource, company) {
-  if (['file', 'password'].includes(question.kind)) return null;
-  const meaning = self.__qtsSemanticFields?.recognize?.(question.label)?.definition;
-  if (plannedSource === 'profile' || meaning?.profileKey) return { note: 'Profile facts change only on the Profile page. This value stays on this application.' };
-  if (['documents', 'consent', 'ai'].includes(plannedSource) || NOT_SAVED_QUESTION.test(question.label)) return null;
-  const companyNamed = company && company.length > 2 && question.label.toLowerCase().includes(company.toLowerCase());
-  if (COMPANY_QUESTION.test(question.label) || companyNamed) return null;
-  // One level: a reusable answer is for every candidate and every job.
-  return { levels: ['manager'] };
-}
-
-async function refreshAssistQuestions(tabId, assistant, force = false, editedIds = []) {
-  if (!assistant || assistant.stopped || tabId == null) return;
-  if (!force && Date.now() - (assistant.questionsReadAt || 0) < QUESTION_REFRESH_MS) return;
-  assistant.questionsReadAt = Date.now();
-  const scanned = await inForm(tabId, () => globalThis.__qtsApplyForm.panelQuestions?.() || null).catch(() => null);
-  if (!Array.isArray(scanned) || assistant.stopped) return;
-  const record = assistant.fillRecords?.get(tabId) || new Map();
-  const reasons = assistant.questionReasons?.get(tabId) || new Map();
-  const empty = (value) => value == null || value === '' || value === false || (Array.isArray(value) && !value.length);
-  const plain = (value) => (Array.isArray(value) ? value.join(', ') : String(value ?? '')).toLowerCase().replace(/\s+/g, ' ').trim();
-  const digits = (value) => String(value ?? '').replace(/\D/g, '');
-  // The panel reads only the first 120 characters of a long answer (a cover letter): same start, same text.
-  const same = (shown, filled) => typeof filled === 'boolean' || plain(shown) === plain(filled) || plain(shown).includes(plain(filled))
-    || (plain(shown).length >= 40 && plain(filled).startsWith(plain(shown).slice(0, 100)))
-    || (digits(filled).length >= 4 && digits(shown).endsWith(digits(filled).slice(-6)));
-  // What QTS would fill in each question (profile, saved answers, conversions): offered for copying, and
-  // a clearer reason when a box is still empty. Grouped tick boxes are asked as one question.
-  let plan = null;
-  const application = assistant.application;
-  if (application && self.__qtsApplyAnswers?.resolveFields) {
-    try {
-      plan = self.__qtsApplyAnswers.resolveFields(scanned.map((question) => ({ id: question.id, label: question.label, kind: question.kind,
-        required: question.required, options: question.options || [], ...(question.note ? { note: question.note } : {}), ...(question.unit ? { unit: question.unit } : {}),
-        ...(question.otherLink ? { otherLink: true } : {}) })),
-      application.candidate, application.savedAnswers,
-      { normalApply: true, exchangeRates: application.exchangeRates, today: new Date(), coverLetterText: application.job?.coverLetterText,
-        experiences: application.profileDetails?.experiences || [], jobCompany: application.job?.company || '', jobLocation: application.job?.location || '' });
-    } catch { plan = null; }
-  }
-  // Only what Normal Apply itself would fill (profile, saved answers, documents): never an answer
-  // written in code, and never "Decline to self-identify" for a fact the profile lacks.
-  const suggestionOf = (question) => {
-    const planned = plan?.answers?.[question.id];
-    const value = planned?.value;
-    if (value == null || value === '' || question.kind === 'file' || !NORMAL_APPLY_SOURCES.has(planned.source)) return null;
-    if (typeof value === 'boolean') return null;
-    return (Array.isArray(value) ? value.join(' | ') : String(value)).slice(0, 4000);
-  };
-  // A saved answer of similar wording only: offered with [Use] (one click fills it and links the wording).
-  const offerOf = (question) => {
-    const offer = plan?.offers?.find((entry) => entry.id === question.id);
-    if (!offer) return null;
-    const value = Array.isArray(offer.value) ? offer.value.join(' | ') : String(offer.value);
-    return { value, question: offer.question, answer: offer.answer, level: offer.level, why: offer.why, savedAnswerId: offer.savedAnswerId };
-  };
-  // A page that redraws its form gives the same question a new id: QTS's fill is found by its question too.
-  const plainLabel = (text) => String(text || '').toLowerCase().replace(/[*:?]/g, '').replace(/\s+/g, ' ').trim();
-  const recordByLabel = new Map([...record.values()].filter((entry) => entry.label).map((entry) => [plainLabel(entry.label), entry]));
-  // The Manager's own changes (not QTS's fills): before → after per question, until saved or undone.
-  assistant.lastValues ||= new Map();
-  assistant.manualEdits ||= new Map();
-  const previous = assistant.lastValues.get(tabId) || new Map();
-  const edits = assistant.manualEdits.get(tabId) || new Map();
-  assistant.manualEdits.set(tabId, edits);
-  const rowOf = new Map(scanned.flatMap((question) => [[question.id, question.id], ...(question.memberIds || []).map((id) => [id, question.id])]));
-  let promptFieldId = null;
-  if (editedIds.length && !assistant.fillingTabs?.has(tabId)) {
-    for (const id of editedIds) {
-      const rowId = rowOf.get(id);
-      if (rowId && !edits.has(rowId)) edits.set(rowId, previous.has(rowId) ? previous.get(rowId) : '');
-      if (rowId) promptFieldId = rowId;
-    }
-  }
-  const rows = scanned.map((question) => {
-    // A grouped question counts as QTS's when QTS ticked any of its boxes.
-    const byLabel = recordByLabel.get(plainLabel(question.label));
-    const filled = record.get(question.id) || (question.memberIds || []).map((id) => record.get(id)).find(Boolean)
-      || (byLabel && !empty(question.value) && (question.kind === 'file' || same(question.value, byLabel.value)) ? byLabel : null);
-    let status, reason = null;
-    if (empty(question.value)) {
-      status = question.required ? 'need' : 'optional';
-      const known = suggestionOf(question);
-      const offered = offerOf(question);
-      const written = question.kind === 'textarea' && !self.__qtsAnswerMeaning?.asksYesNo?.(question.label, question.options || []);
-      reason = reasons.get(question.id) || plan?.byHand?.find((entry) => entry.id === question.id)?.message
-        || (offered ? `Looks like your saved answer "${offered.question}". Use it if it means the same.` : null)
-        || (written && !known ? 'A written answer: write it yourself (Normal Apply does not write answers).' : null)
-        || (known ? 'QTS has an answer but the box is empty: copy it, or use Fill again.' : null)
-        || (filled ? 'QTS filled it, then the page cleared it. Use Fill again.'
-          : question.required ? 'No saved answer. Fill it, or save one in Reusable answers.' : 'Optional; nothing saved for it.');
-    } else if (filled) {
-      status = question.kind === 'file' || same(question.value, filled.value) ? 'filled' : 'changed';
-    } else if (question.kind === 'file' && [...record.values()].some((entry) => entry.source === 'documents')) {
-      // A site that redraws its upload box after accepting QTS's PDF gives it a new id (Manatal).
-      return { ...question, status: 'filled', reason: null, source: 'documents', level: null };
-    } else {
-      status = 'page';
-    }
-    // A change by the Manager: offer to save it (only on click; otherwise it stays on this application).
-    let edit = null;
-    if (edits.has(question.id)) {
-      const before = edits.get(question.id);
-      const qtsValue = filled?.value;
-      if (empty(question.value) || same(question.value, before) || (qtsValue !== undefined && same(question.value, qtsValue) && plain(question.value) === plain(qtsValue))) {
-        edits.delete(question.id);
-      } else {
-        const prompt = savePromptFor(question, plan?.answers?.[question.id]?.source || filled?.source || null, application?.job?.company || '');
-        edit = { before: Array.isArray(before) ? before.join(', ') : typeof before === 'boolean' ? (before ? 'ticked' : '') : String(before || ''), ...(prompt || { none: true }) };
-      }
-    }
-    return { ...question, status, reason, source: filled?.source || null, level: filled?.level || null, suggestion: suggestionOf(question),
-      ...(empty(question.value) && offerOf(question) ? { offer: offerOf(question) } : {}),
-      ...(edit ? { edit } : {}),
-      ...(filled?.managerDefault !== undefined ? { managerDefault: filled.managerDefault } : {}) };
-  });
-  assistant.lastValues.set(tabId, new Map(scanned.map((question) => [question.id, question.value])));
-  assistant.questions = { tabId, rows };
-  // Required questions nothing answered (no profile fact, saved answer or offer) go to the Manager's
-  // "Needs answer" list on the Manager page, once per question per application. Never profile or
-  // diversity facts, agreements, files or passwords: only what a reusable answer can answer.
-  assistant.reportedUnanswered ||= new Set();
-  // A box QTS filled (or is filling) is never listed; nor a written answer (an open question in a text
-  // area: "What attributes…?", "Which of these have you worked on…?"), which is not a reusable answer.
-  const unanswered = rows.filter((row) => row.status === 'need' && !row.suggestion && !row.offer && !assistant.reportedUnanswered.has(row.label)
-    && !assistant.fillingTabs?.has(tabId)
-    && !(row.kind === 'textarea' && !self.__qtsAnswerMeaning?.asksYesNo?.(row.label, row.options || []))
-    && !/\b(gender|sex|race|ethnic\w*|veteran|disabilit\w*|orientation|pronouns?|transgender|captcha|verification code)\b/i.test(row.label)
-    && savePromptFor(row, plan?.answers?.[row.id]?.source || null, application?.job?.company || '')?.levels?.length);
-  // (Unanswered questions are no longer sent anywhere: reusable answers are added by hand on the Manager page.)
-  for (const row of unanswered) assistant.reportedUnanswered.add(row.label);
-  // A new change to save: the panel opens and shows that question.
-  if (promptFieldId && rows.some((row) => row.id === promptFieldId && row.edit && !row.edit.none)) assistant.questionsPrompt = { id: promptFieldId, at: Date.now() };
-  await assistant.show?.();
-}
-
-async function fillVisibleAssistForm(tabId, application, assistant, keepAlive, { force = false } = {}) {
-  const active = () => !assistant.stopped && activeReviews.get(application.attemptId)?.assistant === assistant
-    && !assistTabContinued(activeReviews.get(application.attemptId), tabId);
-  // force: the Manager's Fill again, a one-off that also runs while autofill is paused.
-  const held = () => Boolean(assistant.fillError) || (assistant.manualPaused && !force);
-  if (!active() || held()) return;
-  const signature = await inForm(tabId, () => {
-    const api = globalThis.__qtsApplyForm;
-    const fields = api.scanForAssist().filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account);
-    return fields.map((field) => `${field.id}:${field.label}:${field.kind}:${field.filled ? 1 : 0}`).join('|');
-  }).catch(() => null);
-  if (!active() || held() || signature == null || (!force && assistant.formSignatures.get(tabId) === signature)) return;
-  assistant.formSignatures.set(tabId, signature);
-  const filledFields = assistant.filledFields.get(tabId) || new Set();
-  assistant.filledFields.set(tabId, filledFields);
-  assistant.fillingTabs.add(tabId);
-  // A Manager with Auto Apply with APIs: Auto Apply later knows this site was used for this candidate.
-  if (application.autoApplyApi === true) await self.__qtsAutoApplyApi.noteSiteUsed(tabId, application).catch(() => {});
-  assistant.status = 'Filling saved résumé, cover letter, profile facts, and reusable answers on the visible form…';
-  await assistant.show();
-  try {
-    // The résumé and cover letter QTS attached, for the panel's list (uploads are not answers).
-    const uploaded = new Map();
-    // Old values go first (decision 2026-11-08). A form the site filled from this résumé keeps them.
-    const fromResume = application.siteFilledFromResume === true;
-    assistant.knownBoxes ||= new Set();
-    const old = await inForm(tabId, (given) => globalThis.__qtsApplyForm.emptyOldAnswers(given), [{
-      known: [...assistant.knownBoxes],
-      seedOnly: assistant.resumedTabs?.delete(tabId) === true || fromResume,
-      keepValues: [application.job?.title, application.job?.company].filter(Boolean),
-    }]).catch(() => null);
-    for (const key of old?.keys || []) assistant.knownBoxes.add(key);
-    if (!active() || held()) return;
-    const filled = await fillFormPage(tabId, application, keepAlive, 1, {
-      assist: true,
-      noAi: true,
-      emptiesFirst: true,
-      replaceIds: new Set((old?.stuck || []).map((box) => box.id)),
-      replaceFilled: fromResume && old?.newPage === true,
-      skip: (field) => filledFields.has(field.id),
-      uploadsPaused: () => Boolean(assistant.uploadError),
-      stop: async () => !active() || held(),
-      onFilled: (field) => filledFields.add(field.id),
-      onUploaded: (field) => uploaded.set(field.id, field.label),
-    });
-    if (!active() || held()) return;
-    for (const answer of Object.values(filled.used || {})) if (answer.fieldId) filledFields.add(answer.fieldId);
-    assistant.problems = filled.problems || [];
-    const replaced = new Set(Object.values(filled.used || {}).map((answer) => answer.fieldId));
-    for (const box of old?.stuck || []) {
-      if (!replaced.has(box.id)) assistant.problems.push({ message: `"${box.label}" already had a value that QTS could not empty or replace. Check it.`, fieldId: box.id });
-    }
-    // For the panel's question list: what QTS put in each box (value, source, level) and why others are empty.
-    assistant.fillRecords ||= new Map();
-    assistant.questionReasons ||= new Map();
-    const record = assistant.fillRecords.get(tabId) || new Map();
-    assistant.fillRecords.set(tabId, record);
-    // Each fill keeps its question too: a page that redraws its form still shows the box as QTS's.
-    for (const [key, answer] of Object.entries(filled.used || {})) {
-      if (answer.fieldId) record.set(answer.fieldId, { value: answer.value, source: answer.source, level: answer.provenance?.authority || answer.level || null,
-        managerDefault: answer.managerDefault, label: key.replace(/ \(\d+\)$/, '') });
-    }
-    for (const [id, label] of uploaded) record.set(id, { value: 'attached', source: 'documents', level: null, label });
-    assistant.questionReasons.set(tabId, new Map((filled.problems || []).filter((entry) => entry.fieldId).map((entry) => [entry.fieldId, entry.message])));
-    await refreshAssistQuestions(tabId, assistant, true);
-    // This page's answers that differ from the Manager's defaults (the candidate's or job's own won).
-    assistant.differences = Object.entries(filled.used || {}).filter(([, answer]) => answer.managerDefault !== undefined)
-      .map(([question, answer]) => ({ question, used: answer.value, managerDefault: answer.managerDefault, level: answer.level || 'candidate' }));
-    // PDFs that could not be read hold only the uploads; everything else was filled.
-    if (filled.documentsError && !filled.documentsError.paused) {
-      assistant.uploadError = filled.documentsError.message;
-      assistant.relinkRequired = filled.documentsError.relinkRequired === true;
-      assistant.problems = [{ message: `Uploads paused: ${filled.documentsError.message}`, fieldId: null }, ...assistant.problems];
-      await rememberApplySession(activeReviews.get(application.attemptId));
-    }
-    if (assistant.uploadError) {
-      if (!assistant.problems.some((entry) => String(entry.message).startsWith('Uploads paused:'))) {
-        assistant.problems = [{ message: `Uploads paused: ${assistant.uploadError}`, fieldId: null }, ...assistant.problems];
-      }
-      assistant.status = 'Uploads paused: QTS could not read the saved PDFs. Profile facts and saved answers were filled. Fix the PDFs, then choose Retry autofill (or Link existing PDFs).';
-      return;
-    }
-    const count = Object.keys(filled.used || {}).length;
-    const emptied = old?.emptied?.length ? ` Emptied ${old.emptied.length} old value${old.emptied.length === 1 ? '' : 's'} first.` : '';
-    assistant.status = (count
-      ? `Filled ${count} saved answer${count === 1 ? '' : 's'}. Review them, complete the rest, then submit on the employer site.`
-      : 'Form ready. QTS found no additional saved values to fill; complete the form and submit on the employer site.') + emptied;
-  } catch (error) {
-    if (!active() || held()) return;
-    assistant.formSignatures.delete(tabId);
-    if (error instanceof ApplyStop) {
-      // A lifecycle stop must not resurrect the panel or offer a retry after Cancel/lost ownership.
-      if (error.keepTab === false) return;
-      assistant.fillError = error.message;
-      assistant.relinkRequired = error.relinkRequired === true;
-      assistant.status = ASSIST_FILL_PAUSED_STATUS;
-      assistant.problems = [{ message: error.message, fieldId: null }];
-      assistant.pendingNavigation.clear();
-      await rememberApplySession(activeReviews.get(application.attemptId));
-    } else {
-      assistant.status = 'Application form detected. Complete any fields QTS could not fill, then submit on the employer site.';
-      assistant.problems = [{
-        message: `Could not fill saved values on the application form: ${error instanceof Error ? error.message : String(error)}`,
-        fieldId: null,
-      }];
-      console.error('Could not fill saved values on the application form.', error);
-    }
-  } finally {
-    assistant.fillingTabs.delete(tabId);
-    if (active()) await assistant.show();
-  }
-}
-
-/**
- * Normal Apply follows safe Start/Continue steps and fills only saved documents, profile facts and
- * reusable answers as soon as application form fields are visible. It never uses AI or submits.
- */
-async function assistFillPass(tabId, application, assistant, keepAlive) {
-  const tab = await getTab(tabId);
-  const currentReview = activeReviews.get(application.attemptId);
-  if (!tab || assistant.stopped || assistant.fillError || assistant.manualPaused || (currentReview && assistTabContinued(currentReview, tabId))) return;
-  const pageInfo = await inForm(tabId, () => {
-    const api = globalThis.__qtsApplyForm;
-    const page = api.classifyPage();
-    const actions = [...document.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"]')]
-      .filter((element) => element.offsetWidth || element.offsetHeight || element.getClientRects().length)
-      .map((element) => (element.innerText || element.value || element.getAttribute('aria-label') || '').trim())
-      .filter(Boolean);
-    return {
-      type: page.type,
-      key: `${location.href}|${page.type}|${document.querySelector('h1')?.innerText || ''}|${actions.join('|')}`,
-    };
-  }).catch(() => null);
-  if (!pageInfo) return;
-  // An extra tab (opened from the application, not its next step): QTS never clicks there. A form
-  // that shows there is filled, and that tab becomes the application's page.
-  if (currentReview?.extraTabs?.has(tabId)) {
-    if (!['application_form', 'partial_application_form'].includes(pageInfo.type)) return;
-    currentReview.extraTabs.delete(tabId);
-    (currentReview.stepTabs ||= new Set()).add(tabId);
-    currentReview.tabId = tabId;
-    await rememberApplySession(currentReview);
-  }
-  if (['application_form', 'partial_application_form'].includes(pageInfo.type)) {
-    assistant.navigationAttempts.delete(tabId);
-    await fillVisibleAssistForm(tabId, application, assistant, keepAlive);
-    // A page re-checked without a new fill (a value or step changed) still updates the panel's list.
-    await refreshAssistQuestions(tabId, assistant);
-    return;
-  }
-  if (assistant.navigationAttempts.get(tabId) === pageInfo.key) return;
-  assistant.navigationAttempts.set(tabId, pageInfo.key);
-  try {
-    const review = activeReviews.get(application.attemptId);
-    const formTab = await reachApplicationForm(tab, (opened) => assistant.onTab(opened), application, {
-      handleAccountSteps: false,
-      stop: () => assistant.stopped || assistant.manualPaused || !review || !tabsOf(review).has(tabId) || assistTabContinued(review, tabId),
-    });
-    if (assistant.stopped || assistant.fillError || assistant.manualPaused || assistTabContinued(review, tabId) || !tabsOf(review).has(formTab.id)) return;
-    assistant.onTab(formTab);
-    await fillVisibleAssistForm(formTab.id, application, assistant, keepAlive);
-  } catch (error) {
-    if (assistant.stopped || assistant.fillError || assistant.manualPaused || activeReviews.get(application.attemptId)?.assistant !== assistant) return;
-    if (error instanceof ApplyStop && error.keepTab === false) return;
-    assistant.problems = [{
-      message: error instanceof ApplyStop
-        ? error.message
-        : `Could not safely navigate to the application form: ${error instanceof Error ? error.message : String(error)}`,
-      fieldId: null,
-    }];
-    if (!(error instanceof ApplyStop)) console.error('Could not navigate to the application form.', error);
-    await assistant.show();
-  }
-}
-
 /** The candidate's profile facts for the panel, in the order a form asks for them. */
 function panelProfile(candidate) {
   const { candidateId: _candidateId, ...facts } = candidate || {};
   return facts;
-}
-
-/**
- * One job page with the Manager: opened (behind the Manager's tab when another is open), followed
- * into the tabs it opens, filled with what QTS knows whenever new questions show, and ended by the
- * Manager. Only Submitted (or Yes after the site's Submit) records anything: the bid, and the job row
- * deleted. Cancel, closing all its tabs, Apply turned off, or an error record nothing: the job stays
- * as it was (not opened again in this Chrome until Apply restarts). No goes back to the form.
- */
-async function runAssistedApplication(application, { resumeTabIds = null, adoptTabId = null, continuationParents = null, extraTabIds = null, manualPaused = false, fillError = null, uploadError = null, relinkRequired = false } = {}) {
-  const { attemptId } = application;
-  let renewedAt = Date.now();
-  let leaseSeconds = 0;
-  // While the Manager is away from the PC (2026-11-28): held an hour, renewed about every 45 minutes,
-  // so the database sleeps; back at the PC, renewed at once. An older server keeps the short hold.
-  let awayAskedAt = 0;
-  const keepAlive = async () => {
-    const away = await self.__qtsIdlePacing.isAway();
-    const longHold = leaseSeconds >= self.__qtsIdlePacing.LONG_HOLD_SECONDS;
-    const askLong = away && !longHold && Date.now() - awayAskedAt > 10 * 60 * 1000;
-    const due = askLong || (!away && longHold) || Date.now() - renewedAt >= self.__qtsIdlePacing.renewEveryMs(leaseSeconds);
-    if (!due) return;
-    const renewed = await workerApiRequest('POST', '/api/extension/apply/heartbeat', { attemptId, ...(away ? { away: true } : {}) });
-    if (away) awayAskedAt = Date.now();
-    if (renewed._httpStatus === 409) answerManager(attemptId, { action: 'lost' });
-    if (renewed.success === true) {
-      renewedAt = Date.now();
-      leaseSeconds = Number(renewed.leaseSeconds) || 0;
-    }
-  };
-  const heartbeat = setInterval(() => keepAlive().catch(() => {}), APPLY_HEARTBEAT_MS);
-  let recheckTimer = null;
-  await loadApplyDebug();
-  diag('application', { attempt: String(attemptId).slice(0, 8), assist: true });
-  const candidate = ([application.candidate.firstName, application.candidate.lastName].filter(Boolean).join(' ') || 'Candidate') + (application.candidate.managerCategory ? ` (${application.candidate.managerCategory})` : '');
-  const review = {
-    attemptId,
-    tabId: null,
-    assist: true,
-    application,
-    chromeName: await browserName(),
-    candidate,
-    job: application.job,
-    resumeFolder: application.job.resumeFolder,
-    panel: null,
-  };
-  activeReviews.set(attemptId, review);
-  publishApplyState();
-  const assistant = {
-    manualPaused: manualPaused === true,
-    problems: typeof fillError === 'string' && fillError ? [{ message: fillError, fieldId: null }]
-      : typeof uploadError === 'string' && uploadError ? [{ message: `Uploads paused: ${uploadError}`, fieldId: null }] : [],
-    fillError: typeof fillError === 'string' && fillError ? fillError : null,
-    // PDFs that could not be read: only the uploads wait (a restart keeps that, without re-reading).
-    uploadError: typeof uploadError === 'string' && uploadError ? uploadError : null,
-    relinkRequired: Boolean(fillError || uploadError) && relinkRequired === true,
-    message: null, show: null, stopped: false,
-    status: fillError ? ASSIST_FILL_PAUSED_STATUS : 'QTS follows safe Start/Continue steps; on visible forms it fills only saved documents, profile facts, and reusable answers. You handle everything else and submit.',
-    navigationAttempts: new Map(),
-    navigationRuns: new Map(),
-    pendingNavigation: new Set(),
-    formSignatures: new Map(),
-    filledFields: new Map(),
-    // Boxes already met in this application: a page is emptied once, at its first fill. A restarted
-    // extension's open pages are the Manager's review, so they are only recorded.
-    knownBoxes: new Set(),
-    resumedTabs: new Set(resumeTabIds || []),
-    // The panel's question list: what QTS filled per box, why boxes stayed empty, and the last reading.
-    fillRecords: new Map(),
-    questionReasons: new Map(),
-    application,
-    questions: null,
-    refreshQuestions(tabId, editedIds = []) { return refreshAssistQuestions(tabId, assistant, editedIds.length > 0, editedIds); },
-    fillingTabs: new Set(),
-    // A tab QTS's own Apply / Continue click opened: the application's next step for certain.
-    onTab(opened) {
-      review.tabId = opened.id;
-      review.tabIds?.add(opened.id);
-      (review.stepTabs ||= new Set()).add(opened.id);
-    },
-    // Fill again (the Manager): this page's empty boxes, including ones QTS filled before that the site
-    // cleared; what the Manager typed is never overwritten. Once, also while paused.
-    async fillAgain(tabId) {
-      if (assistant.fillError) return { ok: false, error: 'Choose Retry autofill first.' };
-      if (assistant.fillingTabs.has(tabId)) return { ok: false, error: 'QTS is filling this page now.' };
-      assistant.formSignatures.delete(tabId);
-      assistant.filledFields.delete(tabId);
-      await fillVisibleAssistForm(tabId, application, assistant, keepAlive, { force: true });
-      return { ok: true };
-    },
-    // Follow safe navigation actions when a page loads or its controls change.
-    poke(tabId) {
-      if (tabId == null || assistant.stopped || assistant.fillError || assistant.manualPaused || !tabsOf(review).has(tabId)) return;
-      // Earlier tabs wait for their next step; a new tab waits until it is known to be one.
-      if (assistTabContinued(review, tabId) || assistTabPending(review, tabId)) return;
-      if (assistant.navigationRuns.has(tabId)) {
-        assistant.pendingNavigation.add(tabId);
-        return;
-      }
-      const run = assistFillPass(tabId, application, assistant, keepAlive)
-        .catch((error) => {
-          console.error('Could not inspect application navigation.', error);
-        })
-        .finally(() => {
-          if (assistant.navigationRuns.get(tabId) !== run) return;
-          assistant.navigationRuns.delete(tabId);
-          if (assistant.manualPaused && !assistant.stopped) assistant.show().catch(() => {});
-          if (assistant.pendingNavigation.delete(tabId) && !assistant.stopped && !assistant.fillError) assistant.poke(tabId);
-        });
-      assistant.navigationRuns.set(tabId, run);
-    },
-  };
-  review.assistant = assistant;
-  const panelState = (mode, extra = {}) => ({
-    assist: true,
-    attemptId,
-    jobId: application.job.id,
-    mode,
-    chromeName: review.chromeName,
-    candidate,
-    job: {
-      title: application.job.title,
-      company: application.job.company,
-      location: application.job.location,
-      workType: application.job.workType,
-      salary: application.job.salary,
-      url: application.job.url,
-      description: application.job.description || '',
-    },
-    resumeText: application.job.resumeText || '',
-    resumeFolder: application.job.resumeFolder,
-    profile: panelProfile(application.candidate),
-    // Copied from the panel for sign-in and create-account forms; shown as dots.
-    siteAccountPassword: application.siteAccountPassword || null,
-    experiences: application.profileDetails?.experiences || [],
-    educations: application.profileDetails?.educations || [],
-    reusable: (application.savedAnswers || []).map((entry) => ({ question: entry.questionText, answer: entry.answer, note: entry.note || null })),
-    message: assistant.message,
-    status: assistant.status,
-    filling: assistant.fillingTabs.size > 0,
-    manualPaused: assistant.manualPaused,
-    pauseStopping: assistant.manualPaused && (assistant.navigationRuns.size > 0 || assistant.fillingTabs.size > 0),
-    // Paused uploads keep Retry visible while the rest of the form is being filled.
-    retryFill: !assistant.stopped && (Boolean(assistant.uploadError) || (Boolean(assistant.fillError) && !assistant.fillingTabs.size)),
-    relinkPdfs: Boolean(assistant.fillError || assistant.uploadError) && assistant.relinkRequired === true && !assistant.stopped,
-    problems: assistant.problems,
-    differences: assistant.differences || [],
-    questions: assistant.questions?.rows || [],
-    questionsPrompt: assistant.questionsPrompt || null,
-    ...extra,
-  });
-  // The panel shows in every tab of the application: new tabs still being judged and extra tabs too.
-  const showPanel = (mode, extra) => {
-    review.panel = panelState(mode, extra);
-    return Promise.all([...tabsOf(review)].map((tabId) => showReviewPanel(tabId, review.panel).catch(() => {})));
-  };
-  assistant.show = () => showPanel('assist');
-  const report = (path, body) => workerApiRequest('POST', `/api/extension/apply/${path}`, { attemptId, ...body });
-  // Nothing is recorded unless the Manager clicks Submitted on the panel: any other end lets the job
-  // go exactly as it was.
-  const drop = (reason) => report('release', { mode: 'drop', reason });
-  // The job's own tabs close; an extra tab (a privacy policy the Manager opened) stays, without its panel.
-  const closeTabs = () => Promise.all([...tabsOf(review)].filter((tabId) => !review.extraTabs?.has(tabId))
-    .map((tabId) => chrome.tabs.remove(tabId).catch(() => {})));
-  let tab = null;
-  // The form's answers when Submitted was clicked.
-  let answersAtSubmit = null;
-  let learnedAtSubmit = [];
-  // The bid's first step reached QTS (the Manager answered; only saving the bid is left).
-  let marked = false;
-  const readAnswers = async (given) => {
-    // The application's latest web page (never an extension page that joined by mistake). Its form
-    // tab first: an extra tab (a privacy policy) or a new tab still being judged only when none is left.
-    let readTabId = review.tabId;
-    const byPreference = [review.tabId, ...[...tabsOf(review)].reverse()];
-    const formFirst = [...byPreference.filter((tabId) => !review.extraTabs?.has(tabId) && !assistTabPending(review, tabId)), ...byPreference];
-    for (const tabId of formFirst) {
-      const tab = tabId == null ? null : await getTab(tabId);
-      if (tab && /^https?:/i.test(tab.url || '')) { readTabId = tabId; break; }
-    }
-    const current = (given?.length ? given : null) || await inForm(readTabId, () => globalThis.__qtsApplyForm.currentAnswers()).catch(() => []) || [];
-    // Normal Apply records submitted values, but answer learning requires the editor's Save.
-    return { answers: submittedAnswers({}, current), learned: [] };
-  };
-  // Submitted when the application record is gone (its hold ran out while the Chrome was away):
-  // the bid is saved from the job itself.
-  const saveFromJob = () => workerApiRequest('POST', '/api/extension/apply/save-bid', {
-    jobId: application.job.id,
-    appliedAnswers: answersAtSubmit || [],
-  });
-  try {
-    if (adoptTabId != null) {
-      // "Apply this page": the Manager's own tab becomes the application, filled from now on (the
-      // server holds it for the Manager already).
-      review.tabIds = new Set([adoptTabId]);
-      review.tabId = adoptTabId;
-    } else if (resumeTabIds?.length) {
-      // The extension restarted with this job's pages open: keep them available for the Manager.
-      review.tabIds = new Set(resumeTabIds);
-      review.extraTabs = new Set((Array.isArray(extraTabIds) ? extraTabIds : []).filter((tabId) => review.tabIds.has(tabId)));
-      review.tabId = mainAssistTab(review);
-      review.continuationParents = new Map((Array.isArray(continuationParents) ? continuationParents : [])
-        .filter((pair) => Array.isArray(pair) && pair.length === 2 && review.tabIds.has(pair[0]) && review.tabIds.has(pair[1])));
-    } else {
-      const othersOpen = [...activeReviews.values()].some((entry) => entry !== review && entry.assist && entry.tabId != null);
-      tab = await openApplyTab(application.job.url, { active: !othersOpen });
-      review.tabId = tab.id;
-      review.tabIds = new Set([tab.id]);
-      // Held for the Manager from the start (the longer hold): the page waits for them.
-      await report('review', { review: true, appliedAnswers: [] });
-    }
-    await rememberApplySession(review);
-    await showPanel('assist');
-    for (const tabId of tabsOf(review)) await finishAssistTabHandoff(review, tabId);
-    for (const tabId of tabsOf(review)) assistant.poke(tabId);
-    // Every 15 s, besides page events: a form or Apply/Continue that appeared without the page watcher
-    // noticing is still found. Unchanged pages and forms are skipped; Pause, Cancel and errors stop it.
-    recheckTimer = setInterval(() => {
-      if (assistant.stopped || assistant.manualPaused || assistant.fillError) return;
-      for (const tabId of tabsOf(review)) assistant.poke(tabId);
-    }, ASSIST_RECHECK_MS);
-    for (;;) {
-      const decision = await waitForManager(attemptId);
-      assistant.stopped = true;
-      // Submitted on the panel (the site's own buttons are never watched): the bid, and the job row deleted.
-      if (decision.action === 'submitted') {
-        if (!marked) {
-          ({ answers: answersAtSubmit, learned: learnedAtSubmit } = await readAnswers(decision.answers));
-          const sent = await report('submitted', { appliedAnswers: answersAtSubmit, learned: learnedAtSubmit });
-          // The application record is gone: the bid comes from the job itself.
-          const fromJob = !sent.success && sent._httpStatus === 409 ? await saveFromJob() : null;
-          if (fromJob?.success) {
-            await closeTabs();
-            return;
-          }
-          if (!sent.success) {
-            await showPanel('assist', { message: fromJob?.message || sent.message || 'QTS did not save the bid; try again.' });
-            continue;
-          }
-          marked = true;
-        }
-        const saved = await report('result', { submitted: true, removeJob: true, appliedAnswers: answersAtSubmit });
-        const fromJob = !saved.success && saved._httpStatus === 409 ? await saveFromJob() : null;
-        if (!saved.success && !fromJob?.success) {
-          await showPanel('assist', { message: fromJob?.message || saved.message || 'QTS did not save the bid; try again.' });
-          continue;
-        }
-        await closeTabs();
-        return;
-      }
-      if (decision.action === 'lost') return;
-      // Remove on the panel: the job row is deleted and its tabs closed.
-      if (decision.action === 'remove' && !marked) {
-        const removed = await report('release', { mode: 'remove', reason: 'Removed by the Manager.' });
-        if (!removed.success) {
-          await showPanel('assist', { message: removed.message || 'QTS did not remove the job; try again.' });
-          continue;
-        }
-        await deleteRemovedJobPdfs(removed.resumeFiles, application.job.company);
-        await closeTabs();
-        return;
-      }
-      // Cancel, all its tabs closed, or Apply turned off: nothing recorded.
-      if (marked) {
-        await notifyApply(`${application.job.company}: answer "Submitted successfully?" on the Jobs page.`);
-        return;
-      }
-      await drop(decision.action === 'cancel' ? 'Cancelled by the Manager.' : decision.action === 'closed' ? 'The job page was closed.' : 'Apply was turned off.').catch(() => {});
-      if (decision.action === 'cancel' || decision.action === 'closed') await noteCancelledJob(application.job.id);
-      if (decision.action !== 'closed') await closeTabs();
-      return;
-    }
-  } catch (error) {
-    if (marked) {
-      await notifyApply(`${application.job.company}: answer "Submitted successfully?" on the Jobs page.`);
-    } else {
-      // Nothing recorded; not opened again in this Chrome until Apply restarts, so it cannot loop.
-      await drop(error instanceof Error ? error.message.slice(0, 400) : 'Apply could not open the job.').catch(() => {});
-      await noteCancelledJob(application.job.id);
-    }
-  } finally {
-    clearInterval(heartbeat);
-    clearInterval(recheckTimer);
-    activeReviews.delete(attemptId);
-    publishApplyState();
-    reviewWaiters.delete(attemptId);
-    earlyDecisions.delete(attemptId);
-    // Ended here (a worker that stops never gets here, so its pages are taken up again after a restart).
-    await forgetApplySession(attemptId);
-    for (const tabId of tabsOf(review)) {
-      await removeReviewPanel(tabId);
-      await releaseDebugger(tabId);
-      // An extra tab left open is the Manager's own again (Get JD may look at it).
-      if (review.extraTabs?.has(tabId)) await tabOwnership.releaseTab(tabId).catch(() => {});
-    }
-  }
 }
 
 /** Applies to ready jobs while Apply is on in this Chrome; the alarm calls it again when idle. */
@@ -6197,11 +5422,12 @@ async function processApplyQueue() {
     });
     running.add(run);
   };
-  // Auto Apply (its own controller, extension/background/auto-apply-runner.js) shares this queue and
-  // its claims; it never takes up the assistant's pages.
-  const autoApply = await self.__qtsAutoApply?.isOn?.() === true;
+  // Apply and Auto Apply both run on the Auto Apply engine (extension/background/auto-apply-runner.js);
+  // Auto Apply answers Ask AI with Gemini and Groq, Apply with ChatGPT (2026-11-28: Normal Apply is gone).
+  const apiAutoApply = await self.__qtsAutoApply?.isOn?.() === true;
+  const claimMode = apiAutoApply ? 'auto_apply' : 'apply';
   try {
-    const storedSelection = autoApply ? (await chrome.storage.local.get('qtsWorkSelection')).qtsWorkSelection : null;
+    const storedSelection = (await chrome.storage.local.get('qtsWorkSelection')).qtsWorkSelection;
     let configuredLimit;
     try {
       configuredLimit = await getManagerApplyParallelLimit();
@@ -6224,12 +5450,10 @@ async function processApplyQueue() {
       try { applyParallelLimit = await getManagerApplyParallelLimit(); } catch { /* the last one stays */ }
       return applyParallelLimit;
     };
-    // Pages still open from before the extension restarted are taken up first (they count as open).
-    if (await isApplyOn() && !autoApply) for (const run of await resumeApplySessions(applyParallelLimit)) track(run);
-    // Auto Apply: its applications left open by a restarted worker go on first (up to its run limit).
-    if (await isApplyOn() && autoApply) {
+    // Applications left open by a restarted worker go on first (up to the limit).
+    if (await isApplyOn()) {
       for (const run of await self.__qtsAutoApply.resumeRuns(
-        storedSelection?.mode === 'auto_apply' ? storedSelection : undefined,
+        storedSelection?.mode === claimMode ? storedSelection : undefined,
         applyParallelLimit,
       )) track(run);
       // Stopped tabs from before (kept with their hold, older versions): their jobs are given back now, so
@@ -6237,32 +5461,26 @@ async function processApplyQueue() {
       await giveBackStoppedHolds();
     }
     while (await isApplyOn()) {
-      const testMode = (await chrome.storage.local.get(APPLY_DRY_RUN_KEY))[APPLY_DRY_RUN_KEY] === true;
-      // Auto Apply: every application tab open in this Chrome counts toward the Manager's limit: one QTS
-      // works on or waits in, and one kept for the Manager after a stop (Submitted / Give back).
+      // Every application tab open in this Chrome counts toward the Manager's limit: one QTS works on
+      // or waits in, and one kept for the Manager after a stop (Submitted / Give back).
       // A stopped application's tab (Stop, a reload) no longer counts: its job went back to the list
       // (2026-11-25), so starting again never waits for the Manager to close it.
-      const openNow = autoApply
-        ? Math.max(running.size, self.__qtsAutoApply.runningCount?.() || 0)
-        : running.size;
-      if (openNow >= (testMode ? 1 : await freshLimit())) {
+      const openNow = Math.max(running.size, self.__qtsAutoApply.runningCount?.() || 0);
+      if (openNow >= await freshLimit()) {
         await Promise.race(running.size ? [...running, sleep(5000)] : [sleep(5000)]);
         continue;
       }
-      if (autoApply && !(await self.__qtsAutoApply.retryPendingReleases())) break;
+      if (!(await self.__qtsAutoApply.retryPendingReleases())) break;
       const scope = (await chrome.storage.local.get('qtsWorkSelection')).qtsWorkSelection;
-      const claimMode = autoApply ? 'auto_apply' : 'apply';
-      // Auto Apply: stopped jobs ("later") are skipped while any other job is ready; with none, asked for again.
-      const later = autoApply ? await laterJobIds() : [];
-      // Auto Apply: the applications this Chrome works on now go with it, so the server lets go of any
-      // other hold of this Chrome first (a stopped tab, a reload) and every free slot opens a job.
-      const keep = autoApply
-        ? [...new Set([...ours, ...(self.__qtsAutoApply.runningIds?.() || []), ...activeReviews.keys()])].slice(0, 20)
-        : null;
+      // Stopped jobs ("later") are skipped while any other job is ready; with none, asked for again.
+      const later = await laterJobIds();
+      // The applications this Chrome works on now go with it, so the server lets go of any other hold
+      // of this Chrome first (a stopped tab, a reload) and every free slot opens a job.
+      const keep = [...new Set([...ours, ...(self.__qtsAutoApply.runningIds?.() || []), ...activeReviews.keys()])].slice(0, 20);
       const ask = (skip) => workerApiRequest('POST', '/api/extension/apply/claim', {
         mode: claimMode,
         skipJobIds: skip,
-        ...(keep ? { keepAttemptIds: keep } : {}),
+        keepAttemptIds: keep,
         ...(scope?.mode === claimMode ? { selection: scope } : {}),
       });
       const skipped = [...await cancelledJobIds(), ...busySiteJobs];
@@ -6292,7 +5510,7 @@ async function processApplyQueue() {
         for (;;) {
           const why = await Promise.race([
             ...[...running].map((run) => run.then(() => 'ended')),
-            sleep(autoApply ? 2 * 60 * 1000 : 60 * 1000).then(() => 'timer'),
+            sleep(2 * 60 * 1000).then(() => 'timer'),
             new Promise((resolve) => { applyQueueWake = () => resolve('wake'); }),
           ]);
           applyQueueWake = null;
@@ -6301,37 +5519,37 @@ async function processApplyQueue() {
         }
         continue;
       }
+      // Apply or Auto Apply: which one this Chrome runs decides the AI (auto-apply-runner.js markKind).
+      await self.__qtsAutoApply.markKind(application);
       if (!(await isApplyOn())) {
-        if (autoApply) await self.__qtsAutoApply.releaseRun({ attemptId: application.attemptId, jobId: application.job.id, ...(application.autoApplyApi === true ? { apiFlow: true } : {}) }, 'Auto Apply stopped while claiming this job.');
-        else await workerApiRequest('POST', '/api/extension/apply/release', { attemptId: application.attemptId, mode: 'later', reason: 'Apply stopped while claiming this job.' });
+        await self.__qtsAutoApply.releaseRun({ attemptId: application.attemptId, jobId: application.job.id, ...(self.__qtsAutoApply.usesApiFlow(application) ? { apiFlow: true } : {}) }, `${apiAutoApply ? 'Auto Apply' : 'Apply'} stopped while claiming this job.`);
         break;
       }
       // Work found: this Chrome is not idle (shared/idle-pacing.js), until the queue is empty for a while.
       await self.__qtsIdlePacing.noteActivity();
       const recipe = self.__qtsApplyRecipes.recipeFor(application.job.url);
-      // The Manager signs in to a site that needs an account; only a link that is no web page is skipped.
-      // Auto Apply leaves every such job as it was (for assisted Apply) and does not take it again here.
-      if (recipe.unsupported && (testMode || autoApply || recipe.site !== 'account')) {
+      // A link that is no web page (or a site QTS cannot work on) is left as it was and not taken again here.
+      if (recipe.unsupported) {
         await workerApiRequest('POST', '/api/extension/apply/release', {
           attemptId: application.attemptId,
-          mode: autoApply ? 'later' : 'skip',
+          mode: 'later',
           reason: recipe.unsupported,
         });
-        if (autoApply) await noteCancelledJob(application.job.id);
+        await noteCancelledJob(application.job.id);
         continue;
       }
       // Auto Apply answers only with Gemini and Groq (Super Admin's "Auto Apply with APIs"); the server
-      // refuses the claim otherwise, and an older server's job is given back untouched.
-      if (autoApply && application.autoApplyApi !== true) {
+      // refuses the claim otherwise, and an older server's job is given back untouched. (Apply: ChatGPT.)
+      if (!self.__qtsAutoApply.usesApiFlow(application)) {
         await self.__qtsAutoApply.releaseRun({ attemptId: application.attemptId, jobId: application.job.id, apiFlow: true, releaseMode: 'drop' }, 'Auto Apply with APIs is not turned on for this Manager.');
         await chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: null });
         await notifyApply('Auto Apply is not turned on for you. Ask your Super Admin to turn on Auto Apply with APIs.');
         break;
       }
-      // Auto Apply: a job whose site another candidate is using in this Chrome now (open, or claimed a
-      // moment ago) would only wait in a slot without a tab: it goes back to the list at once and the
-      // next job is taken instead; it is offered again once an application here ends (2026-11-25).
-      if (autoApply) {
+      // A job whose site another candidate is using in this Chrome now (open, or claimed a moment ago)
+      // would only wait in a slot without a tab: it goes back to the list at once and the next job is
+      // taken instead; it is offered again once an application here ends (2026-11-25).
+      {
         const site = self.__qtsAutoApplyApi?.siteOfJob?.(application.job.url) || '';
         const candidateId = application.candidate?.candidateId || null;
         const holder = self.__qtsAutoApplyApi?.siteHolder?.(site) ?? null;
@@ -6344,11 +5562,9 @@ async function processApplyQueue() {
         }
         ourSites.set(application.attemptId, { site, candidateId });
       }
-      const resume = autoApply ? await self.__qtsAutoApply.resumeForClaimedJob(application) : null;
-      if (autoApply) ours.add(application.attemptId);
-      track((testMode ? runApplication(application, recipe)
-        : autoApply ? self.__qtsAutoApply.run(application, recipe, resume)
-          : runAssistedApplication(application)).finally(() => {
+      const resume = await self.__qtsAutoApply.resumeForClaimedJob(application);
+      ours.add(application.attemptId);
+      track(self.__qtsAutoApply.run(application, recipe, resume).finally(() => {
         ours.delete(application.attemptId);
         ourSites.delete(application.attemptId);
         // A site may be free now: the jobs skipped for a busy site are offered again.
@@ -6362,95 +5578,24 @@ async function processApplyQueue() {
   }
 }
 
-// Only the extension-origin recovery page can request metadata for its still-owned paused review.
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type !== 'QTS_APPLY_PDF_RECOVERY') return false;
-  (async () => {
-    const page = new URL(chrome.runtime.getURL('settings/apply-pdfs.html'));
-    let source;
-    try { source = new URL(sender.url); } catch { return { ok: false, error: 'Open recovery from the application panel.' }; }
-    const review = activeReviews.get(msg.attemptId);
-    const owns = async () => review?.assist && activeReviews.get(msg.attemptId) === review
-      && (review.assistant?.fillError || review.assistant?.uploadError) && review.assistant.relinkRequired && !review.assistant.stopped
-      && await isApplyOn() && await self.__qtsAutoApply?.isOn?.() !== true;
-    if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || source.protocol !== page.protocol || source.host !== page.host
-      || source.pathname !== page.pathname || source.searchParams.get('attemptId') !== msg.attemptId
-      || !(await owns())) return { ok: false, error: 'This Chrome no longer owns a paused normal Apply review. Stop Auto Apply and open the job in normal Apply first.' };
-    if (msg.action === 'check') return { ok: true };
-    let response;
-    if (msg.action === 'context') {
-      response = await workerApiRequest('GET', `/api/extension/apply/documents?attemptId=${encodeURIComponent(msg.attemptId)}&recovery=1`, null, { timeoutMs: 20000 });
-    } else if (msg.action === 'save') {
-      const keys = ['attemptId', 'generationId', 'expectedResumePath', 'expectedCoverLetterPath', 'resumePath', 'coverLetterPath'];
-      const input = msg.input;
-      if (!input || input.attemptId !== msg.attemptId || Object.keys(input).length !== keys.length
-        || keys.some((key) => !Object.hasOwn(input, key) || !(input[key] === null || typeof input[key] === 'string' && input[key].length <= 500))) {
-        return { ok: false, error: 'Only the confirmed relative PDF paths and recovery identifiers can be saved.' };
-      }
-      response = await workerApiRequest('POST', '/api/extension/apply/documents/relink', input, { timeoutMs: 20000 });
-    } else return { ok: false, error: 'Unknown recovery action.' };
-    if (!(await owns())) return { ok: false, error: 'Apply stopped while recovery was pending. Links may have saved; autofill was not restarted.' };
-    return { ok: response.success === true, recovery: response.recovery, error: response.message, status: response._httpStatus };
-  })().then(sendResponse, (error) => sendResponse({ ok: false, error: error.message || 'PDF recovery failed. Keep Apply paused.' }));
-  return true;
-});
-
-// "Apply this page": the launcher on a job page asks which of the Manager's accounts have this job
-// (generated, no bid), then starts the one chosen in that very tab. Only while Apply is on; a job
-// chosen this way also respects the Manager's configured open-application limit.
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type !== 'QTS_APPLY_PAGE_ACCOUNTS' && msg?.type !== 'QTS_APPLY_PAGE_START') return false;
-  (async () => {
-    const tab = sender.tab;
-    if (tab?.id == null || !/^https?:/i.test(tab.url || '')) return { ok: false, error: 'Open the job\'s page first.' };
-    if (!(await isApplyOn())) return { ok: true, applyOn: false, applications: [] };
-    // Auto Apply in this Chrome: no assisted application starts beside it (one mode per Chrome).
-    if (await self.__qtsAutoApply?.isOn?.() === true) {
-      return msg.type === 'QTS_APPLY_PAGE_ACCOUNTS'
-        ? { ok: true, applyOn: false, applications: [] }
-        : { ok: false, error: 'Auto Apply is running in this Chrome. Stop it first.' };
-    }
-    const owner = [...activeReviews.values()].find((review) => review.assist && tabsOf(review).has(tab.id));
-    if (msg.type === 'QTS_APPLY_PAGE_ACCOUNTS') {
-      if (owner) return { ok: true, applyOn: true, openHere: owner.candidate, applications: [] };
-      const reply = await workerApiRequest('POST', '/api/extension/apply/page', { url: tab.url });
-      return reply.success === true
-        ? { ok: true, applyOn: true, applications: reply.applications || [] }
-        : { ok: false, error: reply.message || 'QTS could not look up this page.' };
-    }
-    if (owner) return { ok: false, error: `This tab is already ${owner.candidate}'s application.` };
-    const parallelLimit = await getManagerApplyParallelLimit();
-    if (activeReviews.size >= parallelLimit) {
-      return { ok: false, error: `Your limit of ${parallelLimit} open application${parallelLimit === 1 ? '' : 's'} is already in use.` };
-    }
-    const reply = await workerApiRequest('POST', '/api/extension/apply/start-job', { jobId: msg.jobId });
-    if (reply.success !== true || !reply.application) return { ok: false, error: reply.message || 'QTS could not start this job.' };
-    await tabOwnership.markTab(tab.id, 'apply').catch(() => {});
-    runAssistedApplication(reply.application, { adoptTabId: tab.id }).catch(() => {});
-    return { ok: true };
-  })().then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Failed.' }));
-  return true;
-});
-
 // An application being filled or waiting for the Manager: never paced down or turned off.
 const isBusy = () => activeReviews.size > 0;
-// An application QTS is filling right now: not one only waiting for the Manager (Normal Apply's pages
-// and a "Submitted?" question always wait for them). While away, only these keep the checks going.
+// An application QTS is filling right now: not one only waiting for the Manager (a page waiting
+// for their review, or a "Submitted?" question). While away, only these keep the checks going.
 const isFilling = () => [...activeReviews.values()].some((review) => review.byQts === true && !reviewWaiters.has(review.attemptId));
 
 /**
- * Something an earlier worker left for the Apply queue (its open pages, an Auto Apply run to go on
+ * Something an earlier worker left for the Apply queue (an Apply or Auto Apply run to go on
  * with or give back, a stopped job to give back): the queue starts for it without waiting for the
  * heartbeat to say new work is ready.
  */
 async function hasApplyWorkToResume() {
-  if (Object.keys(await applySessions()).some((attemptId) => !activeReviews.has(attemptId))) return true;
   if (await self.__qtsAutoApply?.hasRunsToResume?.()) return true;
   const stopped = await readStoppedAutoTabs().catch(() => ({}));
   return Object.values(stopped).some((entry) => entry && !entry.givenBack && entry.attemptId);
 }
 
-self.__qtsApplyRunner = { processApplyQueue, wakeApplyQueue, hasWorkToResume: hasApplyWorkToResume, syncApplyQueueAlarm, isBusy, isFilling, openOwnedPanel: openOwnedAssistPanel, toggleOwnedPanel, isQueueRunning: () => applyLoopRunning, APPLY_QUEUE_ALARM, APPLY_DRY_RUN_KEY,
+self.__qtsApplyRunner = { processApplyQueue, wakeApplyQueue, hasWorkToResume: hasApplyWorkToResume, syncApplyQueueAlarm, isBusy, isFilling, toggleOwnedPanel, isQueueRunning: () => applyLoopRunning, APPLY_QUEUE_ALARM, freshChatTab,
   // The tabs of the applications under way (verification-mail.js watches them for code pages).
   applicationTabs: () => [...activeReviews.values()].flatMap((review) => [...tabsOf(review)].map((tabId) => ({ tabId, attemptId: review.attemptId }))) };
 
@@ -6935,10 +6080,11 @@ async function answerStoppedAutoTab(msg, sender) {
   }
   // Fill again, Ask AI, Check (or Continue): the job taken up again in this tab, when it is still free.
   if (['fill_again', 'ask_ai', 'recheck', 'continue', 'continue_manual'].includes(msg.action)) {
-    const on = (await chrome.storage.local.get([EXTENSION_STATUS_KEY, 'qtsApplyKind']).catch(() => ({})));
-    if (on[EXTENSION_STATUS_KEY] !== 'apply' || on.qtsApplyKind !== 'auto') {
-      await showAgain('Auto Apply is off in this Chrome: start Auto Apply from the QTS panel, then click Fill again here.');
-      return { ok: false, error: 'Auto Apply is off.' };
+    // Apply or Auto Apply running here: the job is taken up with the AI of the one running.
+    const on = (await chrome.storage.local.get(EXTENSION_STATUS_KEY).catch(() => ({})));
+    if (on[EXTENSION_STATUS_KEY] !== 'apply') {
+      await showAgain('Apply is off in this Chrome: start Apply or Auto Apply from the QTS panel, then click Fill again here.');
+      return { ok: false, error: 'Apply is off.' };
     }
     const reply = await workerApiRequest('POST', '/api/extension/apply/resume', { attemptId: entry.attemptId, jobId: entry.jobId }).catch(() => null);
     const application = reply?.success === true ? reply.application : null;

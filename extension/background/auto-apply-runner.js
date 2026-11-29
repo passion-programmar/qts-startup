@@ -1,14 +1,11 @@
-// Auto Apply (Phase 3 Stages B and C): its own switch, run state, and progress, separate from the
-// assisted Apply (runAssistedApplication), which stays as it is. It takes Apply's claims (the same
-// server routes, sign-in, and ownership checks) and fills with the automatic engine (runApplication
-// with auto: true): the résumé and cover letter, the candidate's profile facts, and Super Admin's
-// approved reusable answers first; then ChatGPT for the questions left, one batch per
-// form step using the Manager's configured answer instructions, then presents the filled answers
-// for the Manager's review.
-// Steps go on by themselves while nothing needs the Manager; the last step always waits for the
-// Manager, who clicks the site's Submit. The Manager sets the open-job concurrency, and one mode per
-// Chrome: Apply and Auto Apply share the work slot ('apply' in qtsExtensionStatus), and this key says
-// which of the two holds it.
+// The engine of Apply and Auto Apply (2026-11-28: Normal Apply is gone): its run state and progress.
+// It takes the claims (the same server routes, sign-in, and ownership checks) and fills with the
+// automatic engine (runApplication with auto: true): the résumé and cover letter, the candidate's
+// profile facts and saved answers; the questions left go to the AI only when the Manager clicks Ask AI
+// (Auto Apply: Gemini and Groq through the server; Apply: ChatGPT in its tab). The Manager clicks the
+// site's Next and Submit, then Submitted on the panel. The Manager sets the open-job concurrency, and
+// one mode per Chrome: Apply and Auto Apply share the work slot ('apply' in qtsExtensionStatus), and
+// this key says which of the two holds it ('auto' or 'chatgpt').
 const AUTO_APPLY_KIND_KEY = 'qtsApplyKind';
 // For the panel: the application being worked on (its step, what it waits for) and the last one's end.
 const AUTO_APPLY_STATE_KEY = 'qtsAutoApplyState';
@@ -51,6 +48,23 @@ async function isAutoApplyOn() {
   return stored[EXTENSION_STATUS_KEY] === 'apply' && stored[AUTO_APPLY_KIND_KEY] === 'auto';
 }
 
+// Apply (2026-11-28, the Manager's decision): the same engine as Auto Apply, with ChatGPT in place of
+// the Gemini and Groq calls; Normal Apply is gone. Its kind is 'chatgpt' (Auto Apply's is 'auto').
+const CHATGPT_APPLY_KIND = 'chatgpt';
+
+/**
+ * Marks an application to be answered by ChatGPT: everything Apply takes, and Auto Apply's when Super
+ * Admin's Apply choice for the Manager is ChatGPT (not AI APIs, autoApplyApi), 2026-11-28.
+ */
+async function markApplyKind(application) {
+  const kind = (await chrome.storage.local.get(AUTO_APPLY_KIND_KEY))[AUTO_APPLY_KIND_KEY];
+  if (kind !== 'auto' || application.autoApplyApi !== true) application.chatGptApply = true;
+  return application;
+}
+
+/** Auto Apply with APIs, or Apply with ChatGPT: both take the same flow (auto-apply-api.js). */
+const usesApiFlow = (application) => application?.autoApplyApi === true || application?.chatGptApply === true;
+
 function publishAutoApplyState() {
   const runs = [...autoRuns.values()].map(({ memory, ...run }) => ({ ...run }));
   Promise.resolve(chrome.storage.local.set({ [AUTO_APPLY_STATE_KEY]: { runs, last: lastAutoRun, updatedAt: new Date().toISOString() } }))
@@ -79,6 +93,7 @@ function changeStoredRuns(change) {
 
 /** ChatGPT, with debug-only no-AI mode and Auto Apply's limits, on one claimed application. */
 async function prepareAutoApplication(application) {
+  await markApplyKind(application);
   const stored = await chrome.storage.local.get([AUTO_APPLY_AI_KEY, AUTO_APPLY_AI_LIMITS_KEY, AUTO_APPLY_CHAT_FOCUS_KEY, 'qtsApplyDebug']);
   const choice = stored[AUTO_APPLY_AI_KEY];
   // Local overrides of the request limit and wait (bounded), used by the tests; normally unset.
@@ -94,7 +109,7 @@ async function prepareAutoApplication(application) {
   application.aiRetryWaits = AUTO_APPLY_AI_RETRY_WAITS;
   // Super Admin's "Auto Apply with APIs" for this Manager: Gemini and Groq through the QTS server,
   // in its own flow (auto-apply-api.js). No turn-taking: the keys serve several applications at once.
-  if (application.autoApplyApi === true) {
+  if (usesApiFlow(application)) {
     application.apiFlow = true;
     application.aiMode = 'gemini';
     application.minimalPrompt = false;
@@ -103,6 +118,16 @@ async function prepareAutoApplication(application) {
     // Saved answers (2026-11-19, the Manager's decision): Alt+F fills a question its saved answer
     // answers, by the same wording or, for Yes/No questions, by meaning and direction
     // (apply-answers.js polarAnswer), with no AI. Personal facts still come only from the profile.
+  }
+  // Apply: everything as above, but Ask AI asks ChatGPT in its tab (one application at a time, its
+  // tab shown while it answers unless "Focus ChatGPT while answering" is off).
+  if (application.chatGptApply === true) {
+    application.aiMode = 'chatgpt';
+    // Super Admin's ChatGPT answer prompt, never the Gemini one (2026-11-29). An older server sends
+    // none: then the prompt it chose stays.
+    if (application.chatGptAnswerPrompt !== undefined) application.answerPrompt = application.chatGptAnswerPrompt;
+    application.chatFocus = stored[AUTO_APPLY_CHAT_FOCUS_KEY] !== false;
+    application.aiRetryWaits = AUTO_APPLY_AI_RETRY_WAITS;
   }
   application.factSources = self.__qtsApplyAnswers.factSources({
     candidate: application.candidate,
@@ -186,8 +211,9 @@ async function runAutoApplication(application, recipe, resume = null) {
 }
 
 async function resumeForClaimedJob(application) {
-  // Auto Apply with APIs keeps nothing between runs: whatever an earlier run left of this job goes.
-  if (application.autoApplyApi === true) {
+  await markApplyKind(application);
+  // Auto Apply with APIs (and Apply) keeps nothing between runs: whatever an earlier run left of this job goes.
+  if (usesApiFlow(application)) {
     await changeStoredRuns((all) => {
       for (const [id, record] of Object.entries(all)) if (record.jobId === application.job.id && !record.submitted && !record.pendingRelease) delete all[id];
     });
@@ -353,6 +379,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 self.__qtsAutoApply = {
   isOn: isAutoApplyOn,
+  markKind: markApplyKind,
+  usesApiFlow,
+  CHATGPT_KIND: CHATGPT_APPLY_KIND,
   run: (application, recipe, resume = null) => runAutoApplication(application, recipe, resume),
   resumeForClaimedJob: resumeForClaimedJob,
   resumeRuns: resumeAutoApplyRuns,

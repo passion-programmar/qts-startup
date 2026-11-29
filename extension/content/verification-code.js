@@ -7,7 +7,7 @@
 
   const CODE_HINT = /\b(code|otp|one[- ]?time|verif\w*|pin|passcode|token|security)\b/i;
   const BUTTON_WORDS = /^(verify|confirm|continue|submit|next|done|sign ?in|log ?in|activate|validate)\b/i;
-  const QTS_UI = '[data-qts-apply-review], [data-qts-apply-assist], [data-qts-page-toast]';
+  const QTS_UI = '[data-qts-apply-review], [data-qts-page-toast]';
 
   function shown(element) {
     if (!element?.isConnected || element.closest(QTS_UI)) return false;

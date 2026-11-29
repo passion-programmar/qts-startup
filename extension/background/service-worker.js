@@ -712,7 +712,7 @@ function collectWatchedJobPageSnapshotInPage(token, watchMs) {
   globalThis.__qtsJobPageWatch?.stop();
   const watch = { token, url: location.href, changed: false };
   const OWN = '[data-qts-page-launcher],[data-qts-page-toast],[data-qts-get-jd-ui],[data-qts-apply-review],'
-    + '[data-qts-apply-assist],[data-qts-menu-dock],[data-qts-apply-dock],[data-qts-auto-apply-dock],'
+    + '[data-qts-menu-dock],[data-qts-apply-dock],[data-qts-auto-apply-dock],'
     + '[data-qts-get-jd-dock-style],[data-qts-tab-mark]';
   const own = (node) => node?.nodeType === Node.ELEMENT_NODE && node.matches(OWN);
   const pageChanged = (record) => {
@@ -4168,7 +4168,63 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
 
   // ChatGPT is ready when its page has loaded and its message box shows. A slow page or a browser
   // check gets a reload, up to two, then the job fails with the reason.
-  async function ensureChatGptReady(chatTabId) {
+  /**
+   * Ask AI's quick check (2026-11-29): ChatGPT counts as ready as soon as its message box shows, without
+   * waiting for the whole page (every image and script) to finish loading. False after timeoutMs.
+   */
+  // Marks the ChatGPT page now showing as the old one (chatGptComposerShows never takes it as ready),
+  // before it is reloaded or replaced.
+  async function markOldChatPage(chatTabId) {
+    await chrome.scripting.executeScript({ target: { tabId: chatTabId }, func: () => { globalThis.__qtsOldChatPage = true; } }).catch(() => {});
+  }
+
+  // 'ready' (the message box shows), 'browser_check' (ChatGPT's security check is on the page), or
+  // 'slow' after timeoutMs.
+  async function chatGptComposerShows(chatTabId, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const [shown] = await chrome.scripting.executeScript({
+          target: { tabId: chatTabId },
+          func: (checkSource) => {
+            if (globalThis.__qtsOldChatPage || document.readyState === 'loading') return 'loading';
+            if (globalThis.__qtsChatGptComposerHandoff?.findUnifiedComposerEditor?.()) return 'ready';
+            if (new RegExp(checkSource, 'i').test(document.body?.innerText || '') || document.querySelector('iframe[src*="challenges.cloudflare.com"]')) return 'browser_check';
+            return globalThis.__qtsChatGptComposerHandoff ? 'no_box' : 'no_helper';
+          },
+          args: [CHATGPT_BROWSER_CHECK_PATTERN.source],
+        });
+        if (shown?.result === 'ready' || shown?.result === 'browser_check') return shown.result;
+        if (shown?.result === 'no_helper') {
+          await chrome.scripting.executeScript({ target: { tabId: chatTabId }, files: ['shared/chatgpt-composer-handoff.js'] }).catch(() => {});
+        }
+      } catch {
+        // The page is between documents: looked at again in a moment.
+      }
+      await sleep(250);
+    }
+    return 'slow';
+  }
+
+  // fast (Ask AI, 2026-11-29): ready as soon as the message box shows. A security check stops at once
+  // (reloading never clears it, it only cost 1.5 minutes); a slow page gets one reload and 15 s more,
+  // never the full check's three 30-second rounds.
+  async function ensureChatGptReady(chatTabId, { fast = false } = {}) {
+    if (fast) {
+      for (let reloads = 0; reloads <= 1; reloads += 1) {
+        const state = await chatGptComposerShows(chatTabId, 15000);
+        if (state === 'ready') return;
+        if (state === 'browser_check') {
+          throw new Error('ChatGPT shows a security check. Open the pinned ChatGPT tab, complete the check, then click Ask AI again.');
+        }
+        if (reloads === 0) {
+          // The page being replaced is marked, so the check never takes it for the reloaded one.
+          await markOldChatPage(chatTabId);
+          await chrome.tabs.reload(chatTabId).catch(() => {});
+        }
+      }
+      throw new Error('ChatGPT did not show its message box in 30 seconds. Check the pinned ChatGPT tab (sign-in, network), then click Ask AI again.');
+    }
     for (let reloads = 0; ; reloads += 1) {
       let state = 'slow';
       try {
@@ -4233,9 +4289,10 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         };
       },
     }).catch(() => []))[0]?.result || { left: 0, generating: false, send: null };
+    // Looked at every 0.1 s for 3 s (2026-11-29: every 0.3 s): a sent prompt is noticed at once.
     const sentSoon = async () => {
-      for (let check = 0; check < 10; check += 1) {
-        await sleep(300);
+      for (let check = 0; check < 30; check += 1) {
+        await sleep(100);
         const now = await state();
         if (!now.left || now.generating) return true;
       }
@@ -4266,22 +4323,26 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     }
   }
 
-  async function sendGenerationPromptWithRecovery(chatTabId, prompt) {
+  // fast (Ask AI, 2026-11-29): the quick readiness check, and the 2 s wait for ChatGPT's page code only
+  // while the page is younger than 4 s (a chat opened in advance is typed into at once).
+  async function sendGenerationPromptWithRecovery(chatTabId, prompt, { fast = false } = {}) {
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (attempt > 0) {
+        // (Ask AI's quick check: the page being replaced is marked first, so the prompt never goes into it.)
+        if (fast) await markOldChatPage(chatTabId);
         await chrome.tabs.reload(chatTabId);
       }
       try {
-        await ensureChatGptReady(chatTabId);
+        await ensureChatGptReady(chatTabId, { fast });
         await chrome.scripting.executeScript({
           target: { tabId: chatTabId },
           files: ['shared/chatgpt-composer-handoff.js'],
         });
         // One page round first (type and a simulated Send); later rounds only when real input did not send.
-        const handoffRound = (maxRounds) => chrome.scripting.executeScript({
+        const handoffRound = (maxRounds, insertOnly = false) => chrome.scripting.executeScript({
           target: { tabId: chatTabId },
-          func: async (message, maxRounds) => {
+          func: async (message, maxRounds, fast, insertOnly) => {
             const composer = globalThis.__qtsChatGptComposerHandoff;
             if (!composer?.runUnifiedComposerHandoffAsync) {
               return { ok: false, error: 'The ChatGPT composer helper is unavailable.' };
@@ -4303,7 +4364,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
                 lastText: String(messages[messages.length - 1]?.innerText || '').trim(),
               };
               // The message box shows before ChatGPT's page code is running; typing then does not reach it.
-              await new Promise((resolve) => setTimeout(resolve, 2000));
+              // (fast: only while the page is younger than 4 s.)
+              await new Promise((resolve) => setTimeout(resolve, fast ? Math.max(0, 4000 - performance.now()) : 2000));
               // Up to three rounds while the prompt stays unsent in the box (so it is never sent twice):
               // ChatGPT may still be loading, so later rounds wait, retype the prompt and send again.
               let result = null;
@@ -4320,6 +4382,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
                 }
                 result = await composer.runUnifiedComposerHandoffAsync(message, {
                   retype: round > 1,
+                  insertOnly,
                   onSending: () => window.__qtsSetGenerationStep?.('3/6 · Sending the prompt', 'Clicking Send (Enter if needed)...'),
                 });
                 if (result.sent || !result.needsManualSend) break;
@@ -4332,8 +4395,14 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
               error: 'Timed out waiting for the ChatGPT message box. Sign in to ChatGPT and retry.',
             };
           },
-          args: [prompt, maxRounds],
+          args: [prompt, maxRounds, fast, insertOnly],
         });
+        // Ask AI (fast): the prompt goes in, then a real Enter at once (2026-11-29, the Manager's wish);
+        // only if that did not send it, the usual click-and-confirm below.
+        if (fast) {
+          const typed = (await handoffRound(1, true))[0]?.result;
+          if (typed?.ok && typed.inserted && await sendPromptWithRealInput(chatTabId)) return { ...typed, ok: true, sent: true, method: 'real_enter' };
+        }
         let handoff = (await handoffRound(1))[0]?.result;
         if (handoff?.ok && handoff.sent) return handoff;
         // The prompt is in the box but a simulated Send did nothing: a real Enter and click, at once.
@@ -4410,7 +4479,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
 
   // Waits for ChatGPT to finish the answer to this task's latest prompt: the Stop button is gone and
   // the copy button shows (or, without it, the text stopped changing).
-  async function waitForGenerationAnswer(chatTabId, generationId, active, minimumSent = 0) {
+  // pollMs: how often the answer is looked at (Ask AI: more often, so a finished answer is taken at once).
+  async function waitForGenerationAnswer(chatTabId, generationId, active, minimumSent = 0, { pollMs = 750 } = {}) {
     const startedAt = Date.now();
     let lastStatusCheck = startedAt;
     let lastText = '';
@@ -4420,7 +4490,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     let stoppedSince = 0;
     let everStarted = false;
     while (Date.now() - startedAt < GENERATION_ANSWER_MAX_WAIT_MS) {
-      await sleep(750);
+      await sleep(pollMs);
       active.local();
       if (Date.now() - lastStatusCheck >= GENERATION_SERVER_CHECK_MS) {
         await active.server();
@@ -6680,7 +6750,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // Save intent before any request: closing Chrome mid-Cancel must not restart Generation.
           await chrome.storage.local.set({ [GENERATION_PENDING_CANCEL_KEY]: true, [EXTENSION_STATUS_KEY]: 'cancel' });
         }
-        await stopWorkSlotLocally(!cancelledAuto);
+        // (Apply and Auto Apply keep the chosen candidate and jobs, as Auto Apply always did.)
+        await stopWorkSlotLocally(cancelledStatus !== 'apply');
         if (cancelledStatus === 'generation') {
           const cancellation = await flushGenerationCancellation();
           if (!cancellation.success) {
@@ -6751,23 +6822,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // The panel's candidate and checked jobs; none means Apply works through every account.
         const selection = checkedWorkSelection(msg.selection);
         await chrome.storage.local.set({ qtsWorkSelection: selection ? { mode: 'apply', ...selection } : null });
-        await chrome.storage.local.remove(self.__qtsAutoApply.KIND_KEY);
-        await chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: 'apply' });
-        const dryRun = (await chrome.storage.local.get(self.__qtsApplyRunner.APPLY_DRY_RUN_KEY))[self.__qtsApplyRunner.APPLY_DRY_RUN_KEY] === true;
+        // Apply (2026-11-28): Auto Apply's engine, with ChatGPT answering Ask AI (auto-apply-runner.js).
+        // A new run: one fresh ChatGPT tab for all its jobs (the earlier run's tab is closed).
+        await self.__qtsApplyRunner.freshChatTab?.().catch(() => {});
+        await chrome.storage.local.set({ [self.__qtsAutoApply.KIND_KEY]: self.__qtsAutoApply.CHATGPT_KIND, [EXTENSION_STATUS_KEY]: 'apply' });
         sendResponse({
           ok: true,
           status: 'apply',
-          message: dryRun
-            ? 'Apply started in test mode: it fills each form and stops before Submit.'
-            : 'Apply started. It applies to Generation-completed jobs, oldest first.',
+          message: 'Apply started. It fills each form from the profile and saved answers; Ask AI uses ChatGPT; you click Submit.',
         });
         self.__qtsApplyRunner.processApplyQueue().catch((error) => {
           console.error('[QTS Apply] Queue worker failed:', error);
         });
         return;
       }
-      // Auto Apply: Apply's claims and checks, filled by the automatic engine (approved answers and
-      // profile facts only), one application at a time; the Manager clicks each site's Submit.
+      // Auto Apply: the same engine as Apply; Ask AI uses ChatGPT or, with Super Admin's AI APIs, Gemini
+      // and Groq (auto-apply-runner.js markApplyKind). The Manager clicks each site's Next and Submit.
       if (action === 'auto_apply') {
         const token = await self.__qtsAccountAuth?.getWorkerAuthToken?.();
         if (!token) {
@@ -6790,22 +6860,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: features.message || 'Apply is not turned on for your account. Ask your Super Admin.' });
           return;
         }
-        // Auto Apply answers only with Gemini and Groq: Super Admin's "Auto Apply with APIs" must be on.
-        if (features.features?.canUseAutoApply !== true) {
-          sendResponse({ ok: false, error: 'Auto Apply is not turned on for you. Ask your Super Admin to turn on Auto Apply with APIs.' });
-          return;
-        }
         if (!(await hasSavedResumeFolder())) {
           sendResponse(resumeFolderRequired('Auto Apply'));
           return;
         }
         const selection = checkedWorkSelection(msg.selection);
         await chrome.storage.local.set({ qtsWorkSelection: selection ? { mode: 'auto_apply', ...selection } : null });
+        // A new run: one fresh ChatGPT tab for all its jobs (the earlier run's tab is closed).
+        await self.__qtsApplyRunner.freshChatTab?.().catch(() => {});
         await chrome.storage.local.set({ [self.__qtsAutoApply.KIND_KEY]: 'auto', [EXTENSION_STATUS_KEY]: 'apply' });
         sendResponse({
           ok: true,
           status: 'apply',
-          message: 'Auto Apply started. It fills each form from the profile and approved answers; you click Submit.',
+          message: 'Auto Apply started. It fills each form from the profile and saved answers; Ask AI uses the AI Super Admin chose for you; you click Submit.',
         });
         self.__qtsApplyRunner.processApplyQueue().catch((error) => {
           console.error('[QTS Auto Apply] Queue worker failed:', error);

@@ -51,7 +51,7 @@
   const IMAGE_CAPTCHA = /\bcaptcha\b|type (the )?(below |above )?(image )?(text|characters|letters|code|word)s? (shown |in |from |below |above )*(the )?(image|picture)?|type (the )?below image|enter (the )?(code|characters|text|letters) (shown |in |from )+(the )?(image|picture)/i;
 
   // QTS's own panels on a page (each in its own shadow root).
-  const QTS_UI_HOSTS = ['data-qts-apply-review', 'data-qts-apply-assist', 'data-qts-page-launcher', 'data-qts-page-toast', 'data-qts-get-jd-ui'];
+  const QTS_UI_HOSTS = ['data-qts-apply-review', 'data-qts-page-launcher', 'data-qts-page-toast', 'data-qts-get-jd-ui'];
 
   function shadowRootOf(element) {
     if (element.shadowRoot) return element.shadowRoot;
@@ -2711,6 +2711,71 @@
     return { result, issue, unanswered: issue ? isUnanswered({ ...(field || {}), id }) : false };
   }
 
+  /**
+   * Several plain answers at once (2026-11-29): each one written by fillField exactly as fillAndInspect
+   * does, without a trip back to the extension between them, then ONE short wait and every box read
+   * back. entries: [{ id, value, field, onlyEmpty }]. Returns { [id]: { result, issue, unanswered } |
+   * { skipped } | { suggest } | { error } }; anything not plainly taken is filled one by one afterwards.
+   */
+  async function fillAndInspectMany(entries) {
+    const out = {};
+    for (const { id, value, field, onlyEmpty } of entries || []) {
+      try {
+        const entry = { ...(field || {}), id };
+        if (onlyEmpty && !isUnanswered(entry)) { out[id] = { skipped: true }; continue; }
+        if (managerEditedSince(entry)) { out[id] = { result: { preserved: true } }; continue; }
+        if (value != null && typeof value !== 'boolean' && suggestionBox(id)) { out[id] = { suggest: true }; continue; }
+        out[id] = { result: await fillField(id, value, null, field) };
+      } catch (error) {
+        out[id] = { error: String(error?.message || error).slice(0, 160) };
+      }
+    }
+    // One wait for all: a site that checks on change has shown its messages.
+    await sleep(120);
+    for (const { id, field } of entries || []) {
+      const entry = out[id];
+      if (!entry?.result?.ok) continue;
+      entry.issue = fieldIssue(id);
+      entry.unanswered = entry.issue ? isUnanswered({ ...(field || {}), id }) : false;
+    }
+    return out;
+  }
+
+  // A watcher on the form (2026-11-29): from the moment QTS read the questions, it counts questions that
+  // appear or go, so after filling QTS knows without reading the whole page again whether anything new
+  // showed up ("If yes, explain…"). QTS's own panels are never counted.
+  const WATCHED_CONTROLS = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [role="radiogroup"], [role="listbox"]';
+  let formWatch = null;
+  function watchForm() {
+    formWatch?.observer.disconnect();
+    const state = { added: 0, removed: 0, changedAt: Date.now(), href: location.href };
+    const control = (node) => node?.nodeType === 1 && !QTS_UI_HOSTS.some((name) => node.closest?.(`[${name}]`))
+      && (node.matches(WATCHED_CONTROLS) || Boolean(node.querySelector(WATCHED_CONTROLS)));
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (control(node)) state.added += 1;
+        for (const node of record.removedNodes) if (node?.nodeType === 1 && (node.matches?.(WATCHED_CONTROLS) || node.querySelector?.(WATCHED_CONTROLS))) state.removed += 1;
+      }
+      state.changedAt = Date.now();
+    });
+    observer.observe(document.documentElement, { subtree: true, childList: true });
+    formWatch = { observer, state };
+    return true;
+  }
+  /**
+   * What changed since watchForm (or the last call): { added, removed, addressChanged }, once the page has
+   * been quiet for quietMs (at least quietMs, at most maxMs). null when nothing is watching.
+   */
+  async function formChanges({ quietMs = 250, maxMs = 1200 } = {}) {
+    if (!formWatch) return null;
+    const started = Date.now();
+    while (Date.now() - started < maxMs && (Date.now() - started < quietMs || Date.now() - formWatch.state.changedAt < quietMs)) await sleep(50);
+    const { added, removed, href } = formWatch.state;
+    formWatch.state.added = 0;
+    formWatch.state.removed = 0;
+    return { added, removed, addressChanged: location.href !== href };
+  }
+
   function fieldIssue(id) {
     const element = findField(id);
     if (!element) return '';
@@ -2845,6 +2910,20 @@
     return fresh.length ? fresh : choices.filter((element) => POPUP_ITEM.test(element.getAttribute('role') || ''));
   }
 
+  /**
+   * How many choices of THIS list show now (2026-11-29): inside the list the field names, else those that
+   * appeared since markShownChoices; never the popup items already there before (openedChoices' last
+   * fallback), so a list still loading is not taken as open.
+   */
+  function freshChoiceCount(id) {
+    const input = id ? findField(id) : null;
+    const ownList = input?.tagName === 'INPUT' ? listFor(input, shownListboxes()) : null;
+    const choices = shownChoices();
+    const inside = ownList ? choices.filter((element) => ownList.contains(element)) : [];
+    return (inside.length ? inside : choices.filter((element) => !element.hasAttribute(SEEN_ATTRIBUTE)))
+      .filter((element) => itemText(element)).length;
+  }
+
   function shownChoiceTexts(id) {
     // A search list's prompts ("Type to search", "No options") are not choices.
     return [...new Set(openedChoices(id).map(itemText).filter(Boolean))]
@@ -2872,6 +2951,47 @@
    * The opened list's choice matching an answer, with where to click it. exact: only the same
    * choice (case and punctuation aside), for a whole list that nothing typed has narrowed.
    */
+  // The answer's own option in a list just opened (2026-11-29), whatever the site calls its options (no
+  // role, no "option" class: plain elements). Before the list opens, markAnswerTargets marks every element
+  // already showing the answer's text (a label, a summary, the question itself); after, answerOptionBox
+  // takes the element that NEWLY shows exactly that text, nearest to the field. Only the exact text counts.
+  const PRE_ATTRIBUTE = 'data-qts-apply-pre';
+  const squashAnswer = (text) => String(text ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
+  function answerTextElements(target) {
+    return allElements().filter((element) => {
+      if (element.matches('input, textarea, select, option, label, legend, h1, h2, h3, h4, h5, h6, script, style')) return false;
+      const raw = element.textContent || '';
+      if (!raw || raw.length > target.length * 3 + 40 || !isShown(element)) return false;
+      if (squashAnswer(itemText(element)) !== target) return false;
+      // The innermost element holding the text (not every wrapper around it).
+      return ![...element.children].some((child) => squashAnswer(child.textContent || '') === target);
+    });
+  }
+  function markAnswerTargets(value) {
+    for (const element of allElements()) if (element.hasAttribute(PRE_ATTRIBUTE)) element.removeAttribute(PRE_ATTRIBUTE);
+    const target = squashAnswer(value);
+    if (!target) return 0;
+    const found = answerTextElements(target);
+    for (const element of found) element.setAttribute(PRE_ATTRIBUTE, '1');
+    return found.length;
+  }
+  function answerOptionBox(id, value) {
+    const target = squashAnswer(value);
+    const field = id ? findField(id) : null;
+    if (!target || !field) return null;
+    const near = field.getBoundingClientRect();
+    const found = answerTextElements(target)
+      .filter((element) => !element.hasAttribute(PRE_ATTRIBUTE) && !element.contains(field) && !field.contains(element));
+    if (!found.length) return null;
+    const distance = (element) => {
+      const box = element.getBoundingClientRect();
+      return Math.abs(box.top - near.bottom) + Math.abs(box.left - near.left) / 10;
+    };
+    const best = found.sort((one, other) => distance(one) - distance(other))[0];
+    const centre = centreOf(best, 'nearest');
+    return centre ? { ...centre, text: itemText(best) } : null;
+  }
+
   function choiceBox(value, id, exact = false) {
     const squash = (text) => String(text).toLowerCase().replace(/[^a-z0-9À-ɏ]+/g, '');
     const target = squash(value);
@@ -5028,6 +5148,12 @@
     clearField,
     fieldIssue,
     fillAndInspect,
+    fillAndInspectMany,
+    markAnswerTargets,
+    answerOptionBox,
+    freshChoiceCount,
+    watchForm,
+    formChanges,
     boxOf,
     cursorInField,
     suggestionBox,

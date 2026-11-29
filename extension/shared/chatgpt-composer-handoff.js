@@ -689,6 +689,9 @@
       };
     }
 
+    // insertOnly (Ask AI, 2026-11-29): the prompt is in the box; the caller presses a real Enter at once.
+    if (options.insertOnly) return { ok: true, sent: false, inserted: true, phase: 'inserted' };
+
     const initialUserMessageCount = countUserMessages();
     if (typeof options.onSending === 'function') {
       try {
