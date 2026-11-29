@@ -336,6 +336,32 @@ async function inForm(tabId, func, args = []) {
   return result?.result;
 }
 
+/**
+ * QTS's own click on the site's Next, and the wait after it (2026-11-29: was a fixed 2.5 s after every
+ * click): goes on as soon as the page shows it moved (another address, other boxes or error marks) and
+ * has been still for a moment. A page that shows no move waits the 2.5 s as before. The next step's own
+ * read still waits for that step to finish drawing (stepReady), so nothing is read half-drawn.
+ */
+async function clickNextAndWait(tabId, maxMs = 2500) {
+  const look = async () => {
+    const url = (await getTab(tabId))?.url || '';
+    const key = await inForm(tabId, () => globalThis.__qtsApplyForm.stepGlance?.()?.key ?? null).catch(() => null);
+    return key === null ? null : `${url}#${key}`;
+  };
+  const before = await look();
+  await inForm(tabId, () => globalThis.__qtsApplyForm.clickButton('next'));
+  const started = Date.now();
+  while (Date.now() - started < maxMs) {
+    await sleep(200);
+    const now = await look();
+    if (before !== null && now !== null && now !== before) {
+      await inForm(tabId, () => globalThis.__qtsApplyForm.settled({ quietMs: 400, maxMs: 2000 })).catch(() => false);
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The form's fields once the page has built them (Ashby fetches its form after loading). */
 async function waitForFormFields(tabId, { minFields = 3, pollMs = 1000, steadyPolls = 1 } = {}) {
   const deadline = Date.now() + APPLY_FORM_WAIT_MS;
@@ -1282,7 +1308,9 @@ async function realSuggestionOne(tabId, field, wanted) {
   // Not when the list answered (it showed choices, or said it found nothing): the same search again
   // finds the same; the answer's fallback ("Other", the list's own words) comes next instead.
   if (first.preserved || first.ok || !first.pickYourself || first.choices?.length || first.listAnswered || deadline - Date.now() < 4000) return first;
-  await sleep(1500);
+  // (2026-11-29: was a fixed 1.5 s) Until the site has finished redrawing that part of the form: still
+  // for 0.3 s, at most 1.5 s as before.
+  await inForm(tabId, () => globalThis.__qtsApplyForm.settled({ quietMs: 300, maxMs: 1500 })).catch(() => sleep(1500));
   return realSuggestionOnce(tabId, field, wanted, deadline);
 }
 
@@ -1314,13 +1342,22 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     // toggles (Oracle's cx-select), the click below would close it instead of opening it.
     if (await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.listOpen?.(fieldId), [id]).catch(() => false)) {
       await realEscape(tabId);
-      await sleep(250);
+      // (2026-11-29: was a fixed 0.25 s) Until the list says it is closed, at most 0.25 s as before.
+      for (let waited = 0; waited < 250; waited += 50) {
+        await sleep(50);
+        if (!(await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.listOpen?.(fieldId), [id]).catch(() => false))) break;
+      }
     }
     await inForm(tabId, () => globalThis.__qtsApplyForm.markShownChoices()).catch(() => false);
     // What already shows the answer's text before the list opens is never taken for its option.
     await inForm(tabId, (value) => globalThis.__qtsApplyForm.markAnswerTargets?.(value) ?? 0, [wanted]).catch(() => 0);
     await realClick(tabId, box);
-    await sleep(250);
+    // (2026-11-29: was a fixed 0.25 s) Until the cursor is in the box, at most 0.25 s as before; the check
+    // right below still decides.
+    for (let waited = 0; waited < 250; waited += 50) {
+      await sleep(50);
+      if (await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.cursorInField(fieldId), [id]).catch(() => false)) break;
+    }
     // Real input goes wherever the cursor is: never into another question.
     if (!(await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.cursorInField(fieldId), [id]).catch(() => false))) {
       return { ok: false, error: 'the cursor could not be put in this box: pick it yourself', pickYourself: true };
@@ -1394,7 +1431,15 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       continue;
     }
     await realClick(tabId, choice);
-    await sleep(400);
+    // (2026-11-29: was a fixed 0.4 s) Until the box shows the pick (its value or a chip), at most 0.4 s as
+    // before; the checks below decide either way.
+    for (let waited = 0; waited < 400; waited += 100) {
+      await sleep(100);
+      const look = await inForm(tabId, (fieldId, value) => ({ value: globalThis.__qtsApplyForm.shownValue(fieldId), chip: globalThis.__qtsApplyForm.choiceShown(fieldId, value) }), [id, choice.text]).catch(() => null);
+      const shownNow = squash(look?.value || '');
+      const pickedNow = squash(choice.text);
+      if (look?.chip || (shownNow && (shownNow.includes(pickedNow) || (shownNow.length >= 2 && pickedNow.includes(shownNow))))) break;
+    }
     trace({ text, clicked: choice.text, at: [choice.x, choice.y], value: await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId), [id]).catch(() => null), shownValue: await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.shownValue(fieldId), [id]).catch(() => null) });
     const now = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.shownValue(fieldId), [id]).catch(() => '');
     const [held, picked] = [squash(now), squash(choice.text)];
@@ -1448,7 +1493,11 @@ async function checkWithRealClick(tabId, field, value) {
       const box = await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.optionBox(id, text), [field.id, wanted]).catch(() => null);
       if (!box) return { ok: false, error: `no option "${wanted}" on the screen` };
       await realClick(tabId, box);
-      await sleep(300);
+      // (2026-11-29: was a fixed 0.3 s) Until the option shows ticked, at most 0.3 s as before.
+      for (let waited = 0; waited < 300; waited += 60) {
+        await sleep(60);
+        if (await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.optionChecked(id, text), [field.id, wanted]).catch(() => false)) break;
+      }
       if (!(await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.optionChecked(id, text), [field.id, wanted]))) {
         return { ok: false, error: `"${wanted}" stayed unticked` };
       }
@@ -1954,7 +2003,9 @@ async function askChatGptForAutoApplyRound(application, fields, keepAlive, corre
   let stopKeeping = () => {};
   const show = async (id) => {
     const chatTab = await getTab(id);
-    if (!application.chatFocus || !formTab?.active || !chatTab || chatTab.windowId !== formTab.windowId) return;
+    // (2026-11-29) A request sent beside the fill (application.aiInBackground) never takes the front: the
+    // job's tab is being filled meanwhile.
+    if (application.aiInBackground || !application.chatFocus || !formTab?.active || !chatTab || chatTab.windowId !== formTab.windowId) return;
     // Still the application's tab shown (the Manager did not move on while this round got ready).
     const [shown] = await chrome.tabs.query({ windowId: formTab.windowId, active: true }).catch(() => []);
     if (shown?.id !== formTab.id) return;
@@ -4855,6 +4906,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // ChatGPT and AI APIs (2026-11-29, the Manager's choice): the steps whose empty boxes already went to
     // the AI by themselves right after the fill (once per step; Ask AI asks again whenever clicked).
     const autoAskedSteps = new Set();
+    // The automatic AI requests made on each step (2026-11-29): the one sent beside the fill, or after it,
+    // and at most ONE more, short, for questions that appeared later. The Manager's Ask AI is not counted.
+    const autoAiRounds = new Map();
+    const AUTO_AI_ROUNDS_PER_STEP = 2;
+    // The extra round's questions (their box ids), for the next fill only; null: every empty AI question.
+    let autoAskOnly = null;
+    // A form showing a password box (a sign-up joined to the application) gets no automatic AI request.
+    const passwordShown = () => inForm(tab.id, () => [...document.querySelectorAll('input[type="password"]')]
+      .some((box) => box.autocomplete !== 'one-time-code' && box.getClientRects().length > 0)).catch(() => true);
     // A "new only" pass (2026-11-29): boxes never met before and empty now, for questions that appeared
     // after a step's fill and for a step met again. At most 3 such passes per step for new questions.
     let newOnlyPass = false;
@@ -4962,9 +5022,19 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       stopFillRequested = false;
       const stoppedByManager = auto ? new Promise((resolve) => { review.onFillStop = () => resolve(STOPPED); }) : null;
       if (auto && (review.moveRequested || review.orphaned)) review.onMoveSignal();
+      // The AI beside the fill (2026-11-29, the Manager's choice): the step's first fill sends the questions
+      // only the AI answers right after reading the step, and fills them when it replies, instead of one
+      // request after the whole fill. The same cases as that request: the AI on, the step not asked yet,
+      // no password box on the form; never Fill again or a "new only" pass.
+      const aiParallel = auto && application.apiFlow === true && !filled && !aiNow && application.autoAi !== false
+        && !fillAgain && !newOnlyPass && !autoAskedSteps.has(step) && !(autoAiRounds.get(step) || 0) && !(await passwordShown());
+      const askOnly = aiNow ? autoAskOnly : null;
+      autoAskOnly = null;
       try {
         const filling = filled ? null : application.apiFlow ? interruptible(self.__qtsAutoApplyApi.fillPage(tab.id, application, keepAlive, step, {
           noAi: !aiNow,
+          ...(aiParallel ? { aiParallel: true } : {}),
+          ...(askOnly ? { askOnly } : {}),
           onlyEmpty: aiNow,
           quick: aiNow && quickAsk,
           // Only the Manager's own Fill again touches questions already reviewed.
@@ -4984,7 +5054,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         // The application moved (or its tab closed with a next step on the way) while QTS filled: it goes on there.
         if (auto && (review.moveRequested || review.orphaned) && !(await stoppedForGood())) filled = MOVED;
         else if (auto && stopFillRequested && !(await stoppedForGood())) filled = STOPPED;
-        else if (!(error instanceof ApplyStop) || error.pageType !== 'email_first_application') throw error;
+        // (An account or code page met while filling goes back to the finding too, 2026-11-29.)
+        else if (!(error instanceof ApplyStop) || !['email_first_application', 'authentication_required', 'registration_required', 'verification_required'].includes(error.pageType)) throw error;
         if (filled !== MOVED) {
           const decision = await navigateToApplication(step);
           if (decision) return await finishBeforeSubmit(decision);
@@ -5018,6 +5089,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         if (known) { step = known[0]; revisitStep = true; } else if (stepShapes.has(step)) step = Math.max(step, ...stepShapes.keys()) + 1;
         continue;
       }
+      // The AI was asked beside this fill (2026-11-29): the step's first automatic request.
+      if (filled.askedInParallel) autoAiRounds.set(step, (autoAiRounds.get(step) || 0) + 1);
       // (Another step's answer to a question with the same words is kept beside it, 2026-11-29: step 1's
       // "Phone" and a later step's reference "Phone" overwrote each other in the bid.)
       for (const [question, answer] of Object.entries(filled.used || {})) {
@@ -5053,8 +5126,18 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       if (checklist) checklist.addStep(step, filled, answersUsed, provisional);
       let buttons = await inForm(tab.id, () => globalThis.__qtsApplyForm.buttons());
       // Sites keep Submit disabled while an upload finishes; give it a moment before judging.
-      for (let waited = 0; waited < 15000 && !buttons?.submit && buttons?.submitDisabled; waited += 1000) {
-        await sleep(1000);
+      // (2026-11-29: only while the page shows an upload still busy, at most 15 s as before. A Submit that
+      // stays disabled because a required question is still empty is no upload: the review comes at once,
+      // with that question listed; was up to 15 s of waiting on every such step.)
+      for (let waited = 0; waited < 15000 && !buttons?.submit && buttons?.submitDisabled; waited += 500) {
+        const look = await inForm(tab.id, () => {
+          const api = globalThis.__qtsApplyForm;
+          let empty = 0;
+          try { empty = api.emptyRequired().length; } catch { /* Read as none. */ }
+          return { busy: Boolean(api.pageUploadBusy?.()), empty };
+        }).catch(() => null);
+        if (!look?.busy || look.empty) break;
+        await sleep(500);
         buttons = await inForm(tab.id, () => globalThis.__qtsApplyForm.buttons());
       }
       const final = filled.pageGone || Boolean(buttons?.submit) || !buttons?.next;
@@ -5070,8 +5153,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // Test mode (Claude's own checks): every step is filled and Next clicked; it stops before Submit.
       if (dryRun) {
         if (!final) {
-          await inForm(tab.id, () => globalThis.__qtsApplyForm.clickButton('next'));
-          await sleep(2500);
+          // (As soon as the page moves on, 2026-11-29: clickNextAndWait.)
+          await clickNextAndWait(tab.id);
           step += 1;
           if (step > APPLY_MAX_FORM_PAGES) throw new ApplyStop('Test mode: too many steps.', { skip: false, dryRun: true });
           continue;
@@ -5091,14 +5174,13 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // go on by themselves once a step is filled with nothing left for the Manager. Never its Submit.)
       if (auto && !final && !problems.length && !filled.stoppedByManager && !filled.waitingForKey
         && AUTO_NEXT_SITES.test(self.__qtsSiteSessions.hostOf((await getTab(tab.id))?.url || '') || '')) {
-        await inForm(tab.id, () => globalThis.__qtsApplyForm.clickButton('next'));
-        await interruptible(sleep(2500));
+        // (As soon as the page moves on, 2026-11-29: clickNextAndWait.)
+        await interruptible(clickNextAndWait(tab.id));
         step += 1;
         continue;
       }
       if (!auto && reviewBeforeSubmit() && !submitsItself() && !final && !problems.length) {
-        await inForm(tab.id, () => globalThis.__qtsApplyForm.clickButton('next'));
-        await interruptible(sleep(2500));
+        await interruptible(clickNextAndWait(tab.id));
         step += 1;
         continue;
       }
@@ -5106,8 +5188,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // Automatic Submit (Super Admin's option): no stops while nothing needs the Manager.
       if (submitsItself() && !problems.length) {
         if (!final) {
-          await inForm(tab.id, () => globalThis.__qtsApplyForm.clickButton('next'));
-          await sleep(2500);
+          await clickNextAndWait(tab.id);
           step += 1;
           continue;
         }
@@ -5127,16 +5208,21 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // AI APIs too (2026-11-29, the Manager's choice): Groq / Gemini are asked the same way, by themselves.
       // Never on a sign-in or create-account page (those never reach the fill), nor on a form that shows a
       // password box (a sign-up joined to the application): there the Manager presses Ask AI if wanted.
+      // (2026-11-29) At most AUTO_AI_ROUNDS_PER_STEP automatic requests per step. After the request sent
+      // beside the fill, this one is the short extra round: only the questions that were not asked yet
+      // (they appeared later), never again the ones the AI already had.
+      const autoRounds = autoAiRounds.get(step) || 0;
       if (auto && application.apiFlow === true && application.autoAi !== false && !aiNow
-        && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step)
+        && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step) && autoRounds < AUTO_AI_ROUNDS_PER_STEP
         // (Only when the fill left questions for the AI: not when the empty ones are the Manager's, a
         // diversity question without a profile answer, or a newsletter box.)
         && (filled.unresolved || []).some((entry) => /^not asked yet/.test(entry.reason || ''))
-        && !(await inForm(tab.id, () => [...document.querySelectorAll('input[type="password"]')]
-          .some((box) => box.autocomplete !== 'one-time-code' && box.getClientRects().length > 0)).catch(() => true))) {
+        && !(await passwordShown())) {
         autoAskedSteps.add(step);
+        autoAiRounds.set(step, autoRounds + 1);
         const forAi = filled.unresolved.filter((entry) => /^not asked yet/.test(entry.reason || ''));
-        diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length });
+        autoAskOnly = autoRounds > 0 ? forAi.map((entry) => entry.id).filter(Boolean) : null;
+        diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length, extra: autoRounds > 0 });
         checkBaselines.delete(step);
         askAi = true;
         continue;
@@ -5309,8 +5395,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       if (decision.action === 'continue' || decision.action === 'continue_manual') await recheckPage(tab.id, step);
       if (decision.action === 'continue') {
         noteTabClick(tab.id, 'start');
-        await inForm(tab.id, () => globalThis.__qtsApplyForm.clickButton('next'));
-        await interruptible(sleep(2500));
+        // (As soon as the page moves on, 2026-11-29: clickNextAndWait.)
+        await interruptible(clickNextAndWait(tab.id));
         step += 1;
         continue;
       }

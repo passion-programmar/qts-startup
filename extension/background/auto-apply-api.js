@@ -292,7 +292,31 @@ async function fillApiFormPage(tabId, application, keepAlive, step, options = {}
     return await fillApiFormPageBody(tabId, application, keepAlive, step, options, attempts);
   } finally {
     stepAttemptsByTab.delete(tabId);
+    // (2026-11-29) An AI request started beside the fill (startParallelAi) that is still under way when
+    // the fill ends early (a stop, a move, an error) is ended here: nobody would use its answers, and it
+    // must not write its notes into the next request's.
+    application.parallelAiAbort?.abort();
+    application.parallelAiAbort = null;
   }
+}
+
+/**
+ * A question's place on the page that survives the site drawing its box anew (2026-11-29): its words,
+ * its kind and which of the questions with those same words and kind it is, in page order. Used to
+ * find the box an AI answer was asked for when the site redrew the form while the AI was answering
+ * (Oracle rebuilds its form after an upload, and every box gets a new id).
+ */
+function questionSignatures(fields) {
+  const counts = new Map();
+  const out = new Map();
+  for (const field of fields) {
+    if (field.hidden) continue;
+    const base = `${choiceKey(field.label)}|${field.kind || ''}`;
+    const index = counts.get(base) || 0;
+    counts.set(base, index + 1);
+    out.set(field.id, `${base}|${index}`);
+  }
+  return out;
 }
 
 // ---- Choices from the job site's own public data (2026-11-25) ----
@@ -739,6 +763,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   const stepStarted = Date.now();
   const aiCallsBefore = application.aiCalls || 0;
   let canAskAgain = false;
+  // The AI request started beside the fill (startParallelAi, 2026-11-29), and whether one was sent.
+  let parallelAi = null;
+  let askedInParallel = false;
   let rechecked = false;
   let emptiedCount = 0;
   // Experience / Education corrections and additions, shown on the panel.
@@ -813,7 +840,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       ...corrections.map((entry) => `"${entry.label}": the AI wrote "${entry.said.slice(0, 60)}"; QTS used the profile's "${entry.used.slice(0, 60)}".`),
       ...entryNotes,
     ].filter(Boolean);
-    return { used, problems, canAskAgain, report, unresolved: left, provisional: [], ...(notes.length ? { notice: notes.join(' ') } : {}) };
+    // askedInParallel: this fill sent the AI its questions itself (the runner's automatic request after it
+    // then counts as the step's one extra round, for questions that appeared later).
+    return { used, problems, canAskAgain, report, unresolved: left, provisional: [], ...(askedInParallel ? { askedInParallel: true } : {}), ...(notes.length ? { notice: notes.join(' ') } : {}) };
   };
 
   // A question answered in this step that still shows its answer is never filled again (a page that
@@ -905,6 +934,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // (2026-11-29) The step was already found (navigation or the step watcher): a first step of 2 questions
   // is enough, and a wait that runs out never ends the application; the step is reported instead (a
   // read-only Review step, or a page with nothing to fill, used to stop the run after 25 s).
+  let nothingToFill = false;
   if (!quick) {
     const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved ? 1 : 2, pollMs: 300, steadyPolls: 2 }).then(() => true, (error) => {
       if (error instanceof ApplyStop && !/did not appear/i.test(String(error.message || ''))) throw error;
@@ -912,10 +942,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     });
     if (!waited) {
       const visible = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist().filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account).length).catch(() => 0);
-      if (!visible) {
-        problem('The page shows no questions QTS can fill. If you clicked the site’s Submit, click "Submitted"; otherwise check the page.', null, 'field', true);
-        return finish({ checks: false });
-      }
+      // (Decided after the page's kind is read below: an account or code page goes back to the finding.)
+      if (!visible) nothingToFill = true;
     }
   }
   // A new step (after the Manager's Next) is read only once it has finished drawing: still for 0.5 s and
@@ -927,8 +955,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   phase('wait');
   if (!quick) await inForm(tabId, () => globalThis.__qtsApplyForm.declineCookies()).catch(() => false);
   const page = quick ? null : await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
-  if (['authentication_required', 'registration_required', 'verification_required'].includes(page?.type)) {
-    problem('This page needs account or verification details. Enter passwords and one-time codes yourself, then use the site’s sign-in or continue control; QTS will go on at the next application page.', null, 'field', true);
+  // An account or code page met here (the step was read while the site was still drawing it, Workday's
+  // Create Account, 2026-11-29): handed back to the finding, which creates the account or signs in and
+  // reads emailed codes by itself, as on the way to the form. Never left as "nothing to fill".
+  if (['authentication_required', 'registration_required', 'verification_required', 'email_first_application'].includes(page?.type)) {
+    throw new ApplyStop('An account or code page: QTS goes on to the form from here.', { skip: false, keepTab: true, pageType: page.type });
+  }
+  if (nothingToFill) {
+    problem('The page shows no questions QTS can fill. If you clicked the site’s Submit, click "Submitted"; otherwise check the page.', null, 'field', true);
     return finish({ checks: false });
   }
   const gate = quick ? null : await inForm(tabId, () => globalThis.__qtsApplyForm.pageGate()).catch(() => null);
@@ -995,6 +1029,87 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     return finish({ checks: false });
   }
   for (const key of cleaned.keys || []) application.cleanedBoxes.add(key);
+
+  // ---- The AI beside the fill (2026-11-29, the Manager's choice) ----
+  // The step's questions only the AI can answer are sent at once, right after the step is read, and the
+  // AI answers while QTS attaches the documents, waits for the site and fills what the profile and the
+  // rules answer. Only the request runs beside it: every click and key press in the tab stays one after
+  // another. Lists whose choices show only when opened are not opened for it (that would click in the
+  // tab during the upload): they go as "choicesUnknown", and the AI gives the likely wordings. Never
+  // sent: what the profile states (a personal fact), a box holding a value, links other than LinkedIn or
+  // GitHub, and nothing at all when nothing needs the AI. Its answers, when it replies, are checked as
+  // every answer is and filled only into boxes still empty (what the Manager typed meanwhile stays).
+  // options.aiParallel: the runner's say (the fill on arrival, the AI on, no password box on the form).
+  const startParallelAi = async (read) => {
+    if (!options.aiParallel || quick || options.onlyEmpty || options.newOnly || options.again || parallelAi) return;
+    // Boxes met on an earlier pass are the Manager's (as "reviewed" below).
+    const met = new Set((cleaned.boxKeys || []).filter(([, key]) => metBefore.has(key)).map(([id]) => id));
+    const open = read.filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account && !field.managerChanged
+      && !field.trackingValue && !field.cardForm && !field.otherLink && field.kind !== 'file' && !met.has(field.id))
+      .map((field) => ({ ...field, managerEditBaseline }));
+    if (!open.length) return;
+    const empty = await onlyEmptyFields(tabId, open, new Set());
+    if (!empty.length) return;
+    // Choices the page already holds (React Select's own data): nothing is opened.
+    await reactListOptions(tabId, empty).catch(() => 0);
+    const plan = helpers.planApiFields(empty, application.candidate, application.savedAnswers, answerContext(application));
+    const named = (field) => HAS_WORDS.test(field.label || '');
+    const entries = plan.ai.filter((entry) => !entry.check && !entry.field.otherLink && !(named(entry.field) && application.aiRefused?.get(entry.field.label)));
+    // As before, the automatic request comes only for a question nothing else answers ("not asked yet");
+    // one whose own answer failed the answer check goes with it.
+    if (!entries.some((entry) => !entry.typeProblem)) return;
+    const fields = entries.map((entry) => entry.field);
+    const signatures = questionSignatures(read);
+    const abort = new AbortController();
+    const before = application.aiAbortSignal;
+    const signal = before && typeof AbortSignal.any === 'function' ? AbortSignal.any([before, abort.signal]) : abort.signal;
+    application.parallelAiAbort = abort;
+    application.aiAbortSignal = signal;
+    // ChatGPT: its tab is not brought to the front for this request (the job's tab keeps working).
+    application.aiInBackground = true;
+    application.aiReview = [];
+    application.aiUnanswered = [];
+    application.onAi?.({ state: 'asking', provider: 'AI', focused: false });
+    diag('ai-parallel', { step, questions: fields.length });
+    const started = Date.now();
+    const promise = (async () => {
+      let ok = false;
+      try {
+        const replied = await askAiForAnswers(application, fields, keepAlive);
+        const notes = (application.aiReview || []).splice(0);
+        const unanswered = (application.aiUnanswered || []).splice(0);
+        ok = !aiSaidNothing(replied, notes);
+        return { replied: replied || {}, reviewed: notes, unanswered };
+      } catch (error) {
+        return { error };
+      } finally {
+        timings.ai += Date.now() - started;
+        application.aiInBackground = false;
+        if (application.aiAbortSignal === signal) application.aiAbortSignal = before;
+        if (application.parallelAiAbort === abort) application.parallelAiAbort = null;
+        application.onAi?.({ state: 'done', provider: 'AI', focused: false, ok });
+      }
+    })();
+    parallelAi = {
+      promise,
+      ids: new Set(fields.map((field) => field.id)),
+      bySignature: new Map(fields.map((field) => [signatures.get(field.id), field.id]).filter(([key]) => key)),
+      consumed: false,
+    };
+    askedInParallel = true;
+  };
+  // The step's first read: the AI request (when any) starts from it, and the uploads below use it too.
+  let startRead = null;
+  if (options.aiParallel && !quick && !options.onlyEmpty && !options.newOnly && !options.again) {
+    startRead = (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => null)) || null;
+    if (startRead) {
+      await startParallelAi(startRead).catch((error) => {
+        if (error instanceof ApplyStop) throw error;
+        diag('ai-parallel-failed', { error: String(error?.message || error).slice(0, 160) });
+      });
+    }
+  }
+
   // Attach this job's documents before replacing ordinary answers.
   let uploadedFirst = false;
   // (A "new only" pass, for questions that appeared later or a step met again, touches no upload.)
@@ -1002,7 +1117,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Look again after an attachment in case the site reveals another upload box.
     for (let pass = 0; pass < 3; pass += 1) {
       await throwIfStopped();
-      const shown = (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => [])) || [];
+      // (The first look is the step's first read when there is one, 2026-11-29: not read twice.)
+      const shown = (pass === 0 && startRead) || (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => [])) || [];
       const files = shown.filter((field) => field.kind === 'file' && !field.hidden && !field.disabled && !field.cardForm).map(field => ({ ...field, managerEditBaseline }));
       if (!files.length) break;
       const filePlan = helpers.planApiFields(files, application.candidate, application.savedAnswers, answerContext(application));
@@ -1210,6 +1326,18 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const answers = {};
     const asked = new Map();
     const toAsk = [];
+    // The questions of this round the AI beside the fill was asked about, with the box id it was asked
+    // for: the same box, or the box the site drew anew for that question (same words, kind and place
+    // among same-worded questions) when the old one is gone.
+    const pendingAi = [];
+    const roundSignatures = parallelAi && !parallelAi.consumed ? questionSignatures(fields) : null;
+    const roundIds = roundSignatures ? new Set(fields.map((field) => field.id)) : null;
+    const sentIdOf = (field) => {
+      if (!roundSignatures) return null;
+      if (parallelAi.ids.has(field.id)) return field.id;
+      const sentId = parallelAi.bySignature.get(roundSignatures.get(field.id));
+      return sentId && !roundIds.has(sentId) ? sentId : null;
+    };
     const verify = (entry, answer) => {
       const verdict = helpers.verifyApiAnswer(entry, answer, { evidence: application.factSources?.evidence || '', instructions: application.answerPrompt?.template || '' });
       const { field } = entry;
@@ -1247,8 +1375,23 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (field.required) problem(`Review "${field.label}": the AI's answer was not filled because ${refused}.`, field);
         continue;
       }
+      // Already sent to the AI beside the fill (startParallelAi, 2026-11-29): its answer is filled once it
+      // replies (below), never asked twice. (Not when the profile states it after all: that wins.)
+      const sentId = entry.check ? null : sentIdOf(field);
+      if (sentId) {
+        pendingAi.push({ entry, sentId });
+        continue;
+      }
+      // The short extra round after the request beside the fill (options.askOnly, 2026-11-29): only the
+      // questions not asked yet; one the AI already had stays as that request left it.
+      if (options.askOnly && !options.askOnly.includes(field.id)) {
+        if (entry.check) answers[field.id] = { ...entry.check };
+        else leave(field, 'the AI was already asked about it: click Ask AI again, or fill it yourself');
+        continue;
+      }
       toAsk.push(entry);
     }
+    if (parallelAi) parallelAi.consumed = true;
     // Ask AI (and ChatGPT's own send right after a fill) sends the plan's AI questions that are still
     // empty, required and optional (2026-11-29: was every empty box on the page, whose replies were then
     // thrown away for all but these). Never sent: diversity questions (profile only), newsletter /
@@ -1343,7 +1486,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // about to go in (the profile's, a rule's, a saved answer, a site's form of it, the AI's) is what its
     // question asks: an amount has a figure, a city is no country, a link is a link, a yes/no question gets
     // yes or no. One that is not stays out of its box, which is listed for the Manager with why.
-    for (const field of fresh) {
+    // (A function since 2026-11-29: the answers of the AI beside the fill are checked when they come.)
+    const checkGiven = (list) => { for (const field of list) {
       const given = answers[field.id] || fromCode.get(field.id);
       const wrong = given && !given.file ? helpers.answerProblem?.(field, given.value, { candidate: application.candidate }) : '';
       if (!wrong) continue;
@@ -1351,7 +1495,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       fromCode.delete(field.id);
       leave(field, wrong);
       problem(`Needs you: "${field.label}" was left empty, ${wrong}.`, field);
-    }
+    } };
+    checkGiven(fresh);
     const record = (field, answer) => {
       used[usedKey(used, field)] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
       application.stuckBoxes.delete(field.id);
@@ -1520,21 +1665,66 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         }
       }
     };
-    for (const field of fresh) {
-      await throwIfStopped();
-      const given = answers[field.id] || fromCode.get(field.id);
-      // (A site's value replaced in Ask AI's empty-only pass goes one by one: the batch skips boxes holding a value.)
-      if (given && (fillsAtOnce(field) || reactBatchable(field)) && !(field.replacesSite && options.onlyEmpty)) {
-        const { alternatives = [], ...first } = forField(field, given);
-        if (!alternatives.length) {
-          (fillsAtOnce(field) ? batch : reactBatch).push({ field, chosen: first });
-          continue;
+    const fillInOrder = async (list) => {
+      for (const field of list) {
+        await throwIfStopped();
+        const given = answers[field.id] || fromCode.get(field.id);
+        // (A site's value replaced in Ask AI's empty-only pass goes one by one: the batch skips boxes holding a value.)
+        if (given && (fillsAtOnce(field) || reactBatchable(field)) && !(field.replacesSite && options.onlyEmpty)) {
+          const { alternatives = [], ...first } = forField(field, given);
+          if (!alternatives.length) {
+            (fillsAtOnce(field) ? batch : reactBatch).push({ field, chosen: first });
+            continue;
+          }
         }
+        await fillBatch();
+        await fillSingly(field);
       }
       await fillBatch();
-      await fillSingly(field);
+    };
+    // The questions the AI beside the fill answers wait for it (2026-11-29): everything else first.
+    const waitingForAi = new Set(pendingAi.map(({ entry }) => entry.field.id));
+    await fillInOrder(waitingForAi.size ? fresh.filter((field) => !waitingForAi.has(field.id)) : fresh);
+    if (pendingAi.length) {
+      // Its reply (usually in by now), with the same checks as an answer asked after the fill: the
+      // AI's own check (verify), the answer check, and only into boxes still empty now (the Manager may
+      // have answered one meanwhile; what holds a value stays).
+      await say('Waiting for the AI’s answers…');
+      const reply = await parallelAi.promise;
+      if (reply.error instanceof ApplyStop) throw reply.error;
+      await throwIfStopped();
+      const failure = reply.error ? (reply.error instanceof Error ? reply.error.message : 'the AI did not answer')
+        : aiSaidNothing(reply.replied, reply.reviewed) ? 'its reply held no usable answers' : null;
+      if (failure) {
+        // Nothing of it is filled: its questions stay empty for "Ask AI again" or the Manager.
+        canAskAgain = true;
+        problem(`The AI did not answer (${failure}), so its questions were left empty. Click Ask AI again, or fill them yourself.`, null, 'field', true);
+        for (const { entry } of pendingAi) leave(entry.field, failure);
+      } else {
+        const toFill = [];
+        for (const { entry, sentId } of pendingAi) {
+          const { field } = entry;
+          const given = reply.replied[sentId];
+          if (given) {
+            const kept = verify(entry, given);
+            if (kept) {
+              answers[field.id] = kept;
+              toFill.push(fresh.find((item) => item.id === field.id) || field);
+            }
+            continue;
+          }
+          const note = reply.reviewed.find((item) => item.id === sentId)?.reason || reply.unanswered.find((item) => item.id === sentId)?.reason || 'nothing given supports an answer';
+          leave(field, note);
+          if (reply.unanswered.some((item) => item.id === sentId && item.typeProblem)) problem(`Needs you: "${field.label}" was left empty, the AI's answer did not fit (${note}).`, field);
+          else if (entry.typeProblem) problem(`Needs you: "${field.label}" was left empty: ${entry.typeProblem}, and the AI gave no other answer.`, field);
+          else if (field.required) problem(`Fill by hand: "${field.label}" — the AI gave no answer (${note}).`, field);
+        }
+        checkGiven(toFill);
+        const stillEmpty = await onlyEmptyFields(tabId, toFill.filter((field) => answers[field.id]), seen);
+        if (stillEmpty.length) await say('Filling the AI’s answers…');
+        await fillInOrder(stillEmpty);
+      }
     }
-    await fillBatch();
     if (later.length) await settle(800, 5000);
     for (const { field, given, chosen, error } of later) {
       await throwIfStopped();
@@ -1556,9 +1746,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // with no error left on it after a short wait is done.
       // Oracle checks a list box when the cursor leaves it: the cursor is taken out first.
       await inForm(tabId, () => { const active = document.activeElement; if (active && active !== document.body) active.blur?.(); }).catch(() => null);
-      await sleep(1500);
-      const heldNow = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxValue?.(id), [field.id]).catch(() => '');
-      const stillMarked = await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldError?.(id), [field.id]).catch(() => null);
+      // (2026-11-29: was a fixed 1.5 s) Looked at every 0.25 s: done as soon as the box holds the answer
+      // and its red mark is gone, at most 1.5 s as before.
+      let heldNow = '';
+      let stillMarked = null;
+      for (let waited = 0; waited < 1500; waited += 250) {
+        await sleep(250);
+        const look = await inForm(tabId, (id) => ({ held: globalThis.__qtsApplyForm.boxValue?.(id), marked: globalThis.__qtsApplyForm.fieldError?.(id) }), [field.id]).catch(() => null);
+        heldNow = look?.held || '';
+        stillMarked = look?.marked ?? null;
+        if (holdsAnswer(heldNow) && !stillMarked) break;
+      }
       if (holdsAnswer(heldNow) && !stillMarked) { record(field, chosen); continue; }
       problem(`Fill by hand: "${field.label}" — the site did not take "${wanted}" (${again.outcome.error || error}).`, field);
     }

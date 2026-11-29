@@ -72,6 +72,13 @@
     if (/(^|\.)(myworkdayjobs\.com|myworkdaysite\.com)$/i.test(host) && /\/job\//i.test(path) && !/\/apply(\/|$)/i.test(path)) {
       return { ...direct('account', `${url.origin}${path}/apply/applyManually${url.search}`), workday: true };
     }
+    // A Workday link that is already its apply page (…/apply/applyManually, as some boards save it): the
+    // form is tried there, and the job posting (the link without /apply…) is the fallback when that page
+    // shows nothing (2026-11-29: FICO's applyManually page stayed empty and the run waited for ever).
+    if (/(^|\.)(myworkdayjobs\.com|myworkdaysite\.com)$/i.test(host) && /\/job\/.+\/apply(\/|$)/i.test(path)) {
+      const posting = `${url.origin}${path.replace(/\/apply(\/.*)?$/i, '')}`;
+      return { site: 'account', formUrl: url.href, jobUrl: posting, findStart: true, direct: true, workday: true };
+    }
     // Oracle's candidate sites also run under company domains (explore-jobs.ciklum.com). These
     // pages use the same Apply-first, account-action fallback as other job pages.
     if (ACCOUNT_SITES.test(host) || /\/hcmUI\/CandidateExperience\/|\/sites\/[^/]+\/job\/\d+/i.test(path)) {
