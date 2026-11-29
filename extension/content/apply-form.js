@@ -3631,8 +3631,11 @@
     const values = new Map(currentAnswers(scanned).map((entry) => [entry.id, entry.value]));
     // Hidden boxes too: a site hides its file inputs and a list's input once a choice is made; only
     // shown ones count as new questions (shown).
-    const fields = scanned.filter((field) => !field.disabled || field.kind === 'file').map((field) => {
+    // (With each question's section heading and the Manager's mark, 2026-11-29: the step record finds a
+    // redrawn box again by its signature, and a box the Manager changed is theirs.)
+    const fields = withSectionHeadings(scanned.filter((field) => !field.disabled || field.kind === 'file')).map((field) => {
       const answered = field.kind === 'file' ? uploadAccepted(field.id) : !isUnanswered(field);
+      const element = findField(field.id);
       // A list drawn by the page (React Select) shows its choice next to its input, not in it.
       // (No answer shows no value, 2026-11-29: never its placeholder, "Select One".)
       const value = !answered && field.kind !== 'file' ? ''
@@ -3647,6 +3650,8 @@
         answered,
         value: String(Array.isArray(value) ? value.join(', ') : value ?? ''),
         issue: fieldIssue(field.id),
+        ...(field.sectionHeading ? { sectionHeading: field.sectionHeading } : {}),
+        ...(element && managerChanged(element, field) ? { managerChanged: true } : {}),
       };
     });
     // File names the page shows as attached (a site that removes its file box after an upload).
@@ -3762,7 +3767,27 @@
     return /\p{L}{2}/u.test(question) ? question : '';
   }
   // "* indicates a required field" is a note, not a question.
-  const REQUIRED_NOTE = /indicates? (a )?required|required fields?|fields? (marked|with)|are (required|mandatory)|mandatory fields?/i;
+  // (And in other languages, 2026-11-29: "* Pflichtfelder", "Champs obligatoires", "Câmpurile marcate cu *
+  // sunt obligatorii". Only the plural, or a lone "* Pflichtfeld" line: "Geburtsdatum (Pflichtfeld)" is a
+  // question with its mark.)
+  const REQUIRED_NOTE = new RegExp([
+    String.raw`indicates? (a )?required|required fields?|fields? (marked|with)|are (required|mandatory)|mandatory fields?`,
+    String.raw`pflichtfelder|champs obligatoires|campos obligatorios|campi obbligatori|c[âa]mpuri(le)? obligatorii|pola (wymagane|obowi[ąa]zkowe)|verplichte velden|marcate cu \*|mit \* (gekennzeichnet|markiert)|(gekennzeichnete|markierte) felder`,
+    String.raw`^\s*[*✱]\s*[=:-]?\s*(pflichtfeld|champ obligatoire|campo obligatorio|campo obbligatorio|c[âa]mp obligatoriu|pole wymagane|verplicht( veld)?)\s*[.!]?\s*$`,
+  ].join('|'), 'i');
+  // The page's own non-questions around a form (2026-11-29, the safety net): FAQ, help-centre and blog
+  // parts, and a folded <summary> line.
+  const NOT_QUESTION_AREA = '[class*="faq" i], [id*="faq" i], [class*="help-center" i], [class*="helpcenter" i], [class*="blog" i], summary';
+  // Buttons that are a page's actions, never a question's choices.
+  const NOT_CHOICE = /^(next|continue|back|previous|submit|apply|save|cancel|close|ok|done|sign ?in|log ?in|register|create( an)? account|upload|attach|browse|add( another| more)?|remove|delete|edit|search|show (more|less)|read more|learn more|more|less)\b/i;
+  /** The page's own choice buttons in a question's block ("Yes" / "No" drawn as buttons), 2026-11-29. */
+  function choiceButtons(block) {
+    return deepQuery(block, 'button, [role="button"], [role="option"]').filter((node) => {
+      if (!isShown(node) || insideQtsUi(node) || node.closest('a') || node.matches('[type="submit"]')) return false;
+      const words = cleanText(textOf(node) || node.getAttribute('aria-label') || '');
+      return Boolean(words) && words.length <= 40 && hasWords(words) && !NOT_CHOICE.test(words);
+    });
+  }
   // (Also sliders, number spinners and role="button" dropdowns, 2026-11-29: a question answered with one
   // had no block, so the audit never saw it.)
   const INTERACTIVE = 'input:not([type="hidden"]), textarea, select, button, [role="radio"], [role="checkbox"], '
@@ -3945,7 +3970,9 @@
       // (A real <label> inside a role="button" box is still a question: Vuetify draws its select so.)
       if (heading.closest('button, a, select, option, [role="option"], [role="listbox"], [role="menu"], [role="menuitem"], [role="tab"]')
         || (!['LABEL', 'LEGEND'].includes(heading.tagName) && heading.closest('[role="button"]'))
-        || closestAcross(heading, PAGE_PARTS) || cookieBanner(heading)) continue;
+        || closestAcross(heading, PAGE_PARTS) || cookieBanner(heading)
+        // (Nor the page's FAQ, help-centre or blog parts, 2026-11-29.)
+        || closestAcross(heading, NOT_QUESTION_AREA)) continue;
       const block = questionBlock(heading);
       if (!block || blocks.has(block)) continue;
       blocks.add(block);
@@ -3984,7 +4011,17 @@
         }
         const askable = controls.filter((control) => !control.disabled && control.getAttribute('aria-disabled') !== 'true');
         // An optional text is a question only when its block holds a control a person answers with.
-        if (!required && !askable.length) continue;
+        // (Or, 2026-11-29, the safety net: a text asking "…?" answered with the page's own choice buttons,
+        // "Yes" / "No" drawn as plain buttons. Never a page's heading: "Why join us?" over its buttons.)
+        const choices = !askable.length && /\?\s*$/.test(question) && !/^H[1-3]$/.test(heading.tagName) && heading.getAttribute('role') !== 'heading' ? choiceButtons(block) : [];
+        const asksWithButtons = choices.length >= 2;
+        if (!required && !askable.length && !asksWithButtons) continue;
+        // One of those buttons shown as chosen: answered (the Manager pressed it).
+        if (!error && choices.some((node) => ['aria-pressed', 'aria-selected', 'aria-checked'].some((name) => node.getAttribute(name) === 'true')
+          || /(^|[\s_-])(selected|active|checked|chosen)($|[\s_-])/i.test(typeof node.className === 'string' ? node.className : ''))) {
+          answered.push(entry);
+          continue;
+        }
         // Entries a section lists may sit next to its heading's box: the section counts when it holds
         // no other question.
         const section = block.parentElement;
@@ -5667,12 +5704,35 @@
     return [...seen];
   }
 
+  // The section heading above each question (2026-11-29, the step record): part of the question's
+  // signature, so two "Phone" questions under "Contact" and "References" never merge, and a box the site
+  // drew anew is found again by its place. One list of headings per read, not one page look per box.
+  const RECORD_SECTION_HEADINGS = 'h1, h2, h3, h4, [role="heading"], [class*="section-header" i], [class*="section-title" i]';
+  function withSectionHeadings(fields, elements = null) {
+    const headings = [...document.querySelectorAll(RECORD_SECTION_HEADINGS)]
+      .filter((node) => !insideQtsUi(node) && isShown(node) && textOf(node) && textOf(node).length <= 80);
+    if (!headings.length) return fields;
+    return fields.map((field) => {
+      let anchor = elements?.get(field.id) || findField(field.id);
+      if (!anchor) return field;
+      while (anchor.getRootNode() !== document && anchor.getRootNode().host) anchor = anchor.getRootNode().host;
+      let found = '';
+      // (In page order: the last heading before the box, its own words left out.)
+      for (const heading of headings) {
+        if (heading.contains(anchor)) continue;
+        if (!(heading.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+        found = textOf(heading);
+      }
+      return found ? { ...field, sectionHeading: cleanText(found).slice(0, 80) } : field;
+    });
+  }
+
   // fullNotes: Auto Apply with APIs reads a question's whole help text; every other flow keeps its limit.
   function scanForAssist({ fullNotes = false } = {}) {
     const fields = scanForm();
     const elements = new Map(allElements().filter((element) => element.hasAttribute(FIELD_ATTRIBUTE))
       .map((element) => [element.getAttribute(FIELD_ATTRIBUTE), element]));
-    return fields.map((field) => {
+    return withSectionHeadings(fields, elements).map((field) => {
       const element = elements.get(field.id);
       if (!element) return field;
       // Only visible inline policy text can be compared. Linked terms need fresh review:
@@ -6427,6 +6487,8 @@
     pageGate,
     auditForm,
     stepShape,
+    // The step's own name (its progress bar), for the step record (2026-11-29).
+    stepNameNow,
     stepReady,
     pageLoading,
     stepGlance,

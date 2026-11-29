@@ -1875,8 +1875,10 @@
     const attached = uploads.filter((item) => item.category === 'verified').length;
     const requiredOpen = open.filter((item) => item.required && ['needs_input', 'failed'].includes(item.category)).length;
     const barriers = items.filter((item) => item.category === 'blocked').map((item) => item.label);
+    // Questions found: the step records' count, box by box (2026-11-29), at least what the list shows.
+    const found = Math.max(questions.length, Number(state.checklist.record?.found) || 0);
     box.append(element('div', 'row', [
-      `${questions.length} question${questions.length === 1 ? '' : 's'} found`,
+      `${found} question${found === 1 ? '' : 's'} found`,
       `${requiredOpen} required unresolved`,
       `${open.filter((item) => item.category === 'provisional').length} provisional`,
       `${open.filter((item) => item.category === 'unknown').length} not verified`,

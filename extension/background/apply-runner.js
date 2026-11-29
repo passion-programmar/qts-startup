@@ -4114,6 +4114,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     application.stuckBoxes = new Map(resume?.stuckBoxes || []);
     // Files QTS attached in this application: never taken off again when a page is emptied.
     application.uploadedFileNames = new Set(resume?.uploadedFileNames || []);
+    // The step records (2026-11-29, auto-apply-checklist.js): every question of every step, box by box.
+    application.stepRecords = self.__qtsStepRecords ? self.__qtsStepRecords.restore(resume?.stepRecords) : new Map();
   }
   const dryRun = !auto && (await chrome.storage.local.get(APPLY_DRY_RUN_KEY))[APPLY_DRY_RUN_KEY] === true;
   // Auto Apply reviews once, before Submit, and never submits itself.
@@ -4123,6 +4125,10 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // with the same words); one without a box by its words.
   const unresolvedKey = (entry) => entry.id || `label:${entry.label}`;
   const unresolved = new Map((resume?.unresolved || []).map((entry) => [unresolvedKey(entry), entry]));
+  // Auto Apply with APIs (2026-11-29): what is left is read from the step records, box by box (the map
+  // above stays for the other flows).
+  const unresolvedList = () => (application.apiFlow && application.stepRecords instanceof Map && self.__qtsStepRecords
+    ? self.__qtsStepRecords.unresolved(application.stepRecords.values()) : [...unresolved.values()]);
   // Auto Apply: provisional AI answers by question ({ id, label, value, reason, step, accepted }).
   const provisional = new Map();
   // Auto Apply: every question met on every step and where it stands (auto-apply-checklist.js).
@@ -4130,13 +4136,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // What a restarted worker needs to go on: kept by the Auto Apply controller at every step's end.
   const memory = () => ({
     checkBaselines: [...checkBaselines], savedChanges,
-    tabId: tab?.id ?? null, used: answersUsed, cache: [...application.answerCache], unresolved: [...unresolved.values()],
+    tabId: tab?.id ?? null, used: answersUsed, cache: [...application.answerCache], unresolved: unresolvedList(),
     closedAnswers: activeReviews.get(application.attemptId)?.closedAnswers || resume?.closedAnswers || [],
     refused: [...(application.aiRefused || [])], aiCalls: application.aiCalls || 0, provisional: [...provisional.values()],
     ...(checklist ? { checklist: checklist.save(), stepShapes: [...stepShapes] } : {}),
     ...(application.apiFlow ? {
       apiFlow: true, verifiedSites: [...application.verifiedSites], cleanedBoxes: [...application.cleanedBoxes],
       stuckBoxes: [...application.stuckBoxes], uploadedFileNames: [...(application.uploadedFileNames || [])], candidateId: application.candidate?.candidateId ?? null,
+      // (The step records, 2026-11-29: a restart keeps every step's questions and where each stands.)
+      ...(self.__qtsStepRecords ? { stepRecords: self.__qtsStepRecords.save(application.stepRecords) } : {}),
     } : {}),
   });
   // Auto Apply: the step's checklist checked on the page as it is now (read only).
@@ -4145,7 +4153,11 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply with APIs: this page checked against this candidate; what fails holds the site's Submit.
     if (application.apiFlow) checklist.setHolds(stepNow, await self.__qtsAutoApplyApi.candidateHolds(tabId, application));
     const look = await inForm(tabId, () => globalThis.__qtsApplyForm.auditForm()).catch(() => null);
-    checklist.recheck(stepNow, look, provisional);
+    // The step record first (2026-11-29): questions that appeared are added, boxes the site emptied are
+    // empty again, the Manager's changes are theirs; the checklist then follows each record entry's box.
+    const record = application.stepRecords instanceof Map ? application.stepRecords.get(stepNow) : null;
+    if (record && look) self.__qtsStepRecords?.syncLook(record, look);
+    checklist.recheck(stepNow, look, provisional, record);
   };
   const captureInterruptedAnswers = async () => {
     if (!auto || tab?.id == null || tabClosed) return;
@@ -4162,7 +4174,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       answersUsed[key] = answer;
       application.answerCache.set(key, answer);
     }
-    checklist?.recheck(currentStep, look, provisional);
+    checklist?.recheck(currentStep, look, provisional, application.stepRecords instanceof Map ? application.stepRecords.get(currentStep) : null);
   };
   // Auto Apply: each step's shape (address and questions), to know the Manager's Next or Back.
   const stepShapes = new Map(resume?.stepShapes || []);
@@ -4390,7 +4402,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       valueFrom: answer.fact === 'answer' ? 'reusable answer' : 'profile',
     })),
     // Auto Apply: the questions nothing QTS knows for sure answered, for the Manager.
-    unresolved: [...unresolved.values()],
+    unresolved: unresolvedList(),
     // Auto Apply: AI answers to accept or edit before the site's Submit.
     provisional: [...provisional.values()],
     auto,
@@ -4849,7 +4861,11 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   try {
     // Resumed after a restart: the form is already open in its tab, at its step.
     const resumedTab = resume?.tabId != null ? await chrome.tabs.get(resume.tabId).catch(() => null) : null;
-    if (resume && !resumedTab) stepShapes.clear();
+    if (resume && !resumedTab) {
+      stepShapes.clear();
+      // (The form opens anew: its boxes are new, so the step records start again too, 2026-11-29.)
+      application.stepRecords?.clear?.();
+    }
     // Auto Apply with APIs: a form opened anew has none of this on it. The answers are kept and reused.
     if (application.apiFlow && resume && !resumedTab) {
       application.cleanedBoxes.clear();
@@ -5168,7 +5184,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // Review before Submit only (Super Admin's per-Manager mode): the steps before the last go on by
       // themselves while nothing needs the Manager; the last step waits for one review of everything.
       // (Auto Apply waits for the Manager on every step: its own Next.)
-      await onProgress({ step, phase: final ? 'final' : problems.length || auto ? 'needs_you' : 'next', problems: problems.length, unresolved: unresolved.size, aiCalls: application.aiCalls || 0, aiTimings: application.aiTimings || [], memory: memory() });
+      await onProgress({ step, phase: final ? 'final' : problems.length || auto ? 'needs_you' : 'next', problems: problems.length, unresolved: unresolvedList().length, aiCalls: application.aiCalls || 0, aiTimings: application.aiTimings || [], memory: memory() });
       // (Auto Apply never clicks Next: every step waits for the Manager's own click, below. Except on
       // the sites the Manager named, 2026-11-22: Dropbox's application, whose steps ("Save & Continue")
       // go on by themselves once a step is filled with nothing left for the Manager. Never its Submit.)
@@ -5212,15 +5228,20 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // beside the fill, this one is the short extra round: only the questions that were not asked yet
       // (they appeared later), never again the ones the AI already had.
       const autoRounds = autoAiRounds.get(step) || 0;
+      // The questions left for the AI, from the step record (2026-11-29): the boxes this fill met that are
+      // still empty and were left as "not asked yet", by their box as it is now (a redrawn box's new id).
+      const forAiNow = Array.isArray(filled.recordEntries) && self.__qtsStepRecords
+        ? self.__qtsStepRecords.aiQuestions({ questions: filled.recordEntries })
+        : (filled.unresolved || []).filter((entry) => /^not asked yet/.test(entry.reason || ''));
       if (auto && application.apiFlow === true && application.autoAi !== false && !aiNow
         && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step) && autoRounds < AUTO_AI_ROUNDS_PER_STEP
         // (Only when the fill left questions for the AI: not when the empty ones are the Manager's, a
         // diversity question without a profile answer, or a newsletter box.)
-        && (filled.unresolved || []).some((entry) => /^not asked yet/.test(entry.reason || ''))
+        && forAiNow.length
         && !(await passwordShown())) {
         autoAskedSteps.add(step);
         autoAiRounds.set(step, autoRounds + 1);
-        const forAi = filled.unresolved.filter((entry) => /^not asked yet/.test(entry.reason || ''));
+        const forAi = forAiNow;
         autoAskOnly = autoRounds > 0 ? forAi.map((entry) => entry.id).filter(Boolean) : null;
         diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length, extra: autoRounds > 0 });
         checkBaselines.delete(step);
@@ -5247,7 +5268,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       let decision;
       try {
       for (;;) {
-        const listed = checklist?.summary(step);
+        // (With the step records' own counts, 2026-11-29.)
+        const listed = checklist?.summary(step, application.stepRecords instanceof Map ? application.stepRecords : null);
         const needing = listed ? listed.needsYou : problems.length;
         const required = auto ? await requiredRows(tab.id) : [];
         decision = await askManager(
@@ -5277,7 +5299,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         // Auto Apply: the Manager clicked the site's Next: the step as it was at that moment (read by
         // the panel before the page changed) is what the checklist keeps for it.
         if (auto && decision.action === 'step_leaving') {
-          if (decision.look) checklist?.recheck(step, decision.look, provisional);
+          if (decision.look) checklist?.recheck(step, decision.look, provisional, application.stepRecords instanceof Map ? application.stepRecords.get(step) : null);
           await onProgress({ step, phase: final ? 'final' : 'needs_you', quiet: true, memory: memory() });
           continue;
         }

@@ -258,7 +258,8 @@ async function siteValuesToReplace(tabId, application, fields) {
   if (!fields.length || typeof helpers.siteValuesToReplace !== 'function') return new Set();
   const shown = await inForm(tabId, (list) => {
     const api = globalThis.__qtsApplyForm;
-    const values = new Map(api.currentAnswers().map((entry) => [entry.id, entry.value]));
+    // (Only these boxes, 2026-11-29: no whole-page read in the middle of a step.)
+    const values = new Map(api.currentAnswers(list).map((entry) => [entry.id, entry.value]));
     return list.map((field) => {
       // A list drawn by the page (React Select) shows its choice next to its input, not in it.
       const raw = ['combobox', 'menu'].includes(field.kind) ? String(api.shownValue(field.id) || '').replace(/[×✕]/g, '').trim() || values.get(field.id) : values.get(field.id);
@@ -306,17 +307,11 @@ async function fillApiFormPage(tabId, application, keepAlive, step, options = {}
  * find the box an AI answer was asked for when the site redrew the form while the AI was answering
  * (Oracle rebuilds its form after an upload, and every box gets a new id).
  */
+// (The step record's signatures since 2026-11-29, auto-apply-checklist.js: with the question's section
+// heading too, so same-worded questions in two sections never match; loose: without it, for a page whose
+// headings changed.) Map id → { signature, loose }.
 function questionSignatures(fields) {
-  const counts = new Map();
-  const out = new Map();
-  for (const field of fields) {
-    if (field.hidden) continue;
-    const base = `${choiceKey(field.label)}|${field.kind || ''}`;
-    const index = counts.get(base) || 0;
-    counts.set(base, index + 1);
-    out.set(field.id, `${base}|${index}`);
-  }
-  return out;
+  return self.__qtsStepRecords.signatures(fields);
 }
 
 // ---- Choices from the job site's own public data (2026-11-25) ----
@@ -775,15 +770,47 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // (One per question and message, 2026-11-29: two "Still empty: "Please specify"." boxes were one
   // problem. The question's words, kind and required mark go with it, so the checklist lists a question
   // outside this pass's plan as its own.)
+  // ---- The step record (2026-11-29, auto-apply-checklist.js) ----
+  // One entry per question of this step, kept across this step's passes (and a restart): built from the
+  // step's first read, updated right after each fill from that box's own read-back, never by reading the
+  // whole page again. What is empty, what goes to the AI, the "new only" pass and the panel's counts are
+  // read from it, box by box (never by question words). touched: the entries this pass met or changed.
+  const records = self.__qtsStepRecords;
+  const stepRecord = records.of(application, step);
+  const touched = new Set();
+  const note = (field, status, extra = {}) => {
+    const entry = records.mark(stepRecord, field, status, extra);
+    if (entry) touched.add(entry.key);
+    return entry;
+  };
+  const entryOf = (field) => (field ? records.entryOf(stepRecord, field) : null);
+  // Read before this pass: the entries an earlier pass met (the "new only" pass leaves them alone).
+  const metBeforePass = new Set(stepRecord.questions.filter((entry) => entry.met).map((entry) => entry.key));
+  const takeRead = (fields) => {
+    for (const entry of records.mergeRead(stepRecord, fields || []).values()) if (entry.status === 'changed_by_manager') touched.add(entry.key);
+  };
+  const FAILED_PROBLEM = /did not take|did not accept|changed it after|upload failed|the site said/i;
   const problem = (message, field = null, kind = 'field', keep = false) => {
     const fieldId = field?.id ?? null;
     if (problems.some((entry) => entry.message === message && entry.fieldId === fieldId)) return;
     problems.push({ message, fieldId, kind, ...(keep ? { keep: true } : {}),
       ...(field?.label ? { label: String(field.label).slice(0, 300) } : {}), ...(field?.kind ? { fieldKind: field.kind } : {}),
       ...(typeof field?.required === 'boolean' ? { required: field.required } : {}) });
+    // The record: a refused or changed answer failed; any other problem is the question's reason.
+    if (fieldId == null || field?.kind === 'unread') return;
+    const entry = entryOf(field);
+    if (entry?.status === 'changed_by_manager') return;
+    if (FAILED_PROBLEM.test(message) || kind === 'upload') note(field, 'failed', { reason: message });
+    else if (entry && entry.status !== 'filled') note(field, entry.status === 'waiting_for_ai' ? 'empty' : entry.status, { reason: entry.reason || message });
   };
   const leave = (field, reason) => {
-    if (!unresolved.some((entry) => entry.id === field.id)) unresolved.push({ id: field.id, label: field.label, required: Boolean(field.required), ...(reason ? { reason } : {}) });
+    if (!unresolved.some((entry) => entry.id === field.id)) {
+      unresolved.push({ id: field.id, label: field.label, required: Boolean(field.required), ...(reason ? { reason } : {}) });
+      // Left for the Manager (or the AI): empty in the record, with why ("not asked yet…" goes to the AI).
+      const entry = entryOf(field);
+      const refused = entry?.status === 'failed' || /the site did not take/i.test(reason || '');
+      if (entry?.status !== 'changed_by_manager') note(field, refused ? 'failed' : 'empty', { reason: reason || '', left: true });
+    }
   };
   const settle = (quietMs, maxMs) => inForm(tabId, (quiet, max) => globalThis.__qtsApplyForm.settled({ quietMs: quiet, maxMs: max }), [quietMs, maxMs]).catch(() => false);
 
@@ -827,14 +854,35 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       for (const host of [...new Set(seen.frames || [])]) problem(`Part of this page comes from ${host}, which QTS cannot read: check it for questions to answer.`);
       for (const text of seen.errors || []) problem(`The form shows: ${text}`);
+      // The record, from this passive final check (2026-11-29): a box QTS filled that the page shows empty
+      // now is empty again, and the questions QTS could not read are its unread entries (the safety net).
+      for (const entry of seen.stillEmpty || []) {
+        if (entryOf(entry)?.status === 'filled') note(entry, 'empty', { reason: 'the site emptied it after QTS filled it', left: true });
+      }
+      records.syncUnread(stepRecord, seen.unread || []);
+      for (const entry of stepRecord.questions) if (entry.status === 'unread') touched.add(entry.key);
+    }
+    // An AI answer that was never used (the fill ended first, or the box was answered meanwhile) leaves its
+    // question as the page shows it: empty in the record (the checklist's look at the page says the rest).
+    for (const entry of stepRecord.questions) {
+      if (entry.status !== 'waiting_for_ai') continue;
+      Object.assign(entry, { status: 'empty', reason: '' });
+      touched.add(entry.key);
+    }
+    // Met in this pass: a later "new only" pass leaves these boxes alone.
+    for (const id of metFields.keys()) {
+      const entry = entryOf({ id });
+      if (entry) { entry.met = true; touched.add(entry.key); }
     }
     timings.checks += Date.now() - checksStarted;
     const report = stepReport(step, metFields, used, problems, stepAttempts, { ...timings, total: Date.now() - stepStarted }, (application.aiCalls || 0) - aiCallsBefore);
     diag('step-report', report);
     // Left unanswered: by box (2026-11-29: another question with the same words being answered dropped
-    // this one, so it never reached the automatic AI request).
+    // this one, so it never reached the automatic AI request). (And as the step record has it, 2026-11-29:
+    // a box filled or changed by the Manager is not left.)
     const filledIds = new Set(Object.values(used).map((answer) => answer.fieldId).filter(Boolean));
-    const left = unresolved.filter((entry) => !filledIds.has(entry.id));
+    const left = unresolved.filter((entry) => !filledIds.has(entry.id) && !['filled', 'changed_by_manager'].includes(entryOf(entry)?.status));
+    const recordEntries = stepRecord.questions.filter((entry) => touched.has(entry.key));
     const notes = [
       emptiedCount ? `Removed ${emptiedCount} old value${emptiedCount === 1 ? '' : 's'} before filling.` : '',
       ...corrections.map((entry) => `"${entry.label}": the AI wrote "${entry.said.slice(0, 60)}"; QTS used the profile's "${entry.used.slice(0, 60)}".`),
@@ -842,15 +890,19 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     ].filter(Boolean);
     // askedInParallel: this fill sent the AI its questions itself (the runner's automatic request after it
     // then counts as the step's one extra round, for questions that appeared later).
-    return { used, problems, canAskAgain, report, unresolved: left, provisional: [], ...(askedInParallel ? { askedInParallel: true } : {}), ...(notes.length ? { notice: notes.join(' ') } : {}) };
+    // recordEntries: the step record's entries this pass met or changed (the checklist's questions).
+    return { used, problems, canAskAgain, report, unresolved: left, provisional: [], recordEntries, ...(askedInParallel ? { askedInParallel: true } : {}), ...(notes.length ? { notice: notes.join(' ') } : {}) };
   };
 
   // A question answered in this step that still shows its answer is never filled again (a page that
   // draws it anew after the pick gives it a new id).
   // (Never another question with the same words whose own box is still on the page, 2026-11-29: a second
   // "Please confirm" group was skipped as answered, its first option's label read as "Yes".)
+  // (By the step record since 2026-11-29: the box's own entry, found again by its signature when the site
+  // drew it anew, and the answer QTS filled into it; never another question's with the same words.)
+  const usedOf = (entry) => (entry?.status === 'filled' && entry.usedKey && used[entry.usedKey]?.fieldId === entry.usedFieldId ? used[entry.usedKey] : null);
   const stillAnswered = async (field) => {
-    const before = HAS_WORDS.test(field.label || '') ? used[field.label] : null;
+    const before = usedOf(entryOf(field));
     if (!before || before.step !== step) return false;
     return inForm(tabId, (entry, earlierId, text) => {
       const api = globalThis.__qtsApplyForm;
@@ -895,6 +947,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         uploaded = true;
         if (file.filename) application.uploadedFileNames.add(file.filename);
         application.stuckBoxes.delete(field.id);
+        note(field, 'filled', { answer: file.filename || name, source: 'documents', reason: '', left: false });
         continue;
       }
       if (outcome.gone || outcome.preserved) continue;
@@ -910,6 +963,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
           uploaded = true;
           if (file.filename) application.uploadedFileNames.add(file.filename);
           application.stuckBoxes.delete(field.id);
+          note(field, 'filled', { answer: file.filename || name, source: 'documents', reason: '', left: false });
           continue;
         }
       }
@@ -1044,8 +1098,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     if (!options.aiParallel || quick || options.onlyEmpty || options.newOnly || options.again || parallelAi) return;
     // Boxes met on an earlier pass are the Manager's (as "reviewed" below).
     const met = new Set((cleaned.boxKeys || []).filter(([, key]) => metBefore.has(key)).map(([id]) => id));
+    // (And as the step record has it, 2026-11-29: never a box filled, changed by the Manager, or already
+    // waiting for the AI.)
     const open = read.filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account && !field.managerChanged
-      && !field.trackingValue && !field.cardForm && !field.otherLink && field.kind !== 'file' && !met.has(field.id))
+      && !field.trackingValue && !field.cardForm && !field.otherLink && field.kind !== 'file' && !met.has(field.id)
+      && !['filled', 'changed_by_manager', 'waiting_for_ai'].includes(entryOf(field)?.status))
       .map((field) => ({ ...field, managerEditBaseline }));
     if (!open.length) return;
     const empty = await onlyEmptyFields(tabId, open, new Set());
@@ -1093,16 +1150,29 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     parallelAi = {
       promise,
       ids: new Set(fields.map((field) => field.id)),
-      bySignature: new Map(fields.map((field) => [signatures.get(field.id), field.id]).filter(([key]) => key)),
+      bySignature: new Map(fields.map((field) => [signatures.get(field.id)?.signature, field.id]).filter(([key]) => key)),
+      byLoose: new Map(fields.map((field) => [signatures.get(field.id)?.loose, field.id]).filter(([key]) => key)),
       consumed: false,
     };
+    // The record: these questions wait for the AI's answer (filled, or left with why, when it comes).
+    for (const field of fields) note(field, 'waiting_for_ai', { reason: '', left: false });
     askedInParallel = true;
   };
-  // The step's first read: the AI request (when any) starts from it, and the uploads below use it too.
+  // The step's first read (2026-11-29: in every pass, not only with the AI beside the fill): the step
+  // record is built from it, the AI request (when any) starts from it, the uploads below use it, and the
+  // first round reuses it when the page's watcher saw nothing change since (no second whole-page read).
   let startRead = null;
-  if (options.aiParallel && !quick && !options.onlyEmpty && !options.newOnly && !options.again) {
-    startRead = (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => null)) || null;
+  let startWatched = false;
+  if (!quick) {
+    const first = await inForm(tabId, () => {
+      const api = globalThis.__qtsApplyForm;
+      return { fields: api.scanForAssist({ fullNotes: true }), stepName: api.stepNameNow?.() || '' };
+    }).catch(() => null);
+    startRead = first?.fields || null;
+    if (first?.stepName && !stepRecord.stepName) stepRecord.stepName = String(first.stepName).slice(0, 80);
     if (startRead) {
+      takeRead(startRead);
+      startWatched = await inForm(tabId, () => typeof globalThis.__qtsApplyForm.watchForm === 'function' && globalThis.__qtsApplyForm.watchForm()).catch(() => false);
       await startParallelAi(startRead).catch((error) => {
         if (error instanceof ApplyStop) throw error;
         diag('ai-parallel-failed', { error: String(error?.message || error).slice(0, 160) });
@@ -1182,6 +1252,15 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   const lightFill = (await chrome.storage.local.get('qtsApplyLightFill').catch(() => ({}))).qtsApplyLightFill !== false;
   const glanceKey = () => inForm(tabId, () => globalThis.__qtsApplyForm.stepGlance?.()?.key ?? null).catch(() => null);
   let quietAfterFill = false;
+  // The first round reuses the step's first read when the page's watcher saw no box appear or go since,
+  // and no document went up (2026-11-29: one whole-page read at a step's start, not two).
+  let reuseRead = null;
+  if (startRead && startWatched && !uploadedFirst) {
+    const since = await inForm(tabId, () => globalThis.__qtsApplyForm.formChanges?.({ quietMs: 0, maxMs: 0 }) ?? null).catch(() => null);
+    if (since && !since.added && !since.removed && !since.addressChanged) reuseRead = startRead;
+  }
+  // The "new only" pass, from the step record: a box an earlier pass met is left as it is.
+  const metEarlier = (field) => Boolean(options.newOnly) && metBeforePass.has(entryOf(field)?.key);
   // Rounds: a question that appears after an earlier answer goes through the same steps, alone.
   for (let round = 0; round <= APPLY_FILL_ROUNDS; round += 1) {
     await throwIfStopped();
@@ -1201,8 +1280,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       if (!again) break;
     }
-    // 2. Read every question the page shows now.
-    const fields = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })) || [];
+    // 2. Read every question the page shows now (the first round: the step's first read, when unchanged).
+    // Each read goes into the step record: a question that appeared is a new entry, a box drawn anew is
+    // found again by its signature.
+    const fields = (round === 0 && reuseRead) || await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })) || [];
+    if (fields !== reuseRead) takeRead(fields);
     // Whether the page's watcher is there (2026-11-29, started right before the filling, see 5. and 6.).
     const watching = lightFill && await inForm(tabId, () => typeof globalThis.__qtsApplyForm.watchForm === 'function').catch(() => false);
     // The page as this round read it, to tell after the filling whether anything new appeared.
@@ -1212,10 +1294,15 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // (A card form's box is the entry step's; one it left that is required and still empty, Oracle's
       // "Degree*" in an opened Education card, is filled like any question, 2026-11-27.)
       if (field.cardForm && !(field.required && await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [field]).catch(() => false))) continue;
-      if (field.hidden || field.disabled || field.unrelated || field.account || (field.managerChanged && !options.again && !options.onlyEmpty) || field.trackingValue || reviewed.has(field.id) || seen.has(field.id)) continue;
+      if (field.hidden || field.disabled || field.unrelated || field.account || (field.managerChanged && !options.again && !options.onlyEmpty) || field.trackingValue || reviewed.has(field.id) || metEarlier(field) || seen.has(field.id)) continue;
       if (!options.onlyEmpty && await stillAnswered(field)) {
         seen.add(field.id);
-        used[field.label].fieldId = field.id;
+        // (Its answer follows the box the site drew anew: by the record's entry, never by its words.)
+        const own = entryOf(field);
+        if (usedOf(own)) {
+          used[own.usedKey].fieldId = field.id;
+          own.usedFieldId = field.id;
+        }
         continue;
       }
       fresh.push({ ...field, managerEditBaseline });
@@ -1233,7 +1320,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     {
       const kept = new Set(fresh.map((field) => field.id));
       const holding = [...heldValue.filter((field) => !kept.has(field.id)),
-        ...fields.filter((field) => reviewed.has(field.id) && !seen.has(field.id) && !field.hidden && !field.disabled && !field.unrelated && !field.account
+        ...fields.filter((field) => (reviewed.has(field.id) || metEarlier(field)) && !seen.has(field.id) && !field.hidden && !field.disabled && !field.unrelated && !field.account
           && !field.trackingValue && !field.cardForm).map((field) => ({ ...field, managerEditBaseline }))]
         .filter((field) => !field.managerChanged && field.kind !== 'file');
       if (holding.length) {
@@ -1264,6 +1351,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     for (const field of fresh) {
       seen.add(field.id);
       metFields.set(field.id, field);
+      // (Met in this pass: the checklist lists it from its record entry.)
+      const entry = entryOf(field);
+      if (entry) touched.add(entry.key);
     }
 
     // Lists the AI must choose from are opened; a list the profile answers is not.
@@ -1332,11 +1422,15 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const pendingAi = [];
     const roundSignatures = parallelAi && !parallelAi.consumed ? questionSignatures(fields) : null;
     const roundIds = roundSignatures ? new Set(fields.map((field) => field.id)) : null;
+    // (By the full signature first, then without the section heading, 2026-11-29.)
     const sentIdOf = (field) => {
       if (!roundSignatures) return null;
       if (parallelAi.ids.has(field.id)) return field.id;
-      const sentId = parallelAi.bySignature.get(roundSignatures.get(field.id));
-      return sentId && !roundIds.has(sentId) ? sentId : null;
+      const sig = roundSignatures.get(field.id);
+      for (const sentId of [parallelAi.bySignature.get(sig?.signature), parallelAi.byLoose.get(sig?.loose)]) {
+        if (sentId && !roundIds.has(sentId)) return sentId;
+      }
+      return null;
     };
     const verify = (entry, answer) => {
       const verdict = helpers.verifyApiAnswer(entry, answer, { evidence: application.factSources?.evidence || '', instructions: application.answerPrompt?.template || '' });
@@ -1363,7 +1457,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         continue;
       }
       const named = HAS_WORDS.test(field.label || '');
-      const earlier = named && used[field.label];
+      // This box's own answer from an earlier round of this fill (its box drawn anew), by the step
+      // record (2026-11-29: was by question words, so a second "Please specify" took the first's answer).
+      const earlier = usedOf(entryOf(field));
       if (earlier && 'value' in earlier) {
         const kept = verify(entry, earlier);
         if (kept) answers[field.id] = kept;
@@ -1380,6 +1476,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const sentId = entry.check ? null : sentIdOf(field);
       if (sentId) {
         pendingAi.push({ entry, sentId });
+        // (The box the site drew anew for it waits for the AI too, in the record.)
+        if (sentId !== field.id) note(field, 'waiting_for_ai', { reason: '', left: false });
         continue;
       }
       // The short extra round after the request beside the fill (options.askOnly, 2026-11-29): only the
@@ -1498,7 +1596,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     } };
     checkGiven(fresh);
     const record = (field, answer) => {
-      used[usedKey(used, field)] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
+      const key = usedKey(used, field);
+      used[key] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
+      // The step record, right after the fill from this box's own read-back (fillAndCheck): filled.
+      note(field, 'filled', { answer: answerText(answer.value), source: answer.source || null, reason: '', left: false, usedKey: key, usedFieldId: field.id });
       application.stuckBoxes.delete(field.id);
       // What QTS wrote in each box, for "personal facts win": a value QTS wrote is never taken for the site's.
       (application.qtsWrote ||= new Map()).set(field.id, answerText(answer.value));
@@ -1602,7 +1703,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (uploaded && field.kind !== 'file') {
           const value = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownValue(id), [field.id]).catch(() => '');
           if (value && !(await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [field]).catch(() => true))) {
-            used[usedKey(used, field)] = { value, source: 'site', step, fieldId: field.id, ...fieldFacts(field) };
+            const key = usedKey(used, field);
+            used[key] = { value, source: 'site', step, fieldId: field.id, ...fieldFacts(field) };
+            note(field, 'filled', { answer: String(value), source: 'site', reason: '', left: false, usedKey: key, usedFieldId: field.id });
           }
         }
         return;
@@ -1824,7 +1927,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   await throwIfStopped();
   phase('rounds');
   const toReadBack = Object.values(used)
-    .filter((answer) => answer?.step === step && answer.fieldId && answer.source !== 'site' && metFields.has(answer.fieldId))
+    // (Never a box the step record holds as the Manager's, 2026-11-29: theirs is never filled again.)
+    .filter((answer) => answer?.step === step && answer.fieldId && answer.source !== 'site' && metFields.has(answer.fieldId)
+      && entryOf({ id: answer.fieldId })?.status !== 'changed_by_manager')
     .filter((answer) => !['file', 'date'].includes(metFields.get(answer.fieldId)?.kind) && !metFields.get(answer.fieldId)?.dateParts
       && !Array.isArray(answer.value) && answer.value !== undefined && answer.value !== null);
   if (toReadBack.length) {
