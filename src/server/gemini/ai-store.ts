@@ -8,7 +8,9 @@ import {
   isAiModelId,
   pacificDay,
   readSavedAiLimits,
+  readSavedAiTokenFactors,
   type AiLimits,
+  type AiTokenFactors,
   type AiSlotPauses,
   type AiSlotUsage,
 } from "@/server/gemini/ai-models";
@@ -21,6 +23,7 @@ import { modelTestRunSetting, parseModelTestRun, type ModelTestRun } from "@/ser
 const limitsSetting = "gemini_model_limits";
 const pausesSetting = "gemini_slot_pauses";
 const roundSetting = "gemini_key_round";
+const tokenFactorsSetting = "ai_local_token_factors";
 
 const pacificDayStart = sql`
   date_trunc('day', now() at time zone 'America/Los_Angeles')
@@ -30,15 +33,19 @@ const pacificDayStart = sql`
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
+// Token use is what was sent plus what came back (2026-11-29): Groq's limits count both. Rows from
+// before migration 0109 have output_tokens 0, so they count as before.
+const usedTokens = sql`(${geminiKeyUsageEvents.inputTokens} + ${geminiKeyUsageEvents.outputTokens})`;
+
 export async function readAiSlotUsage(slotIds: string[]): Promise<Map<string, AiSlotUsage>> {
   if (!slotIds.length) return new Map();
   const rows = await db
     .select({
       slotId: geminiKeyUsageEvents.keyHash,
       minuteCalls: sql<number>`(count(*) filter (where ${geminiKeyUsageEvents.occurredAt} > now() - interval '1 minute'))::integer`.mapWith(Number),
-      minuteTokens: sql<number>`(coalesce(sum(${geminiKeyUsageEvents.inputTokens}) filter (where ${geminiKeyUsageEvents.occurredAt} > now() - interval '1 minute'), 0))::integer`.mapWith(Number),
+      minuteTokens: sql<number>`(coalesce(sum(${usedTokens}) filter (where ${geminiKeyUsageEvents.occurredAt} > now() - interval '1 minute'), 0))::integer`.mapWith(Number),
       dayCalls: sql<number>`count(*)::integer`.mapWith(Number),
-      dayTokens: sql<number>`(coalesce(sum(${geminiKeyUsageEvents.inputTokens}), 0))::bigint`.mapWith(Number),
+      dayTokens: sql<number>`(coalesce(sum(${usedTokens}), 0))::bigint`.mapWith(Number),
     })
     .from(geminiKeyUsageEvents)
     .where(and(inArray(geminiKeyUsageEvents.keyHash, slotIds), gte(geminiKeyUsageEvents.occurredAt, pacificDayStart)))
@@ -73,22 +80,46 @@ async function countModelTestCallsOnce(run: ModelTestRun, keyHashes: string[]): 
   `);
 }
 
-export async function readAiSettings(): Promise<{ limits: AiLimits; pauses: AiSlotPauses }> {
+export async function readAiSettings(): Promise<{ limits: AiLimits; pauses: AiSlotPauses; tokenFactors: AiTokenFactors }> {
   const rows = await db
     .select({ key: settingsTable.key, value: settingsTable.value })
     .from(settingsTable)
-    .where(inArray(settingsTable.key, [limitsSetting, pausesSetting]));
+    .where(inArray(settingsTable.key, [limitsSetting, pausesSetting, tokenFactorsSetting]));
   const valueOf = (key: string) => rows.find((row) => row.key === key)?.value;
   const pauses = valueOf(pausesSetting);
-  return { limits: readSavedAiLimits(valueOf(limitsSetting)), pauses: isRecord(pauses) ? pauses as AiSlotPauses : {} };
+  return {
+    limits: readSavedAiLimits(valueOf(limitsSetting)),
+    pauses: isRecord(pauses) ? pauses as AiSlotPauses : {},
+    tokenFactors: readSavedAiTokenFactors(valueOf(tokenFactorsSetting)),
+  };
 }
 
-/** Everything a request needs to choose a slot, in two reads. */
-export async function readAiJobState(keyHashes: string[], slotIds: string[]): Promise<AiJobState> {
+/** Only the per-model local estimate factors (the calibration box needs nothing else). */
+export async function readAiTokenFactors(): Promise<AiTokenFactors> {
+  const [row] = await db
+    .select({ value: settingsTable.value })
+    .from(settingsTable)
+    .where(inArray(settingsTable.key, [tokenFactorsSetting]))
+    .limit(1);
+  return readSavedAiTokenFactors(row?.value);
+}
+
+export async function saveAiTokenFactors(factors: AiTokenFactors, userId: string): Promise<void> {
+  await db
+    .insert(settingsTable)
+    .values({ key: tokenFactorsSetting, value: factors, updatedByUserId: userId })
+    .onConflictDoUpdate({ target: settingsTable.key, set: { value: factors, updatedByUserId: userId, updatedAt: new Date() } });
+}
+
+/**
+ * Everything a request needs to choose a slot, in two reads. The local estimate factors come in the
+ * same settings read (2026-11-29), so they cost no extra trip.
+ */
+export async function readAiJobState(keyHashes: string[], slotIds: string[]): Promise<AiJobState & { tokenFactors: AiTokenFactors }> {
   const rows = await db
     .select({ key: settingsTable.key, value: settingsTable.value })
     .from(settingsTable)
-    .where(inArray(settingsTable.key, [limitsSetting, pausesSetting, roundSetting, modelTestRunSetting]));
+    .where(inArray(settingsTable.key, [limitsSetting, pausesSetting, roundSetting, modelTestRunSetting, tokenFactorsSetting]));
   const valueOf = (key: string) => rows.find((row) => row.key === key)?.value;
 
   const run = parseModelTestRun(valueOf(modelTestRunSetting));
@@ -107,6 +138,7 @@ export async function readAiJobState(keyHashes: string[], slotIds: string[]): Pr
     pauses: isRecord(pauses) ? pauses as AiSlotPauses : {},
     rounds,
     usage: await readAiSlotUsage(slotIds),
+    tokenFactors: readSavedAiTokenFactors(valueOf(tokenFactorsSetting)),
   };
 }
 

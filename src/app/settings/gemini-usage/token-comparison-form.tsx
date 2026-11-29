@@ -4,8 +4,16 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { LoadingIcon } from "@/app/components/loading-icon";
 
+type CalibrationProvider = "gemini" | "groq";
+
 type ComparisonResult = {
+  /** Older replies have no provider: they are Gemini's. */
+  provider?: CalibrationProvider;
   localEstimate: number;
+  /** Groq only (2026-11-29): the Super Admin's factor, the estimate times it, and exact / estimate. */
+  factor?: number;
+  adjustedEstimate?: number;
+  suggestedFactor?: number | null;
   googleCount: number;
   difference: number;
   differencePercent: number;
@@ -50,6 +58,7 @@ function readImageSize(url: string): Promise<{ width: number | null; height: num
 
 export function TokenComparisonForm() {
   const router = useRouter();
+  const [provider, setProvider] = useState<CalibrationProvider>("gemini");
   const [prompt, setPrompt] = useState("");
   const [image, setImage] = useState<SelectedImage | null>(null);
   const [result, setResult] = useState<ComparisonResult | null>(null);
@@ -94,8 +103,9 @@ export function TokenComparisonForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          provider,
           prompt,
-          ...(image
+          ...(image && provider === "gemini"
             ? { image: { mimeType: image.mimeType, data: image.data, width: image.width, height: image.height } }
             : {}),
         }),
@@ -124,29 +134,46 @@ export function TokenComparisonForm() {
           Gemini token calibration
         </div>
         <h2 className="mt-1 text-lg font-bold text-slate-900">
-          Compare local estimate with Google
+          Compare local estimate with Google or Groq
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           Paste a prompt, choose an image, or both, to compare the server
-          estimate with Google. This manual test sends one CountTokens
-          request, does not generate content, and does not save the prompt
-          or the image.
+          estimate with the provider. For Gemini this sends one CountTokens
+          request and does not generate content. Groq has no counting
+          request, so for Groq it sends one chat request allowed a single
+          reply token and reads Groq&apos;s exact prompt count (text only).
+          The prompt and the image are not saved.
         </p>
       </div>
 
       <form className="space-y-3" onSubmit={compare}>
+        <label className="block text-sm font-semibold text-slate-800" htmlFor="token-test-model">
+          Model
+        </label>
+        <select
+          className="h-9 rounded-lg border border-amber-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+          id="token-test-model"
+          onChange={(event) => {
+            setProvider(event.target.value === "groq" ? "groq" : "gemini");
+            setResult(null);
+          }}
+          value={provider}
+        >
+          <option value="gemini">Gemini model</option>
+          <option value="groq">Groq GPT-OSS 120B</option>
+        </select>
         <label className="block text-sm font-semibold text-slate-800" htmlFor="token-test-prompt">
-          Prompt <span className="font-normal text-slate-500">(optional with an image)</span>
+          Prompt {provider === "gemini" ? <span className="font-normal text-slate-500">(optional with an image)</span> : null}
         </label>
         <textarea
           className="min-h-40 w-full rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
           id="token-test-prompt"
           maxLength={750_000}
           onChange={(event) => setPrompt(event.target.value)}
-          placeholder="Paste a representative Gemini prompt here"
+          placeholder={provider === "groq" ? "Paste a representative Groq prompt here" : "Paste a representative Gemini prompt here"}
           value={prompt}
         />
-        <div>
+        {provider === "gemini" ? <div>
           <span className="block text-sm font-semibold text-slate-800">
             Image <span className="font-normal text-slate-500">(optional · PNG, JPEG, WebP, HEIC, HEIF · up to 3 MB)</span>
           </span>
@@ -176,10 +203,10 @@ export function TokenComparisonForm() {
               <input accept={IMAGE_TYPES.join(",")} className="sr-only" onChange={chooseImage} type="file" />
             </label>
           )}
-        </div>
+        </div> : null}
         <button
           className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={submitting || (prompt.trim().length === 0 && !image)}
+          disabled={submitting || (prompt.trim().length === 0 && (provider === "groq" || !image))}
           type="submit"
         >
           {submitting && <LoadingIcon className="mr-2 inline-block size-4 align-[-3px]" />}
@@ -199,6 +226,22 @@ export function TokenComparisonForm() {
 }
 
 function ComparisonResultView({ result }: { result: ComparisonResult }) {
+  if (result.provider === "groq") {
+    // Groq (2026-11-29): the difference is the estimate the limits use (times the factor) against
+    // Groq's own count; the suggested factor is what would make the plain estimate exact.
+    return (
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="API key" value={`Groq ${result.keyNumber} · ${result.keyHashPrefix}`} />
+        <Metric label="Local estimate" value={result.localEstimate.toLocaleString()} />
+        <Metric label="Factor" value={(result.factor ?? 1).toFixed(2)} />
+        <Metric label="Estimate × factor" value={(result.adjustedEstimate ?? result.localEstimate).toLocaleString()} />
+        <Metric label="Groq count" value={result.googleCount.toLocaleString()} />
+        <Metric label="Difference %" value={`${formatSigned(result.differencePercent)}%`} />
+        <Metric label="Suggested factor" value={result.suggestedFactor == null ? "—" : result.suggestedFactor.toFixed(2)} />
+        <Metric label="Result" value={result.safe ? "Safe" : "Underestimated"} warning={!result.safe} />
+      </div>
+    );
+  }
   return (
     <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       <Metric label="API key" value={`Key ${result.keyNumber} · ${result.keyHashPrefix}`} />

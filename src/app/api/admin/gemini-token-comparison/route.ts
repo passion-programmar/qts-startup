@@ -6,6 +6,8 @@ import {
 import { estimateGeminiImageTokens } from "@/server/gemini/image-token-estimate";
 import { geminiJobEvaluationGenerationConfig } from "@/server/gemini/job-evaluation-config";
 import type { GeminiApiLimits } from "@/lib/gemini-usage";
+import { aiModels, aiRequestTooLarge, aiSlotId, applyAiTokenFactor } from "@/server/gemini/ai-models";
+import { buildGroqChatBody, estimateGroqInputTokens, readAiReplyUsage } from "@/server/gemini/ai-reply";
 
 const maxPromptCharacters = 750_000;
 // Vercel caps request bodies near 4.5 MB and base64 adds about a third, so images stay under 3 MB.
@@ -64,6 +66,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
+  if (body.provider === "groq") {
+    if (image) {
+      return NextResponse.json({ error: "Groq counts text only. Remove the image to compare with Groq." }, { status: 400 });
+    }
+    return compareWithGroq(String(body.prompt ?? ""));
+  }
+
   const {
     acquireGeminiKey,
     getGeminiApiKeyHash,
@@ -114,6 +123,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     googleCount === 0 ? 0 : Number(((difference / googleCount) * 100).toFixed(2));
 
   return NextResponse.json({
+    provider: "gemini",
     localEstimate,
     googleCount,
     difference,
@@ -124,6 +134,99 @@ export async function POST(request: Request): Promise<NextResponse> {
     keyNumber: selectedKey.keyIndex + 1,
     keyHashPrefix: getGeminiApiKeyHash(selectedKey.apiKey).slice(0, 10),
   });
+}
+
+const groqCalibrationModel = aiModels.find((model) => model.provider === "groq");
+
+/**
+ * The same comparison for Groq (2026-11-29). Groq has no counting endpoint, so this sends one chat
+ * request with the live system wording, allowed one reply token and no JSON mode (JSON mode would
+ * refuse a one-token reply), and reads Groq's exact prompt count from its usage. The key is taken
+ * the same way live requests take one: its slot's lease, then the reserve that checks the limits.
+ * The call is recorded with purpose "calibration"; the prompt itself is not saved.
+ */
+async function compareWithGroq(prompt: string): Promise<NextResponse> {
+  if (!groqCalibrationModel) return NextResponse.json({ error: "No Groq model is set up in QTS." }, { status: 503 });
+  const modelId = groqCalibrationModel.id;
+  const { acquireAiSlot, getGeminiApiKeyHash, getGroqApiKeys, releaseAiSlot, requestGeminiApi, reserveAiSlot } = await import("@/lib/gemini-usage");
+  const { readAiSettings } = await import("@/server/gemini/ai-store");
+  const { groqChatUrl } = await import("@/server/gemini/ai-call");
+  const apiKeys = getGroqApiKeys();
+  if (apiKeys.length === 0) {
+    return NextResponse.json({ error: "No Groq API key is configured on Vercel." }, { status: 503 });
+  }
+  const contents = [{ role: "user" as const, parts: [{ text: prompt }] }];
+  const localEstimate = estimateGroqInputTokens(contents);
+  const { limits: allLimits, pauses, tokenFactors } = await readAiSettings();
+  const limits = allLimits[modelId];
+  const factor = tokenFactors[modelId];
+  const adjustedEstimate = applyAiTokenFactor(localEstimate, factor);
+  if (aiRequestTooLarge(limits, adjustedEstimate)) {
+    return NextResponse.json({ error: "This prompt is over the Groq token limits set on the Usage limits tab." }, { status: 400 });
+  }
+
+  for (let keyIndex = 0; keyIndex < apiKeys.length; keyIndex += 1) {
+    const apiKey = apiKeys[keyIndex];
+    const keyHash = getGeminiApiKeyHash(apiKey);
+    const slotId = aiSlotId(keyHash, modelId);
+    const pause = pauses[slotId];
+    if (pause && Date.parse(pause.until) > Date.now()) continue;
+    const leaseId = await acquireAiSlot(slotId, limits);
+    if (!leaseId) continue;
+    try {
+      const usageEventId = await reserveAiSlot(slotId, leaseId, adjustedEstimate, limits);
+      if (!usageEventId) continue;
+      const response = await requestGeminiApi(
+        apiKey,
+        "generate_content",
+        groqChatUrl,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            ...buildGroqChatBody(modelId, contents, 0),
+            max_completion_tokens: 1,
+            response_format: undefined,
+          }),
+          signal: AbortSignal.timeout(20_000),
+          cache: "no-store",
+        },
+        { local: localEstimate },
+        slotId,
+        { provider: "groq", modelId, purpose: "calibration", usageEventId },
+      );
+      const usage = response.ok ? readAiReplyUsage("groq", response.body) : null;
+      if (!usage) {
+        return NextResponse.json(
+          { error: response.ok ? "Groq's reply had no token count." : `Groq returned HTTP ${response.status}. Open the call on the list for details.` },
+          { status: 502 },
+        );
+      }
+      const exactCount = usage.sent;
+      const difference = adjustedEstimate - exactCount;
+      return NextResponse.json({
+        provider: "groq",
+        localEstimate,
+        factor,
+        adjustedEstimate,
+        googleCount: exactCount,
+        difference,
+        differencePercent: exactCount === 0 ? 0 : Number(((difference / exactCount) * 100).toFixed(2)),
+        suggestedFactor: localEstimate === 0 ? null : Number((exactCount / localEstimate).toFixed(2)),
+        safe: adjustedEstimate >= exactCount,
+        imageEstimate: null,
+        imageSize: null,
+        keyNumber: keyIndex + 1,
+        keyHashPrefix: keyHash.slice(0, 10),
+      });
+    } catch (error) {
+      console.error("Groq token comparison failed.", error instanceof Error ? error.name : "Unknown error");
+      return NextResponse.json({ error: "Groq could not be reached. Check the Vercel function log." }, { status: 502 });
+    } finally {
+      await releaseAiSlot(slotId, leaseId);
+    }
+  }
+  return NextResponse.json({ error: "All Groq keys are busy, paused or at their QTS usage limits." }, { status: 503 });
 }
 
 async function selectTrackedGeminiKey(

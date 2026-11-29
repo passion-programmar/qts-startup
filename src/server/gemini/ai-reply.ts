@@ -132,6 +132,38 @@ export function classifyAiNetworkError(errorName: string, durationMs: number): A
   return { kind: "failed", reason: timedOut ? "timeout" : "network", httpStatus: null, durationMs, detail: null };
 }
 
+// ---- Exact token use ----
+
+/** Tokens the provider counted for one call: sent (the prompt), received (reply and thinking), total. */
+export type AiTokenUsage = { sent: number; received: number; total: number };
+
+const maxStoredTokenCount = 2_147_483_647;
+const readTokenCount = (value: unknown): number | null =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= maxStoredTokenCount ? value : null;
+
+/**
+ * The exact usage in a reply (2026-11-29), or null when the reply has none. QTS used to know only
+ * its own estimate of the prompt, while Groq's limits count prompt and reply together. Gemini's
+ * thinking tokens are billed and limited like reply tokens, so they count as received.
+ */
+export function readAiReplyUsage(provider: "gemini" | "groq", body: string): AiTokenUsage | null {
+  const data = parseJson(body);
+  if (!isRecord(data)) return null;
+  if (provider === "groq") {
+    const usage = isRecord(data.usage) ? data.usage : null;
+    const sent = readTokenCount(usage?.prompt_tokens);
+    const received = readTokenCount(usage?.completion_tokens);
+    if (sent === null || received === null) return null;
+    return { sent, received, total: readTokenCount(usage?.total_tokens) ?? Math.min(sent + received, maxStoredTokenCount) };
+  }
+  const usage = isRecord(data.usageMetadata) ? data.usageMetadata : null;
+  const sent = readTokenCount(usage?.promptTokenCount);
+  if (sent === null) return null;
+  // Gemini leaves a count out when it is zero (an empty reply, no thinking).
+  const received = Math.min((readTokenCount(usage?.candidatesTokenCount) ?? 0) + (readTokenCount(usage?.thoughtsTokenCount) ?? 0), maxStoredTokenCount);
+  return { sent, received, total: readTokenCount(usage?.totalTokenCount) ?? Math.min(sent + received, maxStoredTokenCount) };
+}
+
 // ---- Asking Groq ----
 
 type AiMessage = { role: "user" | "model"; parts: { text: string }[] };

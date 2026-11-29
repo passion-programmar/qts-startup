@@ -62,6 +62,7 @@ export async function requestGeminiTokenCount(
     },
     {},
     slotId,
+    { provider: "gemini", modelId },
   );
   if (!response.ok) {
     throw geminiError(

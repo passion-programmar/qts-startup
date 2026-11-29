@@ -10,6 +10,7 @@ import {
   maxGeminiRequestsPerMinute,
   parseGeminiApiLimits,
 } from "@/server/gemini/gemini-api-limits";
+import { readAiReplyUsage } from "@/server/gemini/ai-reply";
 import { geminiModel } from "@/server/gemini/gemini-request";
 
 export { geminiModel };
@@ -37,6 +38,18 @@ export async function removeOldGeminiApiCallLogs(): Promise<number> {
   }
 }
 
+/** Which model a call went to and what asked for it, so its record shows the exact token use. */
+export type AiCallRecord = {
+  provider: "gemini" | "groq";
+  modelId: string;
+  /** What asked: "apply_answers", "get_jd", "model_test". */
+  purpose?: string | null;
+  /** The Apply attempt that asked, when there is one. */
+  attemptId?: string | null;
+  /** The slot's usage row counted for this call; it gets the exact counts once the reply is in. */
+  usageEventId?: string | null;
+};
+
 /**
  * One request to Gemini or Groq, recorded in the responses list. `logKey` files the record under a
  * key + model slot; without it the record goes under the key alone.
@@ -48,6 +61,7 @@ export async function requestGeminiApi(
   init: RequestInit,
   tokenCounts: { local?: number | null; gemini?: number | null } = {},
   logKey?: string,
+  call?: AiCallRecord,
 ): Promise<{ ok: boolean; status: number; body: string; retryAfter: string | null }> {
   const [log] = await db
     .insert(geminiApiCallLogs)
@@ -57,6 +71,10 @@ export async function requestGeminiApi(
       status: "pending",
       localInputTokens: tokenCounts.local ?? null,
       geminiInputTokens: tokenCounts.gemini ?? null,
+      provider: call?.provider ?? null,
+      modelId: call?.modelId ?? null,
+      attemptId: call?.attemptId ?? null,
+      purpose: call?.purpose ?? null,
     })
     .returning({ id: geminiApiCallLogs.id });
   if (!log) throw new Error("Could not create Gemini API request log.");
@@ -87,17 +105,28 @@ export async function requestGeminiApi(
   const storedBody = responseTruncated
     ? bodyBuffer.subarray(0, maxStoredGeminiResponseBytes).toString("utf8")
     : safeBody;
-  await db
-    .update(geminiApiCallLogs)
-    .set({
-      status: response.ok ? "http_success" : "http_error",
-      httpStatus: response.status,
-      responseBody: storedBody,
-      responseTruncated,
-      durationMs: Date.now() - startedAt,
-      completedAt: new Date(),
-    })
-    .where(eq(geminiApiCallLogs.id, log.id));
+  // The exact token use from the reply (2026-11-29). The same statement corrects the slot's usage
+  // row (the estimate becomes the real prompt count, plus what came back), so the limits count what
+  // the provider counts at no extra database trip.
+  const usage = call && operation === "generate_content" && response.ok ? readAiReplyUsage(call.provider, body) : null;
+  const correctUsageRow = usage && call?.usageEventId
+    ? sql`with usage_row as (
+        update gemini_key_usage_events
+        set input_tokens = ${usage.sent}, output_tokens = ${usage.received}
+        where id = ${call.usageEventId}::uuid
+      ) `
+    : sql.empty();
+  await db.execute(sql`${correctUsageRow}update gemini_api_call_logs
+    set status = ${response.ok ? "http_success" : "http_error"},
+      http_status = ${response.status},
+      response_body = ${storedBody},
+      response_truncated = ${responseTruncated},
+      duration_ms = ${Date.now() - startedAt},
+      completed_at = now(),
+      sent_tokens = ${usage?.sent ?? null},
+      received_tokens = ${usage?.received ?? null},
+      total_tokens = ${usage?.total ?? null}
+    where id = ${log.id}::uuid`);
 
   return { ok: response.ok, status: response.status, body, retryAfter: response.headers.get("retry-after") };
 }
@@ -153,19 +182,29 @@ export async function acquireAiSlot(slotId: string, limits: SlotLimits): Promise
   return result.rows[0]?.leaseId ?? null;
 }
 
-/** Counts the call against the slot's limits. False means the slot had no room after all. */
-export async function reserveAiSlot(slotId: string, leaseId: string, inputTokens: number, limits: SlotLimits): Promise<boolean> {
-  const result = await db.execute<{ allowed: boolean }>(sql`
+/**
+ * Counts the call against the slot's limits and returns the id of its usage row, or null when the
+ * slot had no room after all. Since 2026-11-29 (migration 0109) the token limits count sent + received
+ * tokens and the daily token limit is checked inside the same lock as the rest.
+ */
+export async function reserveAiSlot(
+  slotId: string,
+  leaseId: string,
+  inputTokens: number,
+  limits: SlotLimits & { inputTokensPerDay: number | null },
+): Promise<string | null> {
+  const result = await db.execute<{ usageEventId: string | null }>(sql`
     select reserve_gemini_generation(
       ${slotId},
       ${leaseId}::uuid,
       ${inputTokens},
       ${limits.requestsPerMinute},
       ${limits.requestsPerDay},
-      ${limits.inputTokensPerMinute}
-    ) as allowed
+      ${limits.inputTokensPerMinute},
+      ${limits.inputTokensPerDay}::integer
+    )::text as "usageEventId"
   `);
-  return result.rows[0]?.allowed === true;
+  return result.rows[0]?.usageEventId ?? null;
 }
 
 export async function releaseAiSlot(slotId: string, leaseId: string): Promise<void> {
@@ -178,11 +217,14 @@ export async function recordAiSlotCall(
   slotId: string,
   operation: GeminiApiOperation,
   inputTokens = 0,
-): Promise<void> {
-  await db.execute(sql`
+): Promise<string | null> {
+  // The row's id lets the call write its exact token use onto it afterwards (2026-11-29).
+  const result = await db.execute<{ id: string }>(sql`
     insert into gemini_key_usage_events (key_hash, operation, input_tokens)
     values (${slotId}, ${operation}, ${inputTokens})
+    returning id::text as id
   `);
+  return result.rows[0]?.id ?? null;
 }
 
 export const acquireGeminiKey = (apiKey: string, limits: GeminiApiLimits) => acquireAiSlot(getGeminiApiKeyHash(apiKey), limits);

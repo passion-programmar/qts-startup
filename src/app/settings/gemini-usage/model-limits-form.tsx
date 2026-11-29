@@ -52,7 +52,7 @@ export function AiLimitsForm({ limits }: { limits: AiLimits }) {
         </table>
       </div>
       <p className="text-xs text-slate-500">
-        These apply to each key on each model. Set them safely below the limits measured on the Model test tab. Every attempt counts, including failed ones and Model test calls. Tokens are estimated input tokens.
+        These apply to each key on each model. Set them safely below the limits measured on the Model test tab. Every attempt counts, including failed ones and Model test calls. Tokens are sent plus received, as Groq counts them: the local estimate (times the model&apos;s factor) before a call, the exact counts from the reply after it.
       </p>
       {state.error || state.success ? (
         <p

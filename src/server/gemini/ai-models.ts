@@ -92,6 +92,45 @@ export function readSavedAiLimits(value: unknown): AiLimits {
   return limits;
 }
 
+// ---- Local estimate factors, set per model by the Super Admin (2026-11-29) ----
+// The exact prompt counts in the call records show how far QTS's own estimate is off for each model.
+// The Super Admin sets a factor from them, and the estimate is multiplied by it before the key-room
+// check, so no counting calls to the provider are ever needed.
+
+export type AiTokenFactors = Record<AiModelId, number>;
+
+export const aiTokenFactorMin = 0.5;
+export const aiTokenFactorMax = 2;
+
+function parseTokenFactor(value: unknown): number | null {
+  const number = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
+  if (!Number.isFinite(number) || number < aiTokenFactorMin || number > aiTokenFactorMax) return null;
+  return Math.round(number * 100) / 100;
+}
+
+/** The Super Admin's form: every model's factor must be between 0.5 and 2, or nothing is saved. */
+export function parseAiTokenFactors(value: unknown): AiTokenFactors | null {
+  if (!isRecord(value)) return null;
+  const factors = {} as AiTokenFactors;
+  for (const model of aiModels) {
+    const parsed = parseTokenFactor(value[model.id]);
+    if (parsed === null) return null;
+    factors[model.id] = parsed;
+  }
+  return factors;
+}
+
+/** Saved factors; 1 (the estimate as it is) for a model with none saved. */
+export function readSavedAiTokenFactors(value: unknown): AiTokenFactors {
+  const saved = isRecord(value) ? value : {};
+  const factors = {} as AiTokenFactors;
+  for (const model of aiModels) factors[model.id] = parseTokenFactor(saved[model.id]) ?? 1;
+  return factors;
+}
+
+/** The estimate the limits are checked with: QTS's own count times the model's factor. */
+export const applyAiTokenFactor = (estimate: number, factor: number): number => Math.max(0, Math.ceil(estimate * factor));
+
 // ---- Slots ----
 
 /** One key on one model. Stored as the key hash in the usage, lease and log tables. */

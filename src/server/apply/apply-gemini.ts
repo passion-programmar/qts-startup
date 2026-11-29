@@ -34,13 +34,18 @@ export function parseApplyGeminiTurns(value: unknown): ApplyGeminiTurn[] | strin
   return turns;
 }
 
-/** The model's reply text (the answers JSON) for the turns. Throws an AiJobError when it can't answer. */
-export function askGeminiForApplyAnswers(turns: ApplyGeminiTurn[]): Promise<string> {
+/**
+ * The model's reply text (the answers JSON) for the turns. Throws an AiJobError when it can't answer.
+ * The attempt id goes on the call's record (2026-11-29), so the Super Admin sees which job used the tokens.
+ */
+export function askGeminiForApplyAnswers(turns: ApplyGeminiTurn[], attemptId: string | null = null): Promise<string> {
   const contents: GeminiContent[] = turns.map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] }));
   return runAiRequest({
     contents,
     generationConfig,
     modelOrder: APPLY_MODEL_ORDER,
+    purpose: "apply_answers",
+    attemptId,
     parse: (text) => {
       if (!text || Buffer.byteLength(text, "utf8") > MAX_REPLY_BYTES) throw new Error("The answer was empty or too large.");
       return text;

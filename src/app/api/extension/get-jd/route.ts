@@ -211,6 +211,7 @@ async function evaluateGetJdPage(manager: ExtensionManager, body: unknown, ident
       generationConfig,
       jsonHint: groqJobEvaluationJsonHint,
       deadlineAt,
+      purpose: "get_jd",
       parse: (text) => {
         if (!text || Buffer.byteLength(text, "utf8") > maxGeminiResponseBytes) throw new Error("Empty or too large.");
         return validateClassification(JSON.parse(text) as unknown, pageUrl, candidatesForEvaluation);

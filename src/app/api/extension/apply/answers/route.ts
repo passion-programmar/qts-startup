@@ -46,7 +46,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ success: false, retry: false, message: "Super Admin has not given this Manager the Gemini and Groq keys." }, { status: 403 });
   }
   try {
-    return NextResponse.json({ success: true, reply: await askGeminiForApplyAnswers(turns) });
+    return NextResponse.json({ success: true, reply: await askGeminiForApplyAnswers(turns, attempt.id) });
   } catch (error) {
     const code = error instanceof AiJobError ? error.code : "ai_failed";
     console.warn("Apply's AI answers failed:", code);

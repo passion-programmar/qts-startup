@@ -78,6 +78,7 @@ async function callProvider(
   slotId: string,
   model: ModelTestModelId,
   testText: string,
+  usageEventId: string | null,
 ): Promise<ModelTestOutcome> {
   const prompt = buildModelTestPrompt(testText);
   const contents = [{ role: "user" as const, parts: [{ text: prompt }] }];
@@ -89,6 +90,8 @@ async function callProvider(
       jsonHint: groqJobEvaluationJsonHint,
       timeoutMs: providerTimeoutMs,
       tokenCounts: { local: estimateTokens(provider, prompt) },
+      // The usage row counted below gets the exact token use from the reply (2026-11-29).
+      record: { purpose: "model_test", usageEventId },
     },
   );
   return modelTestOutcomeFromAi(outcome);
@@ -168,10 +171,10 @@ async function call(body: Record<string, unknown>) {
 
   const slotId = aiSlotId(getGeminiApiKeyHash(apiKey), step.model);
   // Only live models: 3.8 Flash isn't in use, so its usage rows would never be cleared.
-  if (isAiModelId(step.model)) {
-    await recordAiSlotCall(slotId, "generate_content", estimateTokens(provider, buildModelTestPrompt(settings.testText)));
-  }
-  const outcome = await callProvider(provider, apiKey, slotId, step.model, settings.testText);
+  const usageEventId = isAiModelId(step.model)
+    ? await recordAiSlotCall(slotId, "generate_content", estimateTokens(provider, buildModelTestPrompt(settings.testText)))
+    : null;
+  const outcome = await callProvider(provider, apiKey, slotId, step.model, settings.testText, usageEventId);
   const saved = await saveOutcome(run.runId, keyId, reserved, step.model, outcome, settings);
   if (!saved) return failure("This test was reset. Press Start to begin again.", 409, "stale_run");
   return reply(saved, "called");

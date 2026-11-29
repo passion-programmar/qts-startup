@@ -1215,6 +1215,9 @@ export const geminiKeyUsageEvents = pgTable(
     keyHash: text("key_hash").notNull(),
     operation: text("operation").default("generate_content").notNull(),
     inputTokens: integer("input_tokens").default(0).notNull(),
+    // What the model sent back (2026-11-29): Groq's per-minute and per-day token limits count input
+    // and output together, so a slot's token use is input_tokens + output_tokens.
+    outputTokens: integer("output_tokens").default(0).notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
     occurredAt: timestamp("occurred_at", { withTimezone: true, mode: "date" })
       .defaultNow()
@@ -1248,6 +1251,17 @@ export const geminiApiCallLogs = pgTable(
     // and Google's CountTokens result only in Gemini Count mode, so the two can be compared.
     localInputTokens: integer("local_input_tokens"),
     geminiInputTokens: integer("gemini_input_tokens"),
+    // The exact usage the provider reported for this call (2026-11-29), which model it was and what
+    // asked for it, so the Super Admin sees real token use instead of QTS's estimate. Null on older
+    // rows, failed calls and replies without usage. attempt_id is the Apply attempt that asked; no
+    // foreign key, because attempts are cleaned up on their own schedule.
+    provider: text("provider"),
+    modelId: text("model_id"),
+    sentTokens: integer("sent_tokens"),
+    receivedTokens: integer("received_tokens"),
+    totalTokens: integer("total_tokens"),
+    attemptId: uuid("attempt_id"),
+    purpose: text("purpose"),
     startedAt: timestamp("started_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

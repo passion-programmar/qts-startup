@@ -11,7 +11,16 @@ import {
 } from "@/lib/gemini-usage";
 import { callAiModel } from "@/server/gemini/ai-call";
 import { aiRequestBudgetMs, runAiJob, type AiJobKey, type AiJobSlot, type AiJobState } from "@/server/gemini/ai-job";
-import { aiModels, aiSlotBlock, aiSlotId, aiSlotIsOutForTheDay, emptyAiSlotUsage, type AiModelId } from "@/server/gemini/ai-models";
+import {
+  aiModels,
+  aiSlotBlock,
+  aiSlotId,
+  aiSlotIsOutForTheDay,
+  applyAiTokenFactor,
+  emptyAiSlotUsage,
+  readSavedAiTokenFactors,
+  type AiModelId,
+} from "@/server/gemini/ai-models";
 import { estimateGroqInputTokens } from "@/server/gemini/ai-reply";
 import { markAiSlotCalled, readAiJobState, saveAiSlotPauses } from "@/server/gemini/ai-store";
 import { estimateGeminiInputTokens } from "@/server/gemini/gemini-request";
@@ -31,9 +40,14 @@ export type AiRequest<Result> = {
   deadlineAt?: number;
   /** The models to try first, in this order (ai-job.ts); the usual order when not given. */
   modelOrder?: readonly AiModelId[];
+  /** What is asking ("apply_answers", "get_jd"), shown with the call's exact token use. */
+  purpose?: string;
+  /** The Apply attempt asking, so the Super Admin sees which job a call was for. */
+  attemptId?: string | null;
 };
 
-type Claim = { leaseId: string; tokenCounts: GeminiTokenCounts };
+/** usageEventId: the slot's usage row reserve counted, which gets the exact token use afterwards. */
+type Claim = { leaseId: string; tokenCounts: GeminiTokenCounts; usageEventId: string };
 
 function shuffled<Item>(items: Item[]): Item[] {
   const copy = [...items];
@@ -52,6 +66,11 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
   const slotIds = aiModels.flatMap((model) => keys[model.provider].map((key) => aiSlotId(key.keyHash, model.id)));
   const promptText = request.contents.flatMap((content) => content.parts.map((part) => part.text)).join("\n\n");
   const tokenCountMode = await getGeminiTokenCountMode();
+  // The Super Admin's per-model factors (2026-11-29) come with the first state read, which runAiJob
+  // makes before it asks for any estimate. The limits are checked with the estimate times the factor;
+  // the record keeps QTS's own estimate, so it can be compared with the exact count.
+  let tokenFactors = readSavedAiTokenFactors(undefined);
+  const ownEstimates = new Map<string, number>();
 
   return runAiJob<Claim, Result>({
     keys,
@@ -59,22 +78,31 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
     now: Date.now,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     shuffle: shuffled,
-    readState: () => readAiJobState(keyHashes, slotIds),
-    estimateTokens: (model) => model.provider === "groq"
-      ? estimateGroqInputTokens(request.contents, request.jsonHint)
-      : estimateGeminiInputTokens(promptText, request.generationConfig),
+    readState: async () => {
+      const { tokenFactors: savedFactors, ...state } = await readAiJobState(keyHashes, slotIds);
+      tokenFactors = savedFactors;
+      return state;
+    },
+    estimateTokens: (model) => {
+      const estimate = model.provider === "groq"
+        ? estimateGroqInputTokens(request.contents, request.jsonHint)
+        : estimateGeminiInputTokens(promptText, request.generationConfig);
+      ownEstimates.set(model.id, estimate);
+      return applyAiTokenFactor(estimate, tokenFactors[model.id]);
+    },
     claim: async (slot: AiJobSlot, tokens: number, state: AiJobState) => {
       const limits = state.limits[slot.model.id];
       const leaseId = await acquireAiSlot(slot.slotId, limits);
       if (!leaseId) return null;
       try {
         const tokenCounts: GeminiTokenCounts = {
-          local: tokens,
+          local: ownEstimates.get(slot.model.id) ?? tokens,
           gemini: tokenCountMode === "gemini" && slot.model.provider === "gemini"
             ? await requestGeminiTokenCount(slot.key.apiKey, slot.model.id, slot.slotId, request.contents, request.generationConfig)
             : null,
         };
-        if (await reserveAiSlot(slot.slotId, leaseId, tokenCounts.gemini ?? tokenCounts.local, limits)) {
+        const usageEventId = await reserveAiSlot(slot.slotId, leaseId, tokenCounts.gemini ?? tokens, limits);
+        if (usageEventId) {
           // A round is complete when every key that can still be called today has been called once
           // (2026-11-29): a key out for the day (its daily limit, a bad key, no access) can't take its
           // turn, and used to keep the round open forever, after which the other keys were picked at
@@ -87,7 +115,7 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
             return !aiSlotIsOutForTheDay(aiSlotBlock(limits, state.usage.get(id) ?? emptyAiSlotUsage, pause, tokens, nowMs), pause);
           }).map((key) => key.keyHash);
           await markAiSlotCalled(slot.model.id, slot.key.keyHash, usable);
-          return { leaseId, tokenCounts };
+          return { leaseId, tokenCounts, usageEventId };
         }
       } catch (error) {
         console.warn("Could not reserve an AI slot.", error instanceof Error ? error.name : "Unknown error");
@@ -104,6 +132,7 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
         jsonHint: request.jsonHint,
         timeoutMs,
         tokenCounts: claim.tokenCounts,
+        record: { purpose: request.purpose ?? null, attemptId: request.attemptId ?? null, usageEventId: claim.usageEventId },
       },
     ),
     savePauses: saveAiSlotPauses,

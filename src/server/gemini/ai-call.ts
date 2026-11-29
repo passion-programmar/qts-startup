@@ -1,6 +1,6 @@
 import "server-only";
 
-import { requestGeminiApi } from "@/lib/gemini-usage";
+import { requestGeminiApi, type AiCallRecord } from "@/lib/gemini-usage";
 import type { AiProvider } from "@/server/gemini/ai-models";
 import {
   buildGroqChatBody,
@@ -22,15 +22,18 @@ export type AiCallRequest = {
   jsonHint?: string;
   timeoutMs: number;
   tokenCounts?: { local?: number | null; gemini?: number | null };
+  /** What asked and the slot's usage row, so the call's record and the row get the exact token use. */
+  record?: Omit<AiCallRecord, "provider" | "modelId">;
 };
 
-const groqChatUrl = "https://api.groq.com/openai/v1/chat/completions";
+export const groqChatUrl = "https://api.groq.com/openai/v1/chat/completions";
 const providerFailureNames = new Set(["TimeoutError", "AbortError", "TypeError"]);
 
 export async function callAiModel(target: AiCallTarget, request: AiCallRequest): Promise<AiOutcome> {
   const { provider, modelId, apiKey, slotId } = target;
   const startedAt = Date.now();
   const signal = AbortSignal.timeout(request.timeoutMs);
+  const record: AiCallRecord = { ...request.record, provider, modelId };
   try {
     if (provider === "groq") {
       const temperature = typeof request.generationConfig.temperature === "number" ? request.generationConfig.temperature : 0.2;
@@ -47,6 +50,7 @@ export async function callAiModel(target: AiCallTarget, request: AiCallRequest):
         },
         request.tokenCounts,
         slotId,
+        record,
       );
       return classifyGroqReply(response.status, response.body.replaceAll(apiKey, "[redacted]"), Date.now() - startedAt, response.retryAfter);
     }
@@ -63,6 +67,7 @@ export async function callAiModel(target: AiCallTarget, request: AiCallRequest):
       },
       request.tokenCounts,
       slotId,
+      record,
     );
     return classifyGeminiReply(response.status, response.body.replaceAll(apiKey, "[redacted]"), Date.now() - startedAt);
   } catch (error) {

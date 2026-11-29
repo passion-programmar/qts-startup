@@ -2,8 +2,8 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { aiModels, parseAiLimits } from "@/server/gemini/ai-models";
-import { saveAiLimits } from "@/server/gemini/ai-store";
+import { aiModels, aiTokenFactorMax, aiTokenFactorMin, parseAiLimits, parseAiTokenFactors } from "@/server/gemini/ai-models";
+import { saveAiLimits, saveAiTokenFactors } from "@/server/gemini/ai-store";
 import {
   isJobRecordTimeZone,
   jobRecordTimeZoneOptions,
@@ -492,6 +492,30 @@ export async function saveAiLimitsAction(
 
   revalidatePath("/settings/gemini-usage");
   return { error: null, success: "The AI limits were updated." };
+}
+
+// The per-model factor QTS's local token estimate is multiplied by before the key-room check
+// (2026-11-29), set by the Super Admin from the exact counts on the Gemini usage page.
+export async function saveAiTokenFactorsAction(
+  _previousState: PromptActionState,
+  formData: FormData,
+): Promise<PromptActionState> {
+  const actor = await requireUser();
+  if (actor.role !== "super_admin") {
+    return { ...emptyState, error: "Only Super Admin can change the token estimate factors." };
+  }
+  const factors = parseAiTokenFactors(Object.fromEntries(aiModels.map((model) => [model.id, formData.get(`${model.id}:factor`)])));
+  if (!factors) {
+    return { ...emptyState, error: `Enter a factor between ${aiTokenFactorMin} and ${aiTokenFactorMax} for every model.` };
+  }
+  try {
+    await saveAiTokenFactors(factors, actor.id);
+  } catch (error) {
+    logPromptActionFailure("updating the token estimate factors", error);
+    return { ...emptyState, error: "The token estimate factors could not be saved." };
+  }
+  revalidatePath("/settings/gemini-usage");
+  return { error: null, success: "The token estimate factors were updated. New requests use them at once." };
 }
 
 export async function updateManagerTextHighlightAccessAction(

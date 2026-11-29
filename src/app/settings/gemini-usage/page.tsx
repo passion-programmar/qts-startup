@@ -1,10 +1,12 @@
-import { and, desc, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import {
+  applyAttempts,
   geminiApiCallLogs,
   geminiKeyBusyLeases,
+  jobs,
 } from "@/db/schema";
 import { db } from "@/lib/db";
 import {
@@ -21,11 +23,22 @@ import { AiLimitsForm } from "./model-limits-form";
 import { ModelTestPanel } from "./model-test-panel";
 import { TokenComparisonForm } from "./token-comparison-form";
 import { TokenCountModeForm } from "./token-count-mode-form";
+import { TokenFactorsForm, type ModelEstimateCheck } from "./token-factors-form";
 import { ResponseDetailsButton } from "./response-details";
 import { ZoneClock } from "@/app/components/zone-clock";
 import { getGeminiTokenCountMode } from "@/server/gemini/token-count-mode";
-import { aiModelLabel, aiModels, aiSlotId, describeAiSlot, emptyAiSlotUsage, parseAiSlotId, type AiProvider } from "@/server/gemini/ai-models";
-import { readAiSettings, readAiSlotUsage } from "@/server/gemini/ai-store";
+import {
+  aiModelLabel,
+  aiModels,
+  aiSlotId,
+  describeAiSlot,
+  emptyAiSlotUsage,
+  parseAiSlotId,
+  type AiModelId,
+  type AiProvider,
+} from "@/server/gemini/ai-models";
+import { readAiReplyUsage } from "@/server/gemini/ai-reply";
+import { readAiSettings, readAiSlotUsage, readAiTokenFactors } from "@/server/gemini/ai-store";
 import { isModelTestAllowed } from "@/server/gemini/model-test";
 import { modelTestKeyId, readModelTestState } from "@/server/gemini/model-test-store";
 
@@ -35,7 +48,7 @@ type GeminiUsageTab = "limits" | "responses" | "test";
 
 const GEMINI_USAGE_TABS: { id: GeminiUsageTab; label: string; description: string }[] = [
   { id: "limits", label: "Usage limits & key status", description: "Per-key limits and each key's current usage." },
-  { id: "responses", label: "Google responses & calibration", description: "Today's Google API responses and token calibration." },
+  { id: "responses", label: "Google responses & calibration", description: "Today's Gemini and Groq calls, exact tokens and calibration." },
   { id: "test", label: "Model test", description: "How many calls each key and model can make." },
 ];
 
@@ -63,10 +76,17 @@ export default async function GeminiUsagePage({
     date_trunc('day', now() at time zone 'America/Los_Angeles')
       at time zone 'America/Los_Angeles'
   `;
+  // A call that has both QTS's own estimate and the exact prompt count (2026-11-29).
+  const comparable = sql`${geminiApiCallLogs.localInputTokens} is not null and ${geminiApiCallLogs.sentTokens} > 0`;
   // Each tab loads only the data it shows, all of it at once (one wait).
   // Calls before the switch to key + model slots were filed under the key alone.
   const logKeys = [...keyHashes, ...groqKeyHashes, ...slotIds];
-  const [tokenCountMode, modelTest, [aiSettings, slotUsage], recentApiCalls, busyRows] = await Promise.all([
+  const showCalls = logKeys.length > 0 && activeTab === "responses";
+  const todaysCalls = and(
+    inArray(geminiApiCallLogs.keyHash, logKeys),
+    gte(geminiApiCallLogs.startedAt, pacificDayStart),
+  );
+  const [tokenCountMode, modelTest, [aiSettings, slotUsage], recentApiCalls, busyRows, tokenFactors, tokenTotalRows] = await Promise.all([
     activeTab === "responses" ? getGeminiTokenCountMode() : Promise.resolve("local" as const),
     activeTab === "test" ? readModelTestState() : Promise.resolve(null),
     activeTab === "limits"
@@ -90,10 +110,15 @@ export default async function GeminiUsagePage({
               'error', b->'error',
               'totalTokens', b->'totalTokens',
               'choices', case when jsonb_typeof(b->'choices') = 'array' then jsonb_build_array(jsonb_build_object('finish_reason', b#>'{choices,0,finish_reason}')) end,
-              'usage', case when b ? 'usage' then jsonb_build_object('completion_tokens', b#>'{usage,completion_tokens}') end,
+              'usage', case when b ? 'usage' then jsonb_build_object('prompt_tokens', b#>'{usage,prompt_tokens}', 'completion_tokens', b#>'{usage,completion_tokens}', 'total_tokens', b#>'{usage,total_tokens}') end,
               'promptFeedback', case when b ? 'promptFeedback' then jsonb_build_object('blockReason', b#>'{promptFeedback,blockReason}') end,
               'candidates', case when jsonb_typeof(b->'candidates') = 'array' then jsonb_build_array(jsonb_build_object('finishReason', b#>'{candidates,0,finishReason}')) end,
-              'usageMetadata', case when b ? 'usageMetadata' then jsonb_build_object('candidatesTokenCount', b#>'{usageMetadata,candidatesTokenCount}') end
+              'usageMetadata', case when b ? 'usageMetadata' then jsonb_build_object(
+                'promptTokenCount', b#>'{usageMetadata,promptTokenCount}',
+                'candidatesTokenCount', b#>'{usageMetadata,candidatesTokenCount}',
+                'thoughtsTokenCount', b#>'{usageMetadata,thoughtsTokenCount}',
+                'totalTokenCount', b#>'{usageMetadata,totalTokenCount}'
+              ) end
             ))::text from (select ${geminiApiCallLogs.responseBody}::jsonb as b) as reply)
           end`,
           responseTruncated: geminiApiCallLogs.responseTruncated,
@@ -101,15 +126,22 @@ export default async function GeminiUsagePage({
           durationMs: geminiApiCallLogs.durationMs,
           localInputTokens: geminiApiCallLogs.localInputTokens,
           geminiInputTokens: geminiApiCallLogs.geminiInputTokens,
+          // The exact usage from the reply and what asked for the call (2026-11-29).
+          provider: geminiApiCallLogs.provider,
+          modelId: geminiApiCallLogs.modelId,
+          sentTokens: geminiApiCallLogs.sentTokens,
+          receivedTokens: geminiApiCallLogs.receivedTokens,
+          totalTokens: geminiApiCallLogs.totalTokens,
+          purpose: geminiApiCallLogs.purpose,
+          jobTitle: jobs.jobTitle,
+          company: jobs.company,
           startedAt: geminiApiCallLogs.startedAt,
         })
         .from(geminiApiCallLogs)
-        .where(
-          and(
-            inArray(geminiApiCallLogs.keyHash, logKeys),
-            gte(geminiApiCallLogs.startedAt, pacificDayStart),
-          ),
-        )
+        // An attempt may already be cleaned up; the call is still listed, without its job.
+        .leftJoin(applyAttempts, eq(applyAttempts.id, geminiApiCallLogs.attemptId))
+        .leftJoin(jobs, eq(jobs.id, applyAttempts.jobId))
+        .where(todaysCalls)
         .orderBy(desc(geminiApiCallLogs.startedAt))
         .limit(100)
     : Promise.resolve([]),
@@ -124,12 +156,80 @@ export default async function GeminiUsagePage({
           ),
         )
     : Promise.resolve([]),
+    activeTab === "responses" ? readAiTokenFactors() : Promise.resolve(null),
+    // Today's totals per slot in one grouped read (2026-11-29). Only calls made since migration 0109
+    // carry exact counts; ratioSum adds up (local - exact) / exact for the per-model average.
+    showCalls
+    ? db
+        .select({
+          slotId: geminiApiCallLogs.keyHash,
+          calls: sql<number>`count(*)::integer`.mapWith(Number),
+          exactCalls: sql<number>`count(${geminiApiCallLogs.sentTokens})::integer`.mapWith(Number),
+          sent: sql<number>`coalesce(sum(${geminiApiCallLogs.sentTokens}), 0)::bigint`.mapWith(Number),
+          received: sql<number>`coalesce(sum(${geminiApiCallLogs.receivedTokens}), 0)::bigint`.mapWith(Number),
+          total: sql<number>`coalesce(sum(${geminiApiCallLogs.totalTokens}), 0)::bigint`.mapWith(Number),
+          comparedCalls: sql<number>`(count(*) filter (where ${comparable}))::integer`.mapWith(Number),
+          ratioSum: sql<number>`coalesce(sum((${geminiApiCallLogs.localInputTokens} - ${geminiApiCallLogs.sentTokens})::float8 / ${geminiApiCallLogs.sentTokens}) filter (where ${comparable}), 0)`.mapWith(Number),
+          comparedLocal: sql<number>`coalesce(sum(${geminiApiCallLogs.localInputTokens}) filter (where ${comparable}), 0)::bigint`.mapWith(Number),
+          comparedSent: sql<number>`coalesce(sum(${geminiApiCallLogs.sentTokens}) filter (where ${comparable}), 0)::bigint`.mapWith(Number),
+        })
+        .from(geminiApiCallLogs)
+        .where(and(todaysCalls, eq(geminiApiCallLogs.operation, "generate_content")))
+        .groupBy(geminiApiCallLogs.keyHash)
+    : Promise.resolve([]),
   ]);
   const keyNameByHash = new Map([
     ...keyHashes.map((hash, index) => [hash, `Key ${index + 1}`] as const),
     ...groqKeyHashes.map((hash, index) => [hash, `Groq ${index + 1}`] as const),
   ]);
   const busySlots = new Set(busyRows.map((row) => row.slotId));
+
+  // Per key, per model and overall, from the per-slot rows (2026-11-29).
+  type TokenTotals = { calls: number; exactCalls: number; sent: number; received: number; total: number };
+  const emptyTotals = (): TokenTotals => ({ calls: 0, exactCalls: 0, sent: 0, received: 0, total: 0 });
+  const addTotals = (into: TokenTotals, row: TokenTotals) => {
+    into.calls += row.calls;
+    into.exactCalls += row.exactCalls;
+    into.sent += row.sent;
+    into.received += row.received;
+    into.total += row.total;
+  };
+  const totalsByKey = new Map<string, TokenTotals>();
+  const overallTotals = emptyTotals();
+  const estimateByModel = new Map<string, { calls: number; ratioSum: number; local: number; sent: number }>();
+  for (const row of tokenTotalRows) {
+    const slot = parseAiSlotId(row.slotId);
+    const keyTotals = totalsByKey.get(slot.keyHash) ?? emptyTotals();
+    addTotals(keyTotals, row);
+    totalsByKey.set(slot.keyHash, keyTotals);
+    addTotals(overallTotals, row);
+    if (slot.modelId && row.comparedCalls > 0) {
+      const check = estimateByModel.get(slot.modelId) ?? { calls: 0, ratioSum: 0, local: 0, sent: 0 };
+      check.calls += row.comparedCalls;
+      check.ratioSum += row.ratioSum;
+      check.local += row.comparedLocal;
+      check.sent += row.comparedSent;
+      estimateByModel.set(slot.modelId, check);
+    }
+  }
+  const estimateChecks: Partial<Record<AiModelId, ModelEstimateCheck>> = {};
+  for (const model of aiModels) {
+    const check = estimateByModel.get(model.id);
+    if (!check) continue;
+    estimateChecks[model.id] = {
+      calls: check.calls,
+      averageDifferencePercent: check.calls ? (check.ratioSum / check.calls) * 100 : null,
+      suggestedFactor: check.local > 0 ? Math.round((check.sent / check.local) * 100) / 100 : null,
+    };
+  }
+  const totalsRows = [
+    ...[...keyHashes, ...groqKeyHashes]
+      .filter((hash) => totalsByKey.has(hash))
+      .map((hash) => ({ id: hash, label: keyNameByHash.get(hash) ?? "Key ?", prefix: hash.slice(0, 10), totals: totalsByKey.get(hash) ?? emptyTotals() })),
+    ...(tokenTotalRows.length ? [{ id: "overall", label: "All keys", prefix: "", totals: overallTotals }] : []),
+  ];
+  const providerOfModel = (modelId: string | null): AiProvider | null =>
+    aiModels.find((model) => model.id === modelId)?.provider ?? null;
   const statusAt = modelTest?.readAt ?? await currentTime();
 
   function keyStatusTable(title: string, provider: AiProvider) {
@@ -254,10 +354,49 @@ export default async function GeminiUsagePage({
         <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <TokenCountModeForm mode={tokenCountMode} />
         </section>
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-4">
+            <h2 className="text-sm font-semibold text-slate-800">Tokens today</h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Exact counts the providers sent back since the Pacific day began, when the daily limits reset. Sent is the prompt; received is the reply with any thinking.
+            </p>
+          </div>
+          <PaginatedTable
+            columns={[
+              { label: "API key", className: "w-[28%]" },
+              { label: "Calls", className: "w-[12%]" },
+              { label: "With exact count", className: "w-[15%]" },
+              { label: "Sent", className: "w-[15%]" },
+              { label: "Received", className: "w-[15%]" },
+              { label: "Total", className: "w-[15%]" },
+            ]}
+            emptyMessage="No calls recorded today."
+            rows={totalsRows.map((row) => ({
+              id: row.id,
+              cells: [
+                <div key="key">
+                  <div className="font-semibold">{row.label}</div>
+                  {row.prefix ? <div className="mt-1 font-mono text-xs text-slate-500">{row.prefix}</div> : null}
+                </div>,
+                <span className="tabular-nums" key="calls">{row.totals.calls.toLocaleString()}</span>,
+                <span className="tabular-nums" key="exact">{row.totals.exactCalls.toLocaleString()}</span>,
+                <span className="tabular-nums" key="sent">{row.totals.sent.toLocaleString()}</span>,
+                <span className="tabular-nums" key="received">{row.totals.received.toLocaleString()}</span>,
+                <strong className="font-semibold tabular-nums" key="total">{row.totals.total.toLocaleString()}</strong>,
+              ],
+            }))}
+          />
+        </section>
+        {tokenFactors ? (
+          <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="mb-4 text-sm font-semibold text-slate-800">Local token estimate per model</h2>
+            <TokenFactorsForm checks={estimateChecks} factors={tokenFactors} />
+          </section>
+        ) : null}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-4">
             <h2 className="text-sm font-semibold text-slate-800">
-              Google API responses today
+              Gemini and Groq calls today
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               Latest 100 requests today, in Pacific time. Records from three or more days ago are removed when a Super Admin opens this page. Response bodies are capped at 1 MB; prompts and API keys are not stored.
@@ -265,15 +404,17 @@ export default async function GeminiUsagePage({
           </div>
           <PaginatedTable
             columns={[
-              { label: "No", className: "w-[4%]" },
-              { label: "Time (Pacific)", className: "w-[13%]" },
+              { label: "No", className: "w-[3%]" },
+              { label: "Time (Pacific)", className: "w-[10%]" },
               { label: "API key", className: "w-[11%]" },
-              { label: "Operation", className: "w-[11%]" },
-              { label: "Result / reason", className: "w-[23%]" },
-              { label: "Local tokens", className: "w-[8%]" },
-              { label: "Gemini tokens", className: "w-[9%]" },
+              { label: "Asked by", className: "w-[12%]" },
+              { label: "Result / reason", className: "w-[18%]" },
+              { label: "Local tokens", className: "w-[6%]" },
+              { label: "Exact sent", className: "w-[8%]" },
+              { label: "Received", className: "w-[6%]" },
+              { label: "Total", className: "w-[6%]" },
               { label: "Duration", className: "w-[8%]" },
-              { label: "Details", className: "w-[13%]" },
+              { label: "Details", className: "w-[12%]" },
             ]}
             emptyMessage={keys.length ? "No Google API requests recorded today." : "Configure a Gemini API key to see responses."}
             rows={recentApiCalls.map((call, index) => {
@@ -288,6 +429,19 @@ export default async function GeminiUsagePage({
               const slot = parseAiSlotId(call.keyHash);
               const keyLabel = [keyNameByHash.get(slot.keyHash) ?? "Key ?", ...(slot.modelId ? [aiModelLabel(slot.modelId)] : []), slot.keyHash.slice(0, 10)].join(" · ");
               const operationLabel = call.operation === "count_tokens" ? "CountTokens" : "GenerateContent";
+              // Exact counts from the reply (2026-11-29). Calls from before then have none saved, so
+              // they are read from the stored reply; CountTokens' own count is the last resort.
+              const provider: AiProvider = call.provider === "groq" || call.provider === "gemini"
+                ? call.provider
+                : providerOfModel(call.modelId ?? slot.modelId) ?? (groqKeyHashes.includes(slot.keyHash) ? "groq" : "gemini");
+              const replyUsage = call.operation === "generate_content" && call.sentTokens === null && call.responseBody
+                ? readAiReplyUsage(provider, call.responseBody)
+                : null;
+              const exactSent = call.sentTokens ?? replyUsage?.sent ?? call.geminiInputTokens;
+              const received = call.receivedTokens ?? replyUsage?.received ?? null;
+              const total = call.totalTokens ?? replyUsage?.total ?? null;
+              const askedBy = purposeLabel[call.purpose ?? ""] ?? (call.purpose ? call.purpose : "—");
+              const jobLabel = call.jobTitle ? [call.jobTitle, call.company].filter(Boolean).join(" · ") : null;
               const durationLabel = call.durationMs === null ? "—" : `${call.durationMs.toLocaleString()} ms`;
               const reason = readCallReason(call);
               const statusLabel = call.status === "http_success"
@@ -306,7 +460,11 @@ export default async function GeminiUsagePage({
                     <strong className="font-semibold text-slate-900">{startedTime}</strong>
                   </span>,
                   <span className="font-mono text-xs" key="key">{keyLabel}</span>,
-                  operationLabel,
+                  <div className="text-xs" key="asked">
+                    <div className="font-semibold text-slate-800">{askedBy}</div>
+                    {jobLabel ? <div className="mt-0.5 break-words text-slate-500">{jobLabel}</div> : null}
+                    <div className="mt-0.5 text-slate-400">{operationLabel}</div>
+                  </div>,
                   <div key="result">
                     <span
                       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
@@ -322,9 +480,11 @@ export default async function GeminiUsagePage({
                   <TokenCount key="local-tokens" value={call.localInputTokens} />,
                   <TokenCount
                     compareTo={call.localInputTokens}
-                    key="gemini-tokens"
-                    value={call.geminiInputTokens}
+                    key="exact-sent"
+                    value={exactSent}
                   />,
+                  <TokenCount key="received" value={received} />,
+                  <TokenCount key="total" value={total} />,
                   durationLabel,
                   <ResponseDetailsButton
                     call={{
@@ -333,10 +493,14 @@ export default async function GeminiUsagePage({
                         { label: "Time (Pacific)", value: `${startedDate}, ${startedTime}` },
                         { label: "API key", value: keyLabel },
                         { label: "Operation", value: operationLabel },
+                        { label: "Asked by", value: jobLabel ? `${askedBy} · ${jobLabel}` : askedBy },
                         { label: "Result", value: statusLabel },
                         { label: "Duration", value: durationLabel },
                         { label: "Local tokens", value: call.localInputTokens?.toLocaleString() ?? "—" },
                         { label: "Gemini tokens", value: call.geminiInputTokens?.toLocaleString() ?? "—" },
+                        { label: "Exact sent", value: exactSent?.toLocaleString() ?? "—" },
+                        { label: "Received", value: received?.toLocaleString() ?? "—" },
+                        { label: "Total", value: total?.toLocaleString() ?? "—" },
                       ],
                       reason,
                       responseTruncated: call.responseTruncated,
@@ -379,6 +543,14 @@ const slotToneClass = {
 async function currentTime(): Promise<number> {
   return Date.now();
 }
+
+/** What asked for a call, as saved on its record since 2026-11-29. */
+const purposeLabel: Record<string, string> = {
+  apply_answers: "Ask AI (Apply)",
+  get_jd: "Get JD",
+  model_test: "Model test",
+  calibration: "Calibration",
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -441,7 +613,7 @@ function readCallReason(call: {
   }`;
 }
 
-// A token count, with the local estimate's difference from Google's count when both exist.
+// A token count, with the local estimate's difference from the exact count when both exist.
 function TokenCount({ value, compareTo }: { value: number | null; compareTo?: number | null }) {
   if (value === null) return <span className="text-xs text-slate-400">—</span>;
   const difference = compareTo != null && value > 0 ? Math.round(((compareTo - value) / value) * 100) : null;
@@ -451,7 +623,7 @@ function TokenCount({ value, compareTo }: { value: number | null; compareTo?: nu
       {difference !== null ? (
         <span
           className={`mt-0.5 block ${Math.abs(difference) <= 25 ? "text-emerald-700" : "text-amber-700"}`}
-          title="Local estimate compared with Google's count"
+          title="Local estimate compared with the exact count"
         >
           local {difference > 0 ? "+" : ""}{difference}%
         </span>
