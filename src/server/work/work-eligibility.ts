@@ -32,8 +32,10 @@ export function readyApply(): SQL {
     sql`(select count(*) from apply_attempts r where r.job_id = ${jobs.id} and r.status = 'released') < 2`) as SQL;
 }
 
-// A job link on linkedin.com (any LinkedIn host: www., ro., …): Easy Apply or a message to apply.
-export const LINKEDIN_JOB_URL = "^https?://([a-z0-9-]+\\.)*linkedin\\.com(/|$)";
+// A job link the Manager applies to by hand, never opened by Apply or Auto Apply: linkedin.com (any
+// LinkedIn host: www., ro., …; Easy Apply or a message to apply) and djinni.co (2026-11-30, the Manager:
+// the same as Easy Apply). Get JD and Generation treat these jobs as usual; Auto Apply only counts them.
+export const LINKEDIN_JOB_URL = "^https?://([a-z0-9-]+\\.)*(linkedin\\.com|djinni\\.co)(/|$)";
 
 // Auto Apply exposes every resumable job without a bid. Live claims remain visible in the picker
 // so they can be shown disabled, while the locked claim function prevents concurrent processing.

@@ -3296,6 +3296,47 @@
     return { added, removed, addressChanged: location.href !== href };
   }
 
+  /**
+   * A site's "This field is required" left under a box that holds its answer (2026-11-30, Greenhouse's
+   * dropdowns): many forms check a box again only when it loses focus, and a choice set through the
+   * list's own code never focused it, so the message stayed until the Manager clicked the box. The box is
+   * focused and left again, as a person's click and Tab do; the site then checks it again. The message the
+   * box shows after that, '' when none.
+   */
+  async function touchField(id) {
+    const element = findField(id);
+    if (!element) return '';
+    const target = element.matches('input, textarea, select, button, [tabindex]')
+      ? element
+      : element.querySelector('input:not([type="hidden"]), textarea, select, button, [tabindex]') || element;
+    target.focus?.({ preventScroll: true });
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    await pause(60);
+    target.blur?.();
+    target.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+    target.dispatchEvent(new FocusEvent('blur', { composed: true }));
+    await pause(200);
+    return fieldIssue(id);
+  }
+
+  // A site's own "this is required" words under a box (the same words the background reads as such).
+  const REQUIRED_ISSUE = /required|mandatory|cannot be (empty|blank)|wymagane|obowi[aą]zkowe|pflicht|obligatoire|obligatorio|obbligatorio|obrigat[oó]rio/i;
+  /**
+   * At a step's end (2026-11-30): every box that holds an answer but still shows the site's "required"
+   * message is touched once (touchField), so the site checks it again. How many were touched.
+   */
+  async function refreshRequiredMarks() {
+    let touched = 0;
+    for (const field of scanForm()) {
+      if (touched >= 30) break;
+      if (field.hidden || field.disabled || field.kind === 'file' || isUnanswered(field)) continue;
+      if (!REQUIRED_ISSUE.test(fieldIssue(field.id) || '')) continue;
+      await touchField(field.id);
+      touched += 1;
+    }
+    return touched;
+  }
+
   function fieldIssue(id) {
     const element = findField(id);
     if (!element) return '';
@@ -6765,6 +6806,8 @@
     fillField,
     clearField,
     fieldIssue,
+    touchField,
+    refreshRequiredMarks,
     fillAndInspect,
     fillAndInspectMany,
     markAnswerTargets,

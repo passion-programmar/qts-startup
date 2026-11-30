@@ -8,7 +8,7 @@ import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
 import { generationFree, generationHeld, holdUntil } from "@/server/generation/generation-hold";
 import { DEFAULT_GENERATION_PARALLEL_LIMIT, MAX_GENERATION_PARALLEL_LIMIT } from "@/server/generation/generation-values";
 import { effectiveJobDescription, hasEffectiveJobDescription } from "@/server/jobs/job-description";
-import { hasEligibleExperienceCount } from "@/server/work/work-eligibility";
+import { hasEligibleExperienceCount, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 import { readWorkSelection } from "@/server/work/work-selection";
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -126,10 +126,12 @@ export async function POST(request: Request): Promise<NextResponse> {
             )] : []),
             ...(excludedJobIds.length ? [notInArray(jobs.id, excludedJobIds)] : []),
           ))
-          // Custom jobs first, by any Chrome (all of them save to the same PC's QTS_Resume): the one
-          // made in this Chrome before others' Custom jobs, then the normal queue, oldest first.
+          // First the jobs the Manager applies to by hand (2026-11-30, the Manager's order): Custom jobs
+          // (the launcher's Easy Apply and recruiter messages) and every job on linkedin.com or djinni.co
+          // (LINKEDIN_JOB_URL), by any Chrome (all of them save to the same PC's QTS_Resume), the one made
+          // in this Chrome before others' Custom jobs; then the normal queue. Each group oldest first.
           .orderBy(
-            sql`(${jobs.customKind} is not null) desc`,
+            sql`(${jobs.customKind} is not null or coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL}) desc`,
             ...(browser ? [sql`(${jobs.pinnedBrowserId} = ${browser.id}) desc nulls last`] : []),
             asc(jobs.createdAt),
             asc(jobs.id),

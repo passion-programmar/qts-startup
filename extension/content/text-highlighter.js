@@ -1,9 +1,11 @@
 // ChatGPT is driven by Generation and streams constantly, so highlighting there only costs CPU.
-const TEXT_HIGHLIGHT_SKIPPED_HOSTS = /(^|\.)(chatgpt\.com|chat\.openai\.com)$/i;
+// (var, not const, 2026-11-30: the extension adds this file again to a page that may already have it,
+// and a second const declaration stopped it with a SyntaxError before the one-copy check below ran.)
+var TEXT_HIGHLIGHT_SKIPPED_HOSTS = /(^|\.)(chatgpt\.com|chat\.openai\.com)$/i;
 // QTS's résumé template pages are printed into PDFs: a highlight there would end up in the file.
-const TEXT_HIGHLIGHT_SKIPPED_PATHS = /^\/resume-templates\//;
+var TEXT_HIGHLIGHT_SKIPPED_PATHS = /^\/resume-templates\//;
 // Page changes are batched so busy pages are rescanned at most twice a second.
-const TEXT_HIGHLIGHT_BATCH_MS = 500;
+var TEXT_HIGHLIGHT_BATCH_MS = 500;
 
 async function startPageTextHighlighter() {
   // One highlighter per page. The extension restarts it in open tabs after a reload or update: a

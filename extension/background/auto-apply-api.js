@@ -824,6 +824,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const seen = await inForm(tabId, async () => {
         const api = globalThis.__qtsApplyForm;
         const safe = (read, fallback) => { try { return read(); } catch { return fallback; } };
+        // (First, 2026-11-30: a box that holds its answer but still shows the site's "required" message
+        // is touched, so the site checks it again; Greenhouse's dropdowns kept it until clicked.)
+        try { await api.refreshRequiredMarks?.(); } catch { /* the checks below still run */ }
         let uploads = null;
         try {
           const verified = await api.verifyUploads();

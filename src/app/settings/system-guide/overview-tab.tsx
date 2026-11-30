@@ -122,7 +122,7 @@ export function OverviewTab() {
         </div>
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           <Note>Links: only LinkedIn and GitHub are filled. Other link boxes are never filled or sent to an AI.</Note>
-          <Note>ChatGPT gets the prompt, job description, résumé and questions, never the cover letter or contact details. Jobs whose link is on linkedin.com are never applied to.</Note>
+          <Note>ChatGPT gets the prompt, job description, résumé and questions, never the cover letter or contact details. Jobs whose link is on linkedin.com or djinni.co are never applied to: the Manager applies to them by hand.</Note>
         </div>
       </Card>
 

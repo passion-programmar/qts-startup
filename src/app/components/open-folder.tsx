@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, FolderOpen } from "lucide-react";
+import { Copy, Eye, FolderOpen } from "lucide-react";
 import { useState } from "react";
 
 // A résumé folder that opens in Windows Explorer from any Chrome on this PC: the QTS extension shows
@@ -53,10 +53,46 @@ export function OpenFolderButton({ folder, savedOn, label }: { folder: string; s
   );
 }
 
+/**
+ * The résumé PDF of a folder, opened in a new Chrome tab by the QTS extension (2026-11-30): read from
+ * QTS_Resume on this PC whichever Chrome saved it, shown by Chrome's own PDF viewer.
+ */
+export function OpenResumeButton({ folder, savedOn }: { folder: string; savedOn: string | null }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function open() {
+    setPending(true);
+    setMessage(null);
+    const result = await askExtension(folder, "open-resume-pdf");
+    setPending(false);
+    if (result.ok) return;
+    setMessage(result.notHere
+      ? `Not on this PC${savedOn ? ` (saved on ${savedOn})` : ""}.`
+      : result.error || "Open this page in a Chrome with the QTS extension.");
+  }
+
+  return (
+    <span className="inline-flex flex-col text-xs">
+      <button
+        aria-label="Open the résumé PDF in Chrome"
+        className="inline-flex size-6 items-center justify-center rounded-md text-blue-700 hover:bg-blue-50 disabled:opacity-60"
+        disabled={pending}
+        onClick={open}
+        title="Open the résumé PDF in Chrome"
+        type="button"
+      >
+        <Eye aria-hidden="true" className="size-3.5" />
+      </button>
+      {message && <span className="mt-1 block max-w-40 text-[10px] text-amber-700" role="status">{message}</span>}
+    </span>
+  );
+}
+
 type ExtensionAnswer = { ok: boolean; notHere?: boolean; error?: string };
 
-/** Asks the QTS extension (through its bridge on this site) to open a folder; times out without one. */
-function askExtension(folder: string): Promise<ExtensionAnswer> {
+/** Asks the QTS extension (through its bridge on this site) to open a folder or its résumé; times out without one. */
+function askExtension(folder: string, type: "open-resume-folder" | "open-resume-pdf" = "open-resume-folder"): Promise<ExtensionAnswer> {
   return new Promise((resolve) => {
     const requestId = crypto.randomUUID();
     const done = (answer: ExtensionAnswer) => {
@@ -70,6 +106,6 @@ function askExtension(folder: string): Promise<ExtensionAnswer> {
     };
     const timer = setTimeout(() => done({ ok: false, error: "The QTS extension did not answer. Open this page in a Chrome with the extension." }), 4000);
     window.addEventListener("message", listen);
-    window.postMessage({ source: "qts-app", type: "open-resume-folder", requestId, folder }, window.location.origin);
+    window.postMessage({ source: "qts-app", type, requestId, folder }, window.location.origin);
   });
 }

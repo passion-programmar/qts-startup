@@ -49,6 +49,13 @@
           .catch(() => reply({ ok: false, error: 'The extension could not be reached. Reload this page.' }));
         return;
       }
+      // The Bids page's 👁: the résumé PDF opened in a new Chrome tab (2026-11-30).
+      if (data.type === 'open-resume-pdf') {
+        chrome.runtime.sendMessage({ type: 'QTS_OPEN_RESUME_PDF', folder: String(data.folder || '') })
+          .then((result) => reply(result || { ok: false, error: 'No answer from the extension.' }))
+          .catch(() => reply({ ok: false, error: 'The extension could not be reached. Reload this page.' }));
+        return;
+      }
       if (data.type !== 'open-resume-folder') return;
       chrome.runtime.sendMessage({ type: 'QTS_OPEN_RESUME_FOLDER', folder: String(data.folder || '') })
         .then((result) => reply(result || { ok: false, error: 'No answer from the extension.' }))

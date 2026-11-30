@@ -2873,7 +2873,12 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (issue && REQUIRED_MESSAGE.test(issue)) {
     const empty = inspected ? inspected.unanswered
       : await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [{ ...field, id: fieldId }]).catch(() => true);
-    if (!empty) return { ok: true, ...(viaReact ? { react: true } : {}) };
+    if (!empty) {
+      // The box is touched (focused and left), so the site checks it again and its old message goes, as
+      // when the Manager clicks it (2026-11-30: Greenhouse's dropdowns kept "This field is required").
+      await inForm(tabId, (id) => globalThis.__qtsApplyForm.touchField?.(id) ?? '', [fieldId]).catch(() => '');
+      return { ok: true, ...(viaReact ? { react: true } : {}) };
+    }
   }
   return issue ? { ok: false, error: issue } : { ok: true, ...(viaReact ? { react: true } : {}) };
 }

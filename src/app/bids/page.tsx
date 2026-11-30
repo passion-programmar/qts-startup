@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CustomKindBadge, CustomNote } from "@/app/components/custom-job-label";
 import { ExportUrlsButton } from "@/app/components/export-urls";
-import { OpenFolderButton } from "@/app/components/open-folder";
+import { OpenFolderButton, OpenResumeButton } from "@/app/components/open-folder";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { BidActions } from "@/app/components/record-forms";
 import { Badge } from "@/app/ui/badge";
@@ -124,7 +124,10 @@ export default async function BidsPage({
                 </div>
               </div>,
               row.company,
-              <OpenFolderButton folder={row.resumeFolder} key="folder" label="Résumé" savedOn={row.resumeSavedOn} />,
+              <div className="flex items-start gap-1" key="folder">
+                <OpenFolderButton folder={row.resumeFolder} label="Résumé" savedOn={row.resumeSavedOn} />
+                <OpenResumeButton folder={row.resumeFolder} savedOn={row.resumeSavedOn} />
+              </div>,
               <span className="text-xs" key="created">{created}</span>,
               <BidActions
                 candidates={candidateOptions}

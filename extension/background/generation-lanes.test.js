@@ -114,6 +114,8 @@ function generationChrome({ jobs, limit, writeMs = 30 }) {
     showGenerationPageStatus: async () => {},
     returnToTab: async () => {},
     finishWorkCancellation: async () => {},
+    // (Added with the heartbeat's "work ready", 730bf00: an empty claim is noted for the pacing.)
+    noteEmptyWorkClaim: async () => {},
     sleep,
   };
   vm.createContext(context);

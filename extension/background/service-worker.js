@@ -4027,7 +4027,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
   // The ChatGPT tab each running lane works in: opening a tab for one lane never closes another's.
   const generationLaneChatTabs = new Map();
   async function acquireGenerationChatGptTab(lane = 0) {
-    const otherLaneTabs = new Set([...generationLaneChatTabs].filter(([other]) => other !== lane).map(([, tabId]) => tabId));
     const chatGptUrl = await getManagerChatGptUrl();
     const created = await chrome.tabs.create({
       windowId: await currentWorkWindowId(),
@@ -4036,14 +4035,21 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       pinned: true,
     });
     if (created?.id == null) throw new Error('Could not open a new pinned ChatGPT tab.');
+    // This lane's tab from now on (2026-11-30): another lane closing old tabs meanwhile sees it as taken.
+    generationLaneChatTabs.set(lane, created.id);
     await tabOwnership.markTab(created.id, 'generation');
     const shownBefore = await showGenerationChatGptTab(created.id);
     const existingTabs = await chrome.tabs.query({});
+    // Old Generation ChatGPT tabs only (2026-11-30): never another lane's (read now, not before this
+    // tab opened), and never one opened after this one (tab ids only grow), which another lane may have
+    // opened a moment ago and not registered yet. Two lanes opening at once closed each other's new tab,
+    // and that lane's job failed with "No tab with id".
+    const otherLaneTabs = new Set([...generationLaneChatTabs].filter(([other]) => other !== lane).map(([, tabId]) => tabId));
     const otherChatTabs = [];
     for (const tab of existingTabs) {
       if (
         tab.id != null &&
-        tab.id !== created.id &&
+        tab.id < created.id &&
         !otherLaneTabs.has(tab.id) &&
         isChatGptHostUrl(tab.url || tab.pendingUrl || '') &&
         await tabOwnership.ownerOf(tab.id, tab.windowId) === 'generation'
@@ -4055,6 +4061,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       try {
         await chrome.tabs.remove(tab.id);
       } catch (error) {
+        // Already closed (by the Manager, or another lane at the same moment): nothing left to close.
+        if (!(await chrome.tabs.get(tab.id).then(() => true, () => false))) continue;
         console.error('[QTS Generation] Could not close an existing ChatGPT tab:', error);
         throw new Error('Could not close all existing ChatGPT tabs before Generation.');
       }
@@ -6196,6 +6204,49 @@ function disabledFeatureForMessage(type) {
  * Opens Windows Explorer at a folder under Downloads (a job's résumé folder), with the file this
  * Chrome downloaded there selected. { ok } or { ok: false, notHere } when this Chrome did not save it.
  */
+// ---- The Bids page's 👁: a résumé PDF opened in Chrome (2026-11-30) ----
+// Read through the Apply PDFs folder (QTS_Resume on this PC), so a résumé any Chrome on the PC saved opens
+// here; shown by QTS's viewer page (settings/resume-viewer.html) in Chrome's own PDF viewer. Without that
+// folder access, the résumé this Chrome downloaded opens as a file. The PDF waits for its tab for 60 s.
+const resumePdfViews = new Map();
+const isCoverLetterFile = (name) => /_Cover_Letter\.pdf$/i.test(String(name || ''));
+function fileUrlOf(path) {
+  const parts = String(path).replace(/\\/g, '/').split('/');
+  return `file:///${parts.map((part, index) => (index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part))).join('/')}`;
+}
+async function openResumePdf(folderPath, fromTab) {
+  const folder = String(folderPath || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!folder) return { ok: false, error: 'No folder was given.' };
+  const near = fromTab ? { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id } : {};
+  const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY).catch(() => null);
+  const found = await self.__qtsApplyLocalPdfs.readFolderPdf(saved?.value || null, folder).catch(() => null);
+  if (found?.bytes && !isCoverLetterFile(found.name)) {
+    const token = crypto.randomUUID();
+    resumePdfViews.set(token, { name: found.name, base64: self.__qtsApplyPdf.toBase64(found.bytes) });
+    setTimeout(() => resumePdfViews.delete(token), 60 * 1000);
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`settings/resume-viewer.html?token=${token}`), active: true, ...near });
+    return { ok: true };
+  }
+  // No folder access: the résumé this Chrome downloaded there, opened as a file (Chrome allows that only
+  // when the extension may read file addresses; otherwise the reason is given).
+  const pattern = folder.split('/').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
+  const items = await chrome.downloads.search({ filenameRegex: `${pattern}[\\\\/][^\\\\/]+\\.pdf$`, orderBy: ['-startTime'] }).catch(() => []);
+  const item = items.filter((entry) => entry.exists !== false && entry.state === 'complete' && !isCoverLetterFile(entry.filename))[0];
+  if (item) {
+    try {
+      await chrome.tabs.create({ url: fileUrlOf(item.filename), active: true, ...near });
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Allow access to QTS_Resume in Apply PDFs folder (QTS extension settings), then click the eye again.' };
+    }
+  }
+  return {
+    ok: false,
+    notHere: Boolean(found?.missing),
+    error: found?.error || 'The résumé could not be read from QTS_Resume on this PC.',
+  };
+}
+
 async function openDownloadedFolder(folderPath) {
   const folder = String(folderPath || '').replace(/\\/g, '/').replace(/\/+$/, '');
   if (!folder) return { ok: false, error: 'No folder was given.' };
@@ -6653,6 +6704,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse(await openDownloadedFolder(msg.folder));
     })().catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'The folder could not be opened.' }));
     return true;
+  }
+  // The Bids page's 👁 (2026-11-30): the folder's résumé PDF in a new Chrome tab, whichever Chrome on this
+  // PC saved it. Only the QTS site may ask; only QTS's own viewer page takes the PDF it was opened for.
+  if (msg.type === 'QTS_OPEN_RESUME_PDF') {
+    (async () => {
+      if (!(await isQtsSite(sender.url))) {
+        sendResponse({ ok: false, error: 'Only the QTS site can open résumés.' });
+        return;
+      }
+      sendResponse(await openResumePdf(msg.folder, sender.tab || null));
+    })().catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'The résumé could not be opened.' }));
+    return true;
+  }
+  if (msg.type === 'QTS_TAKE_RESUME_PDF') {
+    if (!String(sender.url || '').startsWith(chrome.runtime.getURL('settings/resume-viewer.html'))) return false;
+    const kept = resumePdfViews.get(String(msg.token || ''));
+    resumePdfViews.delete(String(msg.token || ''));
+    sendResponse(kept ? { ok: true, name: kept.name, base64: kept.base64 } : { ok: false, error: 'This résumé view has expired. Click the eye on the Bids page again.' });
+    return false;
   }
   // Jobs page Remove / Delete selected: the removed jobs' résumé PDFs are deleted from this PC
   // through the Apply PDFs folder (read + write), whichever Chrome downloaded them.
