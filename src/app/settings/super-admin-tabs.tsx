@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { Archive, Ban, ChevronDown, Clock, Info, ListChecks, MessageSquareText, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActionRow } from "@/app/settings/action-row";
@@ -15,7 +15,10 @@ import {
   ManagerSettingMeanings,
 } from "@/app/settings/manager-settings-meanings";
 import { groupVersions } from "@/app/prompts/prompt-groups";
-import { managerApplyAnswers, prompts, users } from "@/db/schema";
+import { generationRuns, managerApplyAnswers, prompts, settings, users } from "@/db/schema";
+import { PdfTemplateGrid } from "@/app/settings/pdf-template-grid";
+import { pdfTemplateLabels, pdfTemplateValues } from "@/server/pdf/pdf-templates";
+import { pdfTemplateRotationSettingKey, readPdfTemplatesOff } from "@/server/pdf/template-rotation";
 import { PublishManagerAnswers } from "./publish-manager-answers";
 import { db } from "@/lib/db";
 import { displayReusableAnswer } from "@/lib/checkbox-answer";
@@ -140,8 +143,33 @@ const MEANING_GROUPS = [
   { title: "Web pages", settings: ["remoteCompanies"] },
 ] as const;
 
+// The PDF template grid's data: the templates in label order, each Manager's switched-off
+// templates, and the résumés made with each template in the last 30 days (one grouped read).
+async function loadPdfTemplateGrid() {
+  const [rotationRows, usedRows] = await Promise.all([
+    db.select({ value: settings.value }).from(settings).where(eq(settings.key, pdfTemplateRotationSettingKey)).limit(1),
+    db.select({ managerId: generationRuns.managerId, template: generationRuns.pdfTemplate, count: sql<number>`count(*)::int` })
+      .from(generationRuns)
+      .where(gt(generationRuns.createdAt, sql`now() - interval '30 days'`))
+      .groupBy(generationRuns.managerId, generationRuns.pdfTemplate),
+  ]);
+  const off = readPdfTemplatesOff(rotationRows[0]?.value);
+  const used = new Map<string, Record<string, number>>();
+  for (const row of usedRows) {
+    if (!row.managerId || !row.template) continue;
+    const counts = used.get(row.managerId) ?? {};
+    counts[row.template] = Number(row.count) || 0;
+    used.set(row.managerId, counts);
+  }
+  const numberOf = (label: string) => Number(label.match(/\d+/)?.[0] ?? 0);
+  const columns = [...pdfTemplateValues]
+    .map((id) => ({ id, label: pdfTemplateLabels[id], number: String(numberOf(pdfTemplateLabels[id])) }))
+    .sort((a, b) => Number(a.number) - Number(b.number));
+  return { columns, off: (id: string) => off[id] ?? [], used: (id: string) => used.get(id) ?? {} };
+}
+
 export async function ManagersTab() {
-  const managerRows = await loadManagers();
+  const [managerRows, templateGrid] = await Promise.all([loadManagers(), loadPdfTemplateGrid()]);
   const choices = managerRows.map(applyChoiceOf);
   const count = (choice: string) => choices.filter((value) => value === choice).length;
 
@@ -209,6 +237,15 @@ export async function ManagersTab() {
           };
         })}
         searchFields={[{ key: "name", label: "Name" }, { key: "login", label: "Login" }]}
+      />
+      <PdfTemplateGrid
+        columns={templateGrid.columns}
+        rows={managerRows.map((manager) => ({
+          managerId: manager.id,
+          name: managerNameOf(manager),
+          off: templateGrid.off(manager.id),
+          used: templateGrid.used(manager.id),
+        }))}
       />
     </section>
   );

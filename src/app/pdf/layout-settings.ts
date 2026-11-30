@@ -58,12 +58,13 @@ export const layoutChoiceSettings: readonly LayoutChoiceSetting[] = [
   { key: "headerAlign", group: "Look", label: "Header alignment", values: ["start", "center"] },
   { key: "titleStyle", group: "Look", label: "Section titles", values: ["rule", "plain", "band", "bar", "pill", "flanked", "topline", "double", "overbar", "underbar", "marker", "underline"] },
   { key: "titleCase", group: "Look", label: "Title case", values: ["upper", "title", "lower"] },
-  { key: "entryLayout", group: "Look", label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G"] },
+  { key: "entryLayout", group: "Look", label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H"] },
   { key: "datePosition", group: "Look", label: "Dates", values: ["inline", "below", "parentheses"] },
+  { key: "dateFormat", group: "Look", label: "Date format", values: ["month", "numeric"] },
   { key: "bulletStyle", group: "Look", label: "Bullets", values: ["disc", "dash", "chevron"] },
   { key: "itemStyle", group: "Look", label: "Entries", values: ["plain", "divided", "timeline", "bordered"] },
   { key: "summaryStyle", group: "Look", label: "Summary", values: ["plain", "boxed", "quote"] },
-  { key: "skillsLayout", group: "Look", label: "Skills layout", values: ["rows", "compact", "grid", "bubbles"] },
+  { key: "skillsLayout", group: "Look", label: "Skills layout", values: ["rows", "compact", "grid", "bubbles", "columns"] },
   { key: "skillDetail", group: "Look", label: "Skill details", values: ["colon", "dash", "bracket"] },
   { key: "letterLayout", group: "Look", label: "Letter layout", values: ["block", "modified"] },
   { key: "fontFamily", group: "Look", label: "Body font", values: fonts },
@@ -74,7 +75,7 @@ export const layoutChoiceSettings: readonly LayoutChoiceSetting[] = [
 // Look options that make ATS parsing less reliable: shown as a warning, never blocked.
 export const layoutChoiceWarnings: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   entryLayout: Object.fromEntries(["A", "B", "D", "E", "F", "G"].map((value) => [value,
-    "Every template uses C: role and dates, then company and location, which ATS parsers read most reliably."])),
+    "Every template uses C (Template 14: H): role and dates, then company and location, which ATS parsers read most reliably."])),
   skillsLayout: { grid: "A grid of skills can be read across columns by some ATS parsers." },
 };
 

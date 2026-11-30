@@ -243,7 +243,8 @@ async function createWriter(
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const document = await PDFDocument.create();
   const design = pdfTemplateDesigns[template];
-  const isFlowCv = template === "flowcv";
+  // Template 14 (elegant) falls back to the same Alegreya drawing as the archived flowcv design.
+  const isFlowCv = template === "flowcv" || template === "elegant";
   const fontNames = design.font === "serif"
     ? [StandardFonts.TimesRoman, StandardFonts.TimesRomanBold]
     : design.font === "mono"

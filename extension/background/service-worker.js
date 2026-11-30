@@ -4397,12 +4397,11 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           },
           args: [prompt, maxRounds, fast, insertOnly],
         });
-        // Ask AI (fast): the prompt goes in, then a real Enter at once (2026-11-29, the Manager's wish);
-        // only if that did not send it, the usual click-and-confirm below.
-        if (fast) {
-          const typed = (await handoffRound(1, true))[0]?.result;
-          if (typed?.ok && typed.inserted && await sendPromptWithRealInput(chatTabId)) return { ...typed, ok: true, sent: true, method: 'real_enter' };
-        }
+        // Ask AI and Generation: the prompt goes in, then a real Enter at once (Ask AI 2026-11-29;
+        // Generation 2026-11-29 too, the Manager's wish: no simulated click and its 8 s wait first).
+        // Only if that did not send it, the usual click-and-confirm below.
+        const typed = (await handoffRound(1, true))[0]?.result;
+        if (typed?.ok && typed.inserted && await sendPromptWithRealInput(chatTabId)) return { ...typed, ok: true, sent: true, method: 'real_enter' };
         let handoff = (await handoffRound(1))[0]?.result;
         if (handoff?.ok && handoff.sent) return handoff;
         // The prompt is in the box but a simulated Send did nothing: a real Enter and click, at once.

@@ -3868,6 +3868,14 @@ function publishApplyState() {
 publishApplyState();
 
 // The panel's list of open applications: a click brings that application's page to the front.
+// The job pages' short waits (2026-11-30, apply-form.js pause): Chrome runs a hidden tab's timers at most
+// once a second, so a page the Manager is not looking at asks this worker, whose timers run on time.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type !== 'QTS_WAIT' || !sender?.tab) return false;
+  setTimeout(() => sendResponse({ ok: true }), Math.max(0, Math.min(Number(msg.ms) || 0, 15000)));
+  return true;
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type !== 'QTS_SHOW_APPLICATION') return false;
   const tabId = activeReviews.get(msg.attemptId)?.tabId;

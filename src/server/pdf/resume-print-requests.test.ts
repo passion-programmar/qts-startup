@@ -35,7 +35,7 @@ test("the browser's new-template selector matches the Generation rotation order"
   );
   assert.deepEqual(
     pdfTemplateValues.map((template) => activeTemplates.get(template)),
-    Array.from({ length: 13 }, (_, index) => `QTS Template ${index + 1}`),
+    Array.from({ length: 15 }, (_, index) => `QTS Template ${index + 1}`),
   );
 });
 

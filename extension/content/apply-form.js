@@ -23,6 +23,29 @@
     for (const type of ['keydown', 'pointerdown', 'input']) document.addEventListener(type, note, { capture: true, passive: true });
     return state;
   })();
+  // Every wait on the page (2026-11-30): Chrome runs a hidden tab's timers at most once a second (once a
+  // minute after 5 minutes), so with several jobs at once a 50 ms wait in a tab the Manager was not
+  // looking at took up to 1 s, and a fill with dozens of them crawled. In a hidden tab the wait is timed
+  // by QTS's background worker (apply-runner.js, QTS_WAIT), whose timers Chrome does not slow; a shown
+  // tab, or a page without the extension's messaging, waits as before.
+  const pause = (ms) => new Promise((resolve) => {
+    const length = Math.max(0, Math.min(Number(ms) || 0, 15000));
+    const runtime = typeof chrome !== 'undefined' ? chrome.runtime : null;
+    if (document.visibilityState !== 'hidden' || !runtime?.id) {
+      setTimeout(resolve, length);
+      return;
+    }
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    try {
+      runtime.sendMessage({ type: 'QTS_WAIT', ms: length }, () => { void runtime.lastError; finish(); });
+    } catch {
+      setTimeout(finish, length);
+      return;
+    }
+    // (No answer, e.g. the extension was reloaded: the slow page timer ends the wait anyway.)
+    setTimeout(finish, length + 2000);
+  });
   // English first, then the words Polish, German, French, Spanish, Portuguese, and Italian sites use.
   const SUBMIT_TEXT = /^(submit|submit application|submit your application|send application|apply|apply now|send|send (my |your )?(cv|resume|application)|submit (my |your )?(cv|resume)|aplikuj|wyślij( zgłoszenie| aplikację| cv)?|zaaplikuj|(bewerbung )?(absenden|senden)|jetzt bewerben|envoyer( ma candidature)?|postuler|enviar( candidatura| solicitud)?|candidatar(-se)?|invia( candidatura)?)$/i;
   const NEXT_TEXT = /^(next|continue|save (and|&) continue|next step|proceed|dalej|weiter|suivant|siguiente|continuar|avanti)$/i;
@@ -1163,8 +1186,45 @@
     return found;
   }
 
+  // The whole-page read reused while the page has not changed (2026-11-30: after one fill the page was read
+  // again whole some ten times: the step's checks, the checklist, the step's shape, the answers…). Any
+  // change ends the reuse: a box or element added, removed or changed (QTS's own marks aside), typing, a
+  // choice, focus moving, the window resized, and at most READ_REUSE_MS after the read. Changes still
+  // waiting to be reported are taken first (takeRecords), so a change made a moment ago always counts.
+  const READ_REUSE_MS = 1500;
+  const pageChanges = global.__qtsApplyPageChanges ||= (() => {
+    const state = { version: 0, observer: null };
+    const counts = (records) => records.some((record) => !(record.type === 'attributes' && String(record.attributeName || '').startsWith('data-qts')));
+    state.observer = new MutationObserver((records) => { if (counts(records)) state.version += 1; });
+    state.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    state.current = () => {
+      if (counts(state.observer.takeRecords())) state.version += 1;
+      return state.version;
+    };
+    const bump = () => { state.version += 1; };
+    for (const type of ['input', 'change', 'focusin', 'focusout']) document.addEventListener(type, bump, { capture: true, passive: true });
+    window.addEventListener('resize', bump, { passive: true });
+    return state;
+  })();
+  const pageReads = new Map();
+  function reusedRead(key, read) {
+    const version = pageChanges.current();
+    const kept = pageReads.get(key);
+    if (kept && kept.version === version && kept.href === location.href && Date.now() - kept.at < READ_REUSE_MS) {
+      return kept.fields.map((field) => ({ ...field }));
+    }
+    const fields = read();
+    // (The read itself may mark boxes; only changes made after it end the reuse.)
+    pageReads.set(key, { fields, version: pageChanges.current(), href: location.href, at: Date.now() });
+    return fields.map((field) => ({ ...field }));
+  }
+
   /** The form's fields, one entry per question; radios and checkbox groups are one field each. */
   function scanForm() {
+    return reusedRead('form', scanFormNow);
+  }
+
+  function scanFormNow() {
     const fields = [];
     const groups = new Map();
     const firstControls = new Map();
@@ -1787,7 +1847,7 @@
 
   // At most this many choices go to the AI; a list with more is marked partial, never complete.
   const MAX_CHOICES = 300;
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const sleep = pause;
 
   /**
    * A typed list's choices already in the page, read without opening it: a <datalist>, or the
@@ -2010,20 +2070,20 @@
     const button = findField(id);
     if (!button) return [];
     press(button);
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await pause(600);
     if (button.hasAttribute('aria-expanded') && button.getAttribute('aria-expanded') !== 'true') {
       button.click();
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await pause(600);
     }
     const options = (controlledChoices(button) || shownChoices()).map(itemText).filter(answerable);
     for (const target of [document.activeElement, button]) {
       target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
     }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await pause(200);
     // A dropdown that ignores Escape is closed with another click, so its list does not stay open.
     if (button.getAttribute('aria-expanded') === 'true') {
       button.click();
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await pause(200);
     }
     return [...new Set(options)].slice(0, 300);
   }
@@ -2168,14 +2228,14 @@
       // A plain button choice may say it was chosen only by changing its look (its class).
       const before = String(item.className);
       press(item);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await pause(200);
       const marked = item.tagName === 'BUTTON' && !item.hasAttribute('aria-pressed') && String(item.className) !== before;
       return { ok: isChosen(item) || marked, value: itemText(item) };
     }
     // (A switch too, 2026-11-29: Radix's <button role="switch">, set by a click like a styled tick box.)
     if (element.tagName !== 'INPUT' && ['checkbox', 'switch'].includes(element.getAttribute('role'))) {
       if ((element.getAttribute('aria-checked') === 'true') !== Boolean(value)) element.click();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await pause(150);
       return { ok: (element.getAttribute('aria-checked') === 'true') === Boolean(value), value: element.getAttribute('aria-checked') === 'true' };
     }
     const type = (element.getAttribute('type') || '').toLowerCase();
@@ -2277,7 +2337,7 @@
     // not waited for one by one; the batch waits once for all of them.
     const waitFor = mayList ? 700 : quick ? 0 : 100;
     for (let waited = 0; waited < waitFor; waited += mayList ? 50 : 100) {
-      await new Promise((resolve) => setTimeout(resolve, mayList ? 50 : 100));
+      await pause(mayList ? 50 : 100);
       suggestion = mayList ? pickSuggestion(element, typed) : null;
       if (suggestion) break;
     }
@@ -2297,11 +2357,11 @@
     }
     if (suggestion) {
       suggestion.click();
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await pause(300);
     }
     // Left, as a person leaves it: sites that keep a value only on leaving the box (focus-out) take it.
     element.blur();
-    if (!quick || mayList) await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!quick || mayList) await pause(100);
     // Sites reformat numbers: "5000" shows as "5,000", and a country picker keeps "600 100 200" of "+48 600 100 200".
     const digits = (text) => String(text).replace(/\D/g, '');
     const reformatted = digits(element.value).length >= 4 && digits(String(value)).endsWith(digits(element.value));
@@ -2326,7 +2386,7 @@
     const findMatch = async (waitMs, exact = false) => {
       let options = [];
       for (let waited = 0; waited < waitMs && !options.length; waited += 300) {
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await pause(300);
         const list = listFor(element, before);
         options = deepQuery(list, '[role="option"]').filter((option) => answerable(itemText(option)));
       }
@@ -2504,7 +2564,7 @@
       setNativeValue(picker.node, option.value);
     } else {
       press(picker.node);
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await pause(500);
       const choices = shownChoices().filter((choice) => !choice.contains(element));
       const wanted = best(choices.map(itemText));
       const choice = wanted && choices.find((entry) => itemText(entry) === wanted);
@@ -2514,7 +2574,7 @@
         return value;
       }
       choice.click();
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await pause(300);
     }
     const now = dialPicker(element);
     return now && digits.startsWith(now.code) ? afterCode(number, now.code) || value : value;
@@ -2756,7 +2816,7 @@
         for (let node = input.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth += 1) {
           const attach = [...node.querySelectorAll('a, button, [role="button"]')].find((entry) => isShown(entry)
             && /^(attach|upload|choose)( (a |your )?(resume|résumé|cv|file|document))?( file)?$/i.test(textOf(entry).trim()));
-          if (attach) { attach.click(); await new Promise((resolve) => setTimeout(resolve, 400)); break; }
+          if (attach) { attach.click(); await pause(400); break; }
         }
       }
       const transfer = new DataTransfer();
@@ -2856,7 +2916,7 @@
       // The choices appear in a popup (often outside the form) only once the button is pressed.
       if (button.getAttribute('aria-expanded') !== 'true') press(button);
       // Some dropdowns open only on a plain click (Zoho).
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      await pause(400);
       if (button.hasAttribute('aria-expanded') && button.getAttribute('aria-expanded') !== 'true') button.click();
       const ownList = () => controlledChoices(button);
       // The popup may word an option differently from the hidden list ("EUR Euro" for "EUREuro").
@@ -2865,7 +2925,7 @@
       let option = null;
       let searched = false;
       for (let waited = 0; waited < 3000 && !option; waited += 250) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await pause(250);
         // A long list draws only its first choices; its own search box (focused when it opens,
         // Revolut People's country list) is given the answer to bring it into view.
         const search = focusedElement();
@@ -2886,7 +2946,7 @@
       }
       const picked = itemText(option);
       press(option);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await pause(300);
       // A Selectize input is empty; its box shows the choice.
       // (A button-type input shows its choice as its own value: Revolut People's.)
       const display = button.tagName === 'INPUT'
@@ -2899,9 +2959,9 @@
     const item = items.find((entry) => itemText(entry).toLowerCase() === wanted);
     if (!item) return { ok: false, error: `"${value}" is not an option.` };
     if (button.getAttribute('aria-expanded') !== 'true') button.click();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300);
     item.click();
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await pause(300);
     const picked = item.getAttribute('aria-checked') === 'true' || item.getAttribute('aria-selected') === 'true'
       || textOf(button).toLowerCase().includes(wanted.slice(0, 20));
     if (button.getAttribute('aria-expanded') === 'true') button.click();
@@ -2963,10 +3023,10 @@
     };
     window.addEventListener('submit', stop, true);
     window.addEventListener('click', stop, true);
-    setTimeout(() => {
+    pause(ms + 100).then(() => {
       window.removeEventListener('submit', stop, true);
       window.removeEventListener('click', stop, true);
-    }, ms + 100);
+    });
     return true;
   }
 
@@ -4192,7 +4252,7 @@
    * scrolled back to.
    */
   async function revealLazySections() {
-    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const wait = pause;
     const page = document.scrollingElement || document.documentElement;
     const start = page.scrollTop;
     const heightBefore = page.scrollHeight;
@@ -5659,26 +5719,25 @@
     return { signedIn: true, emails: [...new Set(text.match(SHOWN_EMAIL) || [])], text, formEmail: emailBox ? String(findField(emailBox.id).value).trim() : '' };
   }
 
-  /** Waits until the page has stopped changing for quietMs (at most maxMs): no fixed pause. */
-  function settled({ quietMs = 300, maxMs = 2000 } = {}) {
-    return new Promise((resolve) => {
-      let quiet = null;
-      let cap = null;
-      const reachedQuiet = () => done(true);
-      const observer = new MutationObserver(() => {
-        clearTimeout(quiet);
-        quiet = setTimeout(reachedQuiet, quietMs);
-      });
-      function done(wasQuiet) {
-        observer.disconnect();
-        clearTimeout(quiet);
-        clearTimeout(cap);
-        resolve(wasQuiet);
+  /**
+   * Waits until the page has stopped changing for quietMs (at most maxMs): no fixed pause. true when it
+   * went quiet. (Looked at every 0.1 s at most, with pause, so a hidden tab is not slowed, 2026-11-30.)
+   */
+  async function settled({ quietMs = 300, maxMs = 2000 } = {}) {
+    const started = Date.now();
+    let lastChange = started;
+    const observer = new MutationObserver(() => { lastChange = Date.now(); });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    try {
+      for (;;) {
+        const now = Date.now();
+        if (now - lastChange >= quietMs) return true;
+        if (now - started >= maxMs) return false;
+        await pause(Math.max(10, Math.min(quietMs - (now - lastChange), maxMs - (now - started), 100)));
       }
-      observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-      quiet = setTimeout(reachedQuiet, quietMs);
-      cap = setTimeout(() => done(false), maxMs);
-    });
+    } finally {
+      observer.disconnect();
+    }
   }
 
   /** Whether the page has finished drawing: loaded, showing text, unchanged for quietMs. Read only. */
@@ -5729,6 +5788,10 @@
 
   // fullNotes: Auto Apply with APIs reads a question's whole help text; every other flow keeps its limit.
   function scanForAssist({ fullNotes = false } = {}) {
+    return reusedRead(fullNotes ? 'assist-full' : 'assist', () => scanForAssistNow(fullNotes));
+  }
+
+  function scanForAssistNow(fullNotes) {
     const fields = scanForm();
     const elements = new Map(allElements().filter((element) => element.hasAttribute(FIELD_ATTRIBUTE))
       .map((element) => [element.getAttribute(FIELD_ATTRIBUTE), element]));

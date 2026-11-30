@@ -104,6 +104,7 @@
     skillsLayout: "rows",
     skillDetail: "bracket",
     letterLayout: "block",
+    dateFormat: "month",
     density: "auto",
   };
 
@@ -230,6 +231,18 @@
     const start = monthText(startDate);
     const end = monthText(endDate);
     return start && end && start !== end ? `${start} – ${end}` : start || end;
+  }
+
+  // dateFormat "numeric": each month and year in the entry's date text prints as "03/2024"
+  // ("Mar 2024 – Present" → "03/2024 – Present"); every other word stays as written.
+  const MONTH_YEAR =
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{4})\b/gi;
+  function entryDates(item, settings) {
+    if (settings.dateFormat !== "numeric" || !item.dateRange) return item.dateRange;
+    return item.dateRange.replace(MONTH_YEAR, (_, month, year) => {
+      const index = MONTHS.findIndex((name) => name.toLowerCase() === month.slice(0, 3).toLowerCase());
+      return `${String(index + 1).padStart(2, "0")}/${year}`;
+    });
   }
 
   function normaliseItem(item) {
@@ -376,7 +389,7 @@
 
   const urlOverrides = () => Object.fromEntries([...params.entries()].filter(([key]) => key !== "data" && key !== "embed"));
 
-  function applyDocumentSettings(theme, labels) {
+  function applyDocumentSettings(theme, labels, template) {
     root.lang = text(theme.language) || "en";
     root.dir = ["ltr", "rtl", "auto"].includes(theme.direction) ? theme.direction : "ltr";
 
@@ -404,6 +417,15 @@
     }
     marginsMm = { ...BASE_MARGINS_MM };
     customMargins = false;
+    // A template's own margins (js/templates.js) replace the base ones; the Manager's values still win.
+    const templateMargins = object(template && template.margins);
+    for (const side of ["top", "inline", "bottom"]) {
+      const value = Number(templateMargins[side]);
+      if (Number.isFinite(value) && value >= 0 && value <= 60) {
+        marginsMm[side] = value;
+        customMargins = true;
+      }
+    }
     for (const [key, side] of Object.entries(LAYOUT_MARGINS)) {
       const value = layoutNumber(theme, key, 0, 60);
       if (value !== null) {
@@ -516,19 +538,21 @@
     const headline = candidate.headline || resume.targetRole;
     if (headline) header.append(el("p", "candidate-headline", headline));
 
+    // field names the item (li data-field), so a template can draw an icon before it in CSS.
     const fields = [
-      candidate.email && { label: labels.email, value: anchor(`mailto:${candidate.email}`, candidate.email) },
-      candidate.phone && { label: labels.phone, value: candidate.phone },
-      candidate.location && { label: labels.location, value: candidate.location },
-      candidate.linkedinUrl && { label: labels.linkedin, value: anchor(candidate.linkedinUrl, displayUrl(candidate.linkedinUrl)) },
-      ...candidate.links.map((link) => ({ label: link.label || labels.website, value: anchor(link.url, displayUrl(link.url)) })),
+      candidate.email && { field: "email", label: labels.email, value: anchor(`mailto:${candidate.email}`, candidate.email) },
+      candidate.phone && { field: "phone", label: labels.phone, value: candidate.phone },
+      candidate.location && { field: "location", label: labels.location, value: candidate.location },
+      candidate.linkedinUrl && { field: "linkedin", label: labels.linkedin, value: anchor(candidate.linkedinUrl, displayUrl(candidate.linkedinUrl)) },
+      ...candidate.links.map((link) => ({ field: "link", label: link.label || labels.website, value: anchor(link.url, displayUrl(link.url)) })),
     ].filter(Boolean);
 
     if (fields.length) {
       const contactList = el("ul", "contact-list");
       // Values only, never "Email:" / "Phone:" labels: a shorter line fits at the normal size.
-      fields.forEach(({ value }) => {
+      fields.forEach(({ field, value }) => {
         const item = el("li");
+        item.dataset.field = field;
         // <bdi> keeps a phone number or email left-to-right inside an RTL document.
         const isolated = el("bdi");
         isolated.append(value);
@@ -625,7 +649,8 @@
     const role = () => (item.heading ? [el("h3", "item-heading", item.heading)] : []);
     const company = () => (item.subheading ? [el("span", "item-company", item.subheading)] : []);
     const detail = (value) => el("span", "entry-detail", value);
-    const dates = (prefix = "", suffix = "") => (item.dateRange ? [el("span", "item-date", `${prefix}${item.dateRange}${suffix}`)] : []);
+    const when = entryDates(item, settings);
+    const dates = (prefix = "", suffix = "") => (when ? [el("span", "item-date", `${prefix}${when}${suffix}`)] : []);
     const joined = (parts, separator) => parts.filter(Boolean).join(separator);
     const place = joined([item.location, item.workMode], " | ");
 
@@ -637,7 +662,7 @@
       }
       case "B": {
         const second = [...company()];
-        const rest = joined([item.location, item.workMode, item.dateRange], " | ");
+        const rest = joined([item.location, item.workMode, when], " | ");
         if (rest) second.push(detail(`${item.subheading ? " - " : ""}${rest}`));
         return [[role(), []], [second, []]];
       }
@@ -647,6 +672,14 @@
         // .entry-place), so an ATS reads "WE AS WEB | Cluj-Napoca, Romania", never one name.
         const placed = where ? [item.subheading ? el("span", "entry-detail entry-place", where) : detail(where)] : [];
         return [[role(), dates()], [company(), placed]];
+      }
+      case "H": {
+        // Role, then "dates | location" at the end of the same line; the company alone below.
+        // The place after the dates starts with the separator (base.css .entry-place) and a real
+        // space, so the text reads "Role 03/2024 – Present | London, United Kingdom Company".
+        const where = item.location ? `${item.location}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode;
+        const placed = where ? [el("span", when ? "entry-detail entry-place" : "entry-detail", where)] : [];
+        return [[role(), [...dates(), ...(when && where ? [" "] : []), ...placed]], [company(), []]];
       }
       case "D":
         return [[company(), place ? [detail(place)] : []], [role(), dates()]];
@@ -719,10 +752,11 @@
       if (header) node.append(header);
     } else if (item.heading || item.dateRange) {
       const header = el("div", "item-header");
+      const when = entryDates(item, settings);
       if (item.heading) header.append(el("h3", "item-heading", item.heading));
-      if (item.heading && item.dateRange) header.append(" ");
-      if (item.dateRange) {
-        const date = settings.datePosition === "parentheses" && item.heading ? `(${item.dateRange})` : item.dateRange;
+      if (item.heading && when) header.append(" ");
+      if (when) {
+        const date = settings.datePosition === "parentheses" && item.heading ? `(${when})` : when;
         header.append(el("p", "item-date", date));
       }
       node.append(header);
@@ -753,17 +787,19 @@
   };
 
   // Punctuation is real text chosen per layout: rows and compact read as
-  // sentences ("Tools: A, B"), grid and bubbles show each skill on its own.
+  // sentences ("Tools: A, B"), grid and bubbles show each skill on its own,
+  // columns puts the title on its own line over "A, B, C".
   function renderSkills(section, settings, labels) {
     const layout = settings.skillsLayout;
-    const inline = layout === "rows" || layout === "compact";
+    const inline = layout === "rows" || layout === "compact" || layout === "columns";
     const skills = el("div", "skills");
     skills.dataset.groups = String(section.items.length);
 
     section.items.forEach((item, groupIndex) => {
       const group = el("div", "skill-group");
       if (item.heading) {
-        group.append(el("h3", "skill-group-title", layout === "grid" ? item.heading : `${item.heading}:`), " ");
+        const bare = layout === "grid" || layout === "columns";
+        group.append(el("h3", "skill-group-title", bare ? item.heading : `${item.heading}:`), " ");
       }
       const skillList = el("ul", "skill-list");
       item.skills.forEach((skill, index) => {
@@ -780,6 +816,16 @@
       skills.append(group);
       if (layout === "compact") skills.append(" ");
     });
+    // columns: groups 1, 3, 5... in the left column and 2, 4, 6... in the right (as FlowCV places
+    // them), so the text reads every group of the left column before the right one.
+    if (layout === "columns" && section.items.length > 1) {
+      const groups = [...skills.children];
+      const left = el("div", "skill-column");
+      const right = el("div", "skill-column");
+      left.append(...groups.filter((_, index) => index % 2 === 0));
+      right.append(...groups.filter((_, index) => index % 2 === 1));
+      skills.replaceChildren(left, right);
+    }
     return skills;
   }
 
@@ -898,6 +944,9 @@
   const HEADLINE_MIN_PT = 9.5;
 
   function headlineLines(node) {
+    // Exact text (exactText) sets its own lines: count those.
+    const exactRows = node.querySelectorAll(":scope > .xl").length;
+    if (exactRows) return exactRows;
     const range = document.createRange();
     range.selectNodeContents(node);
     return new Set([...range.getClientRects()].filter((box) => box.width > 0).map((box) => Math.round(box.top))).size;
@@ -907,13 +956,16 @@
     const headline = article.querySelector(".resume-header .candidate-headline");
     if (!headline) return;
     headline.style.removeProperty("font-size");
+    exactText(headline);
     if (headlineLines(headline) <= 1) return;
     const startPoints = (parseFloat(getComputedStyle(headline).fontSize) * 72) / 96;
     for (let quarter = Math.ceil(startPoints * 4) - 1; quarter >= HEADLINE_MIN_PT * 4; quarter -= 1) {
       headline.style.fontSize = `${quarter / 4}pt`;
+      exactText(headline);
       if (headlineLines(headline) <= 1) return;
     }
     headline.style.removeProperty("font-size");
+    exactText(headline);
   }
 
   /* ---------- Contact line ----------
@@ -948,14 +1000,17 @@
     if (!list) return;
     contact.style.removeProperty("--contact-size");
     contact.style.removeProperty("--contact-gap");
+    exactText(contact);
     if (!contactOverflows(list)) return;
 
     // 1. Tighter separators, same size.
     contact.style.setProperty("--contact-gap", CONTACT_TIGHT_GAP);
+    exactText(contact);
     if (!contactOverflows(list)) return;
 
     const fitsAt = (points) => {
       contact.style.setProperty("--contact-size", `${points}pt`);
+      exactText(contact);
       return !contactOverflows(list);
     };
     // 2. Quarter points, counted as whole numbers so the steps do not drift.
@@ -976,6 +1031,239 @@
     warnings.push(`The contact line is very long: printed at ${points}pt to stay on one line.`);
   }
 
+  /* ---------- Exact text (templates with `exactText`, js/templates.js) ----------
+     Chrome on Windows prints letters at whole-pixel widths; Chrome on Linux (the server, and the
+     FlowCV originals Templates 14 and 15 copy) at their exact widths, so the same text breaks into
+     different lines. These templates lay out their own text instead: line breaks and every letter's
+     position come from the font's exact widths and kerning (metrics/<name>.js, written by
+     scripts/build-font-metrics.cjs), the way Chrome on Linux sets them, including its font size in
+     whole 1/64 px. Each letter becomes an inline box of its exact width, so Chrome on any computer
+     only draws it. The letters, spaces included, stay real text in reading order: the PDF text and
+     its words read as before. A block with a character the metrics lack keeps Chrome's layout. */
+  const loadedMetrics = new Set();
+  const exactOriginals = new WeakMap();
+  let exactTemplate = false;
+
+  function loadExactMetrics(name) {
+    if (loadedMetrics.has(name)) return Promise.resolve();
+    return new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = directRenderMode ? `/resume-templates/metrics/${name}.js` : `metrics/${name}.js`;
+      script.onload = () => {
+        loadedMetrics.add(name);
+        resolve();
+      };
+      // Without metrics the template keeps Chrome's own layout.
+      script.onerror = () => resolve();
+      document.head.append(script);
+    });
+  }
+
+  function exactFace(style) {
+    const family = style.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+    const faces = (window.QTS_FONT_METRICS || {})[family];
+    if (!faces) return null;
+    const weight = parseInt(style.fontWeight, 10) >= 600 ? "700" : "400";
+    return faces[`${weight} ${style.fontStyle === "normal" ? "normal" : "italic"}`] || null;
+  }
+
+  const isInlineDisplay = (display) => display === "inline" || display === "contents";
+
+  // The block's text as letters with their exact advance (px) and their inline elements (path);
+  // null when it holds a nested block or a character or font the metrics lack.
+  function exactLetters(block) {
+    const runs = [];
+    const walk = (node, path) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          if (child.data) runs.push({ text: child.data, style: getComputedStyle(child.parentElement), path });
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          const style = getComputedStyle(child);
+          if (style.display === "none") continue;
+          if (!isInlineDisplay(style.display) || child.matches("svg, img, br")) return false;
+          if (walk(child, [...path, child]) === false) return false;
+        }
+      }
+      return true;
+    };
+    if (!walk(block, [])) return null;
+    const preLine = getComputedStyle(block).whiteSpace === "pre-line";
+    const letters = [];
+    let afterSpace = true;
+    for (let index = 0; index < runs.length; index += 1) {
+      const { text, style, path } = runs[index];
+      const face = exactFace(style);
+      if (!face) return null;
+      const sizePx = Math.floor(parseFloat(style.fontSize) * 64) / 64;
+      const scale = sizePx / face.upm;
+      const spacing = style.letterSpacing === "normal" ? 0 : parseFloat(style.letterSpacing) || 0;
+      const transform = style.textTransform;
+      const shown = transform === "uppercase" ? text.toUpperCase() : transform === "lowercase" ? text.toLowerCase() : text;
+      for (const raw of shown) {
+        if (raw === "\n" && preLine) {
+          while (letters.length && letters.at(-1).ch === " ") letters.pop();
+          letters.push({ br: true });
+          afterSpace = true;
+          continue;
+        }
+        let ch = raw;
+        if (/\s/.test(ch)) {
+          if (afterSpace) continue;
+          ch = " ";
+          afterSpace = true;
+        } else {
+          afterSpace = false;
+        }
+        const advance = face.adv[ch];
+        if (advance === undefined) return null;
+        letters.push({ ch, run: index, face, scale, path, width: advance * scale + spacing });
+      }
+    }
+    while (letters.length && (letters.at(-1).ch === " " || letters.at(-1).br)) letters.pop();
+    // Kerning between neighbours in the same font and size, across inline elements too: Chrome
+    // shapes text that way ("Amazon Route 53" + "," in a skill list kern like one text).
+    for (let i = 0; i + 1 < letters.length; i += 1) {
+      const a = letters[i];
+      const b = letters[i + 1];
+      if (a.br || b.br || a.face !== b.face || a.scale !== b.scale) continue;
+      const kern = a.face.kern[a.ch + b.ch];
+      if (kern) a.width += kern * a.scale;
+    }
+    return letters;
+  }
+
+  // Greedy breaks at spaces, as Chrome makes them; spaces at a line's end do not count.
+  function exactLines(letters, width) {
+    const lines = [[]];
+    let used = 0;
+    let spaces = 0;
+    for (let i = 0; i < letters.length;) {
+      const letter = letters[i];
+      const line = lines.at(-1);
+      if (letter.br) {
+        lines.push([]);
+        used = spaces = 0;
+        i += 1;
+        continue;
+      }
+      if (letter.ch === " ") {
+        if (line.length) {
+          line.push(letter);
+          spaces += letter.width;
+        }
+        i += 1;
+        continue;
+      }
+      let end = i;
+      let word = 0;
+      while (end < letters.length && !letters[end].br && letters[end].ch !== " ") word += letters[end++].width;
+      if (line.some((item) => item.ch !== " ") && used + spaces + word > width + 1 / 128) {
+        while (line.length && line.at(-1).ch === " ") line.pop();
+        lines.push(letters.slice(i, end));
+        used = word;
+      } else {
+        line.push(...letters.slice(i, end));
+        used += spaces + word;
+      }
+      spaces = 0;
+      i = end;
+    }
+    return lines;
+  }
+
+  // The letters as boxes inside shallow copies of their inline elements (strong, a, span…). Chrome
+  // keeps box widths in 1/64 px, so each width is the step between the letter's exact start and
+  // end along the line, in whole 1/64 px: the positions never drift along the line.
+  function exactFragment(letters) {
+    const fragment = document.createDocumentFragment();
+    const open = [];
+    let x = 0;
+    for (const letter of letters) {
+      const start = Math.round(x * 64);
+      x += letter.width;
+      letter.box = (Math.round(x * 64) - start) / 64;
+    }
+    for (const letter of letters) {
+      let depth = 0;
+      while (depth < open.length && depth < letter.path.length && open[depth].source === letter.path[depth]) depth += 1;
+      open.length = depth;
+      for (let level = depth; level < letter.path.length; level += 1) {
+        const copy = letter.path[level].cloneNode(false);
+        (open.at(-1)?.copy || fragment).append(copy);
+        open.push({ source: letter.path[level], copy });
+      }
+      const box = document.createElement("span");
+      box.className = "xg";
+      // Read as one text per line (exactLine) instead of one tagged item per letter in the PDF.
+      box.setAttribute("aria-hidden", "true");
+      box.style.width = `${letter.box}px`;
+      box.textContent = letter.ch;
+      (open.at(-1)?.copy || fragment).append(box);
+    }
+    return fragment;
+  }
+
+  // One line of letters, named by its text for screen readers and the PDF's tags: Chrome tags every
+  // letter box otherwise, which made a two-page résumé over 1 MB.
+  function exactLine(letters, className) {
+    const line = document.createElement("span");
+    line.className = className;
+    line.setAttribute("role", "paragraph");
+    line.setAttribute("aria-label", letters.map((letter) => letter.ch).join(""));
+    line.append(exactFragment(letters));
+    return line;
+  }
+
+  function exactRestore(root) {
+    const done = [...(root.matches?.("[data-exact]") ? [root] : []), ...root.querySelectorAll("[data-exact]")];
+    for (const block of done) {
+      if (!block.isConnected || !exactOriginals.has(block)) continue;
+      block.replaceChildren(...exactOriginals.get(block));
+      delete block.dataset.exact;
+    }
+  }
+
+  // Lays out every text block in `root` (or `root` itself) exactly; run again after any size change.
+  function exactText(root) {
+    if (!exactTemplate || !root) return;
+    exactRestore(root);
+    const blocks = new Set();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.data.trim()) continue;
+      let block = node.parentElement;
+      while (block && block !== root && isInlineDisplay(getComputedStyle(block).display)) block = block.parentElement;
+      if (block) blocks.add(block);
+    }
+    for (const block of blocks) {
+      const letters = exactLetters(block);
+      if (!letters || !letters.length) continue;
+      const style = getComputedStyle(block);
+      const parentDisplay = block.parentElement ? getComputedStyle(block.parentElement).display : "";
+      // A flex item or a no-wrap block stays one line, as its width follows its text.
+      const oneLine = /nowrap|pre/.test(style.whiteSpace) && style.whiteSpace !== "pre-line" || /flex|grid/.test(parentDisplay);
+      exactOriginals.set(block, [...block.childNodes]);
+      block.dataset.exact = "";
+      if (oneLine) {
+        block.replaceChildren(exactLine(letters, "xi"));
+        continue;
+      }
+      const box = block.getBoundingClientRect();
+      const width = box.width - ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+        .reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
+      const rows = exactLines(letters, width).map((line) => exactLine(line, "xl"));
+      // A bullet's own "•" first in its text, for a template that draws it (base.css .xb).
+      if (block.matches(".item-bullets > li") && rows.length) {
+        const mark = document.createElement("span");
+        mark.className = "xb";
+        mark.textContent = "•";
+        rows[0].prepend(mark);
+      }
+      block.replaceChildren(...rows);
+    }
+  }
+
   /* density "auto" (default), résumé: aim for two pages unless a target was selected.
        1. Measure at normal size: N pages.
        2. If N exceeds the target, first reduce body and bullets to 10.5pt
@@ -987,7 +1275,11 @@
      A cover letter only tightens its spacing when it runs past its one page. */
   function fitToPages(article, density, warnings) {
     // The app's own preview (direct render) has no page view to measure with.
-    const countPages = directRenderMode ? estimatePages : printedPages;
+    const measurePages = directRenderMode ? estimatePages : printedPages;
+    const countPages = (node) => {
+      exactText(node);
+      return measurePages(node);
+    };
     article.classList.toggle("doc--compact", density === "compact");
     if (density === "compact") keepManagerValues(article);
     let pages = countPages(article);
@@ -1239,14 +1531,16 @@
       if (typeof value === "string") labels[key] = key === "listSeparator" ? value : value.trim();
     }
 
-    applyDocumentSettings(theme, labels);
+    applyDocumentSettings(theme, labels, template);
     setMetadata(data.candidate, data.resume);
-    await loadTemplate(template.id);
+    exactTemplate = false;
+    await Promise.all([loadTemplate(template.id), template.exactText ? loadExactMetrics(template.exactText) : null]);
     if (run !== renderCount) return null;
 
     let article =
       DOCUMENT === "resume" ? renderResumeDocument(data, settings, labels) : renderLetterDocument(data, settings, labels);
     article.dataset.template = template.id;
+    if (template.exactText && loadedMetrics.has(template.exactText)) article.dataset.exactText = "";
     if (theme.contentConsistency === "uniform") article.classList.add("doc--uniform-content");
     if (directRenderMode) {
       const currentArticle = mount.querySelector(".doc");
@@ -1271,10 +1565,12 @@
     }
     if (run !== renderCount) return null;
 
+    exactTemplate = "exactText" in article.dataset;
+    exactText(article);
     fitHeadline(article);
     fitContactLine(article, warnings);
     const pages = fitToPages(article, settings.density, warnings);
-    if (!directRenderMode) fillPages(article);
+    if (!directRenderMode && template.fill !== false) fillPages(article);
     root.dataset.document = DOCUMENT;
     root.dataset.template = template.id;
     root.dataset.pages = String(pages);

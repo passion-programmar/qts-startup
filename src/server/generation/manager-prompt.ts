@@ -2,6 +2,7 @@ import "server-only";
 
 import { neonSql } from "@/lib/db";
 import { isPdfTemplate, pdfTemplateValues, type PdfTemplate } from "@/server/pdf/pdf-templates";
+import { pdfTemplateRotationSettingKey } from "@/server/pdf/template-rotation";
 export { composeGenerationPrompt } from "@/server/generation/generation-prompt";
 export type { GenerationJob } from "@/server/generation/generation-prompt";
 
@@ -23,8 +24,8 @@ export type GenerationSetup = {
  * Picks the prompt and PDF template for one Generation, one by one in rotation.
  *
  * The prompt is the Manager's own prompt they used longest ago (a new one first), or Super
- * Admin's default prompt when they have none. The template rotates the same way through all
- * templates. Both are read from the Manager's past Generation runs, which record what each used.
+ * Admin's default prompt when they have none. The template rotates the same way through the
+ * templates Super Admin picked for the Manager (all when none are picked). Both are read from the Manager's past Generation runs, which record what each used.
  */
 export async function getManagerGenerationSetup(
   managerId: string,
@@ -86,10 +87,17 @@ export async function getManagerGenerationSetup(
     );
   }
 
+  // Templates Super Admin switched off for this Manager (template-rotation.ts) come last, read in the
+  // same query, so they are never picked while any template is on.
   const templateRows = await neonSql`
     select template
     from unnest(${[...pdfTemplateValues]}::text[]) with ordinality as rotation(template, position)
-    order by (
+    order by exists (
+        select 1 from settings
+        where settings.key = ${pdfTemplateRotationSettingKey}
+          and settings.value -> ${managerId}::text @> jsonb_build_array(rotation.template)
+      ) asc,
+      (
         select max(run.created_at)
         from generation_runs run
         where run.manager_id = ${managerId}::uuid

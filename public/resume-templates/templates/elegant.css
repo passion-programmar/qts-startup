@@ -1,0 +1,39 @@
+/* QTS Template 14 (elegant): design tokens. Layout options are in js/templates.js; the contact
+   icons and title band shape are in css/base.css (10b). Measured from a FlowCV résumé on its
+   794px page: Alegreya, 14px text on 15px lines, black throughout, 7% grey title bands. */
+:root {
+  --font-body: var(--font-alegreya);
+  --font-heading: var(--font-alegreya);
+  --color-accent: #000000;
+  --color-ink: #000000;
+  --color-muted: #000000;
+  --color-rule: #000000;
+  --color-name: #000000;
+  --color-section: #000000;
+  --title-band: #ededed;
+  --title-align: center;
+  --headline-style: italic;
+  --subheading-style: italic;
+  --subheading-color: #000000;
+  --date-color: #000000;
+  --date-separator: "|";
+  --leading-body: 1.12;
+  --leading-tight: 1.0714286;
+  --space-header: 15.75pt;
+  --space-section: 11.25pt;
+  --space-title: 5.5pt;
+  --space-item: 6.75pt;
+  --space-bullet: 1pt;
+  --indent-bullet: 4.45pt;
+  --skill-column-gap: 21pt;
+  --skill-group-gap: 9.25pt;
+  /* Between the company line and the first bullet (entry layout H). */
+  --space-under-entry: 1.5pt;
+}
+
+/* base.css sets these for every résumé after :root; this file loads later, so it wins. */
+:root[data-document="resume"] {
+  --space-section: 11.25pt;
+  --space-bullet: 1pt;
+  --leading-body: 1.12;
+}

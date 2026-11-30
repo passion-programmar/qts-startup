@@ -45,8 +45,8 @@ const data: PdfPackage = {
 };
 
 test("every supported template renders a valid resume and cover letter PDF", async () => {
-  assert.equal(pdfTemplateValues.length, 13);
-  assert.equal(pdfTemplateSupportedValues.length, 13);
+  assert.equal(pdfTemplateValues.length, 15);
+  assert.equal(pdfTemplateSupportedValues.length, 15);
   for (const template of pdfTemplateSupportedValues) {
     const rendered = await renderPdfPackage(data, template);
     assert.equal(Buffer.from(rendered.resume).subarray(0, 4).toString(), "%PDF", template);
@@ -63,12 +63,13 @@ test("active templates are renumbered in rotation order and removed templates ar
     [...pdfTemplateValues],
     [
       "startup", "minimal", "classic", "centered", "corporate", "creative",
-      "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard",
+      "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard", "elegant",
+      "modern-serif",
     ],
   );
   assert.deepEqual(
     pdfTemplateValues.map((template) => pdfTemplateLabels[template]),
-    Array.from({ length: 13 }, (_, index) => `QTS Template ${index + 1}`),
+    Array.from({ length: 15 }, (_, index) => `QTS Template ${index + 1}`),
   );
   assert.equal(isPdfTemplate("bold"), false);
   assert.equal(isPdfTemplate("harvard"), false);

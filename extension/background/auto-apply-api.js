@@ -990,7 +990,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // read-only Review step, or a page with nothing to fill, used to stop the run after 25 s).
   let nothingToFill = false;
   if (!quick) {
-    const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved ? 1 : 2, pollMs: 300, steadyPolls: 2 }).then(() => true, (error) => {
+    // (A later pass on the same step needs one look, not two steady ones, 2026-11-30.)
+    const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved ? 1 : 2, pollMs: 300, steadyPolls: options.newOnly || options.onlyEmpty ? 1 : 2 }).then(() => true, (error) => {
       if (error instanceof ApplyStop && !/did not appear/i.test(String(error.message || ''))) throw error;
       return false;
     });
@@ -1007,7 +1008,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     await inForm(tabId, () => globalThis.__qtsApplyForm.stepReady?.({ quietMs: 500, maxMs: 5000 }) ?? true).catch(() => true);
   }
   phase('wait');
-  if (!quick) await inForm(tabId, () => globalThis.__qtsApplyForm.declineCookies()).catch(() => false);
+  if (!quick && !options.newOnly && !options.onlyEmpty) await inForm(tabId, () => globalThis.__qtsApplyForm.declineCookies()).catch(() => false);
   const page = quick ? null : await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
   // An account or code page met here (the step was read while the site was still drawing it, Workday's
   // Create Account, 2026-11-29): handed back to the finding, which creates the account or signs in and
@@ -1024,7 +1025,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     problem(`Solve the human check ("${String(gate.text).slice(0, 60)}") yourself. QTS does not get around it.`, null, 'field', true);
     return finish({ checks: false });
   }
-  if (!quick) await inForm(tabId, () => globalThis.__qtsApplyForm.revealLazySections()).catch(() => null);
+  // The page scrolled down and back for sections drawn only when reached: on the step's first fill only
+  // (2026-11-30: a pass for questions that appeared later, or the AI's round, scrolled the whole page again;
+  // those questions are already on the page).
+  const laterPass = Boolean(options.newOnly || options.onlyEmpty);
+  if (!quick && !laterPass) await inForm(tabId, () => globalThis.__qtsApplyForm.revealLazySections()).catch(() => null);
   phase('page');
   // Résumé first (the Manager, 2026-11-27): a site's "Import resume from ▾" menu gets the résumé once
   // per application, the site fills the form from it, and QTS then fills everything as usual.

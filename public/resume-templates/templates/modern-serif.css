@@ -1,0 +1,35 @@
+/* QTS Template 15 (modern-serif): design tokens. Layout options are in js/templates.js; the contact
+   dots and title rule shape are in css/base.css (10c). Measured from a FlowCV résumé on its 794px
+   page: Crimson Text, 14.67px text on 16px lines, black throughout, 2px rule under each title. */
+:root {
+  --font-body: var(--font-crimson);
+  --font-heading: var(--font-crimson);
+  --color-accent: #000000;
+  --color-ink: #000000;
+  --color-muted: #000000;
+  --color-rule: #000000;
+  --color-name: #000000;
+  --color-section: #000000;
+  --title-align: start;
+  --title-rule: 1.5pt solid #000000;
+  --headline-style: italic;
+  --subheading-style: italic;
+  --subheading-color: #000000;
+  --date-color: #000000;
+  --date-separator: "|";
+  --leading-body: 1.0909091;
+  --leading-tight: 1.0909091;
+  --space-header: 16.5pt;
+  --space-section: 12pt;
+  --space-title: 5.09pt;
+  --space-item: 6.75pt;
+  --space-bullet: 0pt;
+  --indent-bullet: 4.89pt;
+}
+
+/* base.css sets these for every résumé after :root; this file loads later, so it wins. */
+:root[data-document="resume"] {
+  --space-section: 12pt;
+  --space-bullet: 0pt;
+  --leading-body: 1.0909091;
+}

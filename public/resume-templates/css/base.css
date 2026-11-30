@@ -68,6 +68,8 @@
   --font-tahoma: "QTS Tahoma", Tahoma, Verdana, "DejaVu Sans", sans-serif;
   --font-trebuchet: "QTS Trebuchet", "Trebuchet MS", Arial, sans-serif;
   --font-mono: "QTS Mono", Consolas, "Liberation Mono", Cousine, "Courier New", monospace;
+  --font-alegreya: "QTS Alegreya", Alegreya, Georgia, serif;
+  --font-crimson: "QTS Crimson", "Crimson Text", Georgia, serif;
 
   /* Font roles */
   --font-body: var(--font-arial);
@@ -77,16 +79,17 @@
   --font-meta: var(--font-body);
   --font-scale: 1;
 
-  /* Type scale (every size is multiplied by --font-scale) */
-  --text-name: 24pt;
-  --text-headline: 12pt;
-  --text-contact: 10.5pt;
+  /* Type scale (every size is multiplied by --font-scale). The same sizes in every template, set
+     only here (Template 15's, 2026-11-30): templates differ in fonts and design, not in sizes. A
+     Manager's own sizes (Resume page settings, saved styles) still replace them. */
+  --text-name: 22pt;
+  --text-headline: 13.5pt;
+  --text-contact: 11pt;
   --text-section: 12.5pt;
-  --text-item: 11.5pt;
-  --text-body: 11.5pt;
-  /* Shared fallback; normal resumes override this below. */
-  --text-bullet: 11.5pt;
-  --text-meta: 10.5pt;
+  --text-item: 11pt;
+  --text-body: 11pt;
+  --text-bullet: 11pt;
+  --text-meta: 11pt;
   --leading-body: 1.32;
   --leading-tight: 1.2;
   --leading-letter: 1.45;
@@ -498,6 +501,24 @@ a {
   font-style: var(--subheading-style);
 }
 
+/* H: "Role ......... 03/2024 – Present | London", then the company alone in italics.
+   No gap between the two lines or before the bullets. */
+.doc[data-entry-layout="H"] .entry-line + .entry-line {
+  margin-top: 0;
+}
+
+.doc[data-entry-layout="H"] .item-company {
+  font-style: var(--subheading-style);
+}
+
+.doc[data-entry-layout="H"] .entry-place::before {
+  margin-inline-end: 0.3em;
+}
+
+.doc[data-entry-layout="H"] .item-bullets {
+  margin-top: var(--space-under-entry, 0);
+}
+
 .item-link {
   margin-top: 1pt;
   font-family: var(--font-meta);
@@ -630,6 +651,36 @@ a {
   background: var(--pill-bg);
   color: var(--pill-color);
   line-height: 1.35;
+}
+
+/* columns: two columns side by side (render.js puts groups 1, 3, 5... in the left .skill-column
+   and 2, 4, 6... in the right), each group a title line over "A, B, C". Text extractors read the
+   left column's groups, then the right one's; each skill stays with its own group. */
+.doc[data-skills-layout="columns"] .skills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--skill-column-gap, 21pt);
+  align-items: start;
+}
+
+.doc[data-skills-layout="columns"] .skills[data-groups="1"] {
+  display: block;
+}
+
+.doc[data-skills-layout="columns"] .skill-group + .skill-group {
+  margin-top: var(--skill-group-gap, 9pt);
+}
+
+.doc[data-skills-layout="columns"] .skill-group-title {
+  display: block;
+}
+
+.doc[data-skills-layout="columns"] .skill-list {
+  list-style: none;
+}
+
+.doc[data-skills-layout="columns"] .skill {
+  display: inline;
 }
 
 
@@ -864,6 +915,204 @@ a {
 }
 
 
+/* 10b. QTS Template 14 (elegant) ----------------------------------------------------
+   Measured from a FlowCV résumé: location first, an icon before every contact item (a
+   background image, so the PDF text is only the values) and spaced items with no separator,
+   rounded grey band titles with a little letter spacing. Sizes are in templates/elegant.css. */
+
+/* FlowCV's bullet text box is 690.7px (518.03pt) wide, 0.17pt wider than the column it starts in,
+   measured from its own line breaks (it keeps a 517.97pt line, wraps 520.03pt): same room here. */
+.doc[data-template="elegant"] .item-bullets li {
+  margin-right: -0.174pt;
+}
+
+.doc[data-template="elegant"] .candidate-headline {
+  margin-top: 3.5pt;
+}
+
+.doc[data-template="elegant"] .contact {
+  margin-top: 10.7pt;
+}
+
+.doc[data-template="elegant"] .section--summary .summary {
+  margin-top: 0.7pt;
+}
+
+/* FlowCV keeps 25.5pt from the last line to the next title everywhere; the summary and an entry
+   without bullets (Education) end one pixel lower than bullets do, so these take that pixel back. */
+.doc[data-template="elegant"] .section--summary + .section {
+  margin-top: calc(var(--space-section) - 0.75pt);
+}
+
+/* An entry without bullets ends with its header. */
+.doc[data-template="elegant"] .section:has(> .item:last-child > .item-header:last-child) + .section {
+  margin-top: calc(var(--space-section) - 0.75pt);
+}
+
+.doc[data-template="elegant"] .contact-list {
+  column-gap: calc(2 * var(--contact-gap, 5.25pt));
+}
+
+.doc[data-template="elegant"] .contact-list li[data-field="location"] {
+  order: -1;
+}
+
+.doc[data-template="elegant"] .contact-list li::after {
+  display: none;
+}
+
+.doc[data-template="elegant"] .contact-list li::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.5em;
+  vertical-align: -0.14em;
+  background: center / contain no-repeat;
+}
+
+/* Material icons (Apache 2.0); the LinkedIn mark from Simple Icons (CC0). */
+.doc[data-template="elegant"] .contact-list li[data-field="location"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="elegant"] .contact-list li[data-field="email"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="elegant"] .contact-list li[data-field="phone"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="elegant"] .contact-list li[data-field="linkedin"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.125 2.062 2.062 0 0 1 0 4.125zM7.119 20.452H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="elegant"] .contact-list li[data-field="link"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="elegant"][data-title-style="band"] :is(.section-title, .letter-subject) {
+  padding: 2.6pt 6pt;
+  border-radius: 1.5pt;
+  letter-spacing: 0.375pt;
+}
+
+/* 10c. QTS Template 15 (modern-serif) -----------------------------------------------
+   Measured from a second FlowCV résumé: contact items apart by a drawn 5px dot (a background
+   image, so the PDF text is only the values), left titles with a little letter spacing over a
+   2px rule, "Category: items" rows with no gap between them. Sizes are in templates/modern-serif.css. */
+
+.doc[data-template="modern-serif"] .candidate-name {
+  margin-top: -0.75pt;
+}
+
+/* The title line is 1pt smaller than FlowCV's 14.5pt (asked 2026-11-30); its line keeps the 14.5pt
+   height, so everything below stays where the original has it. */
+.doc[data-template="modern-serif"] .candidate-headline {
+  margin-top: 4.4pt;
+  line-height: 15.818pt;
+}
+
+.doc[data-template="modern-serif"] .contact {
+  margin-top: 10.8pt;
+}
+
+.doc[data-template="modern-serif"] .contact-list li[data-field="location"] {
+  order: -1;
+}
+
+.doc[data-template="modern-serif"] .section--summary .summary {
+  margin-top: 0.95pt;
+}
+
+.doc[data-template="modern-serif"] .section--summary + .section {
+  margin-top: calc(var(--space-section) + 0.05pt);
+}
+
+.doc[data-template="modern-serif"] .contact-list li:not(:last-child)::after {
+  content: "";
+  display: inline-block;
+  width: 3.75pt;
+  height: 3.75pt;
+  margin-inline: var(--contact-gap, 7.0125pt);
+  vertical-align: 0.75pt;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10'/%3E%3C/svg%3E");
+}
+
+/* FlowCV's contact row sits 0.27pt left of the page centre (its separator boxes), so this one does.
+   A margin, not relative positioning: Chrome writes positioned text after the rest of the page,
+   which put the contact details after the summary in the PDF's text order. */
+.doc[data-template="modern-serif"] .contact-list {
+  margin-left: -0.54pt;
+}
+
+.doc[data-template="modern-serif"][data-title-style="rule"] :is(.section-title, .letter-subject) {
+  padding-bottom: 0;
+  letter-spacing: 0.375pt;
+}
+
+.doc[data-template="modern-serif"][data-skills-layout="rows"] .skill-group + .skill-group {
+  margin-top: 0;
+}
+
+/* FlowCV draws a 3pt circle 1.65pt inside the margin, centred 2.25pt above the first line's
+   baseline. Here it is a real "•" (ATS parsers find bullets by that character) that render.js puts
+   at the start of the bullet's first line (.xb, exact text): a zero-width box, so the letters keep
+   their places, and in the text order before the bullet's words. At 14.2884pt Crimson's bullet is
+   exactly that 3pt circle; text-indent moves it into the gutter, vertical-align to its height. Not
+   positioned: Chrome writes positioned text after the rest, which put each "•" after its bullet. */
+.doc[data-template="modern-serif"] .item-bullets li[data-exact] {
+  list-style: none;
+}
+
+.doc[data-template="modern-serif"] .item-bullets .xb {
+  display: inline-block;
+  width: 0;
+  font-size: 14.2884pt;
+  line-height: 0;
+  text-indent: -9.816pt;
+  vertical-align: -1.4128pt;
+}
+
+
+/* 10d. Exact text (render.js exactText, Templates 14 and 15) ---------------------------
+   Each letter is an inline box of its exact width (.xg) and each line a no-wrap row (.xl), so
+   Chrome only draws the letters where render.js placed them. Digits stay proportional, as in the
+   FlowCV originals, so the boxes match the glyphs Chrome draws. */
+/* Chrome lays pages out on the page area rounded up to a whole pixel (see --page-area-width); the
+   originals set their lines on the true width (A4: 210mm less both margins), so these do too. The
+   sheet itself keeps its size: on screen it includes the margins as padding. */
+.doc[data-exact-text] > :is(.resume-header, .doc-body) {
+  width: calc(var(--page-width) - 2 * var(--page-margin-inline));
+}
+
+.doc[data-exact-text] .xl {
+  display: block;
+  white-space: nowrap;
+}
+
+.doc[data-exact-text] .xl:empty {
+  height: 1lh;
+}
+
+.doc[data-exact-text] .xg {
+  display: inline-block;
+  white-space: pre;
+  letter-spacing: 0;
+  word-spacing: 0;
+}
+
+.doc[data-exact-text] .item-date {
+  font-variant-numeric: normal;
+}
+
+/* The bullet render.js adds to each bullet's first line; only a template that draws its bullets
+   that way shows it (Template 15), the others keep their list markers. */
+.doc[data-exact-text] .xb {
+  display: none;
+}
+
 /* 11. Pagination -----------------------------------------------------------------
    Long items may split across pages, but never between a heading and its
    first line, and never inside a single bullet or skill group. */
@@ -912,6 +1161,15 @@ li {
   --space-title: 3pt;
   --space-item: 7pt;
   --space-bullet: 0.5pt;
+}
+
+/* Template 14's lines are already tighter than compact's; compact only closes the gaps. */
+.doc--compact[data-template="elegant"] {
+  --leading-body: 1.0714286;
+  --space-header: 10pt;
+  --space-section: 8pt;
+  --space-item: 5pt;
+  --space-bullet: 0;
 }
 
 .doc--compact[data-template="nordic"] {

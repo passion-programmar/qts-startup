@@ -51,7 +51,9 @@ export function resumeSectionId(id: string | undefined, title: string): ResumeSe
 // Projects, Skills, and Education last. Generation candidates always have work experience.
 // Templates differ in their design (fonts, header, titles, colour), not in this order.
 const experienceFirst = ["experience", "projects", "skills", "education"] as const;
-export const sectionOrders = [experienceFirst] as const;
+// Template 14 keeps the order of the FlowCV résumé it copies: Education before Skills.
+const educationBeforeSkills = ["experience", "projects", "education", "skills"] as const;
+export const sectionOrders = [experienceFirst, educationBeforeSkills] as const;
 
 export const templateSectionOrders: Record<PdfTemplate, readonly ResumeSectionId[]> = {
   startup: experienceFirst, // QTS Template 1
@@ -67,6 +69,8 @@ export const templateSectionOrders: Record<PdfTemplate, readonly ResumeSectionId
   "qts-standard": experienceFirst, // QTS Template 13
   creative: experienceFirst, // QTS Template 6
   banded: experienceFirst, // QTS Template 9
+  elegant: educationBeforeSkills, // QTS Template 14
+  "modern-serif": educationBeforeSkills, // QTS Template 15
 };
 
 type PrintableItem = {

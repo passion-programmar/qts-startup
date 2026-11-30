@@ -24,6 +24,10 @@ const families = [
   { name: 'QTS Tahoma', fontPackage: 'dejavu-sans' },
   { name: 'QTS Trebuchet', fontPackage: 'fira-sans' },
   { name: 'QTS Mono', fontPackage: 'inconsolata' },
+  // QTS Template 14 (elegant): the open Alegreya itself, not a stand-in.
+  { name: 'QTS Alegreya', fontPackage: 'alegreya' },
+  // QTS Template 15 (modern-serif): the open Crimson Text itself.
+  { name: 'QTS Crimson', fontPackage: 'crimson-text' },
 ];
 const styleFiles = ['400.css', '400-italic.css', '700.css', '700-italic.css'];
 

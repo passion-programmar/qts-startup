@@ -26,13 +26,17 @@
     },
     titleCase: { label: "Title case", values: ["upper", "title", "lower"] },
     // Every template uses C (role and dates, then company and location): each part stands apart,
-    // which ATS parsers need to tell the job title, company and dates apart.
-    entryLayout: { label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G"] },
+    // which ATS parsers need to tell the job title, company and dates apart. H (Template 14):
+    // role, then "dates | location" at the end of the same line; the company alone below.
+    entryLayout: { label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H"] },
     datePosition: { label: "Dates", values: ["inline", "below", "parentheses"] },
+    // month = "Mar 2024 – Present"; numeric = "03/2024 – Present".
+    dateFormat: { label: "Date format", values: ["month", "numeric"] },
     bulletStyle: { label: "Bullets", values: ["disc", "dash", "chevron"] },
     itemStyle: { label: "Entries", values: ["plain", "divided", "timeline", "bordered"] },
     summaryStyle: { label: "Summary", values: ["plain", "boxed", "quote"] },
-    skillsLayout: { label: "Skills layout", values: ["rows", "compact", "grid", "bubbles"] },
+    // columns (Template 14): two columns of groups, each a title line over "A, B, C".
+    skillsLayout: { label: "Skills layout", values: ["rows", "compact", "grid", "bubbles", "columns"] },
     skillDetail: { label: "Skill details", values: ["colon", "dash", "bracket"] },
     letterLayout: { label: "Letter layout", values: ["block", "modified"] },
     fontFamily: { label: "Body font", values: FONTS },
@@ -40,7 +44,11 @@
     density: { label: "Density", values: ["auto", "normal", "compact"] },
   };
 
-  const template = (id, name, description, fonts, defaults) => ({ id, name, description, fonts, defaults });
+  // page (optional): { margins: { top, inline, bottom } in mm, instead of render.js BASE_MARGINS_MM;
+  // fill: false keeps every gap as designed instead of spreading page 1 down to its end;
+  // exactText: a metrics/<name>.js file, so render.js sets line breaks and letter positions from the
+  // font's exact widths (the same PDF on every computer) }.
+  const template = (id, name, description, fonts, defaults, page = {}) => ({ id, name, description, fonts, defaults, margins: page.margins, fill: page.fill, exactText: page.exactText });
 
   window.RESUME_TEMPLATES = [
     template("startup", "QTS Template 1",
@@ -108,9 +116,24 @@
       "Carlito + Caladea", {
         entryLayout: "C", headerStyle: "centered-rules", headerAlign: "center", contactStyle: "inline", titleStyle: "bar", titleCase: "title", bulletStyle: "disc", itemStyle: "divided", summaryStyle: "plain", skillsLayout: "rows", skillDetail: "bracket", letterLayout: "block",
       }),
+    // Measured from a FlowCV résumé (2026-11-29): Alegreya, centred header with contact icons,
+    // grey band titles, "dates | location" beside the role, two skill columns, MM/YYYY dates.
+    template("elegant", "QTS Template 14",
+      "Experience, Projects, Education, Skills · role with dates and location, then company · two skill columns",
+      "Alegreya", {
+        entryLayout: "H", headerStyle: "centered-plain", headerAlign: "center", contactStyle: "inline", titleStyle: "band", titleCase: "upper", bulletStyle: "disc", itemStyle: "plain", summaryStyle: "plain", skillsLayout: "columns", skillDetail: "bracket", letterLayout: "block", dateFormat: "numeric",
+      }, { margins: { top: 11.5, inline: 11.99, bottom: 11.5 }, fill: false, exactText: "alegreya" }),
+    // Measured from a second FlowCV résumé (2026-11-30): Crimson Text, centred header with dot
+    // separators, left titles over a rule, "dates | location" beside the role, "Category: items" rows.
+    template("modern-serif", "QTS Template 15",
+      "Experience, Projects, Education, Skills · role with dates and location, then company · rows skills",
+      "Crimson Text", {
+        entryLayout: "H", headerStyle: "centered-plain", headerAlign: "center", contactStyle: "inline", titleStyle: "rule", titleCase: "upper", bulletStyle: "disc", itemStyle: "plain", summaryStyle: "plain", skillsLayout: "rows", skillDetail: "bracket", letterLayout: "block", dateFormat: "numeric",
+      }, { margins: { top: 11.24, inline: 10, bottom: 11.5 }, fill: false, exactText: "crimson-text" }),
   ];
   window.ACTIVE_RESUME_TEMPLATE_IDS = [
     "startup", "minimal", "classic", "centered", "corporate", "creative",
-    "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard",
+    "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard", "elegant",
+    "modern-serif",
   ];
 })();
