@@ -3097,11 +3097,20 @@
   function suggestionTexts(id) {
     return suggestionElements(id).map(itemText).slice(0, 300);
   }
-  /** The suggestion matching an answer, with where to click it: the same one, else the closest. */
-  function suggestionChoiceBox(id, value, exact = false) {
+  /** The suggestion matching an answer: the same one, else the closest (exact: only the same one). */
+  function suggestionChoiceElement(id, value, exact = false) {
     const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const entries = suggestionElements(id);
+    if (exact) return entries.find((entry) => squash(itemText(entry)) === squash(value)) || null;
     const first = String(value).split(',')[0].trim();
+    return entries.find((entry) => squash(itemText(entry)) === squash(value))
+      || entries.find((entry) => closeChoice(itemText(entry), value))
+      || entries.find((entry) => wordsOf(first).trim() && wordsOf(itemText(entry)).startsWith(wordsOf(first)))
+      || entries.find((entry) => closeChoice(itemText(entry), first))
+      || null;
+  }
+  /** The suggestion matching an answer, with where to click it: the same one, else the closest. */
+  function suggestionChoiceBox(id, value, exact = false) {
     /**
      * Where a click really lands on the choice: what the screen shows at its centre must be the choice
      * (a sticky header or another copy of the list can sit there). Moved into view the least first, then
@@ -3120,15 +3129,7 @@
       return null;
     };
     // exact: the whole list shows (nothing typed yet), so only the same choice, never a close one.
-    if (exact) {
-      const same = entries.find((entry) => squash(itemText(entry)) === squash(value));
-      const centre = same && reachable(same);
-      return centre ? { ...centre, text: itemText(same) } : null;
-    }
-    const choice = entries.find((entry) => squash(itemText(entry)) === squash(value))
-      || entries.find((entry) => closeChoice(itemText(entry), value))
-      || entries.find((entry) => wordsOf(first).trim() && wordsOf(itemText(entry)).startsWith(wordsOf(first)))
-      || entries.find((entry) => closeChoice(itemText(entry), first));
+    const choice = suggestionChoiceElement(id, value, exact);
     const centre = choice && reachable(choice);
     return centre ? { ...centre, text: itemText(choice) } : null;
   }
@@ -3499,7 +3500,7 @@
     for (const element of found) element.setAttribute(PRE_ATTRIBUTE, '1');
     return found.length;
   }
-  function answerOptionBox(id, value) {
+  function answerOptionElement(id, value) {
     const target = squashAnswer(value);
     const field = id ? findField(id) : null;
     if (!target || !field) return null;
@@ -3511,27 +3512,190 @@
       const box = element.getBoundingClientRect();
       return Math.abs(box.top - near.bottom) + Math.abs(box.left - near.left) / 10;
     };
-    const best = found.sort((one, other) => distance(one) - distance(other))[0];
-    const centre = centreOf(best, 'nearest');
+    return found.sort((one, other) => distance(one) - distance(other))[0];
+  }
+  function answerOptionBox(id, value) {
+    const best = answerOptionElement(id, value);
+    const centre = best && centreOf(best, 'nearest');
     return centre ? { ...centre, text: itemText(best) } : null;
   }
 
-  function choiceBox(value, id, exact = false) {
+  function choiceElement(value, id, exact = false) {
     const squash = (text) => String(text).toLowerCase().replace(/[^a-z0-9À-ɏ]+/g, '');
     const target = squash(value);
     const choices = openedChoices(id);
-    if (exact) {
-      const same = choices.find((element) => squash(itemText(element)) === target);
-      const centre = same && centreOf(same);
-      return centre ? { ...centre, text: itemText(same) } : null;
-    }
-    const choice = choices.find((element) => squash(itemText(element)) === target)
+    if (exact) return choices.find((element) => squash(itemText(element)) === target) || null;
+    return choices.find((element) => squash(itemText(element)) === target)
       || choices.find((element) => closeChoice(itemText(element), value))
       // "Warsaw" (the part typed) in Lever's "Warsaw, Warszawa, Mazowieckie, POL".
-      || choices.find((element) => closeChoice(itemText(element), String(value).split(',')[0]));
-    if (!choice) return null;
-    const centre = centreOf(choice);
+      || choices.find((element) => closeChoice(itemText(element), String(value).split(',')[0]))
+      || null;
+  }
+  function choiceBox(value, id, exact = false) {
+    const choice = choiceElement(value, id, exact);
+    const centre = choice && centreOf(choice);
     return centre ? { ...centre, text: itemText(choice) } : null;
+  }
+
+  // ---- Inside the page first (2026-11-30, the Manager's choice) ----
+  // A site-made list or a search box is first answered with events sent inside the page, no real mouse
+  // or keys: opened, its option clicked, and read back as after real input. Only a pick the site really
+  // took counts (the box shows it AND the list closed; for a tag box, the chip). Not taken (the site
+  // ignores events from a script, or no option showed): the list is closed, the text put in removed,
+  // and the caller goes on with real input exactly as before. Nothing is ever typed into a list's own
+  // search box here (what broke a list before, 2026-11-29).
+  function pressInPage(element) {
+    const box = element.getBoundingClientRect();
+    const at = {
+      bubbles: true, cancelable: true, composed: true, view: window, button: 0,
+      clientX: box.left + box.width / 2, clientY: box.top + Math.min(box.height / 2, 12),
+    };
+    const pointer = { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    element.dispatchEvent(new PointerEvent('pointerover', pointer));
+    element.dispatchEvent(new MouseEvent('mouseover', at));
+    element.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }));
+    element.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }));
+    if (element.matches?.('input, textarea, select, button, [tabindex]')) element.focus?.({ preventScroll: true });
+    element.dispatchEvent(new PointerEvent('pointerup', pointer));
+    element.dispatchEvent(new MouseEvent('mouseup', at));
+    element.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }));
+  }
+  const IN_PAGE_KEYS = {
+    Enter: { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 },
+    Escape: { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 },
+  };
+  function keyInPage(element, key, types = ['keydown', 'keyup']) {
+    const known = IN_PAGE_KEYS[key];
+    const upper = String(key).toUpperCase();
+    const init = known || { key, code: /^[A-Z]$/.test(upper) ? `Key${upper}` : /^[0-9]$/.test(key) ? `Digit${key}` : '', keyCode: upper.charCodeAt(0), which: upper.charCodeAt(0) };
+    for (const type of types) element.dispatchEvent(new KeyboardEvent(type, { ...init, bubbles: true, cancelable: true, composed: true }));
+  }
+  /** Whether a box holds a picked choice the way the real-input path reads it back. */
+  function holdsPick(id, text) {
+    const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const picked = squash(text);
+    const held = squash(shownValue(id));
+    if (held && picked && (held.includes(picked) || (held.length >= 2 && picked.includes(held)))) return true;
+    if (choiceShown(id, text)) return true;
+    const own = squash(boxValue(id));
+    return own.length >= 2 && (own === picked || picked.startsWith(own));
+  }
+  /**
+   * Whether the list a pick came from is gone: the option no longer shown, or a list that says whether it
+   * is open (aria-expanded) saying closed. (A box without that mark is never taken as closed by itself: a
+   * search box already holds the typed text, which matches its option even when the click was ignored.)
+   */
+  function pickClosedList(id, option) {
+    if (!option.isConnected || !isShown(option)) return true;
+    const element = findField(id);
+    const marked = Boolean(element && (element.hasAttribute("aria-expanded") || element.closest("[aria-expanded]")));
+    return marked && !listOpen(id);
+  }
+  async function closeListInPage(id, element, target) {
+    if (!listOpen(id) && !freshChoiceCount(id)) return;
+    keyInPage(element, 'Escape');
+    await pause(80);
+    if (listOpen(id)) pressInPage(target);
+  }
+
+  /**
+   * A site-made list answered inside the page: opened with a click sent in the page and its option
+   * clicked the same way. texts: the answer, then its other wordings (each only exactly). exact: only the
+   * same choice (a searchable list, whose whole list shows). { ok, text } | { ok: false, reason, host }.
+   */
+  async function pickListInPage(id, texts, exact = false) {
+    const host = location.host;
+    const element = findField(id);
+    if (!element || !isShown(element) || element.disabled) return { ok: false, reason: 'not shown', host };
+    const wordings = [].concat(texts).map((text) => String(text ?? '').trim()).filter(Boolean).slice(0, 8);
+    if (!wordings.length) return { ok: false, reason: 'no answer', host };
+    const target = isTypedList(element) ? ownBox(element) || element : element;
+    markShownChoices();
+    markAnswerTargets(wordings[0]);
+    if (!listOpen(id)) pressInPage(target);
+    let option = null;
+    for (let waited = 0; waited <= 700 && !option; waited += 50) {
+      option = choiceElement(wordings[0], id, exact) || answerOptionElement(id, wordings[0])
+        || wordings.slice(1).map((text) => choiceElement(text, id, true)).find(Boolean) || null;
+      if (!option) await pause(50);
+    }
+    if (!option) {
+      await closeListInPage(id, element, target);
+      return { ok: false, reason: 'no option showed', host };
+    }
+    const text = itemText(option);
+    pressInPage(option);
+    for (let waited = 0; waited < 600; waited += 50) {
+      await pause(50);
+      if (holdsPick(id, text) && pickClosedList(id, option)) return { ok: true, text, host };
+    }
+    await closeListInPage(id, element, target);
+    return { ok: false, reason: 'not taken', host };
+  }
+
+  /**
+   * A search or suggestion box answered inside the page: the whole text set at once as typed, then its
+   * suggestion clicked in the page, or Enter sent in the page where the box searches or adds on Enter.
+   * { ok, text } | { ok: false, reason, host }. Not taken: the box is emptied again.
+   */
+  async function suggestInPage(id, wanted) {
+    const host = location.host;
+    const element = findField(id);
+    const text = String(wanted ?? '').trim();
+    if (!element || element.tagName !== 'INPUT' || !isShown(element) || element.readOnly || element.disabled) return { ok: false, reason: 'not shown', host };
+    if (!text) return { ok: false, reason: 'no answer', host };
+    const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    if (squash(shownValue(id)) === squash(text) && !listOpen(id)) return { ok: true, text, host };
+    const target = isTypedList(element) ? ownBox(element) || element : element;
+    markShownChoices();
+    markAnswerTargets(text);
+    pressInPage(target);
+    element.focus?.({ preventScroll: true });
+    // The whole text at once, as typed: the input event a typed text sends, with its last letter's key
+    // press around it (a box that searches only on key presses).
+    const last = [...text].pop() || '';
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    keyInPage(element, last, ['keydown', 'keypress']);
+    if (setter) setter.call(element, text); else element.value = text;
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: text }));
+    keyInPage(element, last, ['keyup']);
+    let entered = false;
+    const enter = () => {
+      if (entered) return;
+      entered = true;
+      guardImplicitSubmit(900);
+      keyInPage(element, 'Enter', ['keydown', 'keypress', 'keyup']);
+    };
+    if (enterHint(id)) enter();
+    let option = null;
+    let reason = 'nothing showed';
+    for (let waited = 0; waited < 2500 && !option; waited += 100) {
+      await pause(100);
+      option = suggestionChoiceElement(id, text) || answerOptionElement(id, text);
+      if (option) break;
+      if (entered && enterTook(id, text)) return { ok: true, text, host };
+      const nothing = listSaysNothing(id);
+      const shown = suggestionElements(id).length;
+      if (!entered && (nothing || (!shown && waited >= 300))) { enter(); continue; }
+      // The site shows nothing for text put in from the page (it reads only real keys): real input next.
+      if (!shown && !listOpen(id) && waited >= 800) break;
+      if (nothing && waited >= 900) { reason = 'nothing found'; break; }
+    }
+    if (option) {
+      const picked = itemText(option);
+      pressInPage(option);
+      for (let waited = 0; waited < 600; waited += 50) {
+        await pause(50);
+        if (holdsPick(id, picked) && pickClosedList(id, option)) return { ok: true, text: picked, host };
+      }
+      reason = 'not taken';
+    }
+    // Not taken: the list closed and what was put in removed, so real input starts from an empty box.
+    keyInPage(element, 'Escape');
+    if (setter) setter.call(element, ''); else element.value = '';
+    element.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'deleteContentBackward' }));
+    await pause(50);
+    return { ok: false, reason, host };
   }
 
   /**
@@ -6537,6 +6701,8 @@
     markShownChoices,
     shownChoiceTexts,
     choiceBox,
+    pickListInPage,
+    suggestInPage,
     shownValue,
     choiceShown,
     optionBox,

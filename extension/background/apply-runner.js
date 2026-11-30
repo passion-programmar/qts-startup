@@ -1040,6 +1040,35 @@ async function readChoicesWithRealClick(tabId, field) {
   }
 }
 
+// ---- Inside the page first (2026-11-30, the Manager's choice) ----
+// Site-made lists and search boxes are first answered with events sent inside the page (apply-form.js
+// pickListInPage / suggestInPage: no real mouse or keys, ~0.05-0.6 s); real input, exactly as before, only
+// when the site did not take that. A site that missed twice and never took it gets real input at once for
+// that kind of box (kept while this worker runs), so its boxes do not wait on a try that fails there.
+const inPageTries = new Map();
+async function inPageKey(tabId, kind) {
+  try {
+    return `${new URL((await getTab(tabId))?.url || '').host}|${kind}`;
+  } catch {
+    return `|${kind}`;
+  }
+}
+function inPageWorth(key) {
+  const seen = inPageTries.get(key);
+  return !seen || seen.taken > 0 || seen.missed < 2;
+}
+function noteInPage(key, kind, result) {
+  diag('in-page', { kind, ok: Boolean(result?.ok), reason: result?.reason || (result ? '' : 'no answer from the page') });
+  // (A box that was not there, or a search that answered "nothing found": no sign either way.)
+  if (!result || /^(not shown|no answer|nothing found)$/.test(result.reason || '')) return;
+  const seen = inPageTries.get(key) || { taken: 0, missed: 0 };
+  if (result.ok) seen.taken += 1;
+  else seen.missed += 1;
+  inPageTries.delete(key);
+  inPageTries.set(key, seen);
+  if (inPageTries.size > 300) inPageTries.delete(inPageTries.keys().next().value);
+}
+
 /** Picks a dropdown's choice (each one, for a list that takes several) with real clicks; { ok } or { ok: false, error }. */
 async function pickWithRealClick(tabId, field, value, { alternatives = [] } = {}) {
   const values = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
@@ -1098,6 +1127,18 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
     // What already shows the answer's text before the list opens (a label, a summary) is never taken
     // for its option.
     await inForm(tabId, (text) => globalThis.__qtsApplyForm.markAnswerTargets?.(text) ?? 0, [wanted]).catch(() => 0);
+    // Inside the page first (2026-11-30): opened and its option clicked by events in the page; taken = done.
+    if (field.kind !== 'text') {
+      // (A searchable list and a plain menu are learned apart: a site may take one and not the other.)
+      const kind = typed ? 'search-list' : 'list';
+      const key = await inPageKey(tabId, kind);
+      if (inPageWorth(key)) {
+        const inPage = await inForm(tabId, (id, texts, exact) => globalThis.__qtsApplyForm.pickListInPage?.(id, texts, exact) ?? null, [field.id, wordings, Boolean(typed)]).catch(() => null);
+        noteInPage(key, kind, inPage);
+        if (inPage?.ok) return { ok: true };
+        if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+      }
+    }
     let choice = null;
     // Click first: a list that shows its choices when opened is picked from, with nothing typed. A
     // list that can be searched takes only the same choice then; a menu, which cannot, the closest.
@@ -1303,6 +1344,15 @@ async function fillDateParts(tabId, field, date) {
 const SUGGESTION_BUDGET_MS = 12000;
 
 async function realSuggestionOne(tabId, field, wanted) {
+  // Inside the page first (2026-11-30): the text set, its suggestion clicked (or Enter) by events in the
+  // page; taken = done. Not taken: the box was emptied again and real input goes on as before.
+  const key = await inPageKey(tabId, 'search');
+  if (inPageWorth(key)) {
+    if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+    const inPage = await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.suggestInPage?.(id, text) ?? null, [field.id, wanted]).catch(() => null);
+    noteInPage(key, 'search', inPage);
+    if (inPage?.ok) return { ok: true };
+  }
   const deadline = Date.now() + SUGGESTION_BUDGET_MS;
   const first = await realSuggestionOnce(tabId, field, wanted, deadline);
   // Not when the list answered (it showed choices, or said it found nothing): the same search again
