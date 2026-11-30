@@ -99,6 +99,7 @@ export function EnvTab({ status, onVercel }: { status: EnvStatus[]; onVercel: bo
           })}
         </div>
         <p className="mt-4 flex items-center gap-1.5 text-xs text-fg-muted"><Lock aria-hidden="true" className="size-3.5 text-amber-700" /> A secret: mark it Sensitive on Vercel, and never paste it in chat, commits or screenshots.</p>
+        <div className="mt-3"><Note>Two more secrets live on GitHub, not Vercel, so this page cannot see them: <Code>BACKUP_SOURCE_DATABASE_URL</Code> and <Code>BACKUP_TARGET_DATABASE_URL</Code>, for the standby copy (Deploy → Standby database).</Note></div>
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">

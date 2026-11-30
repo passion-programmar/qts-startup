@@ -187,8 +187,11 @@ export function buildGroqChatBody(modelId: string, contents: AiMessage[], temper
   };
 }
 
-/** Groq's models count more tokens per character than Gemini's, so this errs high. */
+/**
+ * Errs high by about 15%, like the Gemini estimate. Calibrated 2026-11-30 against GPT-OSS 120B's exact
+ * prompt counts (about 5 characters per token): 3.5 characters per token counted 43-47% too many.
+ */
 export function estimateGroqInputTokens(contents: AiMessage[], jsonHint?: string): number {
   const characters = contents.reduce((sum, content) => sum + content.parts.reduce((total, part) => total + part.text.length, 0), 0);
-  return Math.ceil((characters + (jsonHint?.length ?? 0)) / 3.5) + 64;
+  return Math.ceil((characters + (jsonHint?.length ?? 0)) / 4.4) + 64;
 }

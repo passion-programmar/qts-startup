@@ -42,3 +42,11 @@ export function readyAutoApply() {
   return and(sql`${jobs.resumeLocalPath} is not null`, sql`${jobs.customKind} is null`, sql`not ${jobHasBid()}`,
     sql`coalesce(${jobs.jobUrl}, '') !~* ${LINKEDIN_JOB_URL}`);
 }
+
+// Auto Apply's "N ready" count on the panel (2026-11-30): its own jobs plus every ready job on
+// linkedin.com (a Custom Easy Apply one too). Those are counted only: never listed or opened, the
+// Manager applies to them by hand. A recruiter message is not counted.
+export function countedAutoApply() {
+  return and(sql`${jobs.resumeLocalPath} is not null`, sql`not ${jobHasBid()}`,
+    sql`(${jobs.customKind} is null or coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL})`);
+}

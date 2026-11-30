@@ -17,6 +17,38 @@ const sourceDir = path.join(root, "extension");
 const distDir = path.join(root, "dist");
 const WORKER = "background/service-worker.js";
 
+// --server=https://<name>.vercel.app builds a zip whose "Hosting" (panel sign-in) is another QTS
+// site, for a second setup on a new Vercel + Neon (System guide → New setup). Only the zip changes:
+// extension/ keeps the default. Both files that name the address must change, or the build stops.
+const DEFAULT_SERVER_LINE = "const DEFAULT_SERVER_URL = 'https://qts-job-system.vercel.app';";
+const SERVER_FILES = ["shared/runtime-config.js", "content/qts-site-bridge.js"];
+let zipServer = null;
+
+/** The --server=… address as an origin (https only, no path), or null when not given. */
+function readServerOption(argv) {
+  const arg = argv.find((value) => value.startsWith("--server="));
+  if (!arg) return null;
+  let url;
+  try {
+    url = new URL(arg.slice("--server=".length).trim());
+  } catch {
+    throw new Error("--server must be an address like https://my-qts.vercel.app");
+  }
+  if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash || url.username || url.password) {
+    throw new Error("--server must be only https://<site address>, without a path, e.g. https://my-qts.vercel.app");
+  }
+  return url.origin;
+}
+
+/** The file's text with the zip's Hosting address in place of the default (other files unchanged). */
+function setServerAddress(name, source, server) {
+  if (!server || !SERVER_FILES.includes(name)) return source;
+  if (!source.includes(DEFAULT_SERVER_LINE)) {
+    throw new Error(`${name}: its DEFAULT_SERVER_URL line changed; update DEFAULT_SERVER_LINE in scripts/build-extension.cjs`);
+  }
+  return source.split(DEFAULT_SERVER_LINE).join(`const DEFAULT_SERVER_URL = '${server}';`);
+}
+
 // Classic scripts loaded with importScripts share one global scope, so placing their text in
 // the worker, in order, runs the same code. Anything but one importScripts of plain file names
 // stops the build rather than ship a worker that might not start.
@@ -35,7 +67,8 @@ function mergeWorkerImports(workerSource, readImport) {
 function readWorkerImport(file) {
   const fullPath = path.resolve(sourceDir, path.dirname(WORKER), file);
   if (!fullPath.startsWith(sourceDir + path.sep)) throw new Error(`${WORKER}: ${file} is outside extension/`);
-  return fs.readFileSync(fullPath, "utf8");
+  const name = path.relative(sourceDir, fullPath).split(path.sep).join("/");
+  return setServerAddress(name, fs.readFileSync(fullPath, "utf8"), zipServer);
 }
 
 function listFiles(dir) {
@@ -49,7 +82,7 @@ async function buildFile(sourcePath) {
   const name = path.relative(sourceDir, sourcePath).split(path.sep).join("/");
   const extension = path.extname(sourcePath);
   if (extension === ".js" || extension === ".css") {
-    let source = fs.readFileSync(sourcePath, "utf8");
+    let source = setServerAddress(name, fs.readFileSync(sourcePath, "utf8"), zipServer);
     if (name === WORKER) source = mergeWorkerImports(source, readWorkerImport).source;
     // Without a module format esbuild keeps top-level names, which these
     // classic scripts share as globals across files.
@@ -119,13 +152,15 @@ function removeOldBuilds() {
 }
 
 async function main() {
+  zipServer = readServerOption(process.argv.slice(2));
   const sourceFiles = listFiles(sourceDir).filter((file) => !file.endsWith(".test.js"));
   const builtFiles = [];
   for (const file of sourceFiles) builtFiles.push(await buildFile(file));
   builtFiles.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   const { version } = JSON.parse(fs.readFileSync(path.join(sourceDir, "manifest.json"), "utf8"));
-  const zipPath = path.join(distDir, `qts-extension-${version}.zip`);
+  // A zip for another site says so in its name, so the two are never mixed up.
+  const zipPath = path.join(distDir, `qts-extension-${version}${zipServer ? `-${new URL(zipServer).hostname}` : ""}.zip`);
   const zip = createZip(builtFiles);
   removeOldBuilds();
   fs.mkdirSync(distDir, { recursive: true });
@@ -136,9 +171,10 @@ async function main() {
   console.log(`Built ${builtFiles.length} files`);
   console.log(`Size: ${Math.round(sourceSize / 1024)} KB -> ${Math.round(builtSize / 1024)} KB`);
   console.log(`Zip: ${path.relative(root, zipPath)} (${Math.round(zip.length / 1024)} KB)`);
+  console.log(`Hosting address in this zip: ${zipServer ?? new URL("https://qts-job-system.vercel.app").origin}`);
 }
 
-module.exports = { mergeWorkerImports };
+module.exports = { mergeWorkerImports, readServerOption, setServerAddress, SERVER_FILES };
 
 if (require.main === module) {
   main().catch((error) => {

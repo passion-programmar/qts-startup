@@ -942,6 +942,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (field.required) problem(`Upload the ${name} by hand: "${field.label}".`, field, 'upload');
         continue;
       }
+      // Each PDF once per application (2026-11-30, the Manager's rule): this PDF already went up (an earlier
+      // step, the site's résumé import, an earlier look at this step), so it is not sent again.
+      if (pdfUploadedOnce(application, file)) {
+        if (await boxShowsUpload(tabId, field.id)) {
+          note(field, 'filled', { answer: file.filename || name, source: 'documents', reason: '', left: false });
+        } else {
+          note(field, 'empty', { reason: `the ${name} was already uploaded once for this job`, left: true });
+          if (field.required) problem(pdfOnceMessage(name, field.label), field, 'upload');
+        }
+        continue;
+      }
       const outcome = await fillAndCheck(tabId, field, answer, file, seen);
       if (outcome.ok) {
         uploaded = true;
@@ -1035,7 +1046,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // per application, the site fills the form from it, and QTS then fills everything as usual.
   if (!quick && !application.resumeImportTried) {
     const ready = await needDocuments().catch(() => null);
-    if (ready?.resume?.base64) {
+    // (Not when the résumé already went up in this application, 2026-11-30: each PDF once.)
+    if (ready?.resume?.base64 && !pdfUploadedOnce(application, ready.resume)) {
       const imported = await inForm(tabId, (file) => globalThis.__qtsApplyForm.importResume(file), [{ ...ready.resume, mimeType: 'application/pdf' }]).catch(() => null);
       // No such menu: the site's own "Autofill from resume" upload box (Ashby), when shown and empty.
       if (!imported?.found) {
@@ -1044,6 +1056,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (box) {
           application.resumeImportTried = true;
           const outcome = await fillAndCheck(tabId, box, { file: 'resume', source: 'documents' }, { ...ready.resume, mimeType: 'application/pdf' }, seen).catch(() => null);
+          // The site's own import is the résumé's one upload in this application.
+          if (outcome?.ok || outcome?.preserved) notePdfUploaded(application, ready.resume);
           if (outcome?.ok || outcome?.preserved) {
             await say('The site is reading the résumé…');
             await sleep(1500);
@@ -1053,6 +1067,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       if (imported?.found) {
         application.resumeImportTried = true;
+        if (imported.ok) notePdfUploaded(application, ready.resume);
         if (imported.ok) {
           await say('The site is reading the résumé…');
           await sleep(1500);
@@ -1616,10 +1631,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const squashOption = (text) => String(text ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
     const fillOne = async (field, given, entry) => {
       const { alternatives = [], ...first } = forField(field, given);
+      // (A place question keeps its one try whoever answered it, the AI included, 2026-11-30.)
+      if (!first.place && entry?.check?.place) first.place = entry.check.place;
       let chosen = first;
       // A list gets the answer's other wordings with it, looked for in the same single opening
       // ("Mobile", else "Cell" / "Mobile Phone"): picked at once, no second round (2026-11-29).
       let outcome = await fillAndCheck(tabId, field, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
+      // An address, city, location or country: that one try is all (2026-11-30, the Manager's rule).
+      if (first.place) return { outcome, chosen };
       // A list or search box (2026-11-29, the Manager's rule): one search with the answer, then a pick
       // from what the list shows. Not taken: at most ONE more pick, and only of a choice the list SHOWED
       // (another wording of the answer, the profile's value, the same fact in the list's words, or the

@@ -89,6 +89,10 @@ export async function getManagerGenerationSetup(
 
   // Templates Super Admin switched off for this Manager (template-rotation.ts) come last, read in the
   // same query, so they are never picked while any template is on.
+  // Each prompt takes its own turn through the templates (2026-11-30): the template this prompt used
+  // longest ago first, then the one used longest ago by any prompt. With one shared turn, two prompts
+  // taking turns over an even number of templates always met the same templates (Templates 14 and 15
+  // only ever got MSK_Generation_2, which writes few bold keywords).
   const templateRows = await neonSql`
     select template
     from unnest(${[...pdfTemplateValues]}::text[]) with ordinality as rotation(template, position)
@@ -97,6 +101,14 @@ export async function getManagerGenerationSetup(
         where settings.key = ${pdfTemplateRotationSettingKey}
           and settings.value -> ${managerId}::text @> jsonb_build_array(rotation.template)
       ) asc,
+      (
+        select max(run.created_at)
+        from generation_runs run
+        join prompts used on used.id = run.prompt_id
+        where run.manager_id = ${managerId}::uuid
+          and run.pdf_template = rotation.template
+          and used.prompt_group_id = (select chosen.prompt_group_id from prompts chosen where chosen.id = ${promptId}::uuid)
+      ) asc nulls first,
       (
         select max(run.created_at)
         from generation_runs run

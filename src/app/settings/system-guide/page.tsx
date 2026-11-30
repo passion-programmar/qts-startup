@@ -6,27 +6,30 @@ import { LinkTabs } from "@/app/ui/tabs";
 import { readEnvStatus } from "@/server/system/env-guide-values";
 import { DeployTab } from "./deploy-tab";
 import { EnvTab } from "./env-tab";
+import { NewSetupTab } from "./new-setup-tab";
 import { OverviewTab } from "./overview-tab";
 
 export const instant = false;
 
-// The Super Admin's System guide: how QTS is built (with drawings), how to deploy it, and every
-// environment variable with whether it is set on this deployment. Nothing secret is ever shown:
-// only names, and for some a safe fact (how many keys, which database user, how long a secret is).
+// The Super Admin's System guide: how QTS is built (with drawings), how to deploy it, every
+// environment variable with whether it is set on this deployment, and step by step how to set up a
+// second QTS on a new Vercel + Neon. Nothing secret is ever shown: only names, and for some a safe
+// fact (how many keys, which database user, how long a secret is).
 
-type GuideTab = "overview" | "deploy" | "env";
+type GuideTab = "overview" | "deploy" | "env" | "setup";
 
 const TABS: { id: GuideTab; label: string }[] = [
   { id: "overview", label: "How it works" },
   { id: "deploy", label: "Deploy" },
   { id: "env", label: "Environment variables" },
+  { id: "setup", label: "New setup" },
 ];
 
 export default async function SystemGuidePage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
   const currentUser = await requireUser();
   if (currentUser.role !== "super_admin") redirect("/");
   const requested = (await searchParams).tab;
-  const activeTab: GuideTab = requested === "deploy" || requested === "env" ? requested : "overview";
+  const activeTab: GuideTab = requested === "deploy" || requested === "env" || requested === "setup" ? requested : "overview";
 
   // Read here, on the server, as booleans and safe facts only: no value leaves this function.
   const onVercel = process.env.VERCEL === "1";
@@ -70,6 +73,7 @@ export default async function SystemGuidePage({ searchParams }: { searchParams: 
         {activeTab === "overview" ? <OverviewTab /> : null}
         {activeTab === "deploy" ? <DeployTab /> : null}
         {activeTab === "env" ? <EnvTab onVercel={onVercel} status={status} /> : null}
+        {activeTab === "setup" ? <NewSetupTab /> : null}
       </div>
     </main>
   );

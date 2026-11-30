@@ -90,6 +90,8 @@ export async function listCustomJobs(managerId: string, browserId: string) {
     candidateId: jobs.candidateId, firstName: profiles.firstName, lastName: profiles.lastName,
     generationStatus: jobs.generationStatus, generationError: jobs.generationError,
     resumeLocalPath: jobs.resumeLocalPath, coverLetterText: jobs.coverLetterText, createdAt: jobs.createdAt,
+    // The cover letter PDF beside the résumé, for its full path in the form's "Ready to apply" list.
+    coverLetterLocalPath: jobs.coverLetterLocalPath,
     pinnedBrowserId: jobs.pinnedBrowserId, madeInName: madeIn.name,
     making: generationHeldSql(), makingInName: makingIn.name,
   }).from(jobs)

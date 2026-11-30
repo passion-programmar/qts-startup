@@ -174,6 +174,20 @@ async function initializeQtsPageLauncher() {
     .custom-input { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid #2c3a55; border-radius: 9px; background: #081323; color: #e2e8f0; font: 500 12.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color-scheme: dark; }
     textarea.custom-input { min-height: 90px; max-height: 260px; resize: vertical; }
     .custom-input:focus { outline: none; border-color: #818cf8; }
+    /* Custom's account list: the panel's account dropdown, without the field label's capitals. */
+    .custom-account { flex: none; text-transform: none; letter-spacing: 0; }
+    /* The chosen candidate's ready jobs, under the account list. */
+    .custom-ready { display: flex; flex-direction: column; gap: 6px; }
+    .custom-ready:empty { display: none; }
+    .custom-ready-head { color: #8b9ab3; font: 600 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .custom-ready-head.good { color: #6ee7b7; font-weight: 700; }
+    .custom-ready-job { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border: 1px solid #243047; border-left: 3px solid #10b981; border-radius: 10px; background: #081323; }
+    .custom-path { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 0; padding: 4px 7px; border: 1px solid #243047; border-radius: 7px; background: #0b1322; color: #cbd5e1; text-align: left; cursor: pointer; }
+    .custom-path:hover { border-color: #818cf8; }
+    .custom-path-label { flex: none; color: #8b9ab3; font: 700 10.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .custom-path-text { min-width: 0; word-break: break-all; font: 500 11px/1.4 ui-monospace, Consolas, monospace; }
+    .custom-letter summary { color: #a5b4fc; font: 600 11.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+    .custom-letter-text { max-height: 160px; margin-top: 4px; padding: 6px 8px; overflow: auto; border: 1px solid #243047; border-radius: 7px; background: #0b1322; color: #cbd5e1; font: 500 11.5px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; white-space: pre-wrap; }
     .custom-btn { min-height: 30px; padding: 5px 11px; border: 1px solid #34425a; border-radius: 9px; background: #111a2e; color: #cbd5e1; font: 650 12px/1 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
     .custom-btn:hover:not(:disabled) { border-color: #818cf8; color: #f8fafc; }
     .custom-btn.on { border-color: rgb(99 102 241 / .6); background: rgb(99 102 241 / .18); color: #c7d2fe; }
@@ -582,27 +596,12 @@ async function initializeQtsPageLauncher() {
       candidate.loaded = true;
       candidate.loading = false;
       select.replaceChildren(new Option(candidate.accounts.length ? 'All accounts' : 'No accounts', ''));
-      // Grouped under each account's category (A–Z), the accounts by name within it.
-      const groups = new Map();
-      for (const account of candidate.accounts) {
-        const categoryName = account.categoryName || 'Global';
-        if (!groups.has(categoryName)) groups.set(categoryName, []);
-        groups.get(categoryName).push(account);
-      }
-      const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
-      for (const [categoryName, accounts] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [categoryName, accounts] of accountGroups(candidate.accounts)) {
         const group = document.createElement('optgroup');
         group.label = categoryName;
-        for (const account of accounts.sort(byName)) {
+        for (const account of accounts) {
           const ready = WORK_MODES.some((mode) => readyCount(account, mode) > 0);
-          // Candidate Name · Label (the category is the group); a missing label is left out.
-          // The label is its own chip, coloured as the Manager set it; " · " shows only as plain text.
-          const option = new Option('', account.id);
-          option.append(account.name || '');
-          if (account.category) {
-            const chip = labelChip(account.category, account.categoryColor);
-            option.append(Object.assign(document.createElement('span'), { className: 'account-sep', textContent: ' · ' }), chip);
-          }
+          const option = accountOption(account);
           if (!ready) option.append(' — nothing ready');
           option.title = `${categoryName} · ${option.textContent}`;
           option.disabled = !ready;
@@ -631,6 +630,31 @@ async function initializeQtsPageLauncher() {
     return request;
   }
 
+  // The accounts grouped under each account's category (A–Z), by name within it.
+  function accountGroups(accounts) {
+    const groups = new Map();
+    for (const account of accounts) {
+      const categoryName = account.categoryName || 'Global';
+      if (!groups.has(categoryName)) groups.set(categoryName, []);
+      groups.get(categoryName).push(account);
+    }
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+    return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, list]) => [name, list.sort(byName)]);
+  }
+
+  // One account as a dropdown option: Candidate Name · Label (the category is the group); a missing
+  // label is left out. The label is its own chip, coloured as the Manager set it; " · " shows only as
+  // plain text (older Chrome).
+  function accountOption(account) {
+    const option = new Option('', account.id);
+    option.append(account.name || '');
+    if (account.category) {
+      option.append(Object.assign(document.createElement('span'), { className: 'account-sep', textContent: ' · ' }),
+        labelChip(account.category, account.categoryColor));
+    }
+    return option;
+  }
+
   // A label chip in the Manager's colour, with black or white text, whichever reads better on it.
   function labelChip(text, color) {
     const background = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#334155';
@@ -656,8 +680,11 @@ async function initializeQtsPageLauncher() {
   // + New opens the form here; Generate résumé saves the job (pinned to this Chrome, made here
   // first) and the form closes into a card; the card's Submitted saves the bid, Give back removes it.
   const customDraft = { kind: 'easy_apply', candidateId: '', title: '', company: '', description: '', url: '', note: '' };
-  const custom = { open: false, jobs: [], busy: false, error: '', notice: '', loaded: false, armed: '', timer: null };
+  // mode: the Manager's Get JD matching ("gemini": Easy Apply's AI picks the Applying candidates, as
+  // Get JD does; anything else: the Manager picks the account). result: the last AI check's answer.
+  const custom = { open: false, jobs: [], busy: false, error: '', notice: '', result: '', loaded: false, armed: '', timer: null, mode: '' };
   const customSend = (body) => chrome.runtime.sendMessage({ type: 'QTS_CUSTOM', ...body }).catch(() => null);
+  const easyApplyWithAi = () => customDraft.kind === 'easy_apply' && custom.mode === 'gemini';
 
   function toggleCustomForm() {
     if (!customUi) return;
@@ -667,6 +694,12 @@ async function initializeQtsPageLauncher() {
     if (custom.open) setTimeout(() => customUi.form.querySelector('textarea')?.focus({ preventScroll: true }), 0);
     // The accounts again (at most every 30 s): a LinkedIn status changed in People counts at once.
     if (custom.open) loadWorkAccounts().then(() => { if (custom.open) renderCustomForm(); }).catch(() => {});
+    if (custom.open) {
+      customSend({ op: 'mode' }).then((reply) => {
+        const mode = reply?.ok && reply.mode ? reply.mode : 'manual';
+        if (mode !== custom.mode) { custom.mode = mode; if (custom.open) renderCustomForm(); }
+      });
+    }
     loadCustomJobs();
   }
 
@@ -718,6 +751,7 @@ async function initializeQtsPageLauncher() {
     const form = customUi.form;
     form.hidden = !custom.open;
     form.replaceChildren();
+    custom.readyBox = null;
     if (!custom.open) return;
     const kinds = Object.assign(document.createElement('div'), { className: 'custom-kinds' });
     for (const [value, label] of [['easy_apply', 'Easy Apply'], ['recruiter', 'Recruiter message']]) {
@@ -728,45 +762,123 @@ async function initializeQtsPageLauncher() {
     form.append(kinds);
     // The account this job is for: its own choice here (the one chosen at the top, when there is one).
     if (!candidate.loaded) loadWorkAccounts().then(() => { if (custom.open) renderCustomForm(); }).catch(() => {});
-    // Easy Apply: only the accounts the Manager marked "Applying" in People (their LinkedIn signal);
-    // a server too old to send the status lists them all. A recruiter message: every account.
+    // By the LinkedIn signal the Manager sets in People: Easy Apply lists the "Applying" accounts, a
+    // recruiter message the "Live" ones (2026-11-30); a server too old to send the status lists them all.
     const sendsStatus = candidate.accounts.some((entry) => typeof entry.linkedinStatus === 'string');
-    const offered = customDraft.kind === 'easy_apply' && sendsStatus
-      ? candidate.accounts.filter((entry) => entry.linkedinStatus === 'applying')
+    const wantedStatus = customDraft.kind === 'easy_apply' ? 'applying' : 'live';
+    const offered = sendsStatus
+      ? candidate.accounts.filter((entry) => entry.linkedinStatus === wantedStatus)
       : candidate.accounts;
     if (!customDraft.candidateId || !offered.some((entry) => entry.id === customDraft.candidateId)) {
       const chosen = chosenAccount();
       customDraft.candidateId = chosen && offered.some((entry) => entry.id === chosen.id) ? chosen.id : '';
     }
-    const accountSelect = Object.assign(document.createElement('select'), { className: 'custom-input' });
-    const noneApplying = candidate.loaded && customDraft.kind === 'easy_apply' && sendsStatus && !offered.length;
-    accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
-      : noneApplying ? 'No account is set to Applying (People › LinkedIn)' : 'Choose an account…', ''), { disabled: true }));
-    for (const entry of offered) accountSelect.append(new Option(entry.name || 'Account', entry.id));
-    accountSelect.value = customDraft.candidateId;
-    accountSelect.addEventListener('change', () => { customDraft.candidateId = accountSelect.value; });
-    form.append(customField('Account', accountSelect));
+    // No account with the LinkedIn status this kind needs (Applying / Live).
+    const noneApplying = candidate.loaded && sendsStatus && !offered.length;
+    // Easy Apply with the AI: the AI checks the chosen Applying candidate only, or every Applying
+    // candidate ("All Applying candidates"), as Get JD does; the job is saved for each one it matches.
+    // (Until the mode is known, no list shows.)
+    const aiPicks = easyApplyWithAi();
+    if (customDraft.kind !== 'easy_apply' || custom.mode) {
+      // The same dropdown as the panel's account list: grouped by category, each label as a chip,
+      // and the chosen account's label colour as the accent on its left.
+      const accountSelect = Object.assign(document.createElement('select'), { className: 'work-account custom-account' });
+      accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
+        : noneApplying ? `No account is set to ${wantedStatus === 'live' ? 'Live' : 'Applying'} (People › LinkedIn)`
+          : aiPicks ? 'All Applying candidates' : 'Choose an account…', ''), { disabled: !aiPicks || !candidate.loaded || noneApplying }));
+      for (const [categoryName, accounts] of accountGroups(offered)) {
+        const group = document.createElement('optgroup');
+        group.label = categoryName;
+        for (const entry of accounts) {
+          const option = accountOption(entry);
+          option.title = `${categoryName} · ${option.textContent}`;
+          group.append(option);
+        }
+        accountSelect.append(group);
+      }
+      accountSelect.value = customDraft.candidateId;
+      const accent = () => {
+        const chosen = offered.find((entry) => entry.id === accountSelect.value);
+        const color = /^#[0-9a-f]{6}$/i.test(chosen?.categoryColor || '') ? chosen.categoryColor : '';
+        accountSelect.classList.toggle('labelled', Boolean(color));
+        accountSelect.style.borderLeftColor = color;
+      };
+      accent();
+      accountSelect.addEventListener('change', () => { customDraft.candidateId = accountSelect.value; accent(); renderCustomReady(); });
+      form.append(customField('Account', accountSelect));
+      // The chosen candidate's jobs of this kind whose résumé is made: ready to apply, with the PDFs'
+      // full paths and the cover letter (kept fresh by every card refresh).
+      custom.readyBox = Object.assign(document.createElement('div'), { className: 'custom-ready' });
+      form.append(custom.readyBox);
+      renderCustomReady();
+    } else custom.readyBox = null;
     // Easy Apply: the job open on this page fills the form (description, title, company, address);
     // the Manager checks it, then Generate résumé. (A recruiter message is pasted, as before.)
     if (customDraft.kind === 'easy_apply') {
       const read = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
       read.style.justifyContent = 'flex-start';
-      read.append(customButton(custom.reading ? 'Reading…' : 'Read this page', '', () => readCustomPage()));
+      // Shown but switched off for now (2026-11-30, the user's request): paste the job instead.
+      const readButton = customButton(custom.reading ? 'Reading…' : 'Read this page', '', () => readCustomPage());
+      readButton.disabled = true;
+      readButton.title = 'Not available for now: paste the job description';
+      read.append(readButton);
       form.append(read);
     }
     form.append(customField('Job description', customInput('description', 'Paste the job description', true)));
     const names = Object.assign(document.createElement('div'), { className: 'custom-pair' });
-    names.append(customField('Title', customInput('title', 'Senior DevOps Engineer')), customField('Company', customInput('company', 'Compuco')));
+    // With the AI, title and company may stay empty: it reads them from the job description.
+    names.append(
+      customField('Title', customInput('title', aiPicks ? 'Optional: the AI reads it' : 'Senior DevOps Engineer')),
+      customField('Company', customInput('company', aiPicks ? 'Optional: the AI reads it' : 'Compuco')),
+    );
     form.append(names);
     if (customDraft.kind === 'easy_apply') form.append(customField('Easy Apply URL', customInput('url', 'https://www.linkedin.com/jobs/view/…')));
     form.append(customField('Note', customInput('note', customDraft.kind === 'recruiter' ? 'Recruiter, where, what they asked…' : 'Optional')));
     if (custom.error) form.append(Object.assign(document.createElement('div'), { className: 'custom-error', textContent: custom.error }));
+    if (custom.result) form.append(Object.assign(document.createElement('div'), { className: 'custom-notice', textContent: custom.result }));
     const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
+    const waitingForMode = customDraft.kind === 'easy_apply' && !custom.mode;
+    const primary = aiPicks
+      ? customButton(custom.busy ? 'Checking…' : 'Find candidates', 'primary', () => matchEasyApplyJob())
+      : customButton(custom.busy ? 'Saving…' : 'Generate résumé', 'primary', () => createCustomJob());
+    if (waitingForMode || (aiPicks && noneApplying)) primary.disabled = true;
     buttons.append(
-      customButton('Cancel', '', () => { custom.open = false; custom.error = ''; renderCustom(); }),
-      customButton(custom.busy ? 'Saving…' : 'Generate résumé', 'primary', () => createCustomJob()),
+      customButton('Cancel', '', () => { custom.open = false; custom.error = ''; custom.result = ''; renderCustom(); }),
+      primary,
     );
     form.append(buttons);
+  }
+
+  // Easy Apply with the AI: the normal Get JD check on the pasted job, with the Applying candidates
+  // only; its matches are saved and made at once, and the form closes into their cards.
+  async function matchEasyApplyJob() {
+    if (custom.busy) return;
+    custom.busy = true;
+    custom.error = '';
+    custom.result = '';
+    renderCustom();
+    // candidateId: the chosen Applying candidate only; "" (All Applying candidates): every one.
+    const reply = await customSend({ op: 'match', job: { ...customDraft } });
+    custom.busy = false;
+    if (!reply?.ok) {
+      custom.error = reply?.error || 'Could not reach QTS. Try again.';
+      renderCustom();
+      return;
+    }
+    custom.jobs = reply.jobs || custom.jobs;
+    if (reply.saved > 0) {
+      // Saved: the form empties and closes into the new cards; the next job can start at once.
+      Object.assign(customDraft, { title: '', company: '', description: '', url: '', note: '' });
+      custom.open = false;
+      custom.notice = reply.notice || (reply.generation === 'waiting'
+        ? 'Waiting: a Chrome running Generation writes it first; otherwise Generation starts here when Apply / Auto Apply stops.' : '');
+      showToast(reply.message, 'success');
+    } else {
+      // Nothing saved (no match, or all had it): the form stays, with the AI's answer.
+      custom.result = reply.message || 'No Applying candidate matches this job.';
+    }
+    renderCustom();
+    loadCustomJobs();
   }
 
   async function readCustomPage() {
@@ -848,7 +960,8 @@ async function initializeQtsPageLauncher() {
       const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
       if (job.ready && job.resumeFolder) {
         buttons.append(customButton('📁 Path', '', async () => {
-          const path = `Downloads\\${job.resumeFolder.replace(/\//g, '\\').replace(/\\+$/, '')}`;
+          // The folder's full path (from Chrome's downloads), else the short "Downloads\…" form.
+          const path = job.resumeFolderPath || `Downloads\\${job.resumeFolder.replace(/\//g, '\\').replace(/\\+$/, '')}`;
           showToast(await copyPlain(path) ? `Copied: ${path}` : 'Could not copy. Try again.', 'info');
         }));
       }
@@ -880,9 +993,63 @@ async function initializeQtsPageLauncher() {
     renderCustomCardsOnly();
   }
 
+  // "Ready to apply" under the form's chosen candidate: their jobs of this kind (Easy Apply or
+  // recruiter message) whose résumé is made, each with the PDFs' full paths (a click copies one), the
+  // cover letter, Open URL and Submitted.
+  function renderCustomReady() {
+    const box = custom.readyBox;
+    if (!box) return;
+    box.replaceChildren();
+    const id = customDraft.candidateId;
+    if (!id || !custom.loaded) return;
+    const name = candidate.accounts.find((entry) => entry.id === id)?.name || 'this candidate';
+    const mine = custom.jobs.filter((job) => job.candidateId === id && job.kind === customDraft.kind);
+    const ready = mine.filter((job) => job.ready);
+    const making = mine.filter((job) => !job.ready && job.generationStatus !== 'failed').length;
+    box.append(Object.assign(document.createElement('div'), {
+      className: `custom-ready-head${ready.length ? ' good' : ''}`,
+      textContent: ready.length ? `Ready to apply for ${name} (${ready.length})`
+        : `No job ready to apply for ${name} yet${making ? ` · ${making} being made` : ''}.`,
+    }));
+    for (const job of ready) {
+      const row = Object.assign(document.createElement('div'), { className: 'custom-ready-job' });
+      row.append(Object.assign(document.createElement('div'), { className: 'custom-card-title', textContent: `${job.company} · ${job.title}`, title: job.note || '' }));
+      const pathLine = (label, path) => {
+        if (!path) return;
+        const line = Object.assign(document.createElement('button'), { type: 'button', className: 'custom-path', title: `Copy: ${path}` });
+        line.append(
+          Object.assign(document.createElement('span'), { className: 'custom-path-label', textContent: label }),
+          Object.assign(document.createElement('span'), { className: 'custom-path-text', textContent: path }),
+        );
+        line.addEventListener('click', async () => showToast(await copyPlain(path) ? `Copied: ${path}` : 'Could not copy. Try again.', 'info'));
+        row.append(line);
+      };
+      pathLine('Résumé', job.resumePath || `Downloads\\${String(job.resumeLocalPath || '').replace(/\//g, '\\')}`);
+      pathLine('Cover letter', job.coverLetterPath || '');
+      if (job.coverLetterText) {
+        // The letter's text, folded: opened to read it; Copy letter copies it whole.
+        const letter = Object.assign(document.createElement('details'), { className: 'custom-letter' });
+        letter.append(
+          Object.assign(document.createElement('summary'), { textContent: 'Cover letter text' }),
+          Object.assign(document.createElement('div'), { className: 'custom-letter-text', textContent: job.coverLetterText }),
+        );
+        row.append(letter);
+      }
+      const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
+      if (job.coverLetterText) {
+        buttons.append(customButton('Copy letter', '', async () => showToast(await copyPlain(job.coverLetterText) ? 'Copied: cover letter' : 'Could not copy. Try again.', 'info')));
+      }
+      if (job.url) buttons.append(customButton('Open URL', '', () => window.open(job.url, '_blank', 'noopener')));
+      buttons.append(customButton('Submitted', 'primary', () => customJobAction(job, 'submitted')));
+      row.append(buttons);
+      box.append(row);
+    }
+  }
+
   /** The row's label and counts, and the cards; the form is not rebuilt. */
   function renderCustomCardsOnly() {
     if (!customUi) return;
+    renderCustomReady();
     customUi.tag.textContent = custom.open ? 'Close' : '+ New';
     customUi.detail.textContent = custom.jobs.length ? `${custom.jobs.length} waiting · ${custom.jobs.filter((job) => job.ready).length} ready` : '';
     renderCustomCards();

@@ -91,7 +91,7 @@ test("Groq's request maps the conversation and asks for JSON", () => {
   assert.equal(body.messages[2].content, "answer");
 });
 
-test("Groq's token estimate errs high", () => {
+test("Groq's token estimate errs about 15% high", () => {
   const text = "x".repeat(35_000);
-  assert.equal(estimateGroqInputTokens([{ role: "user", parts: [{ text }] }]), 10_064);
+  assert.equal(estimateGroqInputTokens([{ role: "user", parts: [{ text }] }]), 8_019);
 });

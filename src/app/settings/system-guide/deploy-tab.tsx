@@ -1,22 +1,10 @@
-import { Database, History, ListChecks, Puzzle, Rocket, Wrench } from "lucide-react";
+import { Copy, Database, History, ListChecks, Puzzle, Rocket, Wrench } from "lucide-react";
 import { Card, CardHeader } from "@/app/ui/card";
 import { CopyCommand } from "./copy-command";
 import { Arrow, Code, Node, Note, Step } from "./guide-parts";
 
 // "Deploy": how a release reaches the live site, the checklist, rolling back, database changes,
-// extension releases, and setting everything up from zero.
-
-const RUNTIME_ROLE_SQL = `-- Run once in the Neon SQL editor, signed in as neondb_owner.
--- Choose a new strong password; it goes only into Vercel's DATABASE_URL.
-CREATE ROLE qts_runtime LOGIN PASSWORD 'choose-a-strong-password';
-GRANT USAGE ON SCHEMA public TO qts_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO qts_runtime;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qts_runtime;
--- Tables and sequences that later migrations create get the same rights by themselves:
-ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO qts_runtime;
-ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO qts_runtime;`;
+// the standby database and extension releases. A whole new setup is on the New setup tab.
 
 export function DeployTab() {
   return (
@@ -116,14 +104,76 @@ export function DeployTab() {
       </div>
 
       <Card>
+        <CardHeader description="Neon Free stops the database at its monthly compute limit, and a stopped database cannot be read. So a second Neon project keeps a recent copy." icon={<Copy />} title="Standby database" />
+        <div className="mt-4 grid gap-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center">
+          <Node lines={["Project job-applying-platform", "The live site's database"]} title="Main · Neon" tone="db" />
+          <Arrow label={<>GitHub Actions<br />Sundays 02:30 UTC<br />or Run workflow</>} />
+          <Node lines={["Workflow Database standby copy", <Code key="file">.github/workflows/db-standby.yml</Code>]} title="GitHub" tone="git" />
+          <Arrow label="replaces its contents" />
+          <Node lines={["Project qts-standby", "Only this one is ever written to"]} title="Standby · Neon" tone="db" />
+        </div>
+        <div className="mt-5 grid gap-6 lg:grid-cols-3">
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Set up once</h3>
+            <ol className="mt-3 space-y-5">
+              <Step number={1} title="The standby project">
+                <p>Neon → new project <b>qts-standby</b>, PostgreSQL 18, AWS US East 2. Add the role <b>qts_runtime</b> there and keep its password for a switch day.</p>
+              </Step>
+              <Step number={2} title="Two GitHub secrets">
+                <p>Repository → Settings → Secrets and variables → Actions:</p>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li><Code>BACKUP_SOURCE_DATABASE_URL</Code>: the main database, neondb_owner</li>
+                  <li><Code>BACKUP_TARGET_DATABASE_URL</Code>: the standby, neondb_owner</li>
+                </ul>
+                <p>Both the direct address: Neon <b>Connection pooling</b> off (no <Code>-pooler</Code> in the host).</p>
+              </Step>
+              <Step number={3} title="First copy">
+                <p>GitHub → Actions → <b>Database standby copy</b> → <b>Run workflow</b>. The log ends with the same table, user, job and bid counts for both.</p>
+              </Step>
+            </ol>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Copy now</h3>
+            <ol className="mt-3 space-y-5">
+              <Step number={1} title="When">
+                <p>Database usage shows <b>85%</b> of Neon&apos;s compute, or before a risky change.</p>
+              </Step>
+              <Step number={2} title="Run it">
+                <p>GitHub → Actions → Database standby copy → Run workflow. A green tick means both databases match.</p>
+              </Step>
+            </ol>
+            <div className="mt-4"><Note>A failed read leaves the standby as it was. The copy file is deleted at the end and never uploaded: the repository is public.</Note></div>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-fg">Switch day (the main one stopped)</h3>
+            <ol className="mt-3 space-y-5">
+              <Step number={1} title="Stop the Chromes">
+                <p>Turn every mode off, so nothing is written during the switch.</p>
+              </Step>
+              <Step number={2} title="Point the live site at the standby">
+                <p>Vercel → Environment Variables → DATABASE_URL = the standby&apos;s <b>qts_runtime</b> address → Redeploy.</p>
+              </Step>
+              <Step number={3} title="Swap the two secrets">
+                <p>Source and target change places, so the copy now goes the other way.</p>
+              </Step>
+              <Step number={4} title="This PC and the Chromes">
+                <p>Point <Code>.env.local</Code> at the standby&apos;s owner too (migrations), then start the Chromes again.</p>
+              </Step>
+            </ol>
+          </div>
+        </div>
+        <div className="mt-4"><Note tone="warn">Rows written after the last copy are only in the main database. Copy right before the limit, not after.</Note></div>
+      </Card>
+
+      <Card>
         <CardHeader description="This PC runs the extension folder directly; other PCs get a zip." icon={<Puzzle />} title="Extension release" />
         <ol className="mt-5 grid gap-6 lg:grid-cols-2">
           <Step number={1} title="Raise the version">
-            <p>In <Code>extension/manifest.json</Code>, e.g. 1.60.2 → 1.60.3.</p>
+            <p>In <Code>extension/manifest.json</Code>, e.g. 1.62.0 → 1.62.1.</p>
           </Step>
           <Step number={2} title="Build the zip">
             <CopyCommand text="npm run build:extension" />
-            <p>Makes <Code>dist/qts-extension-&lt;version&gt;.zip</Code>.</p>
+            <p>Makes <Code>dist/qts-extension-&lt;version&gt;.zip</Code>. For another QTS site add <Code>-- --server=https://&lt;name&gt;.vercel.app</Code> (New setup, step 16).</p>
           </Step>
           <Step number={3} title="This PC">
             <p><Code>chrome://extensions</Code> → QTS → reload (↻) in every Chrome.</p>
@@ -141,29 +191,8 @@ export function DeployTab() {
       </Card>
 
       <Card>
-        <CardHeader description="Only for a new database or a new Vercel project. The live site is already set up." icon={<Wrench />} title="Set up from zero" />
-        <ol className="mt-5 space-y-6">
-          <Step number={1} title="Database">
-            <p>Neon → new project. Put its <b>owner</b> connection address in <Code>.env.local</Code> as DATABASE_URL, then:</p>
-            <CopyCommand text={"npm install\nnpm run db:migrate"} />
-          </Step>
-          <Step number={2} title="The live site's database user">
-            <CopyCommand label="Neon SQL editor" text={RUNTIME_ROLE_SQL} />
-          </Step>
-          <Step number={3} title="First Super Admin and the default prompts">
-            <p>Put SUPER_ADMIN_DISPLAY_NAME, SUPER_ADMIN_LOGIN_NAME and SUPER_ADMIN_PASSWORD in <Code>.env.local</Code>, then:</p>
-            <CopyCommand text={"npm run db:seed:super-admin\nnpm run db:seed:prompts"} />
-          </Step>
-          <Step number={4} title="A secret for AUTH_SECRET">
-            <CopyCommand text={`node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`} />
-          </Step>
-          <Step number={5} title="Vercel">
-            <p>New Project → import <b>passion-programmar/qts-startup</b> → Settings → Git → Production Branch <b>main</b> → Environment Variables (Production): DATABASE_URL with <b>qts_runtime</b>, AUTH_SECRET, GEMINI_API_KEYS, and the optional ones from the Environment variables tab → Deploy.</p>
-          </Step>
-          <Step number={6} title="Check">
-            <p>Sign in as Super Admin → System guide → Environment variables must show <b>All settings OK</b>. Then load the extension and sign in with Hosting.</p>
-          </Step>
-        </ol>
+        <CardHeader description="A new Neon database, a new Vercel project, and an extension that signs in to them. The live site is already set up." icon={<Wrench />} title="Set up from zero" />
+        <p className="mt-4 text-[13px] leading-6 text-fg-soft">Every step, in order (25 steps, empty or with a copy of today&apos;s data), is on the <a className="font-semibold text-primary-text underline" href="/settings/system-guide?tab=setup">New setup</a> tab.</p>
       </Card>
     </div>
   );

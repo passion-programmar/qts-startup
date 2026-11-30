@@ -95,6 +95,7 @@
   const startWords = (text, apiFlow) => (isStartText(text) || (apiFlow && API_START_TEXT.test(text))) && !notStart(text);
   // Job-site systems whose form a company page embeds in a frame; opening the frame shows the form.
   const FORM_FRAME = /greenhouse\.io\/(embed\/)?job_app|boards(\.eu)?\.greenhouse\.io|jobs(\.eu)?\.lever\.co|jobs\.ashbyhq\.com|apply\.workable\.com|smartrecruiters\.com|recruitee\.com|teamtailor\.com|personio\.(de|com)|bamboohr\.com|jobvite\.com|breezy\.hr|comeet\.(co|com)|pinpointhq\.com|join\.com|homerun\.co|applytojob\.com/i;
+  const DROP_WORDS = /drag|drop|upload|browse|choose/i;
   const DROP_TEXT = /\b(drag|drop)\b[^.]{0,40}\b(files?|here|cv|resume|résumé|document)\b|\bclick to upload\b|\bbrowse (files|computer)\b|\bchoose (a )?file\b/i;
   const MENU_ITEMS = '[role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="menuitem"]';
   const POPUP_ITEM = /^(option|menuitem|menuitemcheckbox|menuitemradio)$/;
@@ -111,6 +112,28 @@
   const answerable = (text) => Boolean(text) && !PLACEHOLDER_OPTION.test(text);
   const IMAGE_CAPTCHA = /\bcaptcha\b|type (the )?(below |above )?(image )?(text|characters|letters|code|word)s? (shown |in |from |below |above )*(the )?(image|picture)?|type (the )?below image|enter (the )?(code|characters|text|letters) (shown |in |from )+(the )?(image|picture)/i;
 
+  const READ_REUSE_MS = 1500;
+  const pageChanges = global.__qtsApplyPageChanges ||= (() => {
+    const state = { version: 0, observer: null };
+    const counts = (records) => records.some((record) => !(record.type === 'attributes' && String(record.attributeName || '').startsWith('data-qts')));
+    state.observer = new MutationObserver((records) => { if (counts(records)) state.version += 1; });
+    const options = { subtree: true, childList: true, attributes: true, characterData: true };
+    state.observer.observe(document.documentElement, options);
+    const watched = new WeakSet();
+    state.watch = (root) => {
+      if (!root || watched.has(root)) return;
+      watched.add(root);
+      try { state.observer.observe(root, options); } catch { /* A root that cannot be watched ends reuse by age only. */ }
+    };
+    state.current = () => {
+      if (counts(state.observer.takeRecords())) state.version += 1;
+      return state.version;
+    };
+    const bump = () => { state.version += 1; };
+    for (const type of ['input', 'change', 'focusin', 'focusout']) document.addEventListener(type, bump, { capture: true, passive: true });
+    window.addEventListener('resize', bump, { passive: true });
+    return state;
+  })();
   // QTS's own panels on a page (each in its own shadow root).
   const QTS_UI_HOSTS = ['data-qts-apply-review', 'data-qts-page-launcher', 'data-qts-page-toast', 'data-qts-get-jd-ui'];
 
@@ -136,7 +159,19 @@
    * Every element under root, including inside open and closed shadow roots and inside frames from
    * the same site (another site's frame cannot be read; unreadableFrames reports those).
    */
+  // The page's elements walked once and kept while nothing changed (2026-11-30: a single page read walked
+  // all of them five or six times, ~30 ms each on a Workday page). Same rules as the read reuse below:
+  // any change, a new address, or READ_REUSE_MS. Callers only read the list.
+  let elementsKept = null;
   function allElements(root = document) {
+    if (root !== document) return walkElements(root);
+    const version = pageChanges.current();
+    if (elementsKept && elementsKept.version === version && elementsKept.href === location.href && Date.now() - elementsKept.at < READ_REUSE_MS) return elementsKept.found;
+    const found = walkElements(root);
+    elementsKept = { found, version: pageChanges.current(), href: location.href, at: Date.now() };
+    return found;
+  }
+  function walkElements(root) {
     const found = [];
     const visit = (node) => {
       for (const element of node.querySelectorAll('*')) {
@@ -145,10 +180,16 @@
         if (QTS_UI_HOSTS.some((name) => element.hasAttribute(name))) continue;
         found.push(element);
         const shadow = shadowRootOf(element);
-        if (shadow) visit(shadow);
+        if (shadow) {
+          pageChanges.watch?.(shadow);
+          visit(shadow);
+        }
         if (element.tagName === 'IFRAME') {
           const inner = frameDocument(element);
-          if (inner?.documentElement) visit(inner);
+          if (inner?.documentElement) {
+            pageChanges.watch?.(inner.documentElement);
+            visit(inner);
+          }
         }
       }
     };
@@ -828,7 +869,9 @@
   function dropZones() {
     const zones = [];
     for (const element of allElements()) {
-      if (!['DIV', 'LABEL', 'BUTTON', 'SPAN', 'SECTION', 'P'].includes(element.tagName) || !isShown(element)) continue;
+      if (!['DIV', 'LABEL', 'BUTTON', 'SPAN', 'SECTION', 'P'].includes(element.tagName)) continue;
+      // (Every word DROP_TEXT needs is in the raw text whenever it is in the shown text, 2026-11-30.)
+      if (!DROP_WORDS.test(element.textContent || '') || !isShown(element)) continue;
       const text = textOf(element);
       if (!text || text.length > 160 || !DROP_TEXT.test(text)) continue;
       if ([...element.children].some((child) => DROP_TEXT.test(textOf(child)))) continue;
@@ -1070,6 +1113,9 @@
   /** Two or more short pressable buttons in a question's block are one choice question. */
   function isPressGroup(element) {
     if (element.tagName === 'BUTTON' || element.hasAttribute('role')) return false;
+    let buttonChildren = 0;
+    for (let child = element.firstElementChild; child && buttonChildren < 2; child = child.nextElementSibling) if (child.tagName === 'BUTTON') buttonChildren += 1;
+    if (buttonChildren < 2) return false;
     // A text editor's toolbar (Bold, Italic, Underline) is not a question.
     if (element.closest('[role="toolbar"], [class*="toolbar" i]')) return false;
     const buttons = pressButtons(element);
@@ -1191,21 +1237,6 @@
   // change ends the reuse: a box or element added, removed or changed (QTS's own marks aside), typing, a
   // choice, focus moving, the window resized, and at most READ_REUSE_MS after the read. Changes still
   // waiting to be reported are taken first (takeRecords), so a change made a moment ago always counts.
-  const READ_REUSE_MS = 1500;
-  const pageChanges = global.__qtsApplyPageChanges ||= (() => {
-    const state = { version: 0, observer: null };
-    const counts = (records) => records.some((record) => !(record.type === 'attributes' && String(record.attributeName || '').startsWith('data-qts')));
-    state.observer = new MutationObserver((records) => { if (counts(records)) state.version += 1; });
-    state.observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-    state.current = () => {
-      if (counts(state.observer.takeRecords())) state.version += 1;
-      return state.version;
-    };
-    const bump = () => { state.version += 1; };
-    for (const type of ['input', 'change', 'focusin', 'focusout']) document.addEventListener(type, bump, { capture: true, passive: true });
-    window.addEventListener('resize', bump, { passive: true });
-    return state;
-  })();
   const pageReads = new Map();
   function reusedRead(key, read) {
     const version = pageChanges.current();
@@ -3891,8 +3922,11 @@
    */
   function stepShape() {
     // (scanForAssist marks the site's own search, newsletter and sign-in boxes, which are no step's questions.)
-    const labels = scanForAssist().filter((field) => !field.hidden && field.kind !== 'file' && field.label && !field.unrelated && !field.account).map((field) => String(field.label).trim().slice(0, 80));
-    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10), stepName: stepNameNow() };
+    const shown = scanForAssist().filter((field) => !field.hidden && !field.unrelated && !field.account);
+    const labels = shown.filter((field) => field.kind !== 'file' && field.label).map((field) => String(field.label).trim().slice(0, 80));
+    // boxes: every box the step shows, uploads too (2026-11-30: a next step with only an upload had no
+    // labels, and the step watch never took it for a step, so it was never filled).
+    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10), stepName: stepNameNow(), boxes: shown.length };
   }
 
   /**
@@ -3951,8 +3985,10 @@
     let boxes = 0;
     let invalid = 0;
     let alerts = '';
+    let words = '';
     for (const element of allElements()) {
       if (element.matches(INTERACTIVE)) boxes += 1;
+      if (words.length < 3000 && /^(LABEL|LEGEND|H1|H2|H3|H4)$/.test(element.tagName)) words += `${(element.textContent || '').trim().slice(0, 60)}|`;
       if (element.getAttribute('aria-invalid') === 'true') invalid += 1;
       else if (element.getAttribute('role') === 'alert' || /(^|\s|-)error(-message)?($|\s|-)/i.test(typeof element.className === 'string' ? element.className : '')
         // (And Workday's own error marks, 2026-11-29: its red outlines after Save and Continue changed nothing here.)
@@ -3961,7 +3997,7 @@
       }
     }
     return {
-      key: `${location.pathname}${location.hash}#${boxes}#${invalid}#${alerts.slice(0, 2000)}`,
+      key: `${location.pathname}${location.hash}#${boxes}#${invalid}#${alerts.slice(0, 2000)}#${words}`,
       busy: Date.now() - interaction.at < 1500,
     };
   }
@@ -4165,7 +4201,27 @@
    * is filled from here; the Manager is asked to check. scanned: this look's scanForm, when the
    * caller already has it.
    */
-  function questionAudit(scanned = scanForm()) {
+  const QUESTION_RAW_HINT = new RegExp(String.raw`[?*✱]|${REQUIRED_WORDS}`, 'i');
+  const QUESTION_RAW_LIMIT = 20000;
+  function questionHint(heading) {
+    const raw = heading.textContent || '';
+    if (!raw.trim() || raw.length > QUESTION_RAW_LIMIT) return false;
+    if (['LABEL', 'LEGEND', 'DT', 'TH'].includes(heading.tagName)) return true;
+    if (/question|label|prompt|required/i.test(`${typeof heading.className === 'string' ? heading.className : ''} ${heading.getAttribute('data-automation-id') || ''}`)) return true;
+    return QUESTION_RAW_HINT.test(raw);
+  }
+  let auditKept = null;
+  function questionAudit(scanned = null) {
+    const version = pageChanges.current();
+    // (Every caller passes the page's whole read or none, so a result from the same unchanged page is the same.)
+    if (auditKept && auditKept.version === version && auditKept.href === location.href && Date.now() - auditKept.at < READ_REUSE_MS) {
+      return { unread: auditKept.result.unread.map((entry) => ({ ...entry })), answered: auditKept.result.answered.map((entry) => ({ ...entry })) };
+    }
+    const result = questionAuditNow(scanned || scanForm());
+    auditKept = { result, version: pageChanges.current(), href: location.href, at: Date.now() };
+    return { unread: result.unread.map((entry) => ({ ...entry })), answered: result.answered.map((entry) => ({ ...entry })) };
+  }
+  function questionAuditNow(scanned) {
     const fields = new Map(scanned.map((field) => [field.id, field]));
     // The other options of each group QTS read: only a group's first radio or tick box carries its mark,
     // so an option's own label ("No") is that group's, never a question of its own.
@@ -4180,7 +4236,7 @@
     const blocks = new Set();
     const candidate = (element) => QUESTION_TAGS.has(element.tagName) && isShown(element) && (requiredHeadingText(element) || questionHeadingText(element));
     for (const heading of allElements()) {
-      if (!QUESTION_TAGS.has(heading.tagName) || !isShown(heading) || insideQtsUi(heading)) continue;
+      if (!QUESTION_TAGS.has(heading.tagName) || !questionHint(heading) || !isShown(heading) || insideQtsUi(heading)) continue;
       const text = textOf(heading);
       if (!text || text.length > 300) continue;
       const requiredQuestion = requiredHeadingText(heading, text);
@@ -4514,7 +4570,9 @@
   /** The words saying the job takes no more applications ("This job has expired"), or ''. */
   function jobClosed() {
     const text = cleanText(document.body?.innerText || '');
-    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|not accepting applications/i)?.[0] || '';
+    // (Also a job the site took down, 2026-11-30: Workday's "The page you are looking for doesn't exist.",
+    // "Job not found", "We couldn't find this job".)
+    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|not accepting applications|the page you('re|’re| are) looking for (doesn't|doesn’t|does not|no longer) exists?|(job|position|posting|vacancy) (was )?not found|(this|the) (job|position|posting) (no longer exists|could not be found|was removed|has been removed)|we (couldn't|couldn’t|could not) find (this|that|the) (job|position|posting)/i)?.[0] || '';
   }
 
   /** Closes a cookie banner the way a person would, declining what is optional; true when clicked. */
@@ -5011,6 +5069,16 @@
   }
 
   /** Click only the account step's own Continue, Sign in, or Create account action. */
+  // Workday keeps its real button hidden from screen readers (aria-hidden) and lays a see-through
+  // "click_filter" with role="button" exactly over it: a person's click lands on that layer (2026-11-30,
+  // NVIDIA's Sign In). The layer over this button, or null.
+  function clickCover(button) {
+    const cover = button?.parentElement?.querySelector(':scope > [data-automation-id="click_filter"]');
+    if (!cover || !isShown(cover)) return null;
+    const [a, b] = [button.getBoundingClientRect(), cover.getBoundingClientRect()];
+    return a.width > 0 && Math.abs(a.left - b.left) < 4 && Math.abs(a.top - b.top) < 4 && Math.abs(a.width - b.width) < 8 ? cover : null;
+  }
+
   function clickAccountAction(pageType) {
     const patterns = {
       email_first_application: /^(continue|next|next step|proceed)$/i,
@@ -5022,14 +5090,32 @@
     if (!pattern) return { ok: false, error: 'This account step cannot be continued automatically.' };
     const controls = accountControls(pageType);
     const form = controls.map(formOf).find(Boolean) || null;
-    const buttons = allElements().filter((element) => clickable(element)
+    let buttons = allElements().filter((element) => (clickable(element) || (!element.disabled && Boolean(clickCover(element))))
       && (element.tagName === 'A' || element.tagName === 'BUTTON' || element.tagName === 'INPUT' || element.getAttribute('role') === 'button')
       && pattern.test(startText(element))
       && (form ? formOf(element) === form : !element.closest(PAGE_FRAME)));
+    // Several with the same words and no <form> around the boxes (2026-11-30, Workday: the page header's
+    // "Sign In" and the sign-in box's own): the one nearest the typed boxes, then the box's submit button.
+    if (buttons.length > 1 && controls.length) {
+      const stepsUp = (button) => {
+        let depth = 0;
+        for (let node = button; node; node = node.parentElement || node.getRootNode?.()?.host || null, depth += 1) {
+          if (controls.some((control) => node.contains(control))) return depth;
+        }
+        return Infinity;
+      };
+      const nearest = Math.min(...buttons.map(stepsUp));
+      buttons = buttons.filter((button) => stepsUp(button) === nearest);
+    }
+    if (buttons.length > 1) {
+      const submits = buttons.filter((button) => (button.getAttribute('type') || '').toLowerCase() === 'submit');
+      if (submits.length === 1) buttons = submits;
+    }
     if (buttons.length !== 1) return { ok: false, error: 'No single safe account Continue, Sign in, or Create account button was found.' };
     const button = buttons[0];
-    button.scrollIntoView({ block: 'center' });
-    button.click();
+    const target = clickable(button) ? button : clickCover(button) || button;
+    target.scrollIntoView({ block: 'center' });
+    target.click();
     return { ok: true, text: startText(button) };
   }
 
@@ -7120,6 +7206,14 @@
       return { type: 'registration_required', reason: 'The page asks to create an account.' };
     }
     if (!besideApplication && passwords.length) return { type: 'authentication_required', reason: 'The page asks to sign in.' };
+    // A sign-in that shows only its ways in, no boxes yet (2026-11-30, NVIDIA's Workday: a pop-up with "Sign in
+    // with Google", "Sign in with LinkedIn" and "Sign in with email", the progress bar on "Create Account/Sign
+    // In"): a sign-in page, whose email way the account steps open (never a social one). Was taken for an
+    // empty first step of the form.
+    if (!passwords.length && !applicationShown && asked.length < 2
+      && (/(create account|sign ?in|log ?in)/i.test(stepNameNow()) || actions.some((action) => EMAIL_SIGN_IN.test(action.text)))) {
+      return { type: 'authentication_required', reason: 'The page asks to sign in (its email way first).' };
+    }
     // A sign-in address alone ("/careers/Register?jobId=1") decides only on a page with little else on it.
     const signInPath = /\/(auth\/)?(sign-?in|log-?in|register|sign-?up|create-account)(\/|$)/i.test(location.pathname);
     if (!passwords.length && signInPath && asked.length < 3 && !mainStarts().length) return { type: 'authentication_required', reason: 'The page asks to sign in.' };

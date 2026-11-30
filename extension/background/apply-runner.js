@@ -657,9 +657,17 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     // has appeared goes on to it at once.
     let page = null;
     let startSeen = 0;
+    let closedCheckedAt = 0;
     for (let waited = 0; waited < 20000; waited += tick) {
       page = await inForm(tab.id, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
       if (['application_form', 'partial_application_form'].includes(page?.type)) return tab;
+      // A job the site says is gone ("The page you are looking for doesn't exist", "no longer available"):
+      // given back at once (2026-11-30: was only after the whole search, ~90 s on a dead Workday link).
+      if (page?.type !== 'application_navigation' && waited >= 900 && Date.now() - closedCheckedAt >= 900) {
+        closedCheckedAt = Date.now();
+        const closedNow = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
+        if (closedNow) throw new ApplyStop(`The job is closed on the site ("${closedNow}").`);
+      }
       if (['email_first_application', 'authentication_required', 'registration_required',
         'verification_required', 'captcha_required'].includes(page?.type)) break;
       startSeen = page?.type === 'application_navigation' ? startSeen + 1 : 0;
@@ -1128,7 +1136,8 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
     // for its option.
     await inForm(tabId, (text) => globalThis.__qtsApplyForm.markAnswerTargets?.(text) ?? 0, [wanted]).catch(() => 0);
     // Inside the page first (2026-11-30): opened and its option clicked by events in the page; taken = done.
-    if (field.kind !== 'text') {
+    // (Not for a place answer: its one try is the real one.)
+    if (field.kind !== 'text' && !field.oneTry) {
       // (A searchable list and a plain menu are learned apart: a site may take one and not the other.)
       const kind = typed ? 'search-list' : 'list';
       const key = await inPageKey(tabId, kind);
@@ -1146,6 +1155,13 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
     if (field.kind !== 'text') {
       if (!(await realOpen(tabId, field))) return { ok: false, error: 'the field is not on the screen' };
       choice = await findChoice(typed ? 1000 : 3000, Boolean(typed));
+      // A place in the list's own words ("Rumunia" for "Romania"), in this same opening (2026-11-30: a
+      // place gets one try, so it is not opened again for it).
+      if (!choice && field.oneTry && field.placeFact) {
+        const shownChoices = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownChoiceTexts(id), [field.id]).catch(() => []);
+        const same = shownChoices?.length ? self.__qtsApplyAnswers?.sameFactOption?.(field.placeFact, String(field.placeMeant ?? wanted), shownChoices) : null;
+        if (same) choice = await inForm(tabId, (text, id) => globalThis.__qtsApplyForm.choiceBox(text, id, true), [same, field.id]).catch(() => null);
+      }
       // A list that opens with its own search box and the cursor in it ("Start typing your city",
       // Nebius, 2026-11-26): the answer's first part is typed there, then its match is picked.
       if (!choice && !typed && await inForm(tabId, () => globalThis.__qtsApplyForm.popupSearchFocused?.() || false).catch(() => false)) {
@@ -1344,6 +1360,10 @@ async function fillDateParts(tabId, field, date) {
 const SUGGESTION_BUDGET_MS = 12000;
 
 async function realSuggestionOne(tabId, field, wanted) {
+  // An address, city, location or country (2026-11-30, the Manager's rule): ONE try. "City, Country"
+  // pasted whole, Enter at once, the dropdown's match clicked if one shows. No in-page try before it, no
+  // second round after it.
+  if (field.oneTry) return realSuggestionOnce(tabId, { ...field, enterAtOnce: true }, wanted);
   // Inside the page first (2026-11-30): the text set, its suggestion clicked (or Enter) by events in the
   // page; taken = done. Not taken: the box was emptied again and real input goes on as before.
   const key = await inPageKey(tabId, 'search');
@@ -1377,7 +1397,7 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
   // search by its longest word: "+40 (Romania)" from "Romania" (Oracle).
   const tries = [wanted];
   const longest = String(wanted).split(/[\s,;/()[\]+]+/).filter((word) => /\p{L}{4,}/u.test(word)).sort((a, b) => b.length - a.length)[0];
-  if (isPhoneCodeList(field) && longest && !tries.some((text) => squash(text) === squash(longest))) tries.push(longest);
+  if (!field.oneTry && isPhoneCodeList(field) && longest && !tries.some((text) => squash(text) === squash(longest))) tries.push(longest);
   let seen = [];
   // The list answered at least one search (choices, or "nothing found"): no second round needed.
   let listAnswered = false;
@@ -1438,7 +1458,7 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     // fill, press Enter quickly"). Any other search box gets Enter as soon as its list says it found
     // nothing ("No Items.") or shows nothing at all. Never a second Enter; never a form sent by it
     // (guardImplicitSubmit); only when the cursor is in this box.
-    const enterFirst = !choice && await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.enterHint?.(fieldId) || false, [id]).catch(() => false);
+    const enterFirst = !choice && (field.enterAtOnce === true || await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.enterHint?.(fieldId) || false, [id]).catch(() => false));
     let enterAt = -1;
     const pressEnter = async (at) => {
       if (enterAt >= 0) return false;
@@ -2374,6 +2394,28 @@ const REQUIRED_MESSAGE = /required|mandatory|cannot be (empty|blank)|wymagane|ob
 // Concurrent application tabs must never share or clear one another's fill report.
 const stepAttemptsByTab = new Map();
 
+// ---- One upload of each PDF per application (2026-11-30, the Manager's rule) ----
+// The résumé and the cover letter each go up ONCE in a whole application, whatever its steps; the site's
+// own "Autofill with résumé" / "Import résumé" counts as the résumé's one upload (the Manager's preferred
+// way: it also fills the form). A later box for the same PDF (the same step read again, a later step, Fill
+// again) is never sent it again: a box already showing it is filled; an empty one is left, and listed for
+// the Manager when required. Kept by file name in application.uploadedFileNames (saved for a restart).
+function pdfUploadedOnce(application, file) {
+  return Boolean(file?.filename && application?.uploadedFileNames?.has(file.filename));
+}
+function notePdfUploaded(application, file) {
+  if (!application || !file?.filename) return;
+  application.uploadedFileNames ||= new Set();
+  application.uploadedFileNames.add(file.filename);
+}
+function boxShowsUpload(tabId, fieldId) {
+  return inForm(tabId, (id) => {
+    const engine = globalThis.__qtsApplyForm;
+    return Boolean(engine.uploadHolds?.(id) || engine.uploadAccepted?.(id));
+  }, [fieldId]).catch(() => false);
+}
+const pdfOnceMessage = (name, label) => `"${label}": the ${name} was already uploaded once for this job (QTS uploads each PDF once per application). If the site needs it here too, add it by hand from the folder above.`;
+
 async function fillAndCheck(tabId, field, answer, file, seen) {
   const outcome = await fillAndCheckField(tabId, field, answer, file, seen);
   stepAttemptsByTab.get(tabId)?.push({
@@ -2726,9 +2768,11 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
     }).catch(() => null);
   }
   // A search or suggestion box gets Chrome's own input (fillBox); any other box the form engine's.
+  // (An address, city, location or country: one try, 2026-11-30.)
+  const oneTry = Boolean(answer?.place) && !file;
   const fill = (fieldId) => (file
     ? inForm(tabId, (id, value, upload, guard) => globalThis.__qtsApplyForm.fillField(id, value, upload, guard), [fieldId, answer.value ?? null, file, field])
-    : fillBox(tabId, fieldId, answer.value ?? null, field));
+    : fillBox(tabId, fieldId, answer.value ?? null, oneTry ? { ...field, oneTry: true } : field));
   let fieldId = field.id;
   // The usual case in ONE trip: filled, and the site's reaction read with it (fillAndInspect). A
   // suggestion box, an upload, or an engine without it takes the separate trips, as before.
@@ -2784,11 +2828,18 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
     inspected = null;
     if (await managerEditedDuringFill(tabId, { ...field, id: fieldId })) return { preserved: true };
     // (The answer's other wordings, "Cell" for "Mobile", are looked for in the same opening of the list.)
-    let real = await pickWithRealClick(tabId, { ...field, id: fieldId }, answer.value, { alternatives: Array.isArray(answer.alternatives) ? answer.alternatives : [] });
+    // A place in a search list (2026-11-30): its one search ("City, Country", Enter, the dropdown's
+    // match) instead of a click, a typed first word, and a second search.
+    const placeSearch = oneTry && field.kind === 'combobox' && !Array.isArray(answer.value)
+      && await inForm(tabId, (id) => globalThis.__qtsApplyForm.suggestionBox(id), [fieldId]).catch(() => false);
+    let real = placeSearch
+      ? await realSuggestionFill(tabId, { ...field, id: fieldId, oneTry: true }, answer.value).then((typed) => (typed.ok ? { ok: true } : { ok: false, error: typed.error, choices: typed.choices || [], ...(typed.preserved ? { preserved: true } : {}) }))
+      : await pickWithRealClick(tabId, { ...field, id: fieldId, ...(oneTry ? { oneTry: true, placeFact: answer.place, placeMeant: answer.intended ?? answer.value } : {}) }, answer.value, { alternatives: Array.isArray(answer.alternatives) ? answer.alternatives : [] });
+    if (real.preserved) return { preserved: true };
     // A search list that showed nothing at all (its search never woke up: some search only on a key press):
     // its own way once, the answer pasted whole, then Backspace and its last letter. Still one search with
     // the answer, never another wording (2026-11-29).
-    if (!real.ok && !real.preserved && !real.choices?.length && realFirst && field.kind === 'combobox' && answer.value != null
+    if (!oneTry && !real.ok && !real.preserved && !real.choices?.length && realFirst && field.kind === 'combobox' && answer.value != null
       && !Array.isArray(answer.value) && await inForm(tabId, (id) => globalThis.__qtsApplyForm.suggestionBox(id), [fieldId]).catch(() => false)) {
       const typedOnce = await realSuggestionFill(tabId, { ...field, id: fieldId }, answer.value);
       if (typedOnce.preserved) return { preserved: true };
@@ -3132,8 +3183,9 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
       }
       if (options.stop && await options.stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
       application.resumeAutofillTried = true;
-      if (documents?.resume?.base64) {
+      if (documents?.resume?.base64 && !pdfUploadedOnce(application, documents.resume)) {
         const outcome = await fillAndCheck(tabId, autofill, { file: 'resume', source: 'documents' }, { ...documents.resume, mimeType: 'application/pdf' }, seen);
+        if (outcome.ok || outcome.preserved) notePdfUploaded(application, documents.resume);
         if (outcome.ok) {
           application.siteFilledFromResume = true;
           siteFilledNow = true;
@@ -3246,9 +3298,16 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
         if (field.required) problem(`Upload the ${answer.file === 'coverLetter' ? 'cover letter' : 'résumé'} by hand: "${field.label}".`, field, 'upload');
         continue;
       }
+      // Each PDF once per application (2026-11-30): a box for a PDF already uploaded is not sent it again.
+      if (answer.file && pdfUploadedOnce(application, file)) {
+        if (await boxShowsUpload(tabId, field.id)) noteFilled(field);
+        else if (field.required) problem(pdfOnceMessage(answer.file === 'coverLetter' ? 'cover letter' : 'résumé', field.label), field, 'upload');
+        continue;
+      }
       // The content engine verifies the expected PDF and deduplicates this destination across retries.
       const outcome = await fillAndCheck(tabId, field, answer, file, seen);
       if (outcome.gone) continue;
+      if (answer.file && (outcome.ok || outcome.preserved)) notePdfUploaded(application, file);
       if (outcome.ok) {
         if (!answer.file) used[usedKey(used, field)] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
         noteFilled(field);
@@ -3263,7 +3322,8 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
         // The profile's fact in the words of the choices the field showed ("Rumunia" for
         // "Romania", "RO"): filled without the AI.
         const meant = answer.intended ?? answerText(answer.saved ?? answer.value);
-        const same = answer.fact && outcome.choices?.length ? helpers.sameFactOption(answer.fact, meant, outcome.choices) : null;
+        // (Not for an address, city, location or country: one try, 2026-11-30.)
+        const same = !answer.place && answer.fact && outcome.choices?.length ? helpers.sameFactOption(answer.fact, meant, outcome.choices) : null;
         if (same) {
           if (options.stop && await options.stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
           const converted = { ...answer, value: same, intended: meant };
@@ -4162,6 +4222,10 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   application.answerCache = new Map(resume?.cache || []);
   // Auto Apply: questions whose AI answer was refused (or that the AI could not answer), with why.
   if (auto) application.aiRefused = new Map(resume?.refused || []);
+  // Each PDF once per application, in every mode (2026-11-30): restored after a restart.
+  application.uploadedFileNames ||= new Set(resume?.uploadedFileNames || []);
+  if (resume?.resumeImportTried) application.resumeImportTried = true;
+  if (resume?.resumeAutofillTried) application.resumeAutofillTried = true;
   // Auto Apply with APIs: sites whose account is confirmed, boxes already cleaned, boxes that would not empty.
   if (application.apiFlow) {
     application.verifiedSites = new Set(resume?.verifiedSites || []);
@@ -4196,6 +4260,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     checkBaselines: [...checkBaselines], savedChanges,
     tabId: tab?.id ?? null, used: answersUsed, cache: [...application.answerCache], unresolved: unresolvedList(),
     closedAnswers: activeReviews.get(application.attemptId)?.closedAnswers || resume?.closedAnswers || [],
+    // (Every mode, 2026-11-30: the PDFs already uploaded and whether the site's résumé import was used.)
+    uploadedFileNames: [...(application.uploadedFileNames || [])],
+    resumeImportTried: Boolean(application.resumeImportTried), resumeAutofillTried: Boolean(application.resumeAutofillTried),
     refused: [...(application.aiRefused || [])], aiCalls: application.aiCalls || 0, provisional: [...provisional.values()],
     ...(checklist ? { checklist: checklist.save(), stepShapes: [...stepShapes] } : {}),
     ...(application.apiFlow ? {
@@ -4259,9 +4326,12 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // only when the page changed, never while the Manager types or clicks, and at least every 6 s.
   const glanceNow = (tabId) => inForm(tabId, () => globalThis.__qtsApplyForm.stepGlance?.() || null).catch(() => null);
   const FULL_CHECK_AT_LEAST_MS = 6000;
-  const watchManagerNavigation = (tabId, base) => {
+  const watchManagerNavigation = (tabId, firstShape) => {
     let stopped = false;
-    let seen = base;
+    // (No shape when the step's look failed right then, 2026-11-30: the watch used not to start at all,
+    // and the Manager's Next was never noticed. The first look that works is the step's shape then.)
+    let base = firstShape;
+    let seen = firstShape;
     (async () => {
       const light = (await chrome.storage.local.get('qtsApplyLightWatch').catch(() => ({}))).qtsApplyLightWatch !== false;
       let lastFull = Date.now();
@@ -4272,6 +4342,13 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       while (!stopped) {
         await sleep(1500);
         if (stopped) return;
+        // (One failed look never ends the watch, 2026-11-30: an error used to stop it for good.)
+        try {
+        if (!base) {
+          base = seen = await shapeNow(tabId);
+          if (base) stepShapes.set(currentStep, base);
+          continue;
+        }
         let glance = null;
         if (light) {
           glance = await glanceNow(tabId);
@@ -4302,7 +4379,10 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
             continue;
           }
           if (changed) {
-            if (sameStep(now, settled) === false || !settled.labels.length) continue;
+            // (A step showing only boxes without labels, an upload, is a step too, 2026-11-30; told from this
+            // step redrawing, its labels gone a moment, by a different number of boxes.)
+            const labelless = !settled.labels.length && settled.boxes > 0 && settled.boxes !== base.boxes;
+            if (sameStep(now, settled) === false || (!settled.labels.length && !labelless)) continue;
             // Taken only while the review waits (it may be redrawing); otherwise tried again.
             if (answerManager(application.attemptId, { action: 'page_changed', shape: settled })) return;
             continue;
@@ -4326,6 +4406,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           quietKey = glance.key;
           // Read once per quiet state, for a confirmation page that comes after the Manager's Submit.
           if (now.labels.length) lastAnswers = await inForm(tabId, () => globalThis.__qtsApplyForm.currentAnswers()).catch(() => lastAnswers);
+        }
+        } catch (error) {
+          diag('step-watch-error', { error: String(error?.message || error).slice(0, 160) });
         }
       }
     })();
@@ -5318,10 +5401,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // watched for the Manager's own Next while the review waits.
       let stopWatch = () => {};
       if (auto) {
-        const shape = await shapeNow(tab.id);
+        let shape = await shapeNow(tab.id);
+        for (let tries = 1; !shape && tries < 3; tries += 1) {
+          await sleep(300);
+          shape = await shapeNow(tab.id);
+        }
         if (shape) stepShapes.set(step, shape);
         await onProgress({ step, phase: final ? 'final' : 'needs_you', quiet: true, memory: memory() });
-        if (shape) stopWatch = watchManagerNavigation(tab.id, shape);
+        // (Always started, 2026-11-30: without a shape it takes the first look that works.)
+        stopWatch = watchManagerNavigation(tab.id, shape);
       }
       let decision;
       try {

@@ -1042,6 +1042,12 @@
     return [greeting, body, signOff].filter(Boolean).join('\n\n');
   }
 
+  // Addresses, cities, locations and countries are filled in ONE try (2026-11-30, the Manager's rule):
+  // "City, Country" from the profile, Enter, the dropdown's match picked if one shows; never searched
+  // again with other words, never picked again. place: the rule's name, read by the fill.
+  const PLACE_FACTS = new Set(['city', 'location', 'address', 'country']);
+  const placeMark = (rule) => (PLACE_FACTS.has(rule?.name) ? { place: rule.name } : {});
+
   function resolveField(field, candidate, savedAnswers, context = {}) {
     const label = labelOf(field);
     if (field.kind === 'file') {
@@ -1807,10 +1813,10 @@
         const option = field.options.find((entry) => String(entry).toLowerCase() === String(fact).toLowerCase())
           ?? (rule.loosePlace ? field.options.find((entry) => plainLetters(entry) === plainLetters(fact))
             ?? field.options.find((entry) => ` ${plainLetters(entry)} `.includes(` ${plainLetters(fact)} `)) : null);
-        if (option) return { value: option, source: 'profile' };
+        if (option) return { value: option, source: 'profile', ...placeMark(rule) };
         // The same fact in the list's words: "Romania" is "Rumunia", "Roumanie", or "RO".
         const same = rule.personal ? sameFactOption(rule.name, String(fact), field.options) : null;
-        if (same) return { value: same, source: 'profile', intended: String(fact) };
+        if (same) return { value: same, source: 'profile', intended: String(fact), ...placeMark(rule) };
         // Years as choices ("No experience", "1+ year", "5-7 years"): the highest one the candidate reaches.
         if (rule.years) {
           const reached = field.options
@@ -1858,7 +1864,7 @@
       // Choices not read yet (a search list): "Other" when the list has no such name.
       // (The rule's own other wordings, tried in turn when the list's choices are not read yet.)
       const others = typeof rule.alternatives === 'function' ? [...new Set(rule.alternatives(String(fact), candidate).filter((entry) => entry && entry !== String(fact)))] : [];
-      return { value: String(fact), source: 'profile', ...(rule.orOther ? { alternatives: ['Other'] } : others.length ? { alternatives: others } : {}) };
+      return { value: String(fact), source: 'profile', ...placeMark(rule), ...(rule.orOther ? { alternatives: ['Other'] } : others.length ? { alternatives: others } : {}) };
     }
   }
 

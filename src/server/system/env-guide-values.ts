@@ -70,7 +70,7 @@ export const ENV_VAR_GUIDE: EnvVarGuide[] = [
     place: "vercel",
     need: "optional",
     secret: true,
-    purpose: "Groq keys, separated by commas: the last fallback when the Gemini models are busy or out of quota.",
+    purpose: "Groq keys, separated by commas. Ask AI tries Groq first; Get JD uses it last, when the Gemini models are busy or out of quota.",
     example: "gsk_…,gsk_…",
   },
   {

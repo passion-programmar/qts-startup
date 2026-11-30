@@ -40,9 +40,10 @@ export const DOCUMENT_FORMAT_RULES: readonly string[] = [
  "skills is an array of category objects. Each object has category and items; items is a comma-separated string of individual skill names. The Manager instructions select professional category names and technologies dynamically using the job context.",
  "Each experience item has company, location, role, dates and bullets. Each bullet is one string.",
  "Each education item has institution, location, degree, field and dates; keep degree and field in their respective fields.",
- "Each bullet is one plain string, and each cover-letter paragraph at most 900 characters.",
+ "Each bullet is one string (its only formatting is **bold**, below), and each cover-letter paragraph at most 900 characters.",
  "coverLetter.bodyParagraphs contains 1 to 6 non-empty paragraphs. coverLetter.recipient.address is an array of non-empty address lines, or []; never put an empty line in it. subject, salutation and closing are non-empty, and signatureName is the candidate's fullName.",
- "Write plain text: no Markdown except **bold** in resume.summary and in bullets, no emojis or decorative symbols, no HTML, and no placeholders such as [Company], [Your Name] or {{job_title}}; use the real company name, job title and candidate details from the data.",
+ "QTS renders **text** as bold in resume.summary and in experience bullets, in every PDF template. When the Manager prompt asks to bold or emphasize technical terms (also when it says \"if the renderer supports it\": it does), wrap those terms as **term** there, as the Manager prompt describes.",
+ "Otherwise write plain text: no Markdown except that **bold**, no emojis or decorative symbols, no HTML, and no placeholders such as [Company], [Your Name] or {{job_title}}; use the real company name, job title and candidate details from the data.",
  "Use no keys other than those in the output shape below. Repeat array items as needed; the shape shows one of each.",
  `Output shape:\n${JSON.stringify(DOCUMENT_OUTPUT_SHAPE, null, 2)}`,
 ];

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 // them (sideways on a wide screen, downwards on a phone) and numbered steps. The colours come from
 // the theme's scales, so every box reads in light and dark.
 
-export type Tone = "ext" | "web" | "db" | "ai" | "pc" | "git";
+export type Tone = "ext" | "web" | "db" | "ai" | "pc" | "git" | "mail";
 
 const TONES: Record<Tone, { box: string; title: string }> = {
   ext: { box: "border-violet-300 bg-violet-50", title: "text-violet-800" },
@@ -14,6 +14,7 @@ const TONES: Record<Tone, { box: string; title: string }> = {
   ai: { box: "border-amber-300 bg-amber-50", title: "text-amber-800" },
   pc: { box: "border-slate-300 bg-slate-50", title: "text-slate-800" },
   git: { box: "border-indigo-300 bg-indigo-50", title: "text-indigo-800" },
+  mail: { box: "border-rose-300 bg-rose-50", title: "text-rose-800" },
 };
 
 export const TONE_LEGEND: { tone: Tone; label: string }[] = [
@@ -21,6 +22,7 @@ export const TONE_LEGEND: { tone: Tone; label: string }[] = [
   { tone: "web", label: "Website on Vercel" },
   { tone: "db", label: "Database" },
   { tone: "ai", label: "AI services" },
+  { tone: "mail", label: "Email" },
   { tone: "pc", label: "Files on the PC" },
   { tone: "git", label: "Code and builds" },
 ];

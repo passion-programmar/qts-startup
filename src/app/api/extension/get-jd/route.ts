@@ -34,6 +34,7 @@ import { type GetJdIdentity, globalJobPrecheckQuery } from "@/server/get-jd/glob
 import type { GetJdDuplicate } from "@/server/jobs/get-jd-account-states";
 import { sourceSiteUrl } from "@/server/jobs/source-site";
 import { hasEligibleExperienceCount } from "@/server/work/work-eligibility";
+import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
 
 // The AI tries can take up to 55 s in total (see ai-job.ts). Without this, a Vercel project
 // with Fluid compute turned off would stop the function after 10 s.
@@ -109,11 +110,28 @@ export async function POST(request: Request): Promise<NextResponse> {
   const token = readString(body, "precheckToken", 10000);
   const identity = await getPrecheckTickets().verify(token, manager.id, requestedUrl);
   if (!identity) return jsonResponse({ success: false, message: "The Jobs/Bids precheck is missing or expired. Refresh the job page to retry." }, 409);
+  // Easy Apply (the panel's Custom › Easy Apply, 2026-11-30): the same check, but only the candidates
+  // whose LinkedIn is "Applying" are sent, and each match is saved as an Easy Apply job pinned to this
+  // Chrome (made first by Generation, never opened by Apply or Auto Apply).
+  let easyApply: EasyApplySave | null = null;
+  if (isRecord(body) && body.easyApply === true) {
+    const browser = await resolveExtensionBrowser(manager.id, request);
+    if (!browser) return jsonResponse({ success: false, message: "This extension did not identify its Chrome. Update the QTS extension." }, 400);
+    // The Applying candidate chosen in the form; none = every Applying candidate.
+    const candidateId = readString(body, "candidateId", 36);
+    if (candidateId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(candidateId)) {
+      return jsonResponse({ success: false, message: "Choose a valid candidate." }, 400);
+    }
+    easyApply = { pinnedBrowserId: browser.id, note: readString(body, "customNote", 2000), candidateId: candidateId || null };
+  }
   // The in-progress claim/replay avoids repeated Gemini calls for the same job text; an edited job
   // ("Edit and check again") is a new check. It does not query Jobs/Bids.
-  const sent = [identity.jobTitle, identity.company, readString(body, "originalDescription", maxPageTextLength)];
-  return withPageCheck(manager.id, requestedUrl, sent, () => evaluateGetJdPage(manager, body, identity, deadlineAt));
+  const sent = [identity.jobTitle, identity.company, readString(body, "originalDescription", maxPageTextLength),
+    ...(easyApply ? ["easy_apply", easyApply.note, easyApply.candidateId ?? "all"] : [])];
+  return withPageCheck(manager.id, requestedUrl, sent, () => evaluateGetJdPage(manager, body, identity, deadlineAt, easyApply));
 }
+
+type EasyApplySave = { pinnedBrowserId: string; note: string; candidateId: string | null };
 
 /** What the extension needs to know to wait and retry by itself, or to show the reason. */
 function aiFailureResponse(error: AiJobError): NextResponse {
@@ -133,7 +151,13 @@ function aiFailureResponse(error: AiJobError): NextResponse {
   }
 }
 
-async function evaluateGetJdPage(manager: ExtensionManager, body: unknown, identity: GetJdIdentity, deadlineAt: number): Promise<NextResponse> {
+async function evaluateGetJdPage(
+  manager: ExtensionManager,
+  body: unknown,
+  identity: GetJdIdentity,
+  deadlineAt: number,
+  easyApply: EasyApplySave | null = null,
+): Promise<NextResponse> {
   // Only the URL and the JD are used: Gemini reads the title and company from the JD. (Older
   // extensions still send a pageTitle; it is ignored.)
   const pageUrl = readString(body, "pageUrl", maxPageUrlLength);
@@ -149,7 +173,10 @@ async function evaluateGetJdPage(manager: ExtensionManager, body: unknown, ident
     if (await getGetJdMatchingMode(manager.id) !== "gemini") {
       return jsonResponse({ success: false, message: "Gemini matching is not assigned to your account. Ask your Super Admin." }, 409);
     }
-    const profileResult = await loadManagerCandidateProfiles(manager.id);
+    const profileResult = await loadManagerCandidateProfiles(manager.id, {
+      linkedinApplyingOnly: Boolean(easyApply),
+      candidateId: easyApply?.candidateId ?? null,
+    });
     if (profileResult.tooMany) {
       return jsonResponse(
         { success: false, message: "You have too many active candidates to evaluate at once." },
@@ -160,7 +187,11 @@ async function evaluateGetJdPage(manager: ExtensionManager, body: unknown, ident
       return jsonResponse(
         {
           success: false,
-          message: "No active candidate is ready for Get JD: each needs a name, an email and at least three experience records.",
+          message: easyApply?.candidateId
+            ? "This candidate is not set to Applying on LinkedIn (People › LinkedIn), or is not ready: a name, an email and at least three experience records are needed."
+            : easyApply
+            ? "No candidate is set to Applying on LinkedIn (People › LinkedIn), or none of them is ready: each needs a name, an email and at least three experience records."
+            : "No active candidate is ready for Get JD: each needs a name, an email and at least three experience records.",
         },
         409,
       );
@@ -279,6 +310,8 @@ async function evaluateGetJdPage(manager: ExtensionManager, body: unknown, ident
         candidateId: candidate.id,
         autoSavedByGetJd: true,
         sourceSiteUrl: sourceSite,
+        // Easy Apply: kind, note and this Chrome saved in the same insert (see custom-jobs.ts).
+        custom: easyApply ? { kind: "easy_apply", note: easyApply.note || null, pinnedBrowserId: easyApply.pinnedBrowserId } : null,
       };
       try {
         const result = await insertGetJdJob(jobToSave);
@@ -385,6 +418,7 @@ async function isAlreadyInQts(jobUrl: string, jobTitle: string, company: string,
 
 async function loadManagerCandidateProfiles(
   managerId: string,
+  { linkedinApplyingOnly = false, candidateId = null }: { linkedinApplyingOnly?: boolean; candidateId?: string | null } = {},
 ): Promise<{
   profiles: CandidateProfileForEvaluation[];
   tooMany: boolean;
@@ -418,6 +452,10 @@ async function loadManagerCandidateProfiles(
         hasEligibleExperienceCount(),
         sql`btrim(coalesce(${profiles.candidateEmail}, '')) <> ''`,
         sql`btrim(concat_ws(' ', ${profiles.firstName}, ${profiles.lastName})) <> ''`,
+        // Easy Apply: only the accounts the Manager marked "Applying" (People › LinkedIn).
+        ...(linkedinApplyingOnly ? [eq(profiles.linkedinStatus, "applying")] : []),
+        // Easy Apply for one chosen candidate: only that one is checked.
+        ...(candidateId ? [eq(profiles.userId, candidateId)] : []),
       ),
     )
     .orderBy(asc(profiles.firstName), asc(profiles.lastName))

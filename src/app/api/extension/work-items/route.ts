@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { categories, jobs, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
-import { hasEligibleExperienceCount, readyApply, readyAutoApply, readyGeneration, readyGenerationJob } from "@/server/work/work-eligibility";
+import { countedAutoApply, hasEligibleExperienceCount, readyApply, readyAutoApply, readyGeneration, readyGenerationJob } from "@/server/work/work-eligibility";
 import { matchesManagerCustomUrl } from "@/server/work/custom-urls";
 import { isWorkId } from "@/server/work/work-selection";
 
@@ -39,7 +39,8 @@ export async function GET(request: Request): Promise<NextResponse> {
         qualified: sql<boolean>`${qualified}`,
         generation: sql<number>`count(${jobs.id}) filter (where ${readyGenerationJob(new Date())})::int`,
         apply: sql<number>`count(${jobs.id}) filter (where ${readyApply()})::int`,
-        autoApply: sql<number>`count(${jobs.id}) filter (where ${readyAutoApply()})::int`,
+        // LinkedIn jobs are in this count, but never in Auto Apply's job list (readyAutoApply) or opened.
+        autoApply: sql<number>`count(${jobs.id}) filter (where ${countedAutoApply()})::int`,
       })
         .from(users)
         .innerJoin(profiles, eq(profiles.userId, users.id))

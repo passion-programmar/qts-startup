@@ -6281,8 +6281,124 @@ async function generateCustomJobs(jobIds) {
   return { state: 'generating' };
 }
 
+/**
+ * Custom › Easy Apply with the AI (2026-11-30): the normal Get JD flow on the pasted job (the
+ * Jobs/Bids check, then the same AI check with the same saved prompt and rules), with only the
+ * candidates whose LinkedIn is "Applying". The AI's matches are saved at once as Easy Apply jobs
+ * pinned to this Chrome; their cards show and Generation makes them first. The tab stays open: the
+ * Manager applies there by hand.
+ */
+async function matchEasyApplyJob(raw, sender) {
+  const text = (value, max) => String(value || '').replace(/\r\n/g, '\n').trim().slice(0, max);
+  const job = {
+    title: text(raw.title, 500),
+    company: text(raw.company, 500),
+    description: text(raw.description, 100_000),
+    url: text(raw.url, 2048),
+    note: text(raw.note, 2000),
+    // The Applying candidate chosen in the form ("" = every Applying candidate).
+    candidateId: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(raw.candidateId || '')) ? String(raw.candidateId) : '',
+  };
+  if (job.description.length < 50) return { ok: false, error: 'Paste the job description (at least a few lines).' };
+  let parsed = null;
+  try { parsed = new URL(job.url); } catch { /* checked below */ }
+  if (!parsed || !/^https?:$/.test(parsed.protocol)) return { ok: false, error: 'Paste the Easy Apply job address (https://…).' };
+  // A LinkedIn job's plain address (no ?position=…&refId=…&trackingId=…), as Get JD saves it.
+  const view = job.url.match(/^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com\/jobs\/view\/([^/?#]+)/i);
+  if (view) job.url = `https://www.linkedin.com/jobs/view/${view[1]}/`;
+  await self.__qtsIdlePacing.noteActivity();
+  // Jobs/Bids duplicate check (no AI), as Get JD: a job already in QTS is skipped.
+  const precheck = await workerApiRequest('POST', '/api/extension/get-jd/check', {
+    scope: 'global', job: { jobUrl: job.url, jobTitle: job.title, company: job.company },
+  }, { timeoutMs: 20000 });
+  if (precheck.success !== true || typeof precheck.skip !== 'boolean') {
+    return { ok: false, error: precheck.message || 'QTS could not check Jobs and Bids. Try again; the AI was not called.' };
+  }
+  if (precheck.skip) return { ok: false, error: 'This job is already in QTS Jobs or Bids. Skipped.' };
+  const result = await workerApiRequest('POST', '/api/extension/get-jd', {
+    pageUrl: job.url,
+    pageTitle: job.title || job.url,
+    pageText: job.description,
+    originalDescription: job.description,
+    precheckToken: precheck.precheckToken,
+    easyApply: true,
+    customNote: job.note,
+    ...(job.candidateId ? { candidateId: job.candidateId } : {}),
+  });
+  if (result.success !== true) {
+    console.warn('[QTS Easy Apply] AI check failed:', result.diagnosticCode || `HTTP ${result._httpStatus || '?'}`);
+    return { ok: false, error: result.message || 'The AI could not check this job. Try again.' };
+  }
+  const reason = String(result.classification?.job?.reason || '').trim();
+  // The AI's verdict, in the words Get JD uses; nothing is saved for these.
+  if (result.classification?.isJobPage !== true) {
+    return { ok: false, error: result.message || (reason ? `Not a valid job: ${reason}` : 'The AI found no job in this text.') };
+  }
+  if (result.classification?.isRemote !== true) {
+    return { ok: false, error: result.message || (reason ? `Not eligible: ${reason}` : 'The job does not pass the saved eligibility rules.') };
+  }
+  if (result.alreadyInQts || result.expiredApplication) {
+    return { ok: false, error: result.message || 'This job is already in QTS Jobs or Bids. Skipped.' };
+  }
+  const profiles = Array.isArray(result.profiles) ? result.profiles : [];
+  const savedIds = Array.isArray(result.autoSavedProfileIds) ? result.autoSavedProfileIds : [];
+  const savedNames = profiles.filter((profile) => savedIds.includes(profile.id)).map((profile) => profile.name).filter(Boolean);
+  const message = result.autoSaveFailureCount > 0
+    ? result.message
+    : savedNames.length
+      ? `Saved for ${savedNames.join(', ')}: making the résumé${savedNames.length === 1 ? '' : 's'} now.`
+      : profiles.some((profile) => profile.state && profile.state !== 'available' && profile.state !== 'works_here')
+        ? (job.candidateId ? `${profiles[0]?.name || 'This candidate'} already has this job. Nothing new was saved.`
+          : 'Every matching Applying candidate already has this job. Nothing new was saved.')
+        : job.candidateId
+          ? (profiles[0]?.state === 'works_here' ? `${profiles[0].name} works at this company now. Nothing was saved.`
+            : `${profiles[0]?.name || 'This candidate'} does not match this job.`)
+          : 'No Applying candidate matches this job.';
+  // The cards (this job's new ones too), and Generation started for them in this Chrome.
+  const listed = await handleCustomJob({ op: 'list' }, sender);
+  return {
+    ...listed,
+    ok: listed.ok === true,
+    saved: savedNames.length,
+    message,
+    ...(listed.ok === true ? {} : { error: listed.error }),
+  };
+}
+
+/**
+ * Each ready custom job's PDFs as full Windows paths (résumé, cover letter, their folder), for the
+ * form's "Ready to apply" list: read from Chrome's own downloads (fullDownloadsPath, apply-runner.js),
+ * one look per folder; "Downloads\…" when this Chrome saved nothing there.
+ */
+async function withFullPdfPaths(jobs) {
+  const folders = new Map();
+  const folderPath = (folder) => {
+    if (!folders.has(folder)) folders.set(folder, fullDownloadsPath(folder).catch(() => `Downloads\\${folder}`));
+    return folders.get(folder);
+  };
+  const fullPath = async (relative) => {
+    const file = String(relative || '').replace(/\//g, '\\').trim();
+    const slash = file.lastIndexOf('\\');
+    if (!file || slash < 0) return '';
+    return `${await folderPath(file.slice(0, slash))}\\${file.slice(slash + 1)}`;
+  };
+  return Promise.all(jobs.map(async (job) => {
+    if (!job?.ready || !job.resumeLocalPath) return job;
+    const resumePath = await fullPath(job.resumeLocalPath);
+    return {
+      ...job,
+      resumePath,
+      resumeFolderPath: resumePath ? resumePath.slice(0, resumePath.lastIndexOf('\\')) : '',
+      coverLetterPath: await fullPath(job.coverLetterLocalPath),
+    };
+  }));
+}
+
 async function handleCustomJob(msg, sender = null) {
   const op = String(msg.op || '');
+  // Easy Apply's form: "gemini" → the AI picks the Applying candidates; else the Manager picks one.
+  if (op === 'mode') return { ok: true, mode: await readGetJdModeCached() };
+  if (op === 'match') return matchEasyApplyJob(msg.job || {}, sender);
   // Easy Apply: the job shown on this page (LinkedIn's split view included), read the way Get JD
   // reads it, from the page itself: no AI and no server call. Nothing is saved until Generate résumé.
   if (op === 'read_page') {
@@ -6322,7 +6438,7 @@ async function handleCustomJob(msg, sender = null) {
     const deleted = await self.__qtsApplyLocalPdfs.deleteJobFiles(saved?.value || null, result.resumeFiles).catch(() => null);
     if (!deleted?.ok) notice = 'The job is removed; its résumé PDFs stay on this PC (allow read and write access in Apply PDFs folder to delete them).';
   }
-  const jobs = Array.isArray(result.jobs) ? result.jobs : [];
+  const jobs = await withFullPdfPaths(Array.isArray(result.jobs) ? result.jobs : []);
   // Jobs still without a résumé (new, or waiting for Apply to end) are made now when they can be.
   // A failed one is left to the server's own retries (10 min, 30 min, …): starting a run for it on
   // every 8-second look would only start and stop Generation again and again. A new job always counts.
