@@ -877,6 +877,20 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // hold are given their answer again; what the browser's own check would refuse is listed by question.
       const submitCheck = await inPageWorld(tabId, pageSubmitCheck, ['data-qts-apply-field']).catch(() => null);
       if (submitCheck?.fixed?.length) diag('submit-check', { fixed: submitCheck.fixed.length });
+      // A list showing QTS's answer while the form's own value is empty: picked again with a real click
+      // (once), and the site remembered for real clicks (2026-12-01).
+      for (const entry of submitCheck?.lost || []) {
+        const answer = Object.values(used).find((item) => item?.fieldId === entry.id && item.step === step);
+        const field = metFields.get(entry.id);
+        if (!answer || !field || answer.value == null || typeof answer.value === 'boolean' || Array.isArray(answer.value)) continue;
+        const again = await pickWithRealClick(tabId, field, String(answer.value), { force: true }).catch(() => ({ ok: false }));
+        if (again.ok) {
+          await rememberRealInputSite(tabId, 'list');
+          diag('submit-check', { repicked: entry.id });
+        } else {
+          problem(`Submit will be refused here: "${entry.label}" (the list shows the answer, but the site did not take it: pick it again).`, { id: entry.id, label: entry.label, required: true });
+        }
+      }
       for (const entry of submitCheck?.refused || []) {
         const known = problems.some((item) => (entry.id && item.fieldId === entry.id) || (entry.label && String(item.message || '').includes(entry.label)));
         // (A question QTS already left for the Manager, with its reason, is not listed twice: only a box QTS
@@ -1038,6 +1052,15 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // read-only Review step, or a page with nothing to fill, used to stop the run after 25 s).
   let nothingToFill = false;
   if (!quick) {
+    // A pop-up over the application form that hides all its questions (justjoin.it's "Create an account and
+    // apply smarter" over its Easy Apply form, 2026-12-01): closed first, at most twice. Only a pop-up with
+    // no questions of its own, and only while no question shows.
+    const shownCount = () => inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist().filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account).length).catch(() => 0);
+    for (let closed = 0; closed < 2 && !(await shownCount())
+      && await inForm(tabId, () => globalThis.__qtsApplyForm.closeBlockingPopup?.() ?? false).catch(() => false); closed += 1) {
+      diag('popup-closed', { step });
+      await sleep(600);
+    }
     // (A later pass on the same step needs one look, not two steady ones, 2026-11-30.)
     const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved ? 1 : 2, pollMs: 300, steadyPolls: options.newOnly || options.onlyEmpty ? 1 : 2 }).then(() => true, (error) => {
       if (error instanceof ApplyStop && !/did not appear/i.test(String(error.message || ''))) throw error;
@@ -1185,7 +1208,12 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     await reactListOptions(tabId, empty).catch(() => 0);
     const plan = helpers.planApiFields(empty, application.candidate, application.savedAnswers, answerContext(application));
     const named = (field) => HAS_WORDS.test(field.label || '');
-    const entries = plan.ai.filter((entry) => !entry.check && !entry.field.otherLink && !(named(entry.field) && application.aiRefused?.get(entry.field.label)));
+    // A list whose choices are not read yet (one that shows them only when opened, Traffit's, 2026-12-01: the
+    // AI guessed "Cloud & DevOps" for a list without it) is never asked here: the step's own AI round opens it
+    // first and sends the question WITH all its choices (the Manager's rule: every option goes to the AI).
+    const choicesUnread = (field) => ['combobox', 'menu', 'select', 'radio', 'checkbox-group'].includes(field.kind) && !(field.options?.length);
+    const entries = plan.ai.filter((entry) => !entry.check && !entry.field.otherLink && !choicesUnread(entry.field)
+      && !(named(entry.field) && application.aiRefused?.get(entry.field.label)));
     // As before, the automatic request comes only for a question nothing else answers ("not asked yet");
     // one whose own answer failed the answer check goes with it.
     if (!entries.some((entry) => !entry.typeProblem)) return;
@@ -1830,7 +1858,12 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // page's world (2026-11-29). (Not for Ask AI's empty-only pass: there each list is looked at right
     // before it is filled, since the Manager may have answered it meanwhile.)
     let reactBatch = [];
-    const reactBatchable = (field) => !options.onlyEmpty && ['combobox', 'menu'].includes(field.kind) && field.optionsSource === 'react' && !field.optionsPartial;
+    // A site that lost answers before (learned by the self-heal, 2026-12-01): its lists take real clicks and its
+    // boxes real typing, one by one, never the quick batches.
+    const realLists = await realPickFirst(tabId);
+    const realText = await realTypeFirst(tabId);
+    const reactBatchable = (field) => !realLists && !options.onlyEmpty && ['combobox', 'menu'].includes(field.kind) && field.optionsSource === 'react' && !field.optionsPartial;
+    const batchable = (field) => fillsAtOnce(field) && !(realText && REAL_TYPE_KINDS.has(field.kind));
     const fillBatch = async () => {
       if (batch.length) {
         const items = batch;
@@ -1870,10 +1903,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         const given = answers[field.id] || fromCode.get(field.id);
         if (given?.place) placeTried.add(field.id);
         // (A site's value replaced in Ask AI's empty-only pass goes one by one: the batch skips boxes holding a value.)
-        if (given && (fillsAtOnce(field) || reactBatchable(field)) && !(field.replacesSite && options.onlyEmpty)) {
+        if (given && (batchable(field) || reactBatchable(field)) && !(field.replacesSite && options.onlyEmpty)) {
           const { alternatives = [], ...first } = forField(field, given);
           if (!alternatives.length) {
-            (fillsAtOnce(field) ? batch : reactBatch).push({ field, chosen: first });
+            (batchable(field) ? batch : reactBatch).push({ field, chosen: first });
             continue;
           }
         }

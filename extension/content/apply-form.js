@@ -51,7 +51,7 @@
   const NEXT_TEXT = /^(next|continue|save (and|&) continue|next step|proceed|dalej|weiter|suivant|siguiente|continuar|avanti)$/i;
   // (2026-11-29: also "I am interested", "Click here to apply", "Quick apply", "View & apply", "Start
   // applying", "Apply in 2 minutes", "Apply via email", "Continue to company site".)
-  const START_TEXT = /^(apply|apply now|apply (for|to) (this |the |a )?[^|]{2,60}|apply (online|here|today)|apply for job|start (your |my )?application|begin (your )?application|i(['’]?m| am) interested( in this (job|role|position|opportunity|vacancy))?|click (here )?to apply|quick ?apply|express apply|start applying|view (&|and) apply|apply in \d+ (clicks?|minutes?|mins?)|apply (via|by|with|using) e-?mail( only)?|aplikuj( teraz)?|zaaplikuj|(jetzt )?bewerben|postuler|aplicar( ahora)?|candidatar(-se)?|candidati( ora)?|apply (directly )?(on|at|via|through) (the )?(employer|company|hiring company|recruiter)['’]?s? (site|website|page|career(s)? (site|page))|apply (on|at) (company|employer) (site|website)|apply externally|apply on website|(continue|go|proceed) to (the )?(application|apply|employer['’]?s? site)|(continue|go|proceed) to (the )?(company|employer)['’]?s? (site|website|page|career(s)? (site|page)))$/i;
+  const START_TEXT = /^(apply|apply now|apply (for|to) (this |the |a )?[^|]{2,60}|apply (online|here|today)|apply for job|apply (to )?(this |the )?job|start (your |my )?application|begin (your )?application|i(['’]?m| am) interested( in this (job|role|position|opportunity|vacancy))?|click (here )?to apply|quick ?apply|express apply|start applying|view (&|and) apply|apply in \d+ (clicks?|minutes?|mins?)|apply (via|by|with|using) e-?mail( only)?|aplikuj( teraz)?|zaaplikuj|(jetzt )?bewerben|postuler|aplicar( ahora)?|candidatar(-se)?|candidati( ora)?|apply (directly )?(on|at|via|through) (the )?(employer|company|hiring company|recruiter)['’]?s? (site|website|page|career(s)? (site|page))|apply (on|at) (company|employer) (site|website)|apply externally|apply on website|(continue|go|proceed) to (the )?(application|apply|employer['’]?s? site)|(continue|go|proceed) to (the )?(company|employer)['’]?s? (site|website|page|career(s)? (site|page)))$/i;
   // The start of an application in the other languages of MSK's job sites (2026-11-29): German, French,
   // Spanish, Portuguese, Italian, Dutch, Polish and Romanian ("Online bewerben", "Postuler maintenant",
   // "Postúlate", "Candidate-se", "Candidati subito", "Solliciteer nu", "Aplikuj szybko", "Aplică acum").
@@ -81,7 +81,7 @@
   // "SharePoint Developer", "UX Design Intern", "Audio Mixing Engineer", "Blog Integrations Lead".)
   const NOT_START = /\b(linkedin|indeed|seek|xing|glassdoor)\b|\beasy apply\b|\bwith (google|facebook|apple|github|resume|cv|r[eé]sum[eé])(?![a-z])|\b(later|save|share|refer|alerts?|similar)\b|\b(sign|log)[- ]?in\b|\bregister\b|\bautofill\b/i;
   // Auto Apply with APIs: more ways of saying "start the application".
-  const API_START_TEXT = /^(get started|start now|start here|apply to this job|i want to apply|continue to apply|continue application|proceed to apply|apply on (the )?(company|employer)['’]?s? (site|website|page)|view and apply|go to application)$/i;
+  const API_START_TEXT = /^(get started|start now|start here|apply to this job|i want to apply|continue to apply|continue application|proceed to apply|apply on (the )?(company|employer)['’]?s? (site|website|page)|view and apply|go to application|application( form)?)$/i;
   // Job boards whose own "Apply" is their hosted application: only a way out to the employer counts there.
   const HOSTED_BOARD = /(^|\.)(indeed|ziprecruiter|glassdoor|monster|simplyhired)\.[a-z.]+$/i;
   const EMPLOYER_WORDS = /company|employer|external|website|career/i;
@@ -258,7 +258,16 @@
     // Helper inputs that libraries hide from people (React Select's validation input) are not fields.
     if (element.closest('[aria-hidden="true"]')) return false;
     if (typeof element.checkVisibility === 'function') {
-      return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      if (element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return true;
+      // A list's own search box that the list draws invisible once it holds an answer (React Select sets its
+      // opacity to 0, 2026-12-01): shown while the list it belongs to is. Taken for hidden, every answered list
+      // left the step's questions, and the step was taken for a new one ("moved on") and filled again.
+      if (element.tagName === 'INPUT' && (element.getAttribute('role') === 'combobox' || element.hasAttribute('aria-autocomplete'))
+        && element.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true })) {
+        const control = element.parentElement?.closest('[class*="control" i], [class*="select" i], [role="combobox"]');
+        return Boolean(control && control.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+      }
+      return false;
     }
     const style = getComputedStyle(element);
     return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
@@ -271,7 +280,7 @@
    * treated as hidden and never filled. File inputs, ticks and radios are hidden by many sites on
    * purpose and are not judged here.
    */
-  const TRAP_NAME = /^(hp|hpt|honey|honeypot|bot|bot_?check|website|url|homepage|home_?page|fax|nickname|leave_?(this_?)?(blank|empty)|confirm_?email_?address|email_?confirm_?2|address_?2_?trap)$/i;
+  const TRAP_NAME = /^(hp|hpt|honey|honey[-_ ]?pot|bot|bot_?check|website|url|homepage|home_?page|fax|nickname|leave_?(this_?)?(blank|empty)|confirm_?email_?address|email_?confirm_?2|address_?2_?trap)$/i;
   function botTrap(control, tag, type) {
     if (!['INPUT', 'TEXTAREA'].includes(tag) || ['file', 'checkbox', 'radio', 'hidden', 'range'].includes(type)) return false;
     if (control.getAttribute('role') === 'combobox' || control.getAttribute('aria-autocomplete')) return false;
@@ -283,6 +292,8 @@
       const words = cleanText(`${control.getAttribute('aria-label') || ''} ${control.placeholder || ''} ${own}`);
       return /\b(leave (this|it) (field )?(blank|empty)|do not (fill|complete) (this|it)|if you are (a )?human)\b/i.test(words);
     };
+    // (A box kept from people and the keyboard alike, aria-hidden with tabindex -1: Oracle's "honey-pot", 2026-12-01.)
+    if (control.getAttribute('aria-hidden') === 'true' && control.getAttribute('tabindex') === '-1') return true;
     if (!nameSays && !labelSays()) return false;
     if (control.getAttribute('tabindex') === '-1') return true;
     const rect = control.getBoundingClientRect();
@@ -446,7 +457,7 @@
     for (let node = control.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth += 1) {
       const fieldsHere = [...node.querySelectorAll(FIELD_CONTROLS)].filter((other) => other !== control && other.type !== 'hidden' && isShown(other));
       // Texts before the control with no other field between them and it, nearest last.
-      const headings = [...node.querySelectorAll('label, legend, [class*="label" i], [class*="question" i], h3, h4, p')]
+      const headings = [...node.querySelectorAll('label, legend, [class*="label" i], [class*="question" i], h2, h3, h4, h5, h6, [role="heading"], p')]
         .filter((element) => !element.contains(control) && before(element, control) && hasWords(textOf(element))
           && !labelsOther(element) && !element.querySelector(FIELD_CONTROLS)
           && !fieldsHere.some((other) => before(element, other) && before(other, control)));
@@ -732,6 +743,15 @@
 
   // A text written as a date format ("DD/MM/YYYY", "mm-dd-yy").
   const DATE_FORMAT = /^[dmy]{1,4}[./\- ][dmy]{1,4}[./\- ][dmy]{1,4}$/i;
+
+  /**
+   * A read-only box that shows the chosen file's name and opens the file picker when clicked, its file box
+   * made only then (Screenloop's "Choose file" beside "Browse", 2026-12-01): an upload question.
+   */
+  function fileChooserBox(control) {
+    if (control?.tagName !== 'INPUT' || !control.readOnly || !['text', ''].includes((control.getAttribute('type') || '').toLowerCase())) return false;
+    return /\b(choose|select|attach|upload) (a |your )?file\b|\bno file\b|\bfile ?name\b|\bbrowse\b/i.test(`${control.placeholder || ''} ${control.name || ''} ${control.id || ''}`);
+  }
 
   /** A read-only box that opens a picker: a list (typed list, popup) or a date picker. */
   function readOnlyPicker(control) {
@@ -1652,7 +1672,8 @@
             // The text around it is another question's (Loxo: a consent sentence), but its own name says
             // which document it takes ("resume_uploaded_file[]").
             : /cover[_\s-]?letter/i.test(`${control.name} ${control.id}`) ? 'Cover letter'
-              : /resume|\bcv\b|[_-]cv[_-]?/i.test(`${control.name} ${control.id}`) ? 'Resume'
+              // (Also "…CandidatesCvUpload…", an ASP.NET name, elevato.net, 2026-12-01.)
+              : /resume|\bcv\b|[_-]cv[_-]?|cv_?upload/i.test(`${control.name} ${control.id}`) || /[a-z]Cv[A-Z_]/.test(`${control.name} ${control.id}`) ? 'Resume'
                 : cleanText(`${questionAround(control)} ${control.id || control.name || ''}`)))
         : label;
       const field = {
@@ -1663,14 +1684,16 @@
             : isCombobox ? 'combobox'
               // A box marked as a number spinner (HiBob's salary amount, type="tel"): a number box.
               : control.getAttribute('role') === 'spinbutton' && tag === 'INPUT' ? 'number'
-                : ['email', 'tel', 'url', 'number', 'date', 'file', 'checkbox', 'range'].includes(type) ? type : 'text',
+                : fileChooserBox(control) ? 'file'
+                  : ['email', 'tel', 'url', 'number', 'date', 'file', 'checkbox', 'range'].includes(type) ? type : 'text',
         // An upload's name drops its "*", so its required mark is read from its label texts as written.
         required: isRequired(control, fieldLabel) || (type === 'file' && isRequired(control, uploadLabelsAsWritten(control, blockLabel))),
         hidden: !shown,
         // Read-only only stops Apply when it is not a picker: a date picker or a list box takes its
         // value through a popup, so it is still a question; a locked prefilled box is left alone.
-        disabled: control.disabled || (control.readOnly && !readOnlyPicker(control)),
+        disabled: control.disabled || (control.readOnly && !readOnlyPicker(control) && !fileChooserBox(control)),
         ...(control.readOnly && readOnlyPicker(control) ? { readOnlyPicker: true } : {}),
+        ...(fileChooserBox(control) ? { chooserBox: true } : {}),
         // The browser's own month, week and time boxes take one exact format.
         ...(['month', 'week', 'time', 'datetime-local'].includes(type) ? { nativeType: type } : {}),
         // A text box that searches a list (a city box with map suggestions): its answer is chosen from
@@ -2980,8 +3003,11 @@
       await pause(300);
       // A Selectize input is empty; its box shows the choice.
       // (A button-type input shows its choice as its own value: Revolut People's.)
+      // (A Selectize list: its chosen items only; its box also keeps every choice once opened, 2026-12-01.)
       const display = button.tagName === 'INPUT'
-        ? (button.type === 'button' && button.value ? cleanText(button.value) : textOf(button.closest('[class*="control" i]') || button.parentElement))
+        ? (button.type === 'button' && button.value ? cleanText(button.value)
+          : button.closest('.selectize-control') ? shownValue(button.getAttribute(FIELD_ATTRIBUTE) || '') || ''
+            : textOf(button.closest('[class*="control" i]') || button.parentElement))
         : textOf(button);
       const shownNow = squash(display);
       return { ok: Boolean(shownNow) && (squash(picked).includes(shownNow) || shownNow.includes(squash(picked))), value: display };
@@ -3255,9 +3281,13 @@
         if (onlyEmpty && !isUnanswered(entry)) { out[id] = { skipped: true }; continue; }
         if (managerEditedSince(entry)) { out[id] = { result: { preserved: true } }; continue; }
         if (value != null && typeof value !== 'boolean' && suggestionBox(id)) { out[id] = { suggest: true }; continue; }
-        // quick: no wait per box; the one wait below covers them all.
+        // quick: no wait per box for messages; the one wait below covers them all.
         const result = await fillField(id, value, null, field, { quick: true });
         out[id] = result?.suggest ? { suggest: true } : { result };
+        // (2026-12-01) The page draws each answer before the next box is filled: a form that keeps all its
+        // answers in one store and builds each change from its last drawing kept only the last of several
+        // answers given in one go (Elastic's lists; some sites' text boxes too).
+        if (entries.length > 1) await pause(20);
       } catch (error) {
         out[id] = { error: String(error?.message || error).slice(0, 160) };
       }
@@ -3632,7 +3662,18 @@
   }
   function choiceBox(value, id, exact = false) {
     const choice = choiceElement(value, id, exact);
-    const centre = choice && centreOf(choice);
+    // A choice out of view inside a long list (kake.co's 246 countries, 2026-12-01): scrolled into view in
+    // the list's own box only. Scrolling the page closed the list before the click.
+    let scrolled = false;
+    for (let box = choice?.parentElement, depth = 0; box && depth < 6; box = box.parentElement, depth += 1) {
+      if (box.scrollHeight <= box.clientHeight + 4 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) continue;
+      const item = choice.getBoundingClientRect();
+      const frame = box.getBoundingClientRect();
+      if (item.top < frame.top || item.bottom > frame.bottom) box.scrollTop += item.top - frame.top - (frame.height - item.height) / 2;
+      scrolled = true;
+      break;
+    }
+    const centre = choice && centreOf(choice, scrolled ? 'nearest' : 'center');
     return centre ? { ...centre, text: itemText(choice) } : null;
   }
 
@@ -3864,6 +3905,10 @@
    */
   function placeholderShownBy(element) {
     if (element.tagName === 'SELECT') return null;
+    // A Selectize list (Traffit's, 2026-12-01): answered only when its box holds a chosen item. (Its box
+    // also keeps the choices once opened, div.option with no role, which read as an answer.)
+    const selectize = element.closest('.selectize-control');
+    if (selectize) return !selectize.querySelector('.selectize-input > .item');
     const shown = textOf(element);
     const marked = element.getAttribute('data-placeholder');
     if (marked !== null && (marked === '' || cleanText(marked) === shown)) return true;
@@ -3921,6 +3966,8 @@
     if (!element) return false;
     const inner = componentFileBox(element);
     if (element.files?.length || inner?.files?.length) return true;
+    // A "Choose file" box that shows the chosen file's name.
+    if (fileChooserBox(element)) return SHOWN_FILE_NAME.test(cleanText(element.value));
     const evidence = (scope) => {
       if (!scope) return false;
       const text = textOf(scope);
@@ -3994,7 +4041,9 @@
     const labels = shown.filter((field) => field.kind !== 'file' && field.label).map((field) => String(field.label).trim().slice(0, 80));
     // boxes: every box the step shows, uploads too (2026-11-30: a next step with only an upload had no
     // labels, and the step watch never took it for a step, so it was never filled).
-    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10), stepName: stepNameNow(), boxes: shown.length };
+    // ids: the boxes themselves (QTS's mark stays on a box the site keeps), so a page that only changed its
+    // words (Traffit switched from Polish to English, 2026-12-01) is still the same step.
+    return { path: `${location.pathname}${location.hash}`, labels: [...new Set(labels)].sort(), errors: fieldErrors().slice(0, 10), stepName: stepNameNow(), boxes: shown.length, ids: shown.map((field) => field.id).slice(0, 120) };
   }
 
   /**
@@ -4455,6 +4504,9 @@
     const element = findField(id);
     if (!element) return '';
     if (datePartOf(element)) return dateText(element);
+    // A Selectize list: its chosen items only, never its search text or the choices kept in its box.
+    const selectize = element.tagName === 'INPUT' && element.closest('.selectize-control');
+    if (selectize) return cleanText([...selectize.querySelectorAll('.selectize-input > .item')].map((item) => textOf(item)).join(', '));
     if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName)) {
       let text = textOf(element);
       for (const node of element.querySelectorAll(NOT_VALUE)) {
@@ -4500,6 +4552,8 @@
         const text = textOf(element);
         // A success notice in an alert box ("Autofill completed! Please review…", Workable) is no error.
         if (/\b(autofill|auto-fill|import|upload)\w* (completed|complete|succeeded|successful|done)\b|\bsuccessfully (uploaded|imported|parsed)\b/i.test(text || '')) continue;
+        // Nor a status a screen reader is told (Oracle's "Saved", "The form Address form loaded", 2026-12-01).
+        if (/^(saved|saving\.*|loading\.*|loaded|done|success|updated|the form .{0,60} loaded|.{0,60} form loaded)\.?$/i.test(text || '')) continue;
         if (text && text.length < 300) errors.push(text);
       }
     }
@@ -4547,6 +4601,12 @@
     const page = document.scrollingElement || document.documentElement;
     const start = page.scrollTop;
     const heightBefore = page.scrollHeight;
+    // A closed section holding questions (kake.co's "Optional but beneficial: tell us more", 2026-12-01):
+    // opened, as a person opens it, so its questions are found too. Never one in QTS's own panel.
+    for (const section of deepQuery(document, 'details:not([open])')) {
+      if (section.closest('[id^="qts"], [class*="qts-" i]')) continue;
+      if (section.querySelector('input:not([type="hidden"]), textarea, select, [role="combobox"], [role="radio"], [role="checkbox"]')) section.open = true;
+    }
     // Short pauses while the page does not grow; the full moment only for a page that drew more.
     for (let step = 0, last = -1; step < 25 && page.scrollTop !== last; step += 1) {
       last = page.scrollTop;
@@ -4589,7 +4649,9 @@
     }
     const password = allElements().some((element) => element.tagName === 'INPUT' && element.type === 'password' && isShown(element));
     const wall = text.match(SIGN_IN_WALL)?.[0];
-    if ((password && /\b(sign|log) ?in\b|create (an )?account|password/i.test(text)) || (wall && questions() < 2)) {
+    // (Not an application that also creates the account, its own questions beside the password: SuccessFactors'
+    // 24-question form with "Create a password", 2026-12-01.)
+    if ((password && /\b(sign|log) ?in\b|create (an )?account|password/i.test(text) && questions() < 8) || (wall && questions() < 2)) {
       return { kind: 'login', text: wall || 'a sign-in form' };
     }
     return null;
@@ -4645,7 +4707,9 @@
     // "Job not found", "We couldn't find this job".)
     // (Never a bare "not accepting applications", 2026-12-01: a description's "we are not accepting
     // applications from agencies" ended open jobs as closed. Only the job or posting itself saying so.)
-    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting|role) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|(job|position|vacancy|posting|role) is (currently |now )?not accepting applications|not accepting (any )?(new )?applications (at this time|anymore|any more)|the page you('re|’re| are) looking for (doesn't|doesn’t|does not|no longer) exists?|(job|position|posting|vacancy) (was )?not found|(this|the) (job|position|posting) (no longer exists|could not be found|was removed|has been removed)|we (couldn't|couldn’t|could not) find (this|that|the) (job|position|posting)/i)?.[0] || '';
+    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting|role) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|(job|position|vacancy|posting|role) is (currently |now )?not accepting applications|not accepting (any )?(new )?applications (at this time|anymore|any more)|the page you('re|’re| are) looking for (doesn't|doesn’t|does not|no longer) exists?|(job|position|posting|vacancy) (was )?not found|(this|the) (job|position|posting) (no longer exists|could not be found|was removed|has been removed)|we (couldn't|couldn’t|could not) find (this|that|the) (job|position|posting)/i)?.[0]
+      // (A dead link, "404: Not found" on Timeleft's careers page, 2026-12-01: the page's title or main heading.)
+      || (/\b404\b.{0,20}not found|page not found/i.test(`${document.title} ${cleanText(deepQuery(document, 'h1, h2').find(isShown)?.textContent || '')} ${text.slice(0, 400)}`) ? '404: page not found' : '');
   }
 
   /** Closes a cookie banner the way a person would, declining what is optional; true when clicked. */
@@ -4676,9 +4740,38 @@
     return false;
   }
 
+  /**
+   * A pop-up that hides the job page (2026-12-01, justjoin.it: "We see you're back! Did you manage to complete
+   * your application?", an open Log in menu): the page library marks everything else aria-hidden, so the job's
+   * own Apply is not seen. Closed as a person closes it (its ×, Close, Skip, Not now…; else Escape), but never a
+   * pop-up holding application questions (an Easy Apply form). Whether one was closed.
+   */
+  function closeBlockingPopup() {
+    const pageHidden = [...(document.body?.children || [])].some((element) => element.getAttribute('aria-hidden') === 'true' || element.hasAttribute('inert'));
+    if (!pageHidden) return false;
+    const popups = deepQuery(document, '[role="dialog"], [aria-modal="true"], [role="presentation"], [role="menu"]')
+      .filter((element) => isShown(element) && !QTS_UI_HOSTS.some((name) => element.closest?.(`[${name}]`)));
+    const popup = popups.at(-1);
+    if (!popup) return false;
+    // An application form in the pop-up is the way on: never closed.
+    const questions = deepQuery(popup, 'input:not([type="hidden"]):not([type="search"]), textarea, select')
+      .filter((element) => isShown(element) && !/search|newsletter|subscribe/i.test(`${element.name} ${element.id} ${element.placeholder || ''}`));
+    if (questions.length) return false;
+    const words = (element) => cleanText(element.innerText || element.textContent || element.getAttribute('aria-label') || '');
+    const close = deepQuery(popup.parentElement || popup, 'button, [role="button"], a')
+      .find((element) => isShown(element) && (/^(close|×|✕|✖|x|skip|not now|maybe later|no,? thanks|dismiss|cancel)$/i.test(words(element))
+        || /\b(close|dismiss)\b/i.test(element.getAttribute('aria-label') || '')));
+    if (close) {
+      press(close);
+      return true;
+    }
+    for (const target of [popup, document]) target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    return true;
+  }
+
   function declineCookies() {
     const button = allElements().find((element) => clickable(element)
-      && (/^(decline|reject|refuse)( all)?( non-?necessary| optional| additional)?( cookies)?$|^(use |allow )?(only )?(necessary|essential|required)( cookies)?( only)?$/i.test(startText(element))
+      && (/^(decline|reject|refuse)( all)?( non-?necessary| non-?essential| optional| additional)?( cookies)?$|^(use |allow |accept )?(only )?(necessary|essential|required)( cookies)?( only)?$/i.test(startText(element))
         // "Deny" (Cookiebot) declines only inside a cookie banner; elsewhere it may mean something else.
         || (/^deny( all)?$/i.test(startText(element)) && cookieBanner(element))));
     if (!button) return false;
@@ -4886,7 +4979,7 @@
         assignments.set(control, email);
         continue;
       }
-      if (registration && /\b(first|given) name\b/.test(label)) {
+      if (registration && /\b(first|given) ?name\b/.test(label)) {
         if (!firstName) return { ok: false, reason: 'The candidate has no saved first name for registration.' };
         assignments.set(control, firstName);
         continue;
@@ -4908,6 +5001,16 @@
       return { ok: false, reason: 'The account page has no recognized password field. Review it manually.' };
     }
     const unrecognized = controls.filter((element) => !assignments.has(element) && element.type !== 'checkbox' && element.type !== 'radio');
+    // A registration that also wants a CV or a typed security code (natek.eu, 2026-12-01): every detail QTS
+    // knows is filled and its agreements ticked; the CV and the code are the Manager's.
+    const managerOnly = (element) => element.type === 'file' || /captcha|security code|verification code|code from the image/i.test(textOfControl(element));
+    if (registration && unrecognized.length && unrecognized.every(managerOnly)) {
+      for (const [control, value] of assignments) if (!control.value) setNativeValue(control, value);
+      tickAccountAgreements(controls.map(formOf).find(Boolean) || null);
+      const asks = [unrecognized.some((element) => element.type === 'file') ? 'attach the résumé' : '',
+        unrecognized.some((element) => element.type !== 'file') ? 'type the security code (CAPTCHA)' : ''].filter(Boolean).join(' and ');
+      return { ok: false, reason: `QTS filled the account details here; ${asks} yourself, then click the site's register button.` };
+    }
     if (unrecognized.length) {
       return { ok: false, reason: 'The account page asks for additional information. Review it manually.' };
     }
@@ -5079,7 +5182,7 @@
   // (2026-11-29: 'create' is the control's whole words: "Join our Talent Community", "Sign up for job
   // alerts", "Register your interest" and the careers menu's "Join us" are no account.)
   const ACCOUNT_SWITCH = {
-    create: /^((create|open) (an |your |a new |new )?(candidate )?account( (now|here|to apply))?|sign ?up( (now|here|to apply))?|register( (now|here|to apply))?|join( now)?|new (user|account|candidate)(\?? ?(register|sign ?up|create (an )?account)( here| now)?)?|i'?m new( here)?|(new here|no account|don['’]?t have an account)\?? ?(create (an |your |one )?account|create one|sign ?up|register)( here| now)?)$/i,
+    create: /^((create|open) (an |your |a new |new )?(candidate )?account( (now|here|to apply))?|sign ?up( (now|here|to apply))?|register( (now|here|to apply))?|join( now)?|new (user|account|candidate)(\?? ?(register|sign ?up|create (an )?account)( here| now)?)?|i'?m new( here)?|(new here|no account|don['’]?t have an account)\?? ?(create (an |your |one )?account|create one|sign ?up|register)( here| now)?|not registered( yet)?\??( (register|sign ?up|create (an )?account)( here| now)?)?)$/i,
     sign_in: /^(sign ?in|log ?in|login)\b/i,
   };
   const NOT_ACCOUNT_SWITCH = /\b(alerts?|news ?letters?|talent|interest|community|network|pool|team|events?|webinars?)\b/i;
@@ -5255,7 +5358,35 @@
    * takes a start / continue / guest signal even beside a sign-in or register form, never one inside
    * it, and never Sign in / Register / Create account itself; with several Continue buttons, the main one.
    */
-  function clickStart(alreadyClicked = [], { assistant = false, probe = false, apiFlow = false } = {}) {
+  /**
+   * The middle of the start button clickStart last clicked, on screen, for a real mouse click: { x, y },
+   * or null when it is gone, hidden, or covered there by something else (a banner, a pop-up).
+   */
+  function startBox() {
+    const marked = document.querySelector('[data-qts-start]');
+    if (!marked?.isConnected) return null;
+    const boxOfButton = (button) => {
+      if (!isShown(button)) return null;
+      button.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const box = button.getBoundingClientRect();
+      if (box.width < 4 || box.height < 4) return null;
+      const x = Math.round(box.left + box.width / 2);
+      const y = Math.round(box.top + box.height / 2);
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null;
+      const there = document.elementFromPoint(x, y);
+      return there && (there === button || button.contains(there)) ? { x, y } : null;
+    };
+    // (Covered there, justjoin.it's floating Apply card over its big Apply: the same start elsewhere.)
+    const text = startText(marked);
+    const same = allElements().filter((element) => element !== marked && element.tagName === marked.tagName && startText(element) === text);
+    for (const button of [marked, ...same]) {
+      const box = boxOfButton(button);
+      if (box) return box;
+    }
+    return null;
+  }
+
+  function clickStart(alreadyClicked = [], { assistant = false, probe = false, apiFlow = false, realStart = false } = {}) {
     const tried = new Set(alreadyClicked);
     // (2026-11-29: also a role="link", "menuitem" or "tab" control and a picture button, startClickable.)
     const candidates = allElements().filter((element) => (startClickable(element) || (apiFlow && plainStartControl(element))) && !tried.has(startText(element))
@@ -5309,15 +5440,27 @@
         return { ok: true, action: 'application', text: startText(button), href: direct.href, navigate: true };
       }
       button.scrollIntoView({ block: 'center' });
+      // (Only the clicked control's own address, 2026-11-29: another start's was another job's.)
+      const href = [button, button.closest('a[href]')].find(away)?.href || null;
+      // Marked, so the runner can give this same button a real mouse click when the simulated one did
+      // nothing (2026-12-01, justjoin.it: window.open is stopped by Chrome's pop-up blocker without one).
+      for (const marked of document.querySelectorAll('[data-qts-start]')) marked.removeAttribute('data-qts-start');
+      button.setAttribute('data-qts-start', '1');
+      // A site learned to need it: left for the runner's real click at once.
+      const box = realStart && !href ? startBox() : null;
+      if (box) return { ok: true, action: 'application', text: startText(button), real: true, box };
       // (As a real click, 2026-12-01: Recruitee's "Apply" is a Radix tab that opens the form on mouse-down;
       // a bare click() left the form hidden.)
       press(button);
-      // (Only the clicked control's own address, 2026-11-29: another start's was another job's.)
-      const href = [button, button.closest('a[href]')].find(away)?.href || null;
       return { ok: true, action: 'application', text: startText(button), ...(href ? { href } : {}) };
     }
     // Every start left open is a mail link: the job takes applications by email.
     if (openStarts.length) return { ok: false, email: true };
+    // No start at all, and the ad asks for the CV by email ("Send your resume … to jobs@baserow.io", 2026-12-01):
+    // an email application, never the site's own product "Sign up".
+    if (!formHere && !starts.length && /\b(send|e-?mail|mail|forward|submit)\b[^.@]{0,80}\b(r[eé]sum[eé]|cv|application|cover letter)\b[^@]{0,120}\b[\w.+-]+@[\w-]+(\.[\w-]+)+/i.test(cleanText(document.body?.innerText || '').slice(0, 20000))) {
+      return { ok: false, email: true };
+    }
     // "To apply for this job please visit the following URL: https://airtable.com/… →" (a job board
     // that shows the employer's form as a written address after its Apply): that link, before any
     // Log In or account button of the board itself. (2026-11-29: held back, as a start is, only by a form
@@ -5626,11 +5769,32 @@
    * search form (its name, or the words of a small form), or in a small form in the page's header
    * or footer. The candidate's facts are never typed there.
    */
+  const MATCH_WIDGET = /how well you match|match(es)? (with )?this (job|role)|find (your )?(best )?matching (jobs|roles)|get matched to (jobs|roles)|jobs? that match your (r[eé]sum[eé]|cv|profile)/i;
+  // The page's words, read at most once a second (the widget check runs for every box).
+  let matchWidgetRead = { at: 0, text: '' };
+  function matchWidgetPage() {
+    if (Date.now() - matchWidgetRead.at > 1000) matchWidgetRead = { at: Date.now(), text: String(document.body?.textContent || '').slice(0, 200000) };
+    return matchWidgetRead.text;
+  }
+
   function unrelatedBox(control) {
     for (let node = control; node; node = node.parentElement || node.getRootNode?.()?.host || null) {
       if (node.tagName === 'SEARCH' || node.getAttribute?.('role') === 'search') return true;
     }
     if (cookieBanner(control)) return true;
+    // A job page's own Share / Save / Print menu (Ericsson's "Share position" button, 2026-12-01): no question.
+    if (/^(share|save|bookmark|follow|print|copy link)\b/i.test(cleanText(control.getAttribute?.('aria-label') || control.textContent || ''))
+      && (control.tagName === 'BUTTON' || control.getAttribute?.('role') === 'button')) return true;
+    // A job page's "match my résumé" widget (Eightfold's "Use AI to find out how well you match with this
+    // job", 2026-12-01): not the application; its upload and job list are never filled.
+    // (textContent only, and only on a page that names such a widget: innerText on every box was slow.)
+    if (MATCH_WIDGET.test(matchWidgetPage())) {
+      for (let node = control.parentElement, depth = 0; node && depth < 6; node = node.parentElement, depth += 1) {
+        const all = node.textContent || '';
+        if (all.length > 1500) break;
+        if (MATCH_WIDGET.test(cleanText(all))) return true;
+      }
+    }
     // An employees' own sign-in or referral box on the careers page (Teamtailor's "Already working at
     // Avenga? Let's recruit together… Log in", section "auto-join"): not the application.
     if (control.closest?.('[id*="auto-join"], [class*="auto-join"]')) return true;
@@ -6894,6 +7058,7 @@
     buttons,
     clickButton,
     clickStart,
+    startBox,
     fillAccountForm,
     clickAccountAction,
     hasEmailSignIn,
@@ -6907,6 +7072,7 @@
     hasGuestWay,
     clickGuestWay,
     declineCookies,
+    closeBlockingPopup,
     jobClosed,
     pageOutcome,
     submittedPage,
@@ -7293,7 +7459,7 @@
     // In"): a sign-in page, whose email way the account steps open (never a social one). Was taken for an
     // empty first step of the form.
     if (!passwords.length && !applicationShown && asked.length < 2
-      && (/(create account|sign ?in|log ?in)/i.test(stepNameNow()) || actions.some((action) => EMAIL_SIGN_IN.test(action.text)))) {
+      && (/\b(create account|sign ?in|log ?in)\b/i.test(stepNameNow()) || actions.some((action) => EMAIL_SIGN_IN.test(action.text)))) {
       return { type: 'authentication_required', reason: 'The page asks to sign in (its email way first).' };
     }
     // A sign-in page named by its heading or its address's query (ADP, 2026-12-01: "Sign In" over one "Email or

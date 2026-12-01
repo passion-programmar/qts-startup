@@ -425,8 +425,15 @@ async function fillAccountDetails(tabId, application) {
   const fill = () => inForm(tabId, (given) => globalThis.__qtsApplyForm.fillAccountForm(given), [values]).catch(() => null);
   let account = await fill();
   if (!account?.ok) {
-    const opened = await inForm(tabId, () => globalThis.__qtsApplyForm.clickEmailSignIn()).catch(() => null);
-    if (opened?.ok) {
+    let opened = await inForm(tabId, () => globalThis.__qtsApplyForm.clickEmailSignIn()).catch(() => null);
+    // A sign-in box still drawing (Workday shows loading dots ~13 s before "Sign in with email", 2026-12-01):
+    // its email way or its email box is waited for, at most 20 s.
+    for (let waited = 0; waited < 20000 && !opened?.ok && !account?.ok && /no recognized email/i.test(account?.reason || ''); waited += 1000) {
+      await sleep(1000);
+      account = await fill();
+      if (!account?.ok) opened = await inForm(tabId, () => globalThis.__qtsApplyForm.clickEmailSignIn()).catch(() => null);
+    }
+    if (opened?.ok && !account?.ok) {
       // The email form appears on the same page, or after a short load.
       for (let waited = 0; waited < 10000; waited += 500) {
         await sleep(500);
@@ -535,6 +542,22 @@ async function autoAccountSteps(tabId, application) {
       if (round === 0) return { manager: yourself('QTS could not tell how to sign up or sign in on this page.') };
       return { reached: true };
     }
+    // A sign-in page whose Create account shows only behind its email way (Workday: "Sign in with email",
+    // then "Create Account", 2026-12-01): the email way opened first and the page looked at again, so the
+    // account is created before any sign-in. A box still drawing (loading dots) is waited for, at most 20 s.
+    if (kind === 'sign_in' && !tries.created && !tries.exists && !tries.openedCreate && !tries.emailFirst
+      && !(await inForm(tabId, () => globalThis.__qtsApplyForm.hasAccountSwitch('create')).catch(() => false))) {
+      tries.emailFirst = true;
+      if (!tries.emailTexts) tries.emailTexts = [];
+      const boxesShown = () => inForm(tabId, () => [...document.querySelectorAll('input:not([type="hidden"])')].some((input) => input.checkVisibility?.())).catch(() => true);
+      let opened = null;
+      for (let waited = 0; waited < 20000; waited += 1000) {
+        opened = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickEmailSignIn(skip), [tries.emailTexts]).catch(() => null);
+        if (opened?.ok || await boxesShown()) break;
+        await sleep(1000);
+      }
+      if (opened?.ok) { tries.emailTexts.push(opened.text); await sleep(1500); continue; }
+    }
     // Create account first: a sign-in page that offers it, while this site has not had one made.
     if (kind === 'sign_in' && !tries.created && !tries.exists && !tries.openedCreate
       && await inForm(tabId, () => globalThis.__qtsApplyForm.hasAccountSwitch('create')).catch(() => false)) {
@@ -573,7 +596,8 @@ async function autoAccountSteps(tabId, application) {
     if (!action?.ok) {
       return { manager: `QTS typed ${application.candidate.email || 'the email'} and the saved password${filled.agreed.length ? ` and ticked ${filled.agreed.map((label) => `"${label}"`).join(', ')}` : ''}, but found no single ${kind === 'create' ? 'Create account' : 'Sign in'} button. Click it yourself; QTS goes on to the form when the page moves on.` };
     }
-    if (kind === 'create') tries.created = true;
+    // (Its email way may be needed once more to sign in after creating, Workday's Sign In pop-up, 2026-12-01.)
+    if (kind === 'create') { tries.created = true; tries.emailTexts = []; }
     else tries.signedIn = true;
     // Signed up or in by QTS with this candidate's email: this site's account is theirs.
     application.verifiedSites?.add(site);
@@ -625,6 +649,11 @@ function redirectedToJobList(opened, now) {
     return '';
   }
 }
+
+// Job boards whose own Apply needs no account (the job opens its form in a pop-up or a new tab): never
+// signed in on, even when no start is seen (2026-12-01, the Manager: "on justjoin, should not login").
+const NO_SIGN_IN_BOARDS = /(^|\.)justjoin\.it$/i;
+const siteHost = (address) => { try { return new URL(address).hostname; } catch { return ''; } };
 
 /** The single sign-on a page belongs to (Google, Microsoft, LinkedIn, Okta), or ''. */
 function ssoSignInPage(address) {
@@ -686,6 +715,8 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   // Auto Apply with APIs: the pages passed through, for the failure report and to stop a loop.
   const trail = [];
   const visited = new Set();
+  // Pop-ups closed on the way to the form (closeBlockingPopup), at most 3.
+  let popupsClosed = 0;
   let bounces = 0;
   // Before QTS signs in or creates an account on a page (2026-11-29, the Manager: "apply as guest, not
   // login or register, if possible"): one more look at that page once it has finished drawing, for an
@@ -829,12 +860,9 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         });
       }
       halt();
-      const account = await inForm(tab.id, (values) => globalThis.__qtsApplyForm.fillAccountForm(values), [{
-        email: application.candidate.email,
-        firstName: application.candidate.firstName,
-        lastName: application.candidate.lastName,
-        password: application.siteAccountPassword,
-      }]).catch(() => ({ ok: false, reason: 'QTS could not inspect the account form. Review it manually.' }));
+      // (Its email way opened first when the form is behind one, "Sign in with email" beside Google: Workday, 2026-12-01.)
+      const account = await fillAccountDetails(tab.id, application)
+        .catch(() => ({ ok: false, reason: 'QTS could not inspect the account form. Review it manually.' }));
       if (!account?.ok) {
         throw new ApplyStop(account?.reason || 'Review the account form and continue manually.', {
           skip: false, keepTab: true, pageType: 'account_needs_you',
@@ -885,10 +913,27 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     halt();
     noteTabClick(tab.id, 'start');
     const startFrom = (await getTab(tab.id))?.url || '';
-    let start = await inForm(tab.id, (skip, assistant, apiFlow) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow }), [await clickedHere(), seeksGuestWay, guestFirst]).catch(() => null);
+    // (2026-12-01, justjoin.it) A cookie banner is declined before the job's own start is looked for.
+    if (guestFirst) await inForm(tab.id, () => globalThis.__qtsApplyForm.declineCookies()).catch(() => false);
+    // A closed or dead job page (Timeleft's "404: Not found", 2026-12-01) ends here, before any click (its
+    // header's "Sign up" was clicked instead).
+    const closedFirst = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
+    if (closedFirst) throw new ApplyStop(`The job is closed on the site ("${String(closedFirst).slice(0, 60)}").`);
+    let start = await inForm(tab.id, (skip, assistant, apiFlow, realStart) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow, realStart }),
+      [await clickedHere(), seeksGuestWay, guestFirst, await realStartFirst(tab.id)]).catch(() => null);
+    // A pop-up hiding the job page ("We see you're back!", an open menu: the rest marked aria-hidden) is closed,
+    // and the page looked at again (at most 3 times), before anything else (2026-12-01, justjoin.it).
+    if (guestFirst && !start?.ok && !start?.email && popupsClosed < 3
+      && await inForm(tab.id, () => globalThis.__qtsApplyForm.closeBlockingPopup?.() ?? false).catch(() => false)) {
+      popupsClosed += 1;
+      await pause(500);
+      step -= 1;
+      continue;
+    }
     // Nothing leads on without an account: only now the site's own Sign in or Register, and only after
     // one more look at the finished page (it used to click Sign in at once, before the look below).
-    if (guestFirst && !start?.ok && !start?.email) {
+    // (Never on a job board whose Apply needs no account: justjoin.it, the Manager's rule of 2026-12-01.)
+    if (guestFirst && !start?.ok && !start?.email && !NO_SIGN_IN_BOARDS.test(siteHost(startFrom))) {
       if (await lookAgainFirst()) { step -= 1; continue; }
       halt();
       // (2026-11-29) Never while the page shows a start QTS held back (boxes beside it, blockedBy): that
@@ -926,35 +971,56 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     }
     noteClicked(startFrom, start.text);
     const urlBefore = (await getTab(tab.id))?.url;
-    let movedOn = false;
-    // The button may open a new tab, load another page, or show the form on this one.
-    for (let waited = 0; waited < (guestFirst ? 8000 : APPLY_START_WAIT_MS); waited += tick) {
-      await pause(tick);
-      if (stop?.()) throw new ApplyStop('Application continued in another tab.', { skip: false, keepTab: false });
-      const opened = (await chrome.tabs.query({})).find((entry) => !knownTabs.has(entry.id) && (entry.openerTabId === tab.id || navigationSources.get(entry.id) === tab.id));
-      if (opened) {
-        const jobPage = tab;
-        tab = opened;
-        onTab(tab);
-        await tabOwnership.markTab(tab.id, 'apply');
-        if (handleAccountSteps) chrome.tabs.remove(jobPage.id).catch(() => {});
-        await waitReady(tab.id, 45 * 1000);
-        movedOn = true;
-        break;
+    // The button may open a new tab, load another page, or show the form on this one: 'form' when the
+    // form shows on this page, otherwise whether the click led anywhere.
+    const followStart = async () => {
+      let led = false;
+      for (let waited = 0; waited < (guestFirst ? 8000 : APPLY_START_WAIT_MS); waited += tick) {
+        await pause(tick);
+        if (stop?.()) throw new ApplyStop('Application continued in another tab.', { skip: false, keepTab: false });
+        const opened = (await chrome.tabs.query({})).find((entry) => !knownTabs.has(entry.id) && (entry.openerTabId === tab.id || navigationSources.get(entry.id) === tab.id));
+        if (opened) {
+          const jobPage = tab;
+          tab = opened;
+          onTab(tab);
+          await tabOwnership.markTab(tab.id, 'apply');
+          if (handleAccountSteps) chrome.tabs.remove(jobPage.id).catch(() => {});
+          await waitReady(tab.id, 45 * 1000);
+          return true;
+        }
+        if (await applicationFormShown(tab.id)) return 'form';
+        const currentPage = await inForm(tab.id, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
+        if (['email_first_application', 'authentication_required', 'registration_required',
+          'verification_required', 'captcha_required'].includes(currentPage?.type)) return true;
+        if ((await getTab(tab.id))?.url !== urlBefore) led = true;
+        if (guestFirst && led) {
+          await waitReady(tab.id, 45 * 1000, urlBefore || '');
+          return true;
+        }
       }
-      if (await applicationFormShown(tab.id)) return tab;
-      const currentPage = await inForm(tab.id, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
-      if (['email_first_application', 'authentication_required', 'registration_required',
-        'verification_required', 'captcha_required'].includes(currentPage?.type)) {
-        movedOn = true;
-        break;
-      }
-      if ((await getTab(tab.id))?.url !== urlBefore) movedOn = true;
-      if (guestFirst && movedOn) {
-        await waitReady(tab.id, 45 * 1000, urlBefore || '');
-        break;
+      return led;
+    };
+    // A site learned to need it gets the real click at once (start.real: clickStart left the button for it).
+    if (start.real && start.box) await realClick(tab.id, start.box).catch(() => {});
+    let led = await followStart();
+    if (led === 'form') return tab;
+    // (2026-12-01, justjoin.it) An Apply button that opens the employer's page with window.open: Chrome's
+    // pop-up blocker stops it after a simulated click, and nothing happens. The same button gets one real
+    // mouse click, as a person's, and the site is remembered: its next jobs get the real click at once.
+    if (!led && !start.real && !start.href) {
+      const box = await inForm(tab.id, () => globalThis.__qtsApplyForm.startBox?.() ?? null).catch(() => null);
+      if (box) {
+        diag('apply-start-real-click', { text: String(start.text || '').slice(0, 40) });
+        await realClick(tab.id, box).catch(() => {});
+        led = await followStart();
+        if (led === 'form') {
+          await rememberRealInputSite(tab.id, 'start', siteHost(startFrom));
+          return tab;
+        }
+        if (led) await rememberRealInputSite(tab.id, 'start', siteHost(startFrom));
       }
     }
+    const movedOn = Boolean(led);
     // A link the page caught instead of following (Jobgether's sign-up box when not signed in):
     // its address is opened directly, as a person would by opening the link.
     if (!movedOn && start.href) {
@@ -1147,11 +1213,11 @@ function noteInPage(key, kind, result) {
 }
 
 /** Picks a dropdown's choice (each one, for a list that takes several) with real clicks; { ok } or { ok: false, error }. */
-async function pickWithRealClick(tabId, field, value, { alternatives = [] } = {}) {
+async function pickWithRealClick(tabId, field, value, { alternatives = [], force = false } = {}) {
   const values = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
   if (!values.length) return { ok: false, error: 'no answer' };
   for (const wanted of values) {
-    const result = await pickOneWithRealClick(tabId, field, wanted, values.length === 1 ? alternatives : []);
+    const result = await pickOneWithRealClick(tabId, field, wanted, values.length === 1 ? alternatives : [], { force });
     if (!result.ok) return result;
   }
   return { ok: true };
@@ -1170,13 +1236,33 @@ function showsAnswer(shown, wanted) {
   return have.length <= want.length + 2 && want.every((word) => have.includes(word));
 }
 
-async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
+// Every country's English name (from Chrome's own list): a list showing mostly these is a country list.
+let countryNamesKnown = null;
+const squashPlace = (text) => String(text || '').toLowerCase().normalize('NFKD').replace(/[^a-z]+/g, '');
+function countryList(choices) {
+  if (!countryNamesKnown) {
+    countryNamesKnown = new Set();
+    try {
+      const names = new Intl.DisplayNames(['en'], { type: 'region' });
+      for (let a = 65; a <= 90; a += 1) for (let b = 65; b <= 90; b += 1) {
+        const code = String.fromCharCode(a, b);
+        const name = names.of(code);
+        if (name && name !== code) countryNamesKnown.add(squashPlace(name));
+      }
+    } catch { /* no list: never a country list */ }
+  }
+  const shown = (choices || []).map((text) => squashPlace(text)).filter(Boolean);
+  return shown.length >= 3 && shown.filter((text) => countryNamesKnown.has(text)).length >= shown.length * 0.7;
+}
+
+async function pickOneWithRealClick(tabId, field, wanted, alternatives = [], { force = false } = {}) {
   try {
     // Already showing this answer (a chip "Romania (+40)" for "+40", a site's own default that is the
     // answer): nothing is opened, typed or clicked (2026-11-29: the Country Phone Code list was opened
-    // and "+40" typed again over its chosen "Romania (+40)").
+    // and "+40" typed again over its chosen "Romania (+40)"). (force: the site lost an answer it shows,
+    // 2026-12-01: picked again with a real click all the same.)
     const before = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownValue(id), [field.id]).catch(() => '');
-    if (showsAnswer(before, wanted) && !/^(select|choose|please select|--)/i.test(String(before).trim())) return { ok: true };
+    if (!force && showsAnswer(before, wanted) && !/^(select|choose|please select|--)/i.test(String(before).trim())) return { ok: true };
     // Search lists and suggestion boxes get the answer's first part typed; menus are only opened.
     // Typed up to the first apostrophe, bracket, or slash: "Associate's" may be written "Associate’s".
     const typed = field.kind === 'combobox' || field.kind === 'text' || field.searchable
@@ -1247,6 +1333,18 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = []) {
     if (!choice) {
       // What the list or suggestion box does offer goes to the AI as the field's choices.
       const choices = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownChoiceTexts(id), [field.id]).catch(() => []);
+      // A list of countries only (kake.co's "Location", 2026-12-01, 246 countries, a few in view): the place's
+      // country is picked from it, in this same opening (the one try).
+      const country = field.oneTry && field.placeFact ? String(field.placeMeant ?? wanted).split(',').pop().trim() : '';
+      if (country && squashPlace(country) !== squashPlace(wanted) && countryList(choices)) {
+        const inList = choices.find((text) => squashPlace(text) === squashPlace(country))
+          || self.__qtsApplyAnswers?.sameFactOption?.(field.placeFact, country, choices) || null;
+        choice = inList ? await inForm(tabId, (text, id) => globalThis.__qtsApplyForm.choiceBox(text, id, true), [inList, field.id]).catch(() => null) : null;
+        if (choice) wanted = inList;
+      }
+    }
+    if (!choice) {
+      const choices = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownChoiceTexts(id), [field.id]).catch(() => []);
       await realEscape(tabId);
       // What was typed to search does not stay in the field.
       if (typed) await inForm(tabId, (id) => globalThis.__qtsApplyForm.clearField(id), [field.id]).catch(() => false);
@@ -1284,6 +1382,7 @@ const REAL_KEYS = {
   selectAll: { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 },
   backspace: { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 },
   enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
+  tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
 };
 async function realKey(tabId, key) {
   await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', ...key });
@@ -2659,7 +2758,24 @@ async function pageSubmitCheck(attribute) {
     if (submitButton?.formNoValidate) continue;
     refused.push({ id: idOf(el), label: labelOf(el), message: el.validationMessage || 'the browser will refuse it' });
   }
-  return { fixed, refused };
+  // 3. A site-made list that SHOWS an answer while its own hidden value (what the form sends) is empty
+  // (2026-12-01): the site did not take the pick; the caller picks it again with a real click.
+  const lost = [];
+  const listLike = (el) => el.getAttribute('role') === 'combobox' || el.hasAttribute('aria-haspopup') || el.tagName === 'BUTTON'
+    || /select|dropdown|picker/i.test(`${el.className} ${el.parentElement?.className || ''}`);
+  for (const el of document.querySelectorAll(`[${attribute}]`)) {
+    if (!listLike(el) || el.tagName === 'SELECT') continue;
+    let widget = null;
+    for (let up = el.parentElement, depth = 0; up && depth < 4; up = up.parentElement, depth += 1) {
+      if (up.querySelectorAll(`[${attribute}]`).length > 1) break;
+      if (up.querySelector('input[type=hidden][name]')) { widget = up; break; }
+    }
+    const hidden = widget?.querySelector('input[type=hidden][name]');
+    if (!hidden || hidden.value) continue;
+    const shown = words(widget.innerText || '').replace(/^(select|choose|please select|--)\b.*$/i, '').trim();
+    if (shown && !/^[-–—\s]*$/.test(shown)) lost.push({ id: el.getAttribute(attribute), label: labelOf(el) });
+  }
+  return { fixed, refused, lost };
 }
 
 // (Page world.) The React Select component of each field: { [id]: { options, multi } }.
@@ -2686,15 +2802,36 @@ function pageReactListOptions(attribute, ids) {
     }
     return null;
   };
+  // A Selectize list (Traffit's, 2026-12-01): the <select> it replaced holds only the chosen option; every
+  // choice is in the list's own store (drawn only when opened), in its own order.
+  const selectizeOf = (element) => {
+    const control = element?.closest?.('.selectize-control');
+    if (!control) return null;
+    const byId = element.id && element.getRootNode().getElementById?.(element.id.replace(/-selectized$/, ''));
+    return byId?.selectize || control.previousElementSibling?.selectize || null;
+  };
   const out = {};
   for (const id of ids) {
     try {
-      const list = instanceOf(find(id));
+      const element = find(id);
+      const list = instanceOf(element);
+      const selectize = list ? null : selectizeOf(element);
+      if (selectize && !selectize.isDisabled) {
+        const { valueField = 'value', labelField = 'text', mode } = selectize.settings || {};
+        const options = [...new Set(Object.values(selectize.options || {}).sort((a, b) => (a?.$order ?? 0) - (b?.$order ?? 0))
+          .filter((option) => String(option?.[valueField] ?? '') !== '')
+          .map((option) => String(option[labelField] ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean))];
+        if (options.length) out[id] = { options, multi: mode === 'multi' };
+        continue;
+      }
       if (!list || list.props.isDisabled) continue;
       const flat = list.props.options.flatMap((option) => (option && Array.isArray(option.options) ? option.options : [option]));
       const label = (option) => String(list.props.getOptionLabel ? list.props.getOptionLabel(option) : option?.label ?? option?.value ?? '').trim();
       const options = [...new Set(flat.map(label).filter(Boolean))];
-      if (options.length) out[id] = { options, multi: Boolean(list.props.isMulti) };
+      // A list that loads its choices by search (react-select's Async: no filter of its own, Screenloop's
+      // "City, Country", 2026-12-01): what it holds now is only a sample, so it is read as partial.
+      const searched = list.props.filterOption === null || typeof list.props.loadOptions === 'function';
+      if (options.length) out[id] = { options, multi: Boolean(list.props.isMulti), ...(searched ? { partial: true } : {}) };
     } catch { /* this field goes the usual way */ }
   }
   return out;
@@ -2728,11 +2865,72 @@ async function pageReactListPickMany(attribute, entries) {
     return null;
   };
   const squash = (text) => String(text).toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
+  // A Selectize list (Traffit's, 2026-12-01): picked through its own setValue / addItem, which also sets
+  // the <select> it replaced (what the form sends), then read back from its own items.
+  const selectizeOf = (element) => {
+    const control = element?.closest?.('.selectize-control');
+    if (!control) return null;
+    const byId = element.id && element.getRootNode().getElementById?.(element.id.replace(/-selectized$/, ''));
+    return byId?.selectize || control.previousElementSibling?.selectize || null;
+  };
+  const pickSelectize = async (list, value, fromReact) => {
+    const { valueField = 'value', labelField = 'text', mode } = list.settings || {};
+    const readChoices = () => Object.values(list.options || {}).filter((option) => String(option?.[valueField] ?? '') !== '')
+      .map((option) => ({ value: String(option[valueField]), label: String(option[labelField] ?? '').replace(/\s+/g, ' ').trim() }))
+      .filter((choice) => choice.label);
+    let choices = readChoices();
+    // Choices loaded only by a search (Traffit's City list, 2026-12-01): searched through the list's own
+    // code, the whole answer first, then its first word ("Cluj" finds "Cluj-Napoca").
+    const first = String([].concat(value)[0] ?? '').trim();
+    if (!choices.length && first && typeof list.settings?.load === 'function' && typeof list.onSearchChange === 'function') {
+      for (const query of [...new Set([first, first.split(/[\s,\-]+/)[0]])].filter((entry) => entry.length >= 2)) {
+        list.onSearchChange(query);
+        for (let waited = 0; waited < 4000; waited += 200) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          choices = readChoices();
+          if (choices.some((choice) => squash(choice.label) === squash(first))) break;
+        }
+        if (choices.some((choice) => squash(choice.label) === squash(first))) break;
+      }
+      fromReact = false;
+    }
+    // (Nothing found: the usual way, which types and picks.)
+    if (!choices.length) return { handled: false };
+    if (list.isDisabled || list.isLocked) return { handled: true, ok: false, error: 'the list is disabled' };
+    const wantedList = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
+    if (!wantedList.length) return { handled: true, ok: false, error: 'no answer' };
+    const pickOne = (want) => choices.find((choice) => choice.label === want)
+      || choices.find((choice) => choice.label.toLowerCase() === want.toLowerCase())
+      || (squash(want) ? choices.find((choice) => squash(choice.label) === squash(want)) : null) || null;
+    const hits = wantedList.map(pickOne);
+    const missing = wantedList.filter((_, index) => !hits[index]);
+    if (missing.length) {
+      return fromReact
+        ? { handled: true, ok: false, error: `the list has no "${missing.join('", "')}"`, choices: [...new Set(choices.map((choice) => choice.label))].slice(0, 300) }
+        : { handled: false };
+    }
+    const items = () => [].concat(list.items || []).map(String);
+    if (mode === 'multi') {
+      for (const hit of hits) if (!items().includes(hit.value)) list.addItem(hit.value);
+    } else if (items()[0] !== hits[0].value) list.setValue(hits[0].value);
+    try { list.close?.(); list.blur?.(); } catch { /* closes by itself */ }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const shown = items().map((item) => String(list.options?.[item]?.[labelField] ?? item));
+    return hits.every((hit) => items().includes(hit.value))
+      ? { handled: true, ok: true, shown }
+      : { handled: true, ok: false, readBack: true, error: `it shows "${shown.join(', ').slice(0, 80)}"` };
+  };
   const out = {};
   const picked = [];
   for (const { id, value, fromReact } of entries || []) {
     try {
-      const list = listOf(find(id));
+      const element = find(id);
+      const selectize = listOf(element) ? null : selectizeOf(element);
+      if (selectize) {
+        out[id] = await pickSelectize(selectize, value, fromReact);
+        continue;
+      }
+      const list = listOf(element);
       const flat = list ? list.props.options.flatMap((option) => (option && Array.isArray(option.options) ? option.options : [option])) : [];
       if (!list || !flat.length) { out[id] = { handled: false }; continue; }
       if (list.props.isDisabled) { out[id] = { handled: true, ok: false, error: 'the list is disabled' }; continue; }
@@ -2769,7 +2967,15 @@ async function pageReactListPickMany(attribute, entries) {
         : current().some((entry) => label(entry) === label(option)));
       // (selectOption on a choice already chosen in a several-choice list takes it OFF: only new ones.)
       if (!list.props.isMulti) {
-        if (!isSelected(options[0])) list.selectOption(options[0]);
+        if (!isSelected(options[0])) {
+          list.selectOption(options[0]);
+          // Drawn by React before the next list is picked (2026-12-01, Elastic's Greenhouse form): a form that
+          // keeps every answer in one store builds each change from its last drawing, so lists picked in one go
+          // all started from the same old answers and only the LAST stayed; the others showed "No" while the
+          // form held nothing, and the site said "This field is required" on Submit.
+          for (let waited = 0; waited < 500 && !isSelected(options[0]); waited += 25) await new Promise((resolve) => setTimeout(resolve, 25));
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
       } else {
         // One choice at a time, each drawn by React before the next (several selectOption calls in one go
         // keep only the last on React 18 pages: they all start from the same old value).
@@ -2816,10 +3022,10 @@ async function reactListOptions(tabId, fields) {
     if (!entry?.options?.length) continue;
     field.options = entry.options;
     field.optionsSource = 'react';
-    if (entry.options.length >= 300) field.optionsPartial = true;
+    if (entry.options.length >= 300 || entry.partial) field.optionsPartial = true;
     if (entry.multi) field.multiple = true;
     count += 1;
-    diag('discovery', { id: field.id, question: String(field.label || '').slice(0, 80), source: 'react', options: entry.options.length, partial: entry.options.length >= 300, changed: false });
+    diag('discovery', { id: field.id, question: String(field.label || '').slice(0, 80), source: 'react', options: entry.options.length, partial: entry.options.length >= 300 || Boolean(entry.partial), changed: false });
   }
   return count;
 }
@@ -2910,18 +3116,112 @@ async function managerEditedDuringFill(tabId, field) {
 
 // Sites whose lists ignore simulated picks (Greenhouse's React Select, Workday, Oracle…), learned on
 // the first one: their lists go straight to the real click (2026-11-29), skipping the try that fails.
-const REAL_PICK_SITES_KEY = 'qtsRealPickSites';
-// Loaded once, shared by every caller (two loads at once could otherwise overwrite each other's changes).
-let realPickSitesReady = null;
-const realPickSitesLoaded = () => (realPickSitesReady ||= Promise.resolve(chrome.storage.local.get(REAL_PICK_SITES_KEY))
-  .then((stored) => new Set(stored?.[REAL_PICK_SITES_KEY] || []), () => new Set()));
+// (Also, 2026-12-01: sites whose text boxes count only real typing, "text", and whose Apply button opens
+// the employer's page only on a real click, "start": justjoin.it's window.open, which Chrome's pop-up
+// blocker stops after a simulated click.)
+const REAL_SITE_KEYS = { list: 'qtsRealPickSites', text: 'qtsRealTypeSites', start: 'qtsRealStartSites', upload: 'qtsRealUploadSites' };
+// Each list loaded once, shared by every caller (two loads at once could otherwise overwrite each other's changes).
+const realSitesReady = {};
+const realSitesLoaded = (kind) => (realSitesReady[kind] ||= Promise.resolve(chrome.storage.local.get(REAL_SITE_KEYS[kind]))
+  .then((stored) => new Set(stored?.[REAL_SITE_KEYS[kind]] || []), () => new Set()));
 async function siteOfTab(tabId) {
   try { return new URL((await getTab(tabId))?.url || '').hostname; } catch { return ''; }
 }
-async function realPickFirst(tabId) {
-  const sites = await realPickSitesLoaded();
+async function realInputFirst(tabId, kind) {
+  const sites = await realSitesLoaded(kind);
   const site = await siteOfTab(tabId);
   return Boolean(site) && sites.has(site);
+}
+const realPickFirst = (tabId) => realInputFirst(tabId, 'list');
+const realTypeFirst = (tabId) => realInputFirst(tabId, 'text');
+const realStartFirst = (tabId) => realInputFirst(tabId, 'start');
+// Uploads given through Chrome's own file picker first (2026-12-01): Greenhouse's uploader breaks on a simulated
+// upload ("reading 'uploadFile'") and then refuses the real one too; also any site where that was learned.
+const realUploadFirst = async (tabId) => /(^|\.)greenhouse\.io$/i.test(await siteOfTab(tabId)) || realInputFirst(tabId, 'upload');
+
+// ---- Answers the site lost (2026-12-01, the Manager: "it shows the answer, but Submit says required") ----
+// A site may show QTS's answer while its own store never took it (lists picked in one go, a box that counts
+// only real typing, a box the site emptied later). When the Manager's Submit / Next brings the site's
+// "required" marks under boxes QTS filled, each such box is set again with REAL input (a list: a real click
+// on its answer; a box: emptied and typed with Chrome's own keyboard, then left with Tab), once per box and
+// step, and the site is remembered: its next jobs use real input for that kind of box from the start.
+const REAL_TYPE_KINDS = new Set(['text', 'textarea', 'email', 'tel', 'url', 'number']);
+async function rememberRealInputSite(tabId, kind, knownSite = '') {
+  const site = knownSite || await siteOfTab(tabId);
+  if (!site) return;
+  const sites = await realSitesLoaded(kind);
+  if (sites.has(site)) return;
+  sites.add(site);
+  await chrome.storage.local.set({ [REAL_SITE_KEYS[kind]]: [...sites].slice(-300) }).catch(() => {});
+  diag('real-input-site', { site, kind });
+}
+
+/** A text box emptied and typed with Chrome's own keyboard, then left with Tab. { ok, value } | null. */
+async function realTypeBox(tabId, fieldId, value) {
+  const text = String(value ?? '');
+  if (!text) return null;
+  const box = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxOf(id), [fieldId]).catch(() => null);
+  if (!box) return null;
+  await realClick(tabId, box);
+  let inside = false;
+  for (let waited = 0; waited < 400 && !inside; waited += 50) {
+    await sleep(50);
+    inside = await inForm(tabId, (id) => globalThis.__qtsApplyForm.cursorInField(id), [fieldId]).catch(() => false);
+  }
+  if (!inside) return null;
+  await realPasteText(tabId, text);
+  await realKey(tabId, REAL_KEYS.tab);
+  await sleep(150);
+  const now = String(await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxValue?.(id), [fieldId]).catch(() => '') || '');
+  const squash = (part) => String(part).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const digits = (part) => String(part).replace(/\D/g, '');
+  const same = squash(now) === squash(text) || (digits(now).length >= 4 && digits(text).endsWith(digits(now)));
+  return now && same ? { ok: true, value: now } : null;
+}
+
+/**
+ * The boxes QTS filled on this step that the site now marks "required" (or empty): set again with real input.
+ * filled: [{ fieldId, value }]; done: the Set of "step|fieldId" already set again (each once).
+ * { healed: [label], failed: [label] }
+ */
+async function healLostAnswers(tabId, step, filled, done) {
+  const todo = filled.filter((answer) => answer?.fieldId && !done.has(`${step}|${answer.fieldId}`)
+    && answer.value != null && typeof answer.value !== 'boolean' && !Array.isArray(answer.value) && String(answer.value).trim());
+  if (!todo.length) return { healed: [], failed: [] };
+  const flagged = await inForm(tabId, (ids, pattern) => {
+    const api = globalThis.__qtsApplyForm;
+    const required = new RegExp(pattern, 'i');
+    // (Not by "hidden": a React list's own text box is drawn invisible once it holds an answer; the site's
+    // shown "required" mark is what counts.)
+    return api.scanForm().filter((field) => ids.includes(field.id) && !field.disabled && !field.managerChanged)
+      .map((field) => ({ field, issue: api.fieldIssue(field.id) || '' }))
+      .filter((entry) => required.test(entry.issue));
+  }, [todo.map((answer) => answer.fieldId), REQUIRED_MESSAGE.source]).catch(() => []) || [];
+  const healed = [];
+  const failed = [];
+  for (const { field } of flagged) {
+    const answer = todo.find((entry) => entry.fieldId === field.id);
+    done.add(`${step}|${field.id}`);
+    let ok = false;
+    if (['combobox', 'menu'].includes(field.kind)) {
+      ok = (await pickWithRealClick(tabId, field, String(answer.value), { force: true }).catch(() => ({ ok: false }))).ok === true;
+      if (ok) await rememberRealInputSite(tabId, 'list');
+    } else if (REAL_TYPE_KINDS.has(field.kind)) {
+      ok = Boolean(await realTypeBox(tabId, field.id, answer.value).catch(() => null));
+      if (ok) await rememberRealInputSite(tabId, 'text');
+    }
+    // Taken only when the site's mark is gone (it checks the box again when it changes or is left).
+    if (ok) {
+      await sleep(200);
+      const issue = await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [field.id]).catch(() => '');
+      if (REQUIRED_MESSAGE.test(issue || '')) {
+        await inForm(tabId, (id) => globalThis.__qtsApplyForm.touchField?.(id) ?? '', [field.id]).catch(() => '');
+      }
+    }
+    (ok ? healed : failed).push(String(field.label || 'A question').replace(/\s*\*\s*$/, '').slice(0, 80));
+  }
+  diag('heal-lost-answers', { step, healed: healed.length, failed: failed.length });
+  return { healed, failed };
 }
 
 /**
@@ -2938,8 +3238,27 @@ async function realFileUpload(tabId, fieldId, file) {
       return el && (el.matches('input[type=file]') ? el : el.querySelector('input[type=file]')); })()`,
   });
   const objectId = found?.result?.objectId;
-  if (!objectId) return null;
-  await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
+  if (objectId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
+  else {
+    // An upload that is only a button making its file box when clicked (HiBob's "Add file", 2026-12-01): the
+    // file picker its real click opens is caught by Chrome's debugger and handed the PDF (no window shows).
+    const box = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxOf(id), [fieldId]).catch(() => null);
+    if (!box) return null;
+    await debuggerSend(tabId, 'Page.enable').catch(() => {});
+    await debuggerSend(tabId, 'Page.setInterceptFileChooserDialog', { enabled: true }).catch(() => {});
+    let listener = null;
+    const opened = new Promise((resolve) => {
+      listener = (source, method, params) => { if (source.tabId === tabId && method === 'Page.fileChooserOpened') resolve(params); };
+      chrome.debugger.onEvent.addListener(listener);
+      setTimeout(() => resolve(null), 3000);
+    });
+    await realClick(tabId, box).catch(() => {});
+    const chooser = await opened;
+    chrome.debugger.onEvent.removeListener(listener);
+    if (chooser?.backendNodeId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], backendNodeId: chooser.backendNodeId }).catch(() => {});
+    await debuggerSend(tabId, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+    if (!chooser?.backendNodeId) return null;
+  }
   diag('real-file-upload', { field: fieldId });
   for (let waited = 0; waited < 4000; waited += 500) {
     await sleep(500);
@@ -2951,6 +3270,16 @@ async function realFileUpload(tabId, fieldId, file) {
 
 async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+  // A "Choose file" box with no file box until clicked (Screenloop, 2026-12-01): only the file picker its
+  // click opens is given the PDF; nothing is typed into the box.
+  if (file && file.localPath && !field.chooserBox && await realUploadFirst(tabId)) {
+    const real = await realFileUpload(tabId, field.id, file).catch(() => null);
+    if (real?.ok) return real;
+  }
+  if (file && field.chooserBox) {
+    const real = file.localPath ? await realFileUpload(tabId, field.id, file).catch(() => null) : null;
+    return real?.ok ? real : { ok: false, error: 'The file picker did not take the PDF: attach it yourself.', manualUpload: true };
+  }
   // A date in parts (Workday's Month / Year boxes): real key presses, part by part, each read back.
   if (!file && field.dateParts?.length) {
     const date = dateFromAnswer(answer.value, field.dateParts);
@@ -3007,7 +3336,9 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // clicked (2026-11-29). Not such a list: the usual way below. Its choices without the answer: back to
   // the caller, which decides again with them (as after opening the list).
   let viaReact = false;
-  if (!file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && typeof answer.value !== 'boolean') {
+  // (A site that lost a list's answer before takes only real clicks, 2026-12-01: no pick through its code.)
+  if (!file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && typeof answer.value !== 'boolean'
+    && !(await realPickFirst(tabId))) {
     const picked = await reactListPick(tabId, fieldId, answer.value, field.optionsSource === 'react');
     // (A pick that did not read back as chosen goes on the usual way below, as before 2026-11-29.)
     if (picked.handled && !picked.ok && !picked.readBack) return { ok: false, error: picked.error || 'not taken', choices: picked.choices || [], react: true };
@@ -3019,7 +3350,13 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // broke it). Only when real input is impossible here, the form engine's own pick (below).
   const realFirst = !viaReact && !file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && typeof answer.value !== 'boolean';
   if (realFirst) result = { ok: false, error: 'a list: picked with a click' };
-  if (!file && !realFirst && !viaReact) {
+  // A site that lost a typed answer before (the self-heal learned it, 2026-12-01): its boxes are typed for real.
+  if (!file && !realFirst && !viaReact && REAL_TYPE_KINDS.has(field.kind) && typeof answer.value === 'string'
+    && answer.value.trim() && await realTypeFirst(tabId) && !(await managerEditedDuringFill(tabId, field))) {
+    const typed = await realTypeBox(tabId, fieldId, answer.value).catch(() => null);
+    if (typed?.ok) result = typed;
+  }
+  if (!file && !realFirst && !viaReact && !result) {
     const once = await inForm(tabId, (id, value, entry) => globalThis.__qtsApplyForm.fillAndInspect?.(id, value, entry) ?? null, [fieldId, answer.value ?? null, field]).catch(() => null);
     if (once?.result) {
       result = once.result;
@@ -3032,7 +3369,10 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // 'uploadFile'", 2026-12-01): set as Chrome's file chooser sets it, from the PDF on this PC, once.
   if (file && !result?.ok && result?.uploadState !== 'pending' && file.localPath) {
     const real = await realFileUpload(tabId, fieldId, file).catch(() => null);
-    if (real?.ok) result = real;
+    if (real?.ok) {
+      result = real;
+      await rememberRealInputSite(tabId, 'upload');
+    }
   }
   // The page may rebuild a field after another answer (BambooHR); find it again by its question.
   // Never a box of an Experience / Education entry: every entry asks the same questions ("Job
@@ -3110,6 +3450,12 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
       await inForm(tabId, (id) => globalThis.__qtsApplyForm.touchField?.(id) ?? '', [fieldId]).catch(() => '');
       return { ok: true, ...(viaReact ? { react: true } : {}) };
     }
+  }
+  // A list that shows the answer typed in but marks it invalid (Oracle's cx-select, 2026-12-01: "I have never
+  // worked for Akamai" typed, the choice "… Akamai Technologies" never picked): picked once with a real click.
+  if (issue && !file && ['menu', 'combobox'].includes(field.kind) && answer.value != null && !Array.isArray(answer.value) && typeof answer.value !== 'boolean') {
+    const again = await pickWithRealClick(tabId, { ...field, id: fieldId }, String(answer.value), { force: true }).catch(() => ({ ok: false }));
+    if (again.ok && !(await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [fieldId]).catch(() => ''))) return { ok: true };
   }
   // A file the box seemed to take but the site then flagged (Greenhouse's embedded form: "Resume/CV*" and
   // "reading 'uploadFile'", 2026-12-01): set once more as Chrome's file chooser sets it.
@@ -4568,6 +4914,12 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     if (!before || !now) return false;
     if (before.path !== now.path) return true;
     if (before.stepName && now.stepName) return before.stepName !== now.stepName;
+    // Most of the step's own boxes still there (the same elements, whatever their words now): the same step
+    // (2026-12-01: Traffit's form switched to English and was taken for a new step, filled again).
+    if (before.ids?.length && now.ids?.length) {
+      const still = new Set(now.ids);
+      if (before.ids.filter((id) => still.has(id)).length / before.ids.length >= 0.5) return false;
+    }
     if (!before.labels?.length) return false;
     const still = new Set(now.labels || []);
     return before.labels.filter((label) => still.has(label)).length / before.labels.length < 0.5;
@@ -5372,8 +5724,11 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // The extra round's questions (their box ids), for the next fill only; null: every empty AI question.
     let autoAskOnly = null;
     // A form showing a password box (a sign-up joined to the application) gets no automatic AI request.
+    // (Not on an application that also creates the account, its own questions beside the password:
+    // SuccessFactors' 24 questions with "Create a password", 2026-12-01; pageGate counts them.)
     const passwordShown = () => inForm(tab.id, () => [...document.querySelectorAll('input[type="password"]')]
-      .some((box) => box.autocomplete !== 'one-time-code' && box.getClientRects().length > 0)).catch(() => true);
+      .some((box) => box.autocomplete !== 'one-time-code' && box.getClientRects().length > 0)
+      && globalThis.__qtsApplyForm.pageGate()?.kind === 'login').catch(() => true);
     // A "new only" pass (2026-11-29): boxes never met before and empty now, for questions that appeared
     // after a step's fill and for a step met again. At most 3 such passes per step for new questions.
     let newOnlyPass = false;
@@ -5818,6 +6173,20 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
               const message = String(error instanceof Error ? error.message : error).trim();
               const retry = /click Check to retry/i.test(message) ? '' : '. Click Check to retry.';
               notice = `Not saved: ${message.replace(/[.\s]+$/, '')}${retry}`;
+            }
+          }
+          // The site's "required" marks under boxes QTS filled (seen after the Manager's Submit / Next): those
+          // answers were lost by the site; each is set again once with real input, and the site remembered.
+          if (application.apiFlow && !decision.manualCheck) {
+            application.healedBoxes ||= new Set();
+            const filledHere = Object.values(answersUsed).filter((answer) => answer?.step === step && answer.fieldId && !answer.file);
+            const fixed = await healLostAnswers(tab.id, step, filledHere, application.healedBoxes).catch(() => ({ healed: [], failed: [] }));
+            if (fixed.healed.length) {
+              const names = fixed.healed.slice(0, 3).map((label) => `"${label}"`).join(', ');
+              notice = `QTS set ${fixed.healed.length} answer${fixed.healed.length === 1 ? '' : 's'} again that the site had lost (${names}${fixed.healed.length > 3 ? ', …' : ''}). Click Submit / Next again.`;
+            }
+            if (fixed.failed.length) {
+              notice = `${notice ? `${notice} ` : ''}Set by hand: ${fixed.failed.slice(0, 3).map((label) => `"${label}"`).join(', ')} (the site still says required).`;
             }
           }
           // Review-time changes only update the checklist; another fill requires Alt+F.
