@@ -70,6 +70,7 @@
   --font-mono: "QTS Mono", Consolas, "Liberation Mono", Cousine, "Courier New", monospace;
   --font-alegreya: "QTS Alegreya", Alegreya, Georgia, serif;
   --font-crimson: "QTS Crimson", "Crimson Text", Georgia, serif;
+  --font-ptsans: "QTS PT Sans", "PT Sans", Arial, sans-serif;
 
   /* Font roles */
   --font-body: var(--font-arial);
@@ -1075,6 +1076,421 @@ a {
   vertical-align: -1.4128pt;
 }
 
+/* 10e. QTS Template 16 (professional) ------------------------------------------------
+   Measured from an Enhancv résumé PDF (pt; Enhancv's px × 0.634308): text 534.09pt wide from
+   31.08pt, centred Gelasio titles over a 1px rule, contact items apart by a drawn 4px dot,
+   "company ... city" (city on the company's top) then "role ... dates", "Category — items" rows.
+   Nothing here is positioned: Chrome writes positioned text after the rest of the page. */
+
+/* Chrome sets the page margin in whole pixels and shrinks a page whose content is wider than its
+   area, so the margin is 40px (30pt) and the text starts 1.08pt in, at Enhancv's 31.08pt; .doc.doc
+   outweighs the exact-text width rule below. */
+.doc.doc[data-template="professional"] > :is(.resume-header, .doc-body) {
+  width: 534.09pt;
+  margin-left: 1.08pt;
+}
+
+.doc[data-template="professional"] .resume-header {
+  margin-top: -0.42pt;
+}
+
+.doc[data-template="professional"] .candidate-name {
+  text-transform: uppercase;
+  line-height: 16.492pt;
+}
+
+.doc[data-template="professional"] .candidate-headline {
+  margin-top: 0.23pt;
+  line-height: 13.9548pt;
+}
+
+.doc[data-template="professional"] .contact {
+  margin-top: 0.81pt;
+  line-height: 10.1489pt;
+  color: #3e3e3e;
+}
+
+.doc[data-template="professional"] .contact-list li:not(:last-child)::after {
+  content: "";
+  display: inline-block;
+  width: 2.537pt;
+  height: 2.537pt;
+  margin-inline: var(--contact-gap, 6.346pt);
+  vertical-align: 1.27pt;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%233e3e3e'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="professional"][data-title-style="rule"] :is(.section-title, .letter-subject) {
+  font-weight: 400;
+  padding-bottom: 2.6pt;
+  line-height: 13.3205pt;
+}
+
+.doc[data-template="professional"] .summary {
+  line-height: 11.4175pt;
+}
+
+.doc[data-entry-layout="I"] .entry-line {
+  align-items: flex-start;
+}
+
+.doc[data-entry-layout="I"] .entry-line + .entry-line {
+  margin-top: 1.015pt;
+}
+
+/* Under a section title, a job's first line sits 1.5pt lower than a paragraph's. */
+.doc[data-template="professional"] .item-header {
+  margin-top: 1.5pt;
+}
+
+.doc[data-template="professional"] .item-company {
+  font-size: 11.41754pt;
+  line-height: 13.9548pt;
+  color: #6f7878;
+}
+
+.doc[data-template="professional"] .entry-detail {
+  line-height: 11.4175pt;
+  color: #3e3e3e;
+}
+
+.doc[data-template="professional"] .item-heading {
+  font-weight: 400;
+  line-height: 11.4175pt;
+  color: #000000;
+}
+
+.doc[data-template="professional"] .item-date {
+  line-height: 11.4175pt;
+}
+
+.doc[data-template="professional"] .item-bullets {
+  margin-top: 3.46pt;
+}
+
+.doc[data-template="professional"] .item-bullets li[data-exact] {
+  list-style: none;
+}
+
+/* Enhancv's bullet is a real "•" in the text, 8.17pt before the words. */
+.doc[data-template="professional"] .item-bullets .xb {
+  display: inline-block;
+  width: 0;
+  line-height: 0;
+  text-indent: -8.17pt;
+}
+
+/* Skills "Category — A, B, C": the category, then a column whose first line starts with a drawn
+   13px dash; long lists wrap inside that column. */
+.doc[data-skills-layout="dash"] .skill-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.doc[data-skills-layout="dash"] .skill-group + .skill-group {
+  margin-top: var(--skill-row-gap, 8.88pt);
+}
+
+.doc[data-skills-layout="dash"] .skill-group-title {
+  flex: none;
+  display: block;
+}
+
+.doc[data-skills-layout="dash"] .skill-list {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: 3.58pt;
+  padding-left: 11.64pt;
+  list-style: none;
+  background: linear-gradient(currentColor, currentColor) 0 var(--skill-dash-top, 5.25pt) / 8.246pt 0.634308pt no-repeat;
+}
+
+.doc[data-skills-layout="dash"] .skill {
+  display: inline;
+}
+
+.doc[data-template="professional"] .skill-group-title {
+  font-family: var(--font-body);
+  font-size: 9.51462pt;
+  font-weight: 400;
+  line-height: 11.4175pt;
+  color: #6f7878;
+}
+
+.doc[data-template="professional"] .skill-list {
+  --skill-dash-top: 4.56pt;
+  font-size: 8.24601pt;
+  line-height: 10.1489pt;
+  color: #384347;
+}
+
+
+/* 10f. QTS Template 17 (slate) -----------------------------------------------------
+   Measured from an Enhancv résumé in its "double column" design (pt; Enhancv's px × 0.634308):
+   the header across the page, then two columns that each go on to the next page by themselves
+   (render.js columns): Experience and Projects in the left one (328.14pt), Summary, Skills and
+   Education in the right one (181.59pt), 24.24pt apart. Uppercase titles over a 2px rule, contact
+   items and dates with drawn icons, dashed lines between entries and skill groups.
+   The one template that breaks the "one column" rule at the top of this file, as its original does:
+   the PDF's text still reads in order, the left column and then the right one on each page.
+   Nothing here is positioned: Chrome writes positioned text after the rest of the page. */
+
+/* Chrome sets the page margin in whole pixels and shrinks a page whose content is wider than its
+   area, so the margin is 40px (30pt) and the text starts 1.144pt in, at Enhancv's 31.144pt. */
+.doc.doc[data-template="slate"] > :is(.resume-header, .doc-body) {
+  width: 533.971pt;
+  margin-left: 1.144pt;
+}
+
+/* Every page's first line 27.332pt down, as Enhancv's: a 36px (27pt) margin, then 0.332pt that each
+   page repeats (clone), so page 2's repeated titles start there too. Printed and in the page view only;
+   on screen the sheet's padding is the margin. */
+@media print {
+  .doc.doc[data-template="slate"] {
+    padding-top: 0.332pt;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
+.page-flow > .doc.doc[data-template="slate"] {
+  padding-top: 0.332pt;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* 38px name on a 38px line, 2px below it; the 19px headline on a 24px line, 2px below it. */
+.doc[data-template="slate"] .candidate-name {
+  padding-bottom: 1.26862pt;
+  text-transform: uppercase;
+  line-height: 24.1037pt;
+}
+
+.doc[data-template="slate"] .candidate-headline {
+  margin-top: 0;
+  padding-bottom: 1.26862pt;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  line-height: 15.22339pt;
+}
+
+/* 8px down, one 16px line: each item a 12px icon 2px down, 4px gap, the value, then 12px. */
+.doc[data-template="slate"] .contact {
+  margin-top: 5.07446pt;
+  font-weight: 700;
+  line-height: 10.14893pt;
+  color: #3e3e3e;
+}
+
+.doc[data-template="slate"] .contact-list li {
+  padding-right: 7.6117pt;
+}
+
+.doc[data-template="slate"] .contact-list li::after {
+  content: none;
+}
+
+.doc[data-template="slate"] .contact-list li::before {
+  content: "";
+  display: inline-block;
+  width: 7.6117pt;
+  height: 7.6117pt;
+  margin: 1.26862pt 2.53723pt 0 0;
+  vertical-align: top;
+  background: center / contain no-repeat;
+}
+
+/* Material icons (Apache 2.0), in Enhancv's grey. */
+.doc[data-template="slate"] .contact-list li[data-field="phone"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236f7878' d='M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="slate"] .contact-list li[data-field="email"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236f7878' d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10h5v-2h-5c-4.34 0-8-3.66-8-8s3.66-8 8-8 8 3.66 8 8v1.43c0 .79-.71 1.57-1.5 1.57s-1.5-.78-1.5-1.57V12c0-2.76-2.24-5-5-5s-5 2.24-5 5 2.24 5 5 5c1.38 0 2.64-.56 3.54-1.47.65.89 1.77 1.47 2.96 1.47 1.97 0 3.5-1.6 3.5-3.57V12c0-5.52-4.48-10-10-10zm0 13c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="slate"] .contact-list li:is([data-field="linkedin"], [data-field="link"])::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236f7878' transform='rotate(-45 12 12)' d='M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'/%3E%3C/svg%3E");
+}
+
+.doc[data-template="slate"] .contact-list li[data-field="location"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236f7878' d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E");
+}
+
+/* The two columns. Each column's sections go on to the next page by themselves (Chrome splits a
+   flex row's items side by side), as Enhancv's do. */
+.doc[data-template="slate"] .resume-body {
+  display: flex;
+  align-items: flex-start;
+  column-gap: 24.237pt;
+}
+
+.doc[data-template="slate"] .resume-col--main {
+  flex: none;
+  width: 328.1446pt;
+}
+
+.doc[data-template="slate"] .resume-col--side {
+  flex: none;
+  width: 181.585pt;
+}
+
+/* 20px uppercase titles on a 25px line over a 2.22px (1.40957pt) rule, the full column wide. Drawn as a
+   background, not a border: Chrome rounds a border down to whole pixels (here 0.75pt), which made the
+   rule thinner and moved everything under a title 1.04px up. */
+.doc[data-template="slate"][data-title-style="rule"] :is(.section-title, .letter-subject) {
+  padding-bottom: 1.40957pt;
+  border-bottom: 0;
+  background: linear-gradient(#000000, #000000) left bottom / 100% 1.40957pt no-repeat;
+  line-height: 15.8577pt;
+}
+
+/* An entry (J): the role (Gelasio, 17px on 21px), 4px, the company (PT Sans bold, 15px on 19px), 4px,
+   then dates and place (12px on 16px) after 14px icons 1px down. Each line takes its text's own font,
+   so no other font's line height adds to it. Enhancv asks for weight 500 but loads only Gelasio 400
+   and 700, so its roles print in the regular face; these do too. */
+/* Blocks, not flex rows: a role or degree wider than its column wraps at a space, as Enhancv's do. */
+.doc[data-entry-layout="J"] .entry-line {
+  display: block;
+}
+
+.doc[data-entry-layout="J"] .entry-line + .entry-line {
+  margin-top: 2.53723pt;
+}
+
+.doc[data-template="slate"] .entry-line:has(.item-heading) {
+  font-family: var(--font-item);
+  font-size: 10.78324pt;
+  font-weight: 400;
+  line-height: 13.32047pt;
+}
+
+.doc[data-template="slate"] .item-heading {
+  color: #000000;
+}
+
+.doc[data-template="slate"] .entry-line:has(.item-company) {
+  font-family: var(--font-meta);
+  font-size: 9.51462pt;
+  font-weight: 700;
+  line-height: 12.05185pt;
+}
+
+.doc[data-template="slate"] .item-company {
+  color: #6f7878;
+}
+
+.doc[data-template="slate"] .entry-line:has(:is(.item-date, .entry-where)) {
+  font-family: var(--font-meta);
+  font-size: 7.6117pt;
+  line-height: 10.14893pt;
+}
+
+.doc[data-template="slate"] .entry-where {
+  color: #3e3e3e;
+}
+
+.doc[data-template="slate"] .section[data-section="education"] .item-date {
+  color: #3e3e3e;
+}
+
+/* The place starts 16px after the dates and their space, as Enhancv spaces them. */
+.doc[data-entry-layout="J"] .item-date ~ .entry-where {
+  margin-left: 10.14893pt;
+}
+
+.doc[data-entry-layout="J"] :is(.item-date, .entry-where)::before {
+  content: "";
+  display: inline-block;
+  width: 8.88031pt;
+  height: 8.88031pt;
+  margin: 0.63431pt 2.53723pt 0 0;
+  vertical-align: top;
+  background: center / contain no-repeat;
+}
+
+/* A calendar and a pin (Material, Apache 2.0) in Enhancv's #65696d. */
+.doc[data-entry-layout="J"] .item-date::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='%2365696d' d='M3 .75h1.25V2h3.5V.75H9V2h.75c.69 0 1.25.56 1.25 1.25v1H1v-1C1 2.56 1.56 2 2.25 2H3V.75zM1 5.25h10v4.5c0 .69-.56 1.25-1.25 1.25h-7.5C1.56 11 1 10.44 1 9.75v-4.5z'/%3E%3C/svg%3E");
+}
+
+.doc[data-entry-layout="J"] .entry-where::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2365696d' d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E");
+}
+
+/* Bullets: 3px under the dates, 13px text on 17px lines starting 16.55px in, Enhancv's real "•"
+   12.55px before the words (render.js .xb, zero width, so the letters keep their places). */
+.doc[data-template="slate"] .item-bullets {
+  margin-top: 1.90292pt;
+}
+
+.doc[data-template="slate"] .item-bullets li {
+  padding-inline-start: 0;
+}
+
+.doc[data-template="slate"] .item-bullets li[data-exact] {
+  list-style: none;
+}
+
+.doc[data-template="slate"] .item-bullets .xb {
+  display: inline-block;
+  width: 0;
+  line-height: 0;
+  text-indent: -7.96pt;
+}
+
+/* Between two entries: 7px, a dashed 1.11px #ccc line, 7.2px; not above an entry that starts a page
+   (.at-page-top below). Chrome draws the 0.705pt dashes 0.75pt thick (a whole pixel), so the space
+   under them is 0.045pt less. */
+.doc[data-template="slate"] .item + .item {
+  padding-top: 4.5218pt;
+  border-top: 0.70479pt dashed #cccccc;
+}
+
+/* Skills (stack): each group's title (Gelasio bold, 15px on 19px) over its skills (14px on 18px,
+   5px above and 8px right; 8.33px below, the line under Enhancv's skills box), dashed lines between. */
+.doc[data-skills-layout="stack"] .skill-group-title {
+  display: block;
+}
+
+.doc[data-skills-layout="stack"] .skill-list {
+  list-style: none;
+}
+
+.doc[data-skills-layout="stack"] .skill {
+  display: inline;
+}
+
+.doc[data-template="slate"] .skill-group-title {
+  font-family: var(--font-heading);
+  font-size: 9.51462pt;
+  font-weight: 700;
+  line-height: 12.05185pt;
+  color: #6f7878;
+}
+
+.doc[data-template="slate"] .skill-list {
+  padding: 3.17154pt 5.07446pt 5.28386pt 0;
+  font-size: 8.88031pt;
+  line-height: 11.41754pt;
+  color: #3e3e3e;
+}
+
+.doc[data-template="slate"] .skill-group + .skill-group {
+  margin-top: 4.4465pt;
+  padding-top: 4.5281pt;
+  border-top: 0.70479pt dashed #cccccc;
+}
+
+/* An entry or skill group that starts a page has nothing above it there: no dashed line, no space
+   (render.js clearPageTopDividers). Jobs may go on over a page break (asked 2026-12-01, unlike
+   Enhancv, which moves a whole job to the next page): page 1 fills and no title repeats. */
+.doc[data-template="slate"] :is(.item, .skill-group).at-page-top {
+  padding-top: 0;
+  border-top: 0;
+}
+
 
 /* 10d. Exact text (render.js exactText, Templates 14 and 15) ---------------------------
    Each letter is an inline box of its exact width (.xg) and each line a no-wrap row (.xl), so
@@ -1105,6 +1521,12 @@ a {
 
 .doc[data-exact-text] .item-date {
   font-variant-numeric: normal;
+}
+
+/* A link's copy inside a laid-out line is one box: Chrome writes a PDF link area for every box of a
+   link, which was one per letter (114 in a résumé, 21 KB). */
+.doc[data-exact-text] :is(.xl, .xi) a {
+  display: inline-block;
 }
 
 /* The bullet render.js adds to each bullet's first line; only a template that draws its bullets

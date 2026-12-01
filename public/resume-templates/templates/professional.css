@@ -1,0 +1,49 @@
+/* QTS Template 16 (professional): design tokens. Layout options are in js/templates.js; the shapes
+   and the two-line entries are in css/base.css (10e). Measured from an Enhancv résumé, which lays
+   its page out in its own pixels and prints them at 0.634308pt each: 22px name, 18px titles, 15px
+   roles and dates, 13px text. These sizes are this template's own (asked 2026-12-01): the one
+   template that does not use the shared sizes in base.css. */
+:root {
+  --font-body: var(--font-ptsans);
+  --font-heading: var(--font-georgia);
+  --font-name: var(--font-georgia);
+  --color-accent: #000000;
+  --color-ink: #3e3e3e;
+  --color-muted: #6f7878;
+  --color-rule: #000000;
+  --color-name: #000000;
+  --color-section: #000000;
+  --title-align: center;
+  --title-rule: 0.634308pt solid #000000;
+  --headline-style: normal;
+  --subheading-style: normal;
+  --subheading-color: #6f7878;
+  --date-color: #384347;
+  --date-separator: "|";
+  --text-name: 13.95478pt;
+  --text-headline: 11.41754pt;
+  --text-contact: 8.24601pt;
+  --text-section: 11.41754pt;
+  --text-item: 9.51462pt;
+  --text-body: 8.24601pt;
+  --text-bullet: 8.24601pt;
+  --text-meta: 9.51462pt;
+  /* 18px lines for 13px text */
+  --leading-body: 1.384615;
+  --leading-tight: 1.2;
+  --space-header: 14.9pt;
+  --space-section: 17.33pt;
+  --space-title: 4.32pt;
+  --space-item: 9.315pt;
+  --space-bullet: 0pt;
+  --indent-bullet: 5.71pt;
+}
+
+/* base.css sets these for every résumé after :root; this file loads later, so it wins. */
+:root[data-document="resume"] {
+  --text-body: 8.24601pt;
+  --text-bullet: 8.24601pt;
+  --space-section: 17.33pt;
+  --space-bullet: 0pt;
+  --leading-body: 1.384615;
+}

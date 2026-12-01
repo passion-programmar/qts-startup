@@ -71,6 +71,8 @@ export const templateSectionOrders: Record<PdfTemplate, readonly ResumeSectionId
   banded: experienceFirst, // QTS Template 9
   elegant: educationBeforeSkills, // QTS Template 14
   "modern-serif": educationBeforeSkills, // QTS Template 15
+  professional: experienceFirst, // QTS Template 16
+  slate: experienceFirst, // QTS Template 17 (Experience and Projects left; Skills, Education right)
 };
 
 type PrintableItem = {
@@ -93,6 +95,12 @@ export const resumeSectionTitles: Record<ResumeSectionId, string> = {
   certifications: "Certifications",
 };
 
+// A template that copies an original prints that original's own wording for a title.
+const templateSectionTitles: Partial<Record<PdfTemplate, Partial<Record<ResumeSectionId, string>>>> = {
+  professional: { experience: "Experience" }, // QTS Template 16, as Enhancv
+  slate: { experience: "Experience", projects: "Projects" }, // QTS Template 17, as Enhancv
+};
+
 /**
  * The sections a template shows, in its order and with their standard titles, as every template
  * prints them. Sections it does not list are left out. Content rules shared by all templates:
@@ -110,7 +118,7 @@ export function orderResumeSections<T extends { id?: string; title?: string; ite
     .filter((section) => section.id === sectionId)
     .map((section) => ({
       ...section,
-      title: resumeSectionTitles[sectionId],
+      title: templateSectionTitles[template]?.[sectionId] ?? resumeSectionTitles[sectionId],
       items: section.items.map((item) => printableItem(sectionId, item)),
     })));
 }

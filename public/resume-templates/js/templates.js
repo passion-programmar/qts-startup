@@ -27,16 +27,20 @@
     titleCase: { label: "Title case", values: ["upper", "title", "lower"] },
     // Every template uses C (role and dates, then company and location): each part stands apart,
     // which ATS parsers need to tell the job title, company and dates apart. H (Template 14):
-    // role, then "dates | location" at the end of the same line; the company alone below.
-    entryLayout: { label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H"] },
+    // role, then "dates | location" at the end of the same line; the company alone below. I
+    // (Template 16): "company ... location", then "role ... dates". J (Template 17): role, company, then
+    // dates and location with their icons, each on its own line.
+    entryLayout: { label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"] },
     datePosition: { label: "Dates", values: ["inline", "below", "parentheses"] },
-    // month = "Mar 2024 – Present"; numeric = "03/2024 – Present".
-    dateFormat: { label: "Date format", values: ["month", "numeric"] },
+    // month = "Mar 2024 – Present"; numeric = "03/2024 – Present"; month-hyphen = "Mar 2024 - Present".
+    dateFormat: { label: "Date format", values: ["month", "numeric", "month-hyphen"] },
     bulletStyle: { label: "Bullets", values: ["disc", "dash", "chevron"] },
     itemStyle: { label: "Entries", values: ["plain", "divided", "timeline", "bordered"] },
     summaryStyle: { label: "Summary", values: ["plain", "boxed", "quote"] },
-    // columns (Template 14): two columns of groups, each a title line over "A, B, C".
-    skillsLayout: { label: "Skills layout", values: ["rows", "compact", "grid", "bubbles", "columns"] },
+    // columns (Template 14): two columns of groups, each a title line over "A, B, C". dash (Template
+    // 16): "Category — A, B, C" per row, the items wrapping in their own column. stack (Template 17):
+    // each group's title on its own line over "A, B, C", one group under the other.
+    skillsLayout: { label: "Skills layout", values: ["rows", "compact", "grid", "bubbles", "columns", "dash", "stack"] },
     skillDetail: { label: "Skill details", values: ["colon", "dash", "bracket"] },
     letterLayout: { label: "Letter layout", values: ["block", "modified"] },
     fontFamily: { label: "Body font", values: FONTS },
@@ -46,9 +50,17 @@
 
   // page (optional): { margins: { top, inline, bottom } in mm, instead of render.js BASE_MARGINS_MM;
   // fill: false keeps every gap as designed instead of spreading page 1 down to its end;
-  // exactText: a metrics/<name>.js file, so render.js sets line breaks and letter positions from the
-  // font's exact widths (the same PDF on every computer) }.
-  const template = (id, name, description, fonts, defaults, page = {}) => ({ id, name, description, fonts, defaults, margins: page.margins, fill: page.fill, exactText: page.exactText });
+  // exactText: a metrics/<name>.js file (or several), so render.js sets line breaks and letter
+  // positions from the fonts' exact widths (the same PDF on every computer);
+  // exactUnit: pt per pixel of the original it copies, when that one is laid out in its own pixels
+  // and scaled (Enhancv: 0.634308), so font sizes are rounded as the original rounds them;
+  // contactOrder: the contact line's fields in this order (email, phone, location, linkedin, link);
+  // hyphenBreaks: lines may break after a hyphen inside a word, as the original does;
+  // repeatTitles: a section going on over a page break shows its title again on the new page;
+  // columns: { side: [section keys] }: two columns, those sections in the narrow right one and the
+  // rest in the wide left one, each column going on to the next page by itself;
+  // pageTopDividers: false: an entry or skill group that starts a page has no divider above it }.
+  const template = (id, name, description, fonts, defaults, page = {}) => ({ id, name, description, fonts, defaults, margins: page.margins, fill: page.fill, exactText: page.exactText, exactUnit: page.exactUnit, contactOrder: page.contactOrder, hyphenBreaks: page.hyphenBreaks, repeatTitles: page.repeatTitles, columns: page.columns, pageTopDividers: page.pageTopDividers });
 
   window.RESUME_TEMPLATES = [
     template("startup", "QTS Template 1",
@@ -130,10 +142,28 @@
       "Crimson Text", {
         entryLayout: "H", headerStyle: "centered-plain", headerAlign: "center", contactStyle: "inline", titleStyle: "rule", titleCase: "upper", bulletStyle: "disc", itemStyle: "plain", summaryStyle: "plain", skillsLayout: "rows", skillDetail: "bracket", letterLayout: "block", dateFormat: "numeric",
       }, { margins: { top: 11.24, inline: 10, bottom: 11.5 }, fill: false, exactText: "crimson-text" }),
+    // Measured from an Enhancv résumé (2026-12-01): Gelasio name and centred titles over a full-width
+    // rule, PT Sans text, contact items apart by drawn dots, "company ... city" then "role ... dates",
+    // "Category — items" skills. Its own sizes (13.95 / 11.42 / 9.51 / 8.25pt), the one template
+    // that does not use the shared sizes (asked 2026-12-01).
+    template("professional", "QTS Template 16",
+      "Experience, Projects, Skills, Education · company and location, then role and dates · dash skills",
+      "Gelasio + PT Sans", {
+        entryLayout: "I", headerStyle: "centered-plain", headerAlign: "center", contactStyle: "inline", titleStyle: "rule", titleCase: "title", bulletStyle: "disc", itemStyle: "plain", summaryStyle: "plain", skillsLayout: "dash", skillDetail: "bracket", letterLayout: "block", dateFormat: "month-hyphen",
+      }, { margins: { top: 9.7896, inline: 10.5833, bottom: 15 }, fill: false, exactText: ["gelasio", "pt-sans"], exactUnit: 0.634308, contactOrder: ["phone", "email", "linkedin", "location", "link"], hyphenBreaks: true }),
+    // Measured from a second Enhancv résumé (2026-12-01, its "double column" design): Gelasio name,
+    // titles and roles, PT Sans text, contact items with icons, uppercase titles over a 2px rule,
+    // Experience on the left and Summary, Skills and Education on the right, dashed lines between
+    // entries. Enhancv's own sizes, like Template 16.
+    template("slate", "QTS Template 17",
+      "Two columns: Experience, Projects | Summary, Skills, Education · role, company, then dates and place with icons · stacked skills",
+      "Gelasio + PT Sans", {
+        entryLayout: "J", headerStyle: "centered-plain", headerAlign: "start", contactStyle: "inline", titleStyle: "rule", titleCase: "upper", bulletStyle: "disc", itemStyle: "plain", summaryStyle: "plain", skillsLayout: "stack", skillDetail: "bracket", letterLayout: "block", dateFormat: "month-hyphen",
+      }, { margins: { top: 9.525, inline: 10.5833, bottom: 15 }, fill: false, exactText: ["gelasio", "pt-sans"], exactUnit: 0.634308, contactOrder: ["phone", "email", "linkedin", "location", "link"], hyphenBreaks: true, columns: { side: ["summary", "skills", "education"] }, pageTopDividers: false }),
   ];
   window.ACTIVE_RESUME_TEMPLATE_IDS = [
     "startup", "minimal", "classic", "centered", "corporate", "creative",
     "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard", "elegant",
-    "modern-serif",
+    "modern-serif", "professional", "slate",
   ];
 })();

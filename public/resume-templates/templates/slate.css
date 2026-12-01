@@ -1,0 +1,58 @@
+/* QTS Template 17 (slate): design tokens. Layout options are in js/templates.js; the two columns,
+   icons, rules and dashed lines are in css/base.css (10f). Measured from an Enhancv résumé in its
+   "double column" design, which lays its page out in its own pixels and prints them at 0.634308pt
+   each: 38px name, 19px headline, 20px titles, 17px roles, 15px companies and skill groups, 14px
+   skills, 13px text, 12px contact line and dates. Enhancv's own sizes, like Template 16: these two
+   templates do not use the shared sizes in base.css. */
+:root {
+  --font-body: var(--font-ptsans);
+  --font-heading: var(--font-georgia);
+  --font-name: var(--font-georgia);
+  --font-item: var(--font-georgia);
+  --font-meta: var(--font-ptsans);
+  --color-accent: #000000;
+  --color-ink: #3e3e3e;
+  --color-muted: #6f7878;
+  --color-rule: #000000;
+  --color-name: #000000;
+  --color-section: #000000;
+  --title-align: start;
+  --title-rule: 1.40957pt solid #000000;
+  --headline-style: normal;
+  --subheading-style: normal;
+  --subheading-color: #6f7878;
+  --date-color: #384347;
+  --text-name: 24.1037pt;
+  --text-headline: 12.05185pt;
+  --text-contact: 7.6117pt;
+  --text-section: 12.68616pt;
+  --text-item: 10.78324pt;
+  --text-body: 8.246pt;
+  --text-bullet: 8.246pt;
+  --text-meta: 7.6117pt;
+  /* Enhancv's roles ask for 500 but print in Gelasio's regular face (base.css 10f). */
+  --weight-item: 400;
+  /* 17px lines for 13px text */
+  --leading-body: 1.307692;
+  --leading-tight: 1.2;
+  /* From the contact line to the first title: 22.18px */
+  --space-header: 14.069pt;
+  /* From a section's end to the next title: 27.19px */
+  --space-section: 17.2468pt;
+  /* From a title's rule to its first line: 7.22px */
+  --space-title: 4.5797pt;
+  /* From an entry's last line to the dashed line: 7px */
+  --space-item: 4.4402pt;
+  --space-bullet: 0pt;
+  /* The bullet's text starts 16.55px in */
+  --indent-bullet: 10.4977pt;
+}
+
+/* base.css sets these for every résumé after :root; this file loads later, so it wins. */
+:root[data-document="resume"] {
+  --text-body: 8.246pt;
+  --text-bullet: 8.246pt;
+  --space-section: 17.2468pt;
+  --space-bullet: 0pt;
+  --leading-body: 1.307692;
+}

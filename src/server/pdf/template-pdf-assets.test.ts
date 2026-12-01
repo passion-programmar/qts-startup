@@ -15,6 +15,7 @@ test("serves template pages, styles, scripts, and fonts from public/resume-templ
     "js/render.js",
     "templates/nordic.css",
     "fonts/arimo/arimo-latin-400-normal.woff2",
+    "fonts/pt-sans/pt-sans-latin-400-normal.woff",
   ]) {
     const asset = resolveTemplateRenderAsset(`${templateRenderOrigin}/resume-templates/${file}?template=nordic`);
     assert.equal(asset?.filePath, path.join(templateRoot, file), file);
@@ -32,6 +33,7 @@ test("blocks other hosts, path traversal, and unexpected file types", () => {
     `${templateRenderOrigin}/resume-templates/data/sample-full.json`,
     `${templateRenderOrigin}/resume-templates/fonts/arimo/LICENSE`,
     `${templateRenderOrigin}/resume-templates/templates/evil.woff2`,
+    `${templateRenderOrigin}/resume-templates/templates/evil.woff`,
     `${templateRenderOrigin}/package.json`,
     "data:text/html,<p>hi</p>",
   ]) {

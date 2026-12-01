@@ -44,7 +44,7 @@ window.ask = (message, timeoutMs) => new Promise((resolve) => {
 </script></body>`;
 
 const log = { api: [], failTemplates: false };
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 function serve(req, res) {
   const url = new URL(req.url, BASE);
   if (url.pathname === '/pdf') {

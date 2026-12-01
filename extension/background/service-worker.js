@@ -2054,6 +2054,9 @@ async function readGetJdDraftJob(tabId, url, description) {
       description: String(description || ''),
     },
     listPage,
+    // A job page for sure (job data, or a titled description), never only "plausible": only such a page is
+    // sent to Gemini without the panel (2026-12-01).
+    surelyJob: evaluation?.isJobPage === true && evaluation.reason !== 'plausible',
   };
 }
 
@@ -2152,6 +2155,19 @@ async function handleGetJdDraftAction(tabId, msg) {
   return { ok: true };
 }
 
+// A JD this long (or longer), with its title and company read, is sent to Gemini without the panel.
+const GET_JD_AUTO_SEND_MIN_CHARS = 1000;
+/** Sends a page's well-read job to Gemini once its reading step has let go of the tab (at most 5 s). */
+function sendGetJdDraftWhenFree(tabId, url, options) {
+  (async () => {
+    for (let waited = 0; waited < 5000 && getJdInFlightTabs.has(tabId); waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if ((await getTab(tabId))?.url !== url) return;
+    await processGetJdPage(tabId, url, `auto:${Date.now()}`, options);
+  })().catch((error) => console.warn('[QTS Get JD] Could not send the job read from the page:', error));
+}
+
 // options.force runs Get JD without the job-page check and reads the page as it is ("Send anyway").
 // options.draftJob sends the job the Manager checked in the panel to Gemini (Gemini mode).
 async function processGetJdPage(tabId, url, documentId = '', options = {}) {
@@ -2220,6 +2236,8 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
     classification: null,
   };
   let claimedJobKey = null;
+  // The page read well and was handed to the sending step (same run): not "stopped" when this ends.
+  let handedOff = false;
   const autoRetryAttempt = options.autoRetryAttempt ?? 0;
   let waitingForRetry = false;
   const retryLater = async (result) => {
@@ -2301,12 +2319,22 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       }
       if (jobText.text.length > 100_000) throw new Error('The original JD exceeds the 100,000-character limit. Nothing was truncated or saved.');
       if (!(await isGetJdActive()) || (await getTab(tabId))?.url !== url) return;
-      const { draftJob, listPage: draftListPage } = await readGetJdDraftJob(tabId, url, jobText.text);
+      const { draftJob, listPage: draftListPage, surelyJob } = await readGetJdDraftJob(tabId, url, jobText.text);
       getJdFinishedPageByTab.set(tabId, { url, listPage: draftListPage });
       if (!(await checkDuplicate({ jobUrl: url, jobTitle: draftJob.title, company: draftJob.company }))) return;
       if (!(await isGetJdActive()) || (await getTab(tabId))?.url !== url) return;
       // A Site Setting rule added while the page was read: no draft is shown.
       if (await isPageBlockedForManager(url)) return;
+      // (2026-12-01, the Manager) A JD read well (1,000+ characters, title and company found) goes to
+      // Gemini at once, without the panel; the result shows as the usual note, then the tab closes. A short
+      // or empty one (or one opened with "Send anyway") is shown in the panel, to paste and send by hand.
+      const readWell = !options.force && surelyJob && draftJob.description.trim().length >= GET_JD_AUTO_SEND_MIN_CHARS
+        && Boolean(draftJob.title.trim()) && Boolean(draftJob.company.trim());
+      if (readWell) {
+        handedOff = true;
+        sendGetJdDraftWhenFree(tabId, url, { draftJob, listPage: draftListPage, autoRetryRunId: initialResult.runId });
+        return;
+      }
       await saveGetJdResult(tabId, { ...getJdDraftResult(initialResult, tab, draftJob), listPage: draftListPage });
       return;
     }
@@ -2403,10 +2431,14 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       // Candidates saved by this check are "saved", never "already had it".
       const savedNames = profiles.filter((profile) => autoSavedProfileIds.includes(profile.id)).map((profile) => profile.name).filter(Boolean);
       const savedNow = autoSavedProfileIds.length;
+      // (By name, 2026-12-01: "Saved for Andrei Sava, Maria Pop and 2 more".)
+      const savedFor = savedNames.length
+        ? `${savedNames.slice(0, 3).join(', ')}${savedNames.length > 3 ? ` and ${savedNames.length - 3} more` : ''}`
+        : `${savedNow} candidate${savedNow === 1 ? '' : 's'}`;
       const resultMessage = geminiResult.autoSaveFailureCount > 0
         ? geminiResult.message
         : savedNow
-          ? `Successfully saved this job for ${savedNow}`
+          ? `Saved for ${savedFor}.`
           : 'No matching candidate for this job.';
       // Only when this check saved nothing and every candidate had the job before is it a repeat.
       if (!savedNow && !(geminiResult.autoSaveFailureCount > 0)
@@ -2593,7 +2625,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
     });
     await showGetJdNotice(tabId, url, `Get JD couldn't finish: ${message}`, ['try_again'], { tone: 'error' });
   } finally {
-    if (!waitingForRetry) await finishAbandonedGetJdResult(tabId, initialResult, !quietRead).catch((error) => console.warn('[QTS Get JD] Could not finalize stopped result:', error));
+    if (!waitingForRetry && !handedOff) await finishAbandonedGetJdResult(tabId, initialResult, !quietRead).catch((error) => console.warn('[QTS Get JD] Could not finalize stopped result:', error));
     getJdInFlightTabs.delete(tabId);
     if (claimedJobKey) getJdInFlightJobKeys.delete(claimedJobKey);
     // Only the navigation monitor admits subsequent pages; never scan a tab as a side effect.
@@ -8851,9 +8883,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
-  // After an update both switches start off, so a Chrome never resumes work under new rules by itself.
+  // After an update the work switch (Generation / Apply / Auto Apply) starts off, so a Chrome never resumes
+  // work under new rules by itself. Get JD keeps its switch (2026-12-01, the Manager: after a reload the Get
+  // JD panel no longer showed): it only reviews the page the Manager opens, and sends nothing by itself.
   if (details?.reason === 'update') {
-    chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: null, [GET_JD_ON_KEY]: false }).catch(() => {});
+    chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: null }).catch(() => {});
     // Only the worker reads Get JD's results and the idle pacing, now kept in session storage: the
     // copies earlier versions kept in local storage (sent to every tab on each change) go.
     chrome.storage.local.remove([GET_JD_RESULTS_KEY, ...self.__qtsIdlePacing.LEGACY_LOCAL_KEYS]).catch(() => {});

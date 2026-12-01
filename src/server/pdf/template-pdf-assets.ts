@@ -12,6 +12,8 @@ const contentTypes: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".woff2": "font/woff2",
+  // PT Sans and Crimson Text (Templates 15-17) are served as WOFF: scripts/build-resume-fonts.cjs.
+  ".woff": "font/woff",
 };
 
 export type TemplateRenderAsset = { filePath: string; contentType: string };
@@ -31,9 +33,9 @@ export function resolveTemplateRenderAsset(rawUrl: string): TemplateRenderAsset 
     return null;
   }
   // Lowercase names, at most two folders deep, and only the file types the templates use.
-  const match = /^\/resume-templates\/((?:[a-z0-9-]+\/){0,2}[a-z0-9-]+(\.html|\.css|\.js|\.woff2))$/.exec(pathname);
+  const match = /^\/resume-templates\/((?:[a-z0-9-]+\/){0,2}[a-z0-9-]+(\.html|\.css|\.js|\.woff2|\.woff))$/.exec(pathname);
   if (!match) return null;
   const [, relativePath, extension] = match;
-  if (extension === ".woff2" && !relativePath.startsWith("fonts/")) return null;
+  if ((extension === ".woff2" || extension === ".woff") && !relativePath.startsWith("fonts/")) return null;
   return { filePath: path.join(templateRoot, relativePath), contentType: contentTypes[extension] };
 }

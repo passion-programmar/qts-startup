@@ -237,8 +237,16 @@
   // ("Mar 2024 – Present" → "03/2024 – Present"); every other word stays as written.
   const MONTH_YEAR =
     /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{4})\b/gi;
+  // dateFormat "month-hyphen" (Template 16, as Enhancv): "Mar 2024 - Present", a month name and a
+  // plain hyphen between the dates ("03/2024 – Present" → "Mar 2024 - Present").
   function entryDates(item, settings) {
-    if (settings.dateFormat !== "numeric" || !item.dateRange) return item.dateRange;
+    if (!item.dateRange) return item.dateRange;
+    if (settings.dateFormat === "month-hyphen") {
+      return item.dateRange
+        .replace(/\b(0?[1-9]|1[0-2])\/(\d{4})\b/g, (_, month, year) => `${MONTHS[Number(month) - 1]} ${year}`)
+        .replace(/\s*[–—]\s*/g, " - ");
+    }
+    if (settings.dateFormat !== "numeric") return item.dateRange;
     return item.dateRange.replace(MONTH_YEAR, (_, month, year) => {
       const index = MONTHS.findIndex((name) => name.toLowerCase() === month.slice(0, 3).toLowerCase());
       return `${String(index + 1).padStart(2, "0")}/${year}`;
@@ -546,6 +554,10 @@
       candidate.linkedinUrl && { field: "linkedin", label: labels.linkedin, value: anchor(candidate.linkedinUrl, displayUrl(candidate.linkedinUrl)) },
       ...candidate.links.map((link) => ({ field: "link", label: link.label || labels.website, value: anchor(link.url, displayUrl(link.url)) })),
     ].filter(Boolean);
+    if (contactOrder) {
+      const rank = (field) => (contactOrder.includes(field) ? contactOrder.indexOf(field) : contactOrder.length);
+      fields.sort((a, b) => rank(a.field) - rank(b.field));
+    }
 
     if (fields.length) {
       const contactList = el("ul", "contact-list");
@@ -681,6 +693,19 @@
         const placed = where ? [el("span", when ? "entry-detail entry-place" : "entry-detail", where)] : [];
         return [[role(), [...dates(), ...(when && where ? [" "] : []), ...placed]], [company(), []]];
       }
+      case "I": {
+        // Template 16 (as Enhancv): "Company ...... City" then "Role ...... dates", so the text reads
+        // "Automaly London, United Kingdom Senior Engineer Mar 2024 - Present".
+        const where = item.location ? `${item.location}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode;
+        return [[company(), where ? [detail(where)] : []], [role(), dates()]];
+      }
+      case "J": {
+        // Template 17 (as Enhancv): the role, the company, then the dates and the place, each after a
+        // drawn icon (base.css 10f), so the text reads "Role Company Mar 2024 - Present London, UK".
+        const where = item.location ? `${item.location}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode;
+        const last = [...dates(), ...(when && where ? [" "] : []), ...(where ? [el("span", "entry-detail entry-where", where)] : [])];
+        return [[role(), []], [company(), []], [last, []]];
+      }
       case "D":
         return [[company(), place ? [detail(place)] : []], [role(), dates()]];
       case "E": {
@@ -791,14 +816,14 @@
   // columns puts the title on its own line over "A, B, C".
   function renderSkills(section, settings, labels) {
     const layout = settings.skillsLayout;
-    const inline = layout === "rows" || layout === "compact" || layout === "columns";
+    const inline = layout === "rows" || layout === "compact" || layout === "columns" || layout === "dash" || layout === "stack";
     const skills = el("div", "skills");
     skills.dataset.groups = String(section.items.length);
 
     section.items.forEach((item, groupIndex) => {
       const group = el("div", "skill-group");
       if (item.heading) {
-        const bare = layout === "grid" || layout === "columns";
+        const bare = layout === "grid" || layout === "columns" || layout === "dash" || layout === "stack";
         group.append(el("h3", "skill-group-title", bare ? item.heading : `${item.heading}:`), " ");
       }
       const skillList = el("ul", "skill-list");
@@ -850,11 +875,18 @@
     article.append(renderHeader(candidate, resume, settings, labels));
 
     const body = el("div", "doc-body resume-body");
+    // Two columns (template columns, Template 17): the side sections in the narrow right column, the
+    // rest in the wide left one. Chrome takes each column on to the next page by itself, and the PDF's
+    // text reads the left column, then the right one, page by page.
+    const main = columnSide ? el("div", "resume-col resume-col--main") : body;
+    const side = columnSide ? el("div", "resume-col resume-col--side") : body;
+    if (columnSide) body.append(main, side);
     orderBlocks(resume, theme).forEach(({ key, section }, index) => {
+      const column = columnSide && columnSide.has(key) ? side : main;
       if (!section) {
         const summary = renderSection(labels.summary, "section-summary", "section--summary");
         summary.append(rich(el("p", "summary"), resume.summary));
-        body.append(summary);
+        column.append(summary);
         return;
       }
       const isSkills = section.type === "skills";
@@ -862,7 +894,7 @@
       node.dataset.section = key;
       if (isSkills) node.append(renderSkills(section, settings, labels));
       else section.items.forEach((item) => node.append(renderItem(item, settings, key)));
-      body.append(node);
+      column.append(node);
     });
     article.append(body);
     return article;
@@ -1039,10 +1071,26 @@
      scripts/build-font-metrics.cjs), the way Chrome on Linux sets them, including its font size in
      whole 1/64 px. Each letter becomes an inline box of its exact width, so Chrome on any computer
      only draws it. The letters, spaces included, stay real text in reading order: the PDF text and
-     its words read as before. A block with a character the metrics lack keeps Chrome's layout. */
+     its words read as before. A block with a character the metrics lack keeps Chrome's layout.
+     A PDF draws each box with its own command, which made these PDFs over 95 KB; so neighbouring
+     letters whose own positions on this computer stay within EXACT_PIECE_TOLERANCE of the exact ones
+     share one box (a piece). On Linux, where Chrome's positions are the exact ones, a piece is a whole
+     run of text. 0.15px (0.11pt): a letter prints within about 0.2pt of its exact place (Chrome
+     paints a piece's letters a little apart from where it measures them); Template 16 still matches
+     Enhancv's PDF letter for letter within 0.5pt; Template 17's résumé is 87 KB (2026-12-01). */
+  const EXACT_PIECE_TOLERANCE = 0.15;
   const loadedMetrics = new Set();
   const exactOriginals = new WeakMap();
   let exactTemplate = false;
+  // The contact fields in the template's own order (js/templates.js contactOrder), else the default.
+  let contactOrder = null;
+  // Breaks after a hyphen inside a word too, as Chrome makes them (template hyphenBreaks: Template 16,
+  // as Enhancv: "cross-" / "functional"). Other templates keep hyphenated words whole for ATS.
+  let exactHyphenBreaks = false;
+  // QTS px per design px of the copied original (template exactUnit, pt per px; 1 = CSS px).
+  let exactDesignPx = 1;
+  // The section keys of a two-column template's right column (template columns.side), else null.
+  let columnSide = null;
 
   function loadExactMetrics(name) {
     if (loadedMetrics.has(name)) return Promise.resolve();
@@ -1094,7 +1142,8 @@
       const { text, style, path } = runs[index];
       const face = exactFace(style);
       if (!face) return null;
-      const sizePx = Math.floor(parseFloat(style.fontSize) * 64) / 64;
+      // (+0.01: 8.24601pt / 0.634308 is 12.99999px, i.e. 13px, not 831.9994/64)
+      const sizePx = Math.floor((parseFloat(style.fontSize) / exactDesignPx) * 64 + 0.01) / 64 * exactDesignPx;
       const scale = sizePx / face.upm;
       const spacing = style.letterSpacing === "normal" ? 0 : parseFloat(style.letterSpacing) || 0;
       const transform = style.textTransform;
@@ -1129,6 +1178,7 @@
       const kern = a.face.kern[a.ch + b.ch];
       if (kern) a.width += kern * a.scale;
     }
+    letters.runs = runs;
     return letters;
   }
 
@@ -1156,7 +1206,12 @@
       }
       let end = i;
       let word = 0;
-      while (end < letters.length && !letters[end].br && letters[end].ch !== " ") word += letters[end++].width;
+      while (end < letters.length && !letters[end].br && letters[end].ch !== " ") {
+        word += letters[end++].width;
+        // "cross-functional": a break may follow the hyphen between two letters.
+        if (exactHyphenBreaks && letters[end - 1].ch === "-" && end - 1 > i && /\p{L}/u.test(letters[end - 2].ch)
+          && end < letters.length && /\p{L}/u.test(letters[end].ch || "")) break;
+      }
       if (line.some((item) => item.ch !== " ") && used + spaces + word > width + 1 / 128) {
         while (line.length && line.at(-1).ch === " ") line.pop();
         lines.push(letters.slice(i, end));
@@ -1179,28 +1234,88 @@
     const open = [];
     let x = 0;
     for (const letter of letters) {
+      letter.x = x;
       const start = Math.round(x * 64);
       x += letter.width;
       letter.box = (Math.round(x * 64) - start) / 64;
     }
+    // Pieces: neighbours from the same text whose own positions (letter.nat, exactNatural) stay within
+    // EXACT_PIECE_TOLERANCE of their exact ones share one box, which starts at the first one's exact place.
+    const pieces = [];
     for (const letter of letters) {
+      const piece = pieces.at(-1);
+      if (piece && piece.run === letter.run && letter.nat !== undefined && piece.nat !== undefined
+        && Math.abs(letter.nat - piece.nat - (letter.x - piece.x)) <= EXACT_PIECE_TOLERANCE) {
+        piece.text += letter.ch;
+        piece.box += letter.box;
+      } else {
+        pieces.push({ run: letter.run, path: letter.path, nat: letter.nat, x: letter.x, text: letter.ch, box: letter.box });
+      }
+    }
+    for (const piece of pieces) {
       let depth = 0;
-      while (depth < open.length && depth < letter.path.length && open[depth].source === letter.path[depth]) depth += 1;
+      while (depth < open.length && depth < piece.path.length && open[depth].source === piece.path[depth]) depth += 1;
       open.length = depth;
-      for (let level = depth; level < letter.path.length; level += 1) {
-        const copy = letter.path[level].cloneNode(false);
+      for (let level = depth; level < piece.path.length; level += 1) {
+        const copy = piece.path[level].cloneNode(false);
         (open.at(-1)?.copy || fragment).append(copy);
-        open.push({ source: letter.path[level], copy });
+        open.push({ source: piece.path[level], copy });
       }
       const box = document.createElement("span");
       box.className = "xg";
-      // Read as one text per line (exactLine) instead of one tagged item per letter in the PDF.
+      // Read as one text per line (exactLine) instead of one tagged item per piece in the PDF.
       box.setAttribute("aria-hidden", "true");
-      box.style.width = `${letter.box}px`;
-      box.textContent = letter.ch;
+      box.style.width = `${piece.box}px`;
+      box.textContent = piece.text;
       (open.at(-1)?.copy || fragment).append(box);
     }
     return fragment;
+  }
+
+  // Each letter's own offset from the start of its text (letter.nat): where Chrome on this computer puts
+  // it with the same font, read from a hidden copy of the block's texts. On Windows Chrome's letters are
+  // whole pixels wide, so its positions drift from the exact ones; on Linux they are the exact ones.
+  function exactNatural(letters) {
+    const runs = new Map();
+    letters.forEach((letter) => {
+      if (letter.br) return;
+      if (!runs.has(letter.run)) runs.set(letter.run, []);
+      runs.get(letter.run).push(letter);
+    });
+    const probe = document.createElement("div");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;white-space:pre;";
+    const texts = [];
+    for (const [index, list] of runs) {
+      const style = letters.runs[index].style;
+      const span = document.createElement("span");
+      for (const name of ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-kerning", "font-variant-ligatures", "font-variant-numeric", "font-variant-caps", "font-feature-settings", "font-variation-settings"]) {
+        span.style.setProperty(name, style.getPropertyValue(name));
+      }
+      span.style.setProperty("letter-spacing", "0");
+      span.style.setProperty("word-spacing", "0");
+      const node = document.createTextNode(list.map((letter) => letter.ch).join(""));
+      span.append(node);
+      probe.append(span, document.createElement("br"));
+      texts.push([node, list]);
+    }
+    (directRenderMode ? mount : document.body).append(probe);
+    const range = document.createRange();
+    for (const [node, list] of texts) {
+      let offset = 0;
+      let origin = null;
+      for (const letter of list) {
+        range.setStart(node, offset);
+        range.setEnd(node, offset + letter.ch.length);
+        const rect = range.getClientRects()[0];
+        if (rect) {
+          if (origin === null) origin = rect.left;
+          letter.nat = rect.left - origin;
+        }
+        offset += letter.ch.length;
+      }
+    }
+    probe.remove();
   }
 
   // One line of letters, named by its text for screen readers and the PDF's tags: Chrome tags every
@@ -1239,10 +1354,12 @@
     for (const block of blocks) {
       const letters = exactLetters(block);
       if (!letters || !letters.length) continue;
+      exactNatural(letters);
       const style = getComputedStyle(block);
       const parentDisplay = block.parentElement ? getComputedStyle(block.parentElement).display : "";
       // A flex item or a no-wrap block stays one line, as its width follows its text.
-      const oneLine = /nowrap|pre/.test(style.whiteSpace) && style.whiteSpace !== "pre-line" || /flex|grid/.test(parentDisplay);
+      const oneLine = /nowrap|pre/.test(style.whiteSpace) && style.whiteSpace !== "pre-line"
+        || (/flex|grid/.test(parentDisplay) && !(parseFloat(style.flexGrow) > 0));
       exactOriginals.set(block, [...block.childNodes]);
       block.dataset.exact = "";
       if (oneLine) {
@@ -1429,6 +1546,65 @@
     }
   }
 
+  // A section that goes on over a page break shows its title again above its first entry on the new
+  // page (template repeatTitles: Templates 16 and 17, as Enhancv prints them). Real text, like the
+  // original's. One title at a time, measured again after each, since a title can move the entries
+  // after it. In two columns (Template 17) each column's sections, and a skills section by its groups.
+  function repeatSectionTitles(article) {
+    article.querySelectorAll(".section-title--repeat").forEach((node) => node.remove());
+    const parts = columnSide ? ":scope > .item, :scope > .skills > .skill-group" : ":scope > .item";
+    for (let pass = 0; pass < 8; pass += 1) {
+      const added = inPageFlow(article, () => {
+        const layout = pageLayout(article);
+        for (const section of article.querySelectorAll(".resume-body > .section, .resume-body > .resume-col > .section")) {
+          const title = section.querySelector(":scope > .section-title");
+          if (!title || !title.getClientRects().length) continue;
+          let page = layout.columnOf(title.getClientRects()[0]);
+          for (const item of section.querySelectorAll(parts)) {
+            const rects = item.getClientRects();
+            if (!rects.length) continue;
+            const first = layout.columnOf(rects[0]);
+            if (first > page && !item.previousElementSibling?.classList.contains("section-title")) {
+              const copy = title.cloneNode(true);
+              copy.removeAttribute("id");
+              copy.classList.add("section-title--repeat");
+              item.before(copy);
+              return true;
+            }
+            page = layout.columnOf(rects[rects.length - 1]);
+          }
+        }
+        return false;
+      });
+      if (!added) break;
+    }
+  }
+
+  // An entry or skill group that starts a page has nothing above it there, so it drops the divider and
+  // the space it draws between two of them (template pageTopDividers: false, Template 17: class
+  // at-page-top, base.css 10f). Measured again until nothing changes: a page whose top moved up can take
+  // more, which can change what starts the next page.
+  function clearPageTopDividers(article) {
+    article.querySelectorAll(".at-page-top").forEach((node) => node.classList.remove("at-page-top"));
+    for (let pass = 0; pass < 8; pass += 1) {
+      const changed = inPageFlow(article, () => {
+        const layout = pageLayout(article);
+        let found = false;
+        for (const node of article.querySelectorAll(".item + .item, .skill-group + .skill-group")) {
+          const rect = node.getClientRects()[0];
+          if (!rect || node.classList.contains("at-page-top")) continue;
+          const page = layout.columnOf(rect);
+          if (page > 0 && rect.top - layout.columns[page].top < 1) {
+            node.classList.add("at-page-top");
+            found = true;
+          }
+        }
+        return found;
+      });
+      if (!changed) break;
+    }
+  }
+
   function fillPages(article) {
     inPageFlow(article, () => {
       let layout = pageLayout(article);
@@ -1534,13 +1710,18 @@
     applyDocumentSettings(theme, labels, template);
     setMetadata(data.candidate, data.resume);
     exactTemplate = false;
-    await Promise.all([loadTemplate(template.id), template.exactText ? loadExactMetrics(template.exactText) : null]);
+    const exactFiles = template.exactText ? [].concat(template.exactText) : [];
+    exactDesignPx = template.exactUnit ? template.exactUnit / 0.75 : 1;
+    contactOrder = Array.isArray(template.contactOrder) ? template.contactOrder : null;
+    exactHyphenBreaks = template.hyphenBreaks === true;
+    columnSide = Array.isArray(template.columns?.side) ? new Set(template.columns.side) : null;
+    await Promise.all([loadTemplate(template.id), ...exactFiles.map(loadExactMetrics)]);
     if (run !== renderCount) return null;
 
     let article =
       DOCUMENT === "resume" ? renderResumeDocument(data, settings, labels) : renderLetterDocument(data, settings, labels);
     article.dataset.template = template.id;
-    if (template.exactText && loadedMetrics.has(template.exactText)) article.dataset.exactText = "";
+    if (exactFiles.length && exactFiles.every((name) => loadedMetrics.has(name))) article.dataset.exactText = "";
     if (theme.contentConsistency === "uniform") article.classList.add("doc--uniform-content");
     if (directRenderMode) {
       const currentArticle = mount.querySelector(".doc");
@@ -1570,6 +1751,8 @@
     fitHeadline(article);
     fitContactLine(article, warnings);
     const pages = fitToPages(article, settings.density, warnings);
+    if (!directRenderMode && template.repeatTitles === true) repeatSectionTitles(article);
+    if (!directRenderMode && template.pageTopDividers === false) clearPageTopDividers(article);
     if (!directRenderMode && template.fill !== false) fillPages(article);
     root.dataset.document = DOCUMENT;
     root.dataset.template = template.id;

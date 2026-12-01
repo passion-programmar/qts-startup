@@ -13,6 +13,8 @@ const output = path.join(root, 'public', 'resume-templates', 'metrics');
 const families = [
   { name: 'QTS Alegreya', fontPackage: 'alegreya', file: 'alegreya' },
   { name: 'QTS Crimson', fontPackage: 'crimson-text', file: 'crimson-text' },
+  { name: 'QTS Georgia', fontPackage: 'gelasio', file: 'gelasio' },
+  { name: 'QTS PT Sans', fontPackage: 'pt-sans', file: 'pt-sans' },
 ];
 const faces = [['400', 'normal'], ['700', 'normal'], ['400', 'italic'], ['700', 'italic']];
 // Chrome's defaults for Latin text with font-variant-ligatures: none (as the templates set it).
@@ -63,7 +65,12 @@ for (const family of families) {
     const kern = {};
     for (const a of latinChars) {
       for (const b of latinChars) {
-        const run = latin.layout(a + b, FEATURES);
+        let run;
+        try {
+          run = latin.layout(a + b, FEATURES);
+        } catch {
+          continue; // a combining mark without anchor data (fontkit cannot place it): no kerning
+        }
         if (run.glyphs.length !== 2) continue;
         const delta = run.positions[0].xAdvance - adv[a];
         if (delta) kern[a + b] = delta;

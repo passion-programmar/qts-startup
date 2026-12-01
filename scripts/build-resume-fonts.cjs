@@ -27,8 +27,15 @@ const families = [
   // QTS Template 14 (elegant): the open Alegreya itself, not a stand-in.
   { name: 'QTS Alegreya', fontPackage: 'alegreya' },
   // QTS Template 15 (modern-serif): the open Crimson Text itself.
-  { name: 'QTS Crimson', fontPackage: 'crimson-text' },
+  { name: 'QTS Crimson', fontPackage: 'crimson-text', woff: true },
+  // QTS Templates 16 and 17 (professional, slate): PT Sans as Enhancv uses it (its titles are Gelasio,
+  // QTS Georgia).
+  { name: 'QTS PT Sans', fontPackage: 'pt-sans', woff: true },
 ];
+// woff: the package's WOFF files instead of its WOFF2 ones. The WOFF2 files of these two fonts carry
+// TrueType hinting (fpgm, prep, cvt, hdmx), which Chrome embeds in every PDF it prints (about 22 KB a
+// face for PT Sans) though a PDF never uses it; the WOFF files are the same fonts (every glyph's
+// outline and width equal, checked 2026-12-01) without it. Keeps Templates 15-17 PDFs under 95 KB.
 const styleFiles = ['400.css', '400-italic.css', '700.css', '700-italic.css'];
 
 for (const fontPackage of new Set(families.map(({ fontPackage }) => fontPackage))) {
@@ -37,14 +44,15 @@ for (const fontPackage of new Set(families.map(({ fontPackage }) => fontPackage)
 fs.mkdirSync(fontOutput, { recursive: true });
 const rules = [];
 const copied = new Set();
-for (const { name, fontPackage, anyWeight } of families) {
+for (const { name, fontPackage, anyWeight, woff } of families) {
   const packageRoot = path.join(root, 'node_modules', '@fontsource', fontPackage);
   for (const styleFile of styleFiles) {
     const stylePath = path.join(packageRoot, styleFile);
     if (!fs.existsSync(stylePath)) continue;
     const css = fs.readFileSync(stylePath, 'utf8');
     for (const [, block] of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
-      const file = /url\(\.\/files\/([a-z0-9-]+\.woff2)\)/.exec(block)?.[1];
+      const woff2 = /url\(\.\/files\/([a-z0-9-]+\.woff2)\)/.exec(block)?.[1];
+      const file = woff && woff2 ? woff2.replace(/\.woff2$/, '.woff') : woff2;
       const style = /font-style:\s*(\w+)/.exec(block)?.[1];
       const weight = /font-weight:\s*(\d+)/.exec(block)?.[1];
       const range = /unicode-range:\s*([^;]+);/.exec(block)?.[1];
@@ -62,7 +70,7 @@ for (const { name, fontPackage, anyWeight } of families) {
         // A single-weight display face serves every requested weight instead of being faux-bolded.
         `  font-weight: ${anyWeight ? '100 900' : weight};`,
         '  font-display: block;',
-        `  src: url(/resume-templates/fonts/${fontPackage}/${file}) format("woff2");`,
+        `  src: url(/resume-templates/fonts/${fontPackage}/${file}) format("${woff ? 'woff' : 'woff2'}");`,
         range ? `  unicode-range: ${range.trim()};` : null,
         '}',
       ].filter(Boolean).join('\n'));

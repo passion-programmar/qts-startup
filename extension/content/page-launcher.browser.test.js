@@ -116,7 +116,7 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     // The result shows on the tab, which closes 10 seconds later (even with auto-close off).
     // The success alert says what this check did; the candidate just saved is never "already" having it.
     const done=await result(background.id);
-    assert.equal(done.message,'Successfully saved this job for 1');
+    assert.match(done.message,/^Saved for .+\.$/);
     assert.equal(done.summaryText,done.message);assert.equal(done.toastMessage,done.message);
     assert.doesNotMatch(JSON.stringify([done.message,done.summaryText,done.toastMessage]),/already/i);
     await until('countdown shown',async()=>Number((await result(background.id))?.closesAt)>Date.now());

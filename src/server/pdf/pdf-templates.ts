@@ -1,9 +1,9 @@
-// The 15 designs in use. A saved document whose template was removed (11 archived designs, 2026-11-06)
+// The 17 designs in use. A saved document whose template was removed (11 archived designs, 2026-11-06)
 // prints with qts-standard (generation-documents.ts).
 export const pdfTemplateSupportedValues = [
   "startup", "centered", "corporate", "ledger", "executive", "graphite",
   "minimal", "nordic", "academic", "classic", "qts-standard", "creative", "banded",
-  "elegant", "modern-serif",
+  "elegant", "modern-serif", "professional", "slate",
 ] as const;
 export type PdfTemplate = (typeof pdfTemplateSupportedValues)[number];
 
@@ -11,7 +11,7 @@ export type PdfTemplate = (typeof pdfTemplateSupportedValues)[number];
 export const pdfTemplateValues = [
   "startup", "minimal", "classic", "centered", "corporate", "creative",
   "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard", "elegant",
-  "modern-serif",
+  "modern-serif", "professional", "slate",
 ] as const satisfies readonly PdfTemplate[];
 
 export type LegacyPdfTemplate =
@@ -39,6 +39,8 @@ export const pdfTemplateLabels: Record<PdfTemplate, string> = {
   banded: "QTS Template 9",
   elegant: "QTS Template 14",
   "modern-serif": "QTS Template 15",
+  professional: "QTS Template 16",
+  slate: "QTS Template 17",
 };
 
 export type PdfTemplateDesign = {
@@ -75,6 +77,10 @@ export const pdfTemplateDesigns: Record<PdfTemplate | LegacyPdfTemplate, PdfTemp
   elegant: design([0, 0, 0], "serif", "center", "plain", "rule", "grouped-inline", 51),
   // Template 15's built-in fallback: centred serif header, ruled titles, "Category: items" rows.
   "modern-serif": design([0, 0, 0], "serif", "center", "plain", "rule", "grouped-inline", 28),
+  // Template 16's built-in fallback: centred header, ruled titles, grouped skills.
+  professional: design([0, 0, 0], "sans", "center", "plain", "rule", "grouped-inline", 31),
+  // Template 17's built-in fallback: left header, ruled titles, grouped skills.
+  slate: design([0, 0, 0], "sans", "left", "plain", "rule", "grouped-stacked", 31),
   heritage: design([0.15, 0.17, 0.2], "serif", "center", "double-rule", "double-rule", "grouped-stacked", 52),
   laurel: design([0.25, 0.31, 0.27], "serif", "center", "rule", "left-full-rule", "grouped-inline", 54),
   vellum: design([0.12, 0.13, 0.15], "sans", "center", "double-rule", "centered-rules", "grouped-stacked", 54),
