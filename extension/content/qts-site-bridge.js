@@ -49,6 +49,13 @@
           .catch(() => reply({ ok: false, error: 'The extension could not be reached. Reload this page.' }));
         return;
       }
+      // The Bids page's full paths: QTS_Resume's full path on this PC (2026-11-30).
+      if (data.type === 'resume-root') {
+        chrome.runtime.sendMessage({ type: 'QTS_RESUME_ROOT' })
+          .then((result) => reply(result || { ok: false }))
+          .catch(() => reply({ ok: false }));
+        return;
+      }
       // The Bids page's 👁: the résumé PDF opened in a new Chrome tab (2026-11-30).
       if (data.type === 'open-resume-pdf') {
         chrome.runtime.sendMessage({ type: 'QTS_OPEN_RESUME_PDF', folder: String(data.folder || '') })

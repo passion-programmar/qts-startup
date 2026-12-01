@@ -64,7 +64,7 @@
     String.raw`postuler( maintenant| en ligne| ici| directement| manuellement| (à|a) (cette |l['’] ?)offre| (à|a) ce poste)?|postulez( maintenant| ici| en ligne)?`,
     String.raw`je (postule|candidate)( maintenant)?|candidater( maintenant| en ligne| manuellement)?|(d(é|e)poser|envoyer) (ma|une|votre) candidature`,
     String.raw`aplica( ahora| ya)?|aplicar( ahora| ya| manualmente| a (esta|la) (oferta|vacante|posici(ó|o)n))?|quiero (postularme|aplicar)`,
-    String.raw`post(u|ú)la(r|rme|rse|te)( ahora| ya| manualmente| a (esta|la) (oferta|vacante))?|inscr(i|í)birme( (a|en) (esta|la) oferta)?|inscr(i|í)b(irse|ete) (a|en) (esta|la) oferta`,
+    String.raw`post(u|ú)la(r|rme|rse|te)( ahora| ya| manualmente| a (esta|la) (oferta|vacante))?|inscr(i|í)birme( (a|en) (esta|la) oferta)?|inscr(i|í)b(irse|ete) (a|en) (esta|la) oferta|inscr(i|í)b(ete|irse|irme)( ahora| ya| aqu(i|í))?`,
     String.raw`solicitar( empleo| (el|este) (puesto|empleo|trabajo))?|enviar (mi )?candidatura`,
     String.raw`candidat(e-se|ar-me|ar-se)( agora| j(á|a)| manualmente| (à|a) vaga)?|candidatar (à|a) vaga|quero (me )?candidatar(-me)?|aplicar (agora|para (a|esta) vaga)`,
     String.raw`candidati( subito| adesso| ora| online| manualmente)?|invia (la tua |la )?candidatura|rispondi all['’] ?annuncio`,
@@ -3098,6 +3098,20 @@
     return places.some((place) => deepQuery(place, '*').some((node) => node.children.length === 0 && isShown(node) && NOTHING_FOUND.test(cleanText(node.textContent || ''))))
       || deepQuery(document, '[aria-live]').some((node) => /^0 (results|matches)|no (results|matches)/i.test(cleanText(node.textContent || '')));
   }
+  /**
+   * Whether this box's list still says it is loading its matches ("Loading", "Searching…"): Enter then
+   * empties some boxes (Lever's location, 2026-12-01), so it waits until the matches show.
+   */
+  const LIST_LOADING = /^(loading|searching|please wait)(\.{0,3}|…)$/i;
+  function listLoading(id) {
+    const element = findField(id);
+    if (!element) return false;
+    const listId = element.getAttribute('aria-controls') || element.getAttribute('aria-owns');
+    const own = listId ? element.getRootNode().getElementById?.(listId) : null;
+    const box = ownBox(element) || element.parentElement;
+    const places = [own, box, box?.parentElement].filter(Boolean);
+    return places.some((place) => deepQuery(place, '*').some((node) => node.children.length === 0 && isShown(node) && LIST_LOADING.test(cleanText(node.textContent || ''))));
+  }
 
   /** The visible widget a site draws over a hidden select (jQuery nice-select), or null. */
   function selectWidget(select) {
@@ -3601,7 +3615,20 @@
       || choices.find((element) => closeChoice(itemText(element), value))
       // "Warsaw" (the part typed) in Lever's "Warsaw, Warszawa, Mazowieckie, POL".
       || choices.find((element) => closeChoice(itemText(element), String(value).split(',')[0]))
+      || levelChoice(choices, value)
       || null;
+  }
+  /**
+   * A language level in the list's own grouping (2026-12-01, Workable: "C1(Fluent)" against "C2 / C1",
+   * "B2", "B1"): the one option naming the same CEFR level. Only for a short answer that names one level.
+   */
+  function levelChoice(choices, value) {
+    const text = String(value ?? '');
+    const levels = text.length <= 40 ? [...new Set((text.match(/\b[abc][12]\b/gi) || []).map((level) => level.toUpperCase()))] : [];
+    if (levels.length !== 1) return null;
+    const names = (element) => new RegExp(`(^|[^A-Za-z0-9])${levels[0]}([^0-9+]|$)`, 'i').test(itemText(element));
+    const matching = choices.filter(names);
+    return matching.length === 1 ? matching[0] : null;
   }
   function choiceBox(value, id, exact = false) {
     const choice = choiceElement(value, id, exact);
@@ -4416,7 +4443,10 @@
   // error, a hint or a live message. Read as the value, "Select an option" held "No" and "This field is
   // required" was an answer.
   const NOT_VALUE = '[class*="placeholder" i], [class*="sr-only" i], [class*="visually-hidden" i], [class*="visuallyhidden" i], [class*="screen-reader" i], '
-    + '[role="alert"], [role="status"], [role="log"], [aria-live], [class*="error" i], [class*="invalid-feedback" i], [class*="hint" i], [class*="helper" i], [data-automation-id*="error" i]';
+    + '[role="alert"], [role="status"], [role="log"], [aria-live], [class*="error" i], [class*="invalid-feedback" i], [class*="hint" i], [class*="helper" i], [data-automation-id*="error" i], '
+    // (An icon's own words, 2026-12-01: Workable's error icon holds "SVGs not supported by this browser." in
+    // its <desc>, read as Currency's value.)
+    + 'svg';
   // A list box's own toggle or clear button's words: arrows, "Toggle menu", "Clear all", "Open".
   const TOGGLE_WORDS = /^[\s▾▼⌄⌵↓×✕✖]*((open|close|toggle|show|hide|clear)( (the )?(menu|list|options|suggestions|all|selection|dropdown))?)?[\s▾▼⌄⌵↓×✕✖]*$/i;
 
@@ -4613,7 +4643,9 @@
     const text = cleanText(document.body?.innerText || '');
     // (Also a job the site took down, 2026-11-30: Workday's "The page you are looking for doesn't exist.",
     // "Job not found", "We couldn't find this job".)
-    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|not accepting applications|the page you('re|’re| are) looking for (doesn't|doesn’t|does not|no longer) exists?|(job|position|posting|vacancy) (was )?not found|(this|the) (job|position|posting) (no longer exists|could not be found|was removed|has been removed)|we (couldn't|couldn’t|could not) find (this|that|the) (job|position|posting)/i)?.[0] || '';
+    // (Never a bare "not accepting applications", 2026-12-01: a description's "we are not accepting
+    // applications from agencies" ended open jobs as closed. Only the job or posting itself saying so.)
+    return text.match(/this (job|position|vacancy|role) (has )?(expired|closed|been filled)|(job|position|vacancy|posting|role) (is )?no longer (available|open|active|accepting applications)|no longer (available for application|accepting applications)|(applications|vacancy) (are |is )?(now )?closed|(job|position|vacancy|posting|role) is (currently |now )?not accepting applications|not accepting (any )?(new )?applications (at this time|anymore|any more)|the page you('re|’re| are) looking for (doesn't|doesn’t|does not|no longer) exists?|(job|position|posting|vacancy) (was )?not found|(this|the) (job|position|posting) (no longer exists|could not be found|was removed|has been removed)|we (couldn't|couldn’t|could not) find (this|that|the) (job|position|posting)/i)?.[0] || '';
   }
 
   /** Closes a cookie banner the way a person would, declining what is optional; true when clicked. */
@@ -5277,7 +5309,9 @@
         return { ok: true, action: 'application', text: startText(button), href: direct.href, navigate: true };
       }
       button.scrollIntoView({ block: 'center' });
-      button.click();
+      // (As a real click, 2026-12-01: Recruitee's "Apply" is a Radix tab that opens the form on mouse-down;
+      // a bare click() left the form hidden.)
+      press(button);
       // (Only the clicked control's own address, 2026-11-29: another start's was another job's.)
       const href = [button, button.closest('a[href]')].find(away)?.href || null;
       return { ok: true, action: 'application', text: startText(button), ...(href ? { href } : {}) };
@@ -5803,9 +5837,13 @@
    */
   // values: false (Auto Apply, 2026-11-17): typed and chosen values stay; only another person's
   // uploaded files go (never the candidate's own), so the right résumé can be attached.
-  async function emptyOldAnswers({ known = [], seedOnly = false, keepValues = [], uploads = false, keepFiles = [], values = true } = {}) {
+  async function emptyOldAnswers({ known = [], seedOnly = false, keepValues = [], uploads = false, keepFiles = [], values = true, stepKey = null } = {}) {
     const seen = new Set(known);
-    const page = `${location.origin}${location.pathname}${location.hash}`;
+    // A box's key holds the step too (2026-12-01): on a site whose steps keep one address (Workday's
+    // "Apply Manually"), a later step's question worded like an earlier step's was taken as already met
+    // and never filled. The site's own step name goes with it when it shows one.
+    const stepPart = stepKey == null ? '' : `|step ${stepKey}${stepNameNow() ? `:${stepNameNow()}` : ''}`;
+    const page = `${location.origin}${location.pathname}${location.hash}${stepPart}`;
     const count = new Map();
     const boxes = scanForAssist().filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account).map((field) => {
       const name = `${field.kind}|${cleanText(field.label).toLowerCase()}`;
@@ -6825,6 +6863,7 @@
     listOpen,
     boxValue,
     listSaysNothing,
+    listLoading,
     findFieldChecked,
     suggestionChoiceBox,
     markShownChoices,
@@ -7256,6 +7295,14 @@
     if (!passwords.length && !applicationShown && asked.length < 2
       && (/(create account|sign ?in|log ?in)/i.test(stepNameNow()) || actions.some((action) => EMAIL_SIGN_IN.test(action.text)))) {
       return { type: 'authentication_required', reason: 'The page asks to sign in (its email way first).' };
+    }
+    // A sign-in page named by its heading or its address's query (ADP, 2026-12-01: "Sign In" over one "Email or
+    // Mobile Number" box, "?selectedMenuKey=SignIn"): never a one-question application form.
+    const mainHeading = cleanText(deepQuery(document, 'h1, [role="heading"][aria-level="1"]').find(isShown)?.textContent || '');
+    const signInQuery = /[?&][^=&]*=(sign-?in|log-?in|login)(&|$)/i.test(location.search);
+    if (!passwords.length && shown.length <= 1 && (/^(sign ?in|log ?in|login)\b/i.test(mainHeading) || signInQuery)
+      && shown.every((field) => isEmail(field) || /\b(mobile|phone|user ?name|login)\b/i.test(String(field.label || '')))) {
+      return { type: 'authentication_required', reason: 'The page asks to sign in.' };
     }
     // A sign-in address alone ("/careers/Register?jobId=1") decides only on a page with little else on it.
     const signInPath = /\/(auth\/)?(sign-?in|log-?in|register|sign-?up|create-account)(\/|$)/i.test(location.pathname);

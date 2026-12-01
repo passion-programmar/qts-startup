@@ -19,9 +19,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (text.length > 200_000) return reply(400, "The job description is too long.");
   let body: Record<string, unknown>;
   try { body = JSON.parse(text || "{}"); } catch { return reply(400, "Invalid request."); }
+  // The pinned Easy Apply panel names its candidate: their custom and djinni jobs (2026-12-01).
+  const forCandidate = isUuid(body.candidateId) ? body.candidateId : null;
   try {
     if (body.action === "list") {
-      return NextResponse.json({ success: true, jobs: await listCustomJobs(manager.id, browser.id) }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ success: true, jobs: await listCustomJobs(manager.id, browser.id, forCandidate) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (body.action === "create") {
       const input = readCustomJob(body.job);
@@ -34,7 +36,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (!isUuid(body.jobId)) return reply(400, "A valid job is required.");
       const done = body.action === "submitted" ? await submitCustomJob(manager.id, body.jobId) : await removeCustomJob(manager.id, body.jobId);
       if (!done.ok) return reply(409, done.reason);
-      return NextResponse.json({ success: true, ...("resumeFiles" in done ? { resumeFiles: done.resumeFiles } : {}), jobs: await listCustomJobs(manager.id, browser.id) });
+      return NextResponse.json({ success: true, ...("resumeFiles" in done ? { resumeFiles: done.resumeFiles } : {}), jobs: await listCustomJobs(manager.id, browser.id, forCandidate) });
     }
     return reply(400, "Unknown Custom action.");
   } catch (error) {

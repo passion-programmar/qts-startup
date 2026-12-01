@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { bids, extensionBrowsers, jobs, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -7,6 +7,7 @@ import { resumeFolderOf, workTypeOf } from "@/server/apply/apply-values";
 import { generationHeldSql } from "@/server/generation/generation-hold";
 import { insertGetJdJob } from "@/server/jobs/get-jd-jobs";
 import { localResumeFiles } from "@/server/jobs/delete-jobs";
+import { jobHasBid } from "@/server/jobs/job-bids";
 import { templateLabel } from "@/server/apply/apply-attempts";
 
 // Custom (the extension launcher's Custom): a job the Manager pastes, with no job page to read it
@@ -84,7 +85,18 @@ const makingIn = alias(extensionBrowsers, "custom_making_in");
  * on one PC, so the PDFs are in the same QTS_Resume): this Chrome's first, then the newest. Each says
  * where it was pasted ("made in") and, while its résumé is written, which Chrome is writing it.
  */
-export async function listCustomJobs(managerId: string, browserId: string) {
+// djinni.co jobs (saved by Get JD) are applied by hand like Easy Apply (2026-12-01, the Manager): the pinned
+// Easy Apply panel lists the chosen candidate's ones not applied yet, and its Submitted / Give back work on them.
+const DJINNI_JOB_URL = "^https?://([a-z0-9-]+\\.)*djinni\\.co(/|$)";
+const handApplied = () => or(isNotNull(jobs.customKind), sql`coalesce(${jobs.jobUrl}, '') ~* ${DJINNI_JOB_URL}`);
+
+export async function listCustomJobs(managerId: string, browserId: string, candidateId: string | null = null) {
+  // With a candidate (the pinned panel): their custom jobs and their djinni jobs with no bid yet. Without:
+  // every custom job, as before.
+  const which = candidateId
+    ? and(eq(jobs.candidateId, candidateId), or(isNotNull(jobs.customKind),
+      and(sql`coalesce(${jobs.jobUrl}, '') ~* ${DJINNI_JOB_URL}`, sql`${jobs.status} <> 'applied'`, sql`not ${jobHasBid()}`)))
+    : isNotNull(jobs.customKind);
   const rows = await db.select({
     id: jobs.id, kind: jobs.customKind, note: jobs.customNote, url: jobs.jobUrl, title: jobs.jobTitle, company: jobs.company,
     candidateId: jobs.candidateId, firstName: profiles.firstName, lastName: profiles.lastName,
@@ -98,13 +110,14 @@ export async function listCustomJobs(managerId: string, browserId: string) {
     .innerJoin(profiles, eq(profiles.userId, jobs.candidateId))
     .leftJoin(madeIn, eq(madeIn.id, jobs.pinnedBrowserId))
     .leftJoin(makingIn, eq(makingIn.id, jobs.generationBrowserId))
-    .where(and(eq(jobs.managerId, managerId), isNotNull(jobs.customKind)))
+    .where(and(eq(jobs.managerId, managerId), which))
     .orderBy(sql`(${jobs.pinnedBrowserId} = ${browserId}) desc nulls last`, desc(jobs.createdAt))
     .limit(50);
   return rows.map(({ pinnedBrowserId, making, makingInName, madeInName, ...row }) => {
     const here = pinnedBrowserId === browserId;
     return {
       ...row,
+      kind: row.kind || "djinni",
       url: isRecruiterUrl(row.url) ? "" : row.url,
       candidate: [row.firstName, row.lastName].filter(Boolean).join(" ") || "Candidate",
       ready: Boolean(row.resumeLocalPath),
@@ -131,7 +144,7 @@ export async function submitCustomJob(managerId: string, jobId: string) {
     resumeSavedOn: extensionBrowsers.name, customKind: jobs.customKind, customNote: jobs.customNote,
   }).from(jobs)
     .leftJoin(extensionBrowsers, eq(extensionBrowsers.id, jobs.generationBrowserId))
-    .where(and(eq(jobs.id, jobId), eq(jobs.managerId, managerId), isNotNull(jobs.customKind)))
+    .where(and(eq(jobs.id, jobId), eq(jobs.managerId, managerId), handApplied()))
     .limit(1);
   if (!job) return { ok: false as const, reason: "This custom job is gone (it may be saved as a bid already)." };
   if (!job.resumeLocalPath) return { ok: false as const, reason: "The résumé is not ready yet." };
@@ -153,7 +166,7 @@ export async function submitCustomJob(managerId: string, jobId: string) {
 /** Give back: the job removed (never while its résumé is being made); its PDFs for this PC to delete. */
 export async function removeCustomJob(managerId: string, jobId: string) {
   const removed = await db.delete(jobs)
-    .where(and(eq(jobs.id, jobId), eq(jobs.managerId, managerId), isNotNull(jobs.customKind), sql`not ${generationHeldSql()}`))
+    .where(and(eq(jobs.id, jobId), eq(jobs.managerId, managerId), handApplied(), sql`not ${generationHeldSql()}`))
     .returning({ resumeLocalPath: jobs.resumeLocalPath, coverLetterLocalPath: jobs.coverLetterLocalPath });
   if (!removed.length) return { ok: false as const, reason: "This job is gone, or its résumé is being made right now: try again in a moment." };
   return { ok: true as const, resumeFiles: localResumeFiles(removed) };

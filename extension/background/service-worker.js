@@ -6214,12 +6214,76 @@ function fileUrlOf(path) {
   const parts = String(path).replace(/\\/g, '/').split('/');
   return `file:///${parts.map((part, index) => (index === 0 && /^[a-z]:$/i.test(part) ? part : encodeURIComponent(part))).join('/')}`;
 }
+/**
+ * QTS_Resume's full path on this PC (2026-11-30, the Manager: folder and file by their full path): the
+ * typed path of Apply PDFs folder when saved, else where this Chrome's QTS downloads really are, else its
+ * Downloads folder. null when nothing tells it.
+ */
+async function qtsResumeRoot() {
+  const typed = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyFileAccess.SETTING_KEY).catch(() => null);
+  if (typeof typed?.value?.rootPath === 'string' && typed.value.rootPath) return typed.value.rootPath.replace(/\//g, '\\');
+  const items = await chrome.downloads.search({ filenameRegex: '[\\\\/]QTS_Resume[\\\\/]', orderBy: ['-startTime'], limit: 50 }).catch(() => []);
+  for (const item of items) {
+    if (item.exists === false) continue;
+    const match = String(item.filename || '').match(/^(.*?[\\/]QTS_Resume)(?=[\\/])/i);
+    if (match) return match[1].replace(/\//g, '\\');
+  }
+  const [any] = await chrome.downloads.search({ filenameRegex: '[\\\\/]Downloads[\\\\/]', orderBy: ['-startTime'], limit: 1 }).catch(() => []);
+  const downloads = String(any?.filename || '').replace(/\//g, '\\').match(/^(.*?\\Downloads)\\/i);
+  return downloads ? `${downloads[1]}\\QTS_Resume` : null;
+}
+/** A résumé folder ("QTS_Resume/<Manager>/<Candidate>/<run>") as full paths: its folder and its résumé file. */
+function resumeFullPaths(root, folder) {
+  const rest = String(folder || '').replace(/\\/g, '/').replace(/^QTS_Resume\/?/i, '').replace(/\/+$/, '');
+  const full = `${String(root).replace(/[\\/]+$/, '')}\\${rest.replace(/\//g, '\\')}`;
+  const candidate = rest.split('/')[1] || '';
+  return { folder: full, file: candidate ? `${full}\\${candidate}.pdf` : '' };
+}
+const underFolder = (fullFolder, filename) => !fullFolder
+  || String(filename || '').replace(/\//g, '\\').toLowerCase().startsWith(`${fullFolder.toLowerCase()}\\`);
+
+/**
+ * A résumé folder's résumé PDF on this PC, whichever Chrome saved it (2026-11-30): through the chosen
+ * QTS_Resume folder (Apply PDFs folder, step 1), else through the typed QTS_Resume path (file-address
+ * access, step 2), the two ways a Chrome may be set up for work. The typed path cannot list a folder: the
+ * résumé is the file named after the candidate's folder, as Generation names it (generation-artifacts.ts:
+ * QTS_Resume/<Manager>/<Candidate>/<run>/<Candidate>.pdf). { name, bytes } | { missing?, error }.
+ */
+async function readFolderResume(folder) {
+  const store = self.__qtsScannerDocumentStore;
+  const chosen = await store.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY).catch(() => null);
+  const found = chosen?.value ? await self.__qtsApplyLocalPdfs.readFolderPdf(chosen.value, folder).catch(() => null) : null;
+  if (found?.bytes && !isCoverLetterFile(found.name)) return found;
+  const typed = await store.getSetting(self.__qtsApplyFileAccess.SETTING_KEY).catch(() => null);
+  if (typed?.value != null && await self.__qtsApplyFileAccess.permissionGranted().catch(() => false)) {
+    const candidate = folder.split('/')[2] || '';
+    try {
+      const { filename, url } = self.__qtsApplyFileAccess.pdfLocation(typed.value, `${folder}/${candidate}.pdf`);
+      const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
+      const bytes = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+      if (bytes?.length && bytes[0] === 0x25 && bytes[1] === 0x50) return { name: filename, bytes };
+    } catch { /* not there: said below */ }
+    return { missing: true, error: 'This résumé is not on this PC.' };
+  }
+  return found || { error: 'Save the QTS_Resume folder in Apply PDFs folder first (QTS extension settings).' };
+}
+
 async function openResumePdf(folderPath, fromTab) {
   const folder = String(folderPath || '').replace(/\\/g, '/').replace(/\/+$/, '');
   if (!folder) return { ok: false, error: 'No folder was given.' };
   const near = fromTab ? { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id } : {};
-  const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY).catch(() => null);
-  const found = await self.__qtsApplyLocalPdfs.readFolderPdf(saved?.value || null, folder).catch(() => null);
+  // By its full path first (2026-11-30): the file itself opens in Chrome (its address is the full path),
+  // when this Chrome may read file addresses and the file is there.
+  const root = await qtsResumeRoot();
+  const paths = root ? resumeFullPaths(root, folder) : null;
+  if (paths?.file && await chrome.extension.isAllowedFileSchemeAccess().catch(() => false)) {
+    const url = fileUrlOf(paths.file);
+    if (await fetch(url, { cache: 'no-store' }).then((response) => response.ok, () => false)) {
+      await chrome.tabs.create({ url, active: true, ...near });
+      return { ok: true, path: paths.file };
+    }
+  }
+  const found = await readFolderResume(folder);
   if (found?.bytes && !isCoverLetterFile(found.name)) {
     const token = crypto.randomUUID();
     resumePdfViews.set(token, { name: found.name, base64: self.__qtsApplyPdf.toBase64(found.bytes) });
@@ -6253,12 +6317,15 @@ async function openDownloadedFolder(folderPath) {
   // Downloads keep the full Windows path; match the folder with either slash.
   const pattern = folder.split('/').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
   const found = await chrome.downloads.search({ filenameRegex: `${pattern}[\\\\/]`, orderBy: ['-startTime'] }).catch(() => []);
-  const download = found.find((item) => item.exists !== false && item.state === 'complete');
+  // Only a file inside the folder's full path (2026-11-30): never a copy saved somewhere else.
+  const root = await qtsResumeRoot();
+  const fullFolder = root ? resumeFullPaths(root, folder).folder : '';
+  const download = found.find((item) => item.exists !== false && item.state === 'complete' && underFolder(fullFolder, item.filename));
   if (download) {
     chrome.downloads.show(download.id);
-    return { ok: true };
+    return { ok: true, path: fullFolder || undefined };
   }
-  return openFolderFromSharedPdfs(folder);
+  return openFolderFromSharedPdfs(folder, fullFolder);
 }
 
 /**
@@ -6267,9 +6334,9 @@ async function openDownloadedFolder(folderPath) {
  * very same file (identical bytes, "overwrite"), which this Chrome may then show in Explorer. The
  * next click finds it in this Chrome's downloads at once.
  */
-async function openFolderFromSharedPdfs(folder) {
-  const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY).catch(() => null);
-  const found = await self.__qtsApplyLocalPdfs.readFolderPdf(saved?.value || null, folder).catch(() => null);
+async function openFolderFromSharedPdfs(folder, fullFolder = '') {
+  // (The chosen folder, else the typed path, 2026-11-30: a Chrome set up either way opens it.)
+  const found = await readFolderResume(folder);
   if (!found?.bytes) {
     return {
       ok: false,
@@ -6299,8 +6366,16 @@ async function openFolderFromSharedPdfs(folder) {
     }).catch(() => {});
   });
   if (!done) return { ok: false, error: 'Chrome could not open the résumé folder.' };
+  // Saved onto the very same file only when this Chrome downloads into that same QTS_Resume (2026-11-30):
+  // a copy that landed elsewhere (another download location) is taken back, never shown as the folder.
+  const [saved] = await chrome.downloads.search({ id: downloadId }).catch(() => []);
+  if (fullFolder && !underFolder(fullFolder, saved?.filename)) {
+    await chrome.downloads.removeFile(downloadId).catch(() => {});
+    await chrome.downloads.erase({ id: downloadId }).catch(() => {});
+    return { ok: false, error: `This Chrome saves downloads outside ${fullFolder.replace(/\\QTS_Resume\\.*$/i, '')}: set Chrome's download location to that Downloads folder, or open it from the Chrome that made it.` };
+  }
   chrome.downloads.show(downloadId);
-  return { ok: true };
+  return { ok: true, path: fullFolder || undefined };
 }
 
 /**
@@ -6477,9 +6552,11 @@ async function handleCustomJob(msg, sender = null) {
   // cards stay as they are and look again on the next refresh after they are back.
   if (op === 'list' && msg.timed === true && await self.__qtsIdlePacing.isAway()) return { ok: false, skipped: true };
   let result;
-  if (op === 'list') result = await send({ action: 'list' });
+  // (The pinned Easy Apply panel names its candidate: their Easy Apply and djinni jobs, 2026-12-01.)
+  const forCandidate = typeof msg.candidateId === 'string' && msg.candidateId ? { candidateId: msg.candidateId } : {};
+  if (op === 'list') result = await send({ action: 'list', ...forCandidate });
   else if (op === 'create') result = await send({ action: 'create', job: msg.job });
-  else if (op === 'submitted' || op === 'remove') result = await send({ action: op, jobId: msg.jobId });
+  else if (op === 'submitted' || op === 'remove') result = await send({ action: op, jobId: msg.jobId, ...forCandidate });
   else return { ok: false, error: 'Unknown Custom action.' };
   if (!result?.success) return { ok: false, error: result?.message || 'QTS could not reach the server. Try again.' };
   let notice = '';
@@ -6715,6 +6792,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       sendResponse(await openResumePdf(msg.folder, sender.tab || null));
     })().catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'The résumé could not be opened.' }));
+    return true;
+  }
+  // The Bids page's full paths (2026-11-30): QTS_Resume's full path on this PC, for its folders and files.
+  if (msg.type === 'QTS_RESUME_ROOT') {
+    (async () => {
+      if (!(await isQtsSite(sender.url))) {
+        sendResponse({ ok: false, error: 'Only the QTS site can ask.' });
+        return;
+      }
+      const root = await qtsResumeRoot();
+      sendResponse(root ? { ok: true, root } : { ok: false, error: 'QTS_Resume is not known on this PC yet.' });
+    })().catch(() => sendResponse({ ok: false, error: 'QTS_Resume could not be found.' }));
     return true;
   }
   if (msg.type === 'QTS_TAKE_RESUME_PDF') {

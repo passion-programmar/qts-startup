@@ -314,6 +314,24 @@ chrome.tabs.onRemoved.addListener((tabId) => { formEngineDocuments.delete(tabId)
 chrome.webNavigation?.onCommitted?.addListener(({ tabId, frameId }) => { if (frameId === 0) formEngineDocuments.delete(tabId); });
 const DOCUMENT_GONE = /no document|document with id|document .*(not found|no longer)|frame .*(removed|not found)|no frame|invalid document/i;
 
+/**
+ * A page read tried once more, 0.8 s later, when it fails (2026-12-01): a page between two addresses (the
+ * site's own step change, a reload) made such a read throw, and the whole application stopped. Still
+ * failing: the fallback.
+ */
+async function inFormOnceMore(tabId, func, args = [], fallback = null) {
+  try {
+    return await inForm(tabId, func, args);
+  } catch {
+    await sleep(800);
+    try {
+      return await inForm(tabId, func, args);
+    } catch {
+      return fallback;
+    }
+  }
+}
+
 async function inForm(tabId, func, args = []) {
   const known = formEngineDocuments.get(tabId);
   if (known) {
@@ -504,6 +522,9 @@ async function autoAccountSteps(tabId, application) {
       return { manager: verifyMessage(accountSaid(seen, ACCOUNT_VERIFY)) };
     }
     let kind = type === 'registration_required' ? 'create' : ['authentication_required', 'email_first_application'].includes(type) ? 'sign_in' : '';
+    // (Never on a Google, Microsoft, LinkedIn or Okta sign-in, 2026-12-01: nothing typed, the Manager's.)
+    const sso = ssoSignInPage((await getTab(tabId))?.url || '');
+    if (sso) return { manager: `This is a ${sso} sign-in (the company's own login). QTS never signs in there: apply by hand.` };
     if (!kind) {
       // Only "Sign in with email" beside the social ones: opened, then looked at again. (2026-11-29: each
       // option once per site, as the guest ways: a page that still shows it after the click is not
@@ -586,6 +607,51 @@ async function autoAccountSteps(tabId, application) {
 const AUTO_NEXT_SITES = /(^|\.)dropbox\.jobs$/i;
 const MANAGER_STOPPED_FINDING = 'You stopped QTS (Alt+S): it no longer looks for the form on this page. Alt+F (or Fill again) goes on.';
 
+/**
+ * Why a job's link that landed on the company's job list says the job is closed, or ''. Greenhouse sends
+ * a closed job to its board with "?error=true"; Lever, Ashby, Workday and others go up from the job's own
+ * address to the list's (2026-12-01). Same site only; never the site's home page alone.
+ */
+function redirectedToJobList(opened, now) {
+  try {
+    const [from, to] = [new URL(opened), new URL(now)];
+    if (from.hostname !== to.hostname) return '';
+    if (/^(1|true)$/i.test(to.searchParams.get('error') || '') && !from.searchParams.has('error')) return 'its link opens the job list with an error';
+    const [a, b] = [from.pathname.replace(/\/+$/, ''), to.pathname.replace(/\/+$/, '')];
+    const JOB_IN_PATH = /\/(jobs?|j|o|postings?|positions?|vacanc(y|ies))\/[^/]+|\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/\d{5,}/i;
+    if (b && a !== b && a.startsWith(`${b}/`) && JOB_IN_PATH.test(a) && !JOB_IN_PATH.test(b)) return 'its link now opens the company’s job list';
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/** The single sign-on a page belongs to (Google, Microsoft, LinkedIn, Okta), or ''. */
+function ssoSignInPage(address) {
+  try {
+    const url = new URL(address);
+    if (url.hostname === 'accounts.google.com') return 'Google';
+    if (/^login\.(microsoftonline|live|windows)\.(com|net)$/.test(url.hostname)) return 'Microsoft';
+    if (/(^|\.)linkedin\.com$/.test(url.hostname) && /^\/(login|checkpoint|uas\/login|oauth)/.test(url.pathname)) return 'LinkedIn';
+    if (/\.okta\.com$/.test(url.hostname)) return 'Okta';
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+/** Greenhouse's embedded form address ("embed/job_app?for=board&token=id") as the job's own page, or ''. */
+function greenhouseHostedForm(address) {
+  try {
+    const url = new URL(address);
+    if (!/(^|\.)greenhouse\.io$/.test(url.hostname) || !/\/embed\/job_app\/?$/.test(url.pathname)) return '';
+    const [board, token] = [url.searchParams.get('for'), url.searchParams.get('token')];
+    return board && /^[\w-]+$/.test(board) && /^\d+$/.test(token || '') ? `https://job-boards.greenhouse.io/${board}/jobs/${token}` : '';
+  } catch {
+    return '';
+  }
+}
+
 async function reachApplicationForm(tab, onTab, application, { handleAccountSteps = true, stop = null, managerStop = null } = {}) {
   // Alt+S (managerStop): checked after every wait and before every click, so nothing runs on after it.
   const halt = () => {
@@ -663,7 +729,9 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
       if (['application_form', 'partial_application_form'].includes(page?.type)) return tab;
       // A job the site says is gone ("The page you are looking for doesn't exist", "no longer available"):
       // given back at once (2026-11-30: was only after the whole search, ~90 s on a dead Workday link).
-      if (page?.type !== 'application_navigation' && waited >= 900 && Date.now() - closedCheckedAt >= 900) {
+      // (Only a page with no Apply and no form, 2026-12-01: a job page that can still be applied to is never
+      // ended as closed by words in its description.)
+      if (page?.type === 'unsupported_page' && waited >= 900 && Date.now() - closedCheckedAt >= 900) {
         closedCheckedAt = Date.now();
         const closedNow = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
         if (closedNow) throw new ApplyStop(`The job is closed on the site ("${closedNow}").`);
@@ -839,7 +907,8 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     }
     if (start.frameUrl) {
       const frameFrom = (await getTab(tab.id))?.url || '';
-      await chrome.tabs.update(tab.id, { url: start.frameUrl });
+      // (A Greenhouse form embedded with its board named: the job's own Greenhouse page, 2026-12-01.)
+      await chrome.tabs.update(tab.id, { url: greenhouseHostedForm(start.frameUrl) || start.frameUrl });
       await pause(300);
       await waitReady(tab.id, 45 * 1000, frameFrom);
       continue;
@@ -1470,7 +1539,25 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       return true;
     };
     if (!choice) await realPasteText(tabId, text);
-    if (enterFirst) await pressEnter(0);
+    // (2026-12-01, Lever's location) Enter while the list still says "Loading" empties the box: the
+    // list is waited for first (at most 3 s), and a match it shows by then is clicked instead of Enter.
+    // Still one try: the text is typed once.
+    if (enterFirst && !choice) {
+      for (let waited = 0; waited < 3000; waited += 250) {
+        const look = await inForm(tabId, (fieldId, value) => ({
+          choice: globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value) || null,
+          loading: globalThis.__qtsApplyForm.listLoading?.(fieldId) || false,
+          nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false,
+        }), [id, wanted]).catch(() => null);
+        if (look?.choice) { choice = look.choice; break; }
+        if (look?.nothing) break;
+        // (A list that starts loading only after a pause, Lever ~0.4 s and slower while it reads a
+        // résumé: given 1.5 s to show it; while it says "Loading", waited for.)
+        if (!look?.loading && waited >= 1500) break;
+        await sleep(250);
+      }
+    }
+    if (enterFirst && !choice) await pressEnter(0);
     // Up to 6 s while the list shows nothing yet (some come from the site's server the first time,
     // Oracle's cx-select); done at once when it says it found nothing, and once it has shown the same
     // choices without this answer for a moment (about 1 s): the search is answered.
@@ -1812,10 +1899,21 @@ const aiName = (application) => (application.apiFlow ? 'AI' : application.aiMode
 
 // Auto Apply's limit of AI requests per application (application.aiBudget): past it, open questions
 // stay for the Manager.
+// (Per step since 2026-12-01: the limit was for the whole application, so a long multi-step form could use
+// it up on its first steps and its last steps got no AI at all. A ceiling for the whole application stays,
+// so a form that never settles cannot spend calls without end.)
+const AI_REQUESTS_PER_APPLICATION = 100;
 function spendAiRequest(application) {
-  if (application.aiBudget && (application.aiCalls || 0) >= application.aiBudget) {
-    throw new Error(`the limit of ${application.aiBudget} AI requests for this application is reached`);
+  const step = application.aiStep ?? 0;
+  application.aiCallsByStep ||= {};
+  const onStep = application.aiCallsByStep[step] || 0;
+  if (application.aiBudget && onStep >= application.aiBudget) {
+    throw new Error(`the limit of ${application.aiBudget} AI requests for this step is reached`);
   }
+  if ((application.aiCalls || 0) >= AI_REQUESTS_PER_APPLICATION) {
+    throw new Error(`the limit of ${AI_REQUESTS_PER_APPLICATION} AI requests for this application is reached`);
+  }
+  application.aiCallsByStep[step] = onStep + 1;
   application.aiCalls = (application.aiCalls || 0) + 1;
 }
 
@@ -2370,8 +2468,9 @@ async function fetchApplyDocuments(attemptId, knownPaths = null) {
     return {
       folder: response.documents.resumePath.slice(0, response.documents.resumePath.lastIndexOf('/')),
       paths: [response.documents.resumePath, response.documents.coverLetterPath],
-      resume: reused.resume,
-      coverLetter: reused.coverLetter,
+      // (Each with its saved path, for a file box only Chrome's own file setting fills, 2026-12-01.)
+      resume: reused.resume ? { ...reused.resume, localPath: response.documents.resumePath } : reused.resume,
+      coverLetter: reused.coverLetter ? { ...reused.coverLetter, localPath: response.documents.coverLetterPath } : reused.coverLetter,
     };
   } catch (error) {
     const reason = typeof error?.message === 'string' && error.message ? error.message : 'The saved PDFs could not be read.';
@@ -2460,6 +2559,107 @@ async function inPageWorld(tabId, func, args = []) {
     const [result] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: 'MAIN', func, args });
     return result?.result;
   }
+}
+
+/**
+ * (Page world, 2026-12-01.) What the site's Submit would refuse, found without clicking it: the Manager saw
+ * "required" errors after Submit on boxes that looked filled. Two causes, both checked here:
+ * 1. A React box that shows QTS's text while the site's own state for it is still empty (the site reads its
+ *    state on Submit, not the box): given its text once more the React way, then looked at again.
+ * 2. The browser's own check before Submit (a required box or tick box, an email or number in the wrong
+ *    form), read from validity without firing anything. Every box is named by its question.
+ * { fixed: [label], refused: [{ id, label, message }] }
+ */
+async function pageSubmitCheck(attribute) {
+  const propsOf = (el) => { const key = Object.keys(el).find((name) => name.startsWith('__reactProps')); return key ? el[key] : null; };
+  const words = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+  const labelOf = (el) => {
+    // (Named by aria-labelledby too, its own or its list's, 2026-12-01: Workable's lists are named so.)
+    const named = (el.getAttribute('aria-labelledby') ? el : el.closest('[aria-labelledby]'))?.getAttribute('aria-labelledby');
+    const byIds = named ? named.split(/\s+/).map((id) => document.getElementById(id)?.innerText || '').join(' ') : '';
+    const own = words(el.labels?.[0]?.innerText || el.getAttribute('aria-label') || byIds);
+    if (own) return own.slice(0, 120);
+    for (let up = el.parentElement, depth = 0; up && depth < 6; up = up.parentElement, depth += 1) {
+      // (Never the label of a section around several questions: "Cover letter" named Workable's Currency.)
+      if (up.querySelectorAll('input:not([type=hidden]), select, textarea').length > 3) break;
+      const label = up.querySelector('label, legend');
+      if (label && words(label.innerText)) return words(label.innerText).slice(0, 120);
+    }
+    return words(el.placeholder || el.name || el.id).slice(0, 120);
+  };
+  const idOf = (el) => {
+    if (el.getAttribute(attribute)) return el.getAttribute(attribute);
+    for (let up = el.parentElement, depth = 0; up && depth < 6; up = up.parentElement, depth += 1) {
+      const marked = up.querySelectorAll(`[${attribute}]`);
+      if (marked.length === 1) return marked[0].getAttribute(attribute);
+      if (marked.length > 1) return null;
+    }
+    return null;
+  };
+  // Focused, given, left (2026-12-01, the check of the check): a site that checks a box only when it is left
+  // drops its old "required" message too.
+  const leave = (el) => {
+    el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+    el.dispatchEvent(new FocusEvent('blur', { composed: true }));
+  };
+  const setText = (el, text) => {
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')?.set;
+    if (!setter) return;
+    el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    setter.call(el, '');
+    setter.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    leave(el);
+  };
+  // A tick box or round choice the page shows ticked while the site's state says not: unticked on the page,
+  // then clicked, so the site's own click handler sets its state (a click toggles, so it ends ticked).
+  const setTick = (el) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set;
+    if (!setter) return;
+    setter.call(el, false);
+    el.click();
+    leave(el);
+  };
+  const stateEmpty = (el) => {
+    const props = propsOf(el);
+    return Boolean(props && 'value' in props && props.value !== undefined && (props.value === null || props.value === '') && el.value);
+  };
+  const tickLost = (el) => {
+    const props = propsOf(el);
+    return Boolean(props && 'checked' in props && props.checked === false && el.checked);
+  };
+  const skip = (el) => el.getAttribute('role') === 'combobox' || /captcha/i.test(`${el.name} ${el.id} ${el.className}`);
+  // (Native lists too: a React <select> showing a choice its state does not hold.)
+  const valueBoxes = [...document.querySelectorAll('input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), textarea, select')]
+    .filter((el) => !skip(el));
+  const tickBoxes = [...document.querySelectorAll('input[type=checkbox], input[type=radio]')].filter((el) => !skip(el));
+  const fixed = [];
+  const tried = valueBoxes.filter(stateEmpty);
+  const triedTicks = tickBoxes.filter(tickLost);
+  for (const el of tried) setText(el, el.value);
+  for (const el of triedTicks) setTick(el);
+  if (tried.length || triedTicks.length) await new Promise((resolve) => setTimeout(resolve, 300));
+  const refused = [];
+  for (const el of tried) {
+    if (stateEmpty(el)) refused.push({ id: idOf(el), label: labelOf(el), message: 'the box shows the answer, but the site has not taken it: type it again' });
+    else fixed.push(labelOf(el));
+  }
+  for (const el of triedTicks) {
+    if (tickLost(el) || !el.checked) refused.push({ id: idOf(el), label: labelOf(el), message: 'it looks ticked, but the site has not taken it: click it again' });
+    else fixed.push(labelOf(el));
+  }
+  for (const el of document.querySelectorAll('input, textarea, select')) {
+    if (!el.willValidate || el.validity.valid || skip(el)) continue;
+    // (Only what the browser itself checks: a box in a form that is checked on Submit. Ashby has no form
+    // element and sends with its own code, so its file box's "required" is never the browser's. Nor a form
+    // whose Submit button skips the browser's check, formnovalidate.)
+    if (!el.form || el.form.noValidate) continue;
+    const submitButton = el.form.querySelector('button[type=submit], input[type=submit], button:not([type])');
+    if (submitButton?.formNoValidate) continue;
+    refused.push({ id: idOf(el), label: labelOf(el), message: el.validationMessage || 'the browser will refuse it' });
+  }
+  return { fixed, refused };
 }
 
 // (Page world.) The React Select component of each field: { [id]: { options, multi } }.
@@ -2724,6 +2924,31 @@ async function realPickFirst(tabId) {
   return Boolean(site) && sites.has(site);
 }
 
+/**
+ * A PDF put in a file box the way Chrome's file chooser does (DOM.setFileInputFiles), from its full path
+ * on this PC (QTS_Resume's root + the job's saved path), then read back by the form engine. { ok } | null.
+ */
+async function realFileUpload(tabId, fieldId, file) {
+  const root = typeof qtsResumeRoot === 'function' ? await qtsResumeRoot().catch(() => null) : null;
+  if (!root) return null;
+  const rest = String(file.localPath).replace(/\\/g, '/').replace(/^QTS_Resume\/?/i, '');
+  const fullPath = `${String(root).replace(/[\\/]+$/, '')}\\${rest.replace(/\//g, '\\')}`;
+  const found = await debuggerSend(tabId, 'Runtime.evaluate', {
+    expression: `(() => { const el = document.querySelector('[data-qts-apply-field="${String(fieldId).replace(/[^\w-]/g, '')}"]');
+      return el && (el.matches('input[type=file]') ? el : el.querySelector('input[type=file]')); })()`,
+  });
+  const objectId = found?.result?.objectId;
+  if (!objectId) return null;
+  await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
+  diag('real-file-upload', { field: fieldId });
+  for (let waited = 0; waited < 4000; waited += 500) {
+    await sleep(500);
+    const look = await inForm(tabId, (id, given) => globalThis.__qtsApplyForm.uploadAccepted?.(id, given) || globalThis.__qtsApplyForm.uploadHolds?.(id), [fieldId, { filename: file.filename }]).catch(() => false);
+    if (look) return { ok: true, value: file.filename };
+  }
+  return null;
+}
+
 async function fillAndCheckField(tabId, field, answer, file, seen) {
   if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
   // A date in parts (Workday's Month / Year boxes): real key presses, part by part, each read back.
@@ -2803,6 +3028,12 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   }
   if (!result) result = await fill(fieldId);
   if (result?.preserved) return { preserved: true };
+  // A file the page's own code would not take from inside the page (Greenhouse's embedded form: "reading
+  // 'uploadFile'", 2026-12-01): set as Chrome's file chooser sets it, from the PDF on this PC, once.
+  if (file && !result?.ok && result?.uploadState !== 'pending' && file.localPath) {
+    const real = await realFileUpload(tabId, fieldId, file).catch(() => null);
+    if (real?.ok) result = real;
+  }
   // The page may rebuild a field after another answer (BambooHR); find it again by its question.
   // Never a box of an Experience / Education entry: every entry asks the same questions ("Job
   // Title"), and the first one found would be another job's.
@@ -2811,7 +3042,7 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
     inspected = null;
     // (Never a question already met in this pass, 2026-11-29: with two "If yes, please specify" boxes the
     // first one, already answered, was overwritten with the second one's answer.)
-    const again = (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForm()) || [])
+    const again = (await inFormOnceMore(tabId, () => globalThis.__qtsApplyForm.scanForm(), [], []) || [])
       .find((entry) => entry.label === field.label && entry.kind === field.kind && !entry.hidden && !seen?.has?.(entry.id));
     if (!again) return { gone: true };
     seen.add(again.id);
@@ -2866,7 +3097,7 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
     result = real.ok ? { ok: true } : { ok: false, error: `${result?.error || 'not taken'}; with real clicks: ${real.error}` };
   }
   if (!result?.ok && await managerEditedDuringFill(tabId, { ...field, id: fieldId })) return { preserved: true };
-  if (!result?.ok) return { ok: false, error: result?.error || `it holds "${result?.value ?? ''}"`, choices: result?.choices || [], ...(result?.manualUpload ? { manualUpload: true } : {}), ...(result?.pickYourself ? { pickYourself: true } : {}) };
+  if (!result?.ok) return { ok: false, error: result?.error || `it holds "${result?.value ?? ''}"`, choices: result?.choices || [], ...(result?.manualUpload ? { manualUpload: true } : {}), ...(result?.uploadState ? { uploadState: result.uploadState } : {}), ...(result?.pickYourself ? { pickYourself: true } : {}) };
   const issue = inspected ? inspected.issue : await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [fieldId]).catch(() => '');
   // "This field is required" left from before the pick, under a field that now holds its answer, is
   // not the site rejecting it: the answer matched, and the field is not filled again.
@@ -2879,6 +3110,12 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
       await inForm(tabId, (id) => globalThis.__qtsApplyForm.touchField?.(id) ?? '', [fieldId]).catch(() => '');
       return { ok: true, ...(viaReact ? { react: true } : {}) };
     }
+  }
+  // A file the box seemed to take but the site then flagged (Greenhouse's embedded form: "Resume/CV*" and
+  // "reading 'uploadFile'", 2026-12-01): set once more as Chrome's file chooser sets it.
+  if (issue && file?.localPath) {
+    const real = await realFileUpload(tabId, fieldId, file).catch(() => null);
+    if (real?.ok && !(await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [fieldId]).catch(() => ''))) return real;
   }
   return issue ? { ok: false, error: issue } : { ok: true, ...(viaReact ? { react: true } : {}) };
 }
@@ -3916,7 +4153,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return { ok: true };
     }
     diag('panel-without-runner', { action: msg.action, tabId: sender.tab?.id, held: Boolean(activeReviews.get(msg.attemptId)), waiting: reviewWaiters.has(msg.attemptId) });
-    return answerWithoutRunner(msg.attemptId, msg.action, sender.tab?.id);
+    return answerWithoutRunner(msg.attemptId, msg.action, sender.tab?.id, typeof msg.jobId === 'string' ? msg.jobId : null);
   })().then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Failed.' }));
   return true;
 });
@@ -3937,8 +4174,21 @@ chrome.notifications.onButtonClicked.addListener(async (id, index) => {
   if (!answerManager(notice.attemptId, { action })) await answerWithoutRunner(notice.attemptId, action, notice.tabId);
 });
 
-async function answerWithoutRunner(attemptId, action, tabId) {
+async function answerWithoutRunner(attemptId, action, tabId, jobId = null) {
   let result = null;
+  // The panel's Remove on a tab no application runs in any more (2026-11-30: a panel left on the page,
+  // e.g. after the extension reloaded): the job is removed by its hold, else by its id, its PDFs deleted
+  // when on this PC, and the tab closes. Was refused, and the panel showed nothing.
+  if (action === 'remove') {
+    const removed = await removeAutoJob(attemptId, jobId, '');
+    if (!removed.ok) return { ok: false, error: `Not removed: ${removed.message}` };
+    await clearManagerNotice(attemptId);
+    if (tabId != null) {
+      await removeReviewPanel(tabId);
+      await chrome.tabs.remove(tabId).catch(() => {});
+    }
+    return { ok: true };
+  }
   if (action === 'yes' || action === 'no') {
     result = await workerApiRequest('POST', '/api/extension/apply/result', { attemptId, submitted: action === 'yes' });
   } else if (action === 'skip' || action === 'later') {
@@ -4308,6 +4558,20 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   };
   // Auto Apply: each step's shape (address and questions), to know the Manager's Next or Back.
   const stepShapes = new Map(resume?.stepShapes || []);
+  // Each step's page as it was when QTS started filling it (2026-12-01): a Next the Manager clicks while
+  // QTS still works (filling, the AI, the checks) is seen after the fill, instead of the next page being
+  // taken for the same step and never filled as one.
+  const stepStartShapes = new Map();
+  // Whether the Manager moved on from a step's page: another address or step name, or most of the
+  // questions it started with gone. (Questions an answer reveals only add to them: still the same step.)
+  const movedOn = (before, now) => {
+    if (!before || !now) return false;
+    if (before.path !== now.path) return true;
+    if (before.stepName && now.stepName) return before.stepName !== now.stepName;
+    if (!before.labels?.length) return false;
+    const still = new Set(now.labels || []);
+    return before.labels.filter((label) => still.has(label)).length / before.labels.length < 0.5;
+  };
   const shapeNow = (tabId) => inForm(tabId, () => globalThis.__qtsApplyForm.stepShape()).catch(() => null);
   // The same step: the same address and most of the same questions (a question may appear or go).
   const sameStep = (a, b) => {
@@ -4514,6 +4778,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     chromeName: review.chromeName,
     candidate: review.candidate,
     job: {
+      // (The job's id, 2026-11-30: the panel's Remove works by it when no application holds the job.)
+      id: application.job.id,
       title: application.job.title,
       company: application.job.company,
       location: application.job.location,
@@ -5033,6 +5299,37 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       showReviewPanel(tab.id, review.panel).catch(() => {});
     }
     if (!resumedTab) await interruptible(auto ? waitForTabUsable(tab.id, 45 * 1000) : waitForTabComplete(tab.id, 45 * 1000));
+    // A closed job whose link now opens the company's job list (Greenhouse "?error=true", 2026-12-01: the
+    // list's Search and Office boxes were taken for a two-question form): closed, given back.
+    if (!resumedTab) {
+      // Chrome's own error page (the site is down or the link dead, Fujitsu 2026-12-01): ended at once with
+      // its reason, not after a 50 s search on a page no panel can show on.
+      const errorPage = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
+        .then(() => false, (error) => /error page/i.test(String(error?.message || error)));
+      if (errorPage) throw new ApplyStop('The job page does not load (Chrome shows its error page: the site is down or the link is dead). Open the link yourself to check it.');
+      const gone = redirectedToJobList(recipe.formUrl, (await getTab(tab.id))?.url || '');
+      if (gone) throw new ApplyStop(`The job is closed on the site (${gone}).`);
+      // A job link that goes straight to a Google, Microsoft or LinkedIn sign-in (a company's own login,
+      // Darwinbox → Google, 2026-12-01): never typed into (the Manager's rule: never Google or LinkedIn).
+      const sso = ssoSignInPage((await getTab(tab.id))?.url || '');
+      if (sso) throw new ApplyStop(`The job link opens a ${sso} sign-in (the company's own login), not an application form. QTS never signs in there: open the job and apply by hand.`, { skip: false, keepTab: true });
+      // Greenhouse's embedded form opened on its own (a company page's gh_jid) fails its upload ("reading
+      // 'uploadFile'", 2026-12-01, Fundraise Up): the same job's own Greenhouse page is used instead, and the
+      // embedded one again when that page shows no form (a company without a public board).
+      const embedded = (await getTab(tab.id))?.url || '';
+      const hosted = greenhouseHostedForm(embedded);
+      if (hosted) {
+        await chrome.tabs.update(tab.id, { url: hosted });
+        await interruptible(waitForTabUsable(tab.id, 45 * 1000, { from: embedded }));
+        // (Sent back to the company's own page, where the form is in a frame QTS cannot read: no board.)
+        const landed = (await getTab(tab.id))?.url || '';
+        const stayed = (() => { try { return /(^|\.)greenhouse\.io$/.test(new URL(landed).hostname); } catch { return false; } })();
+        if (!stayed || !(await interruptible(directFormShows(tab.id, 8000)))) {
+          await chrome.tabs.update(tab.id, { url: embedded });
+          await interruptible(waitForTabUsable(tab.id, 45 * 1000, { from: hosted }));
+        }
+      }
+    }
     if (auto && !resumedTab) {
       review.panel = reviewState('working', { step: currentStep, workingText: 'Finding the application form…' });
       await showReviewPanel(tab.id, review.panel).catch(() => {});
@@ -5192,6 +5489,11 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         && !fillAgain && !newOnlyPass && !autoAskedSteps.has(step) && !(autoAiRounds.get(step) || 0) && !(await passwordShown());
       const askOnly = aiNow ? autoAskOnly : null;
       autoAskOnly = null;
+      // The step's page before its first fill (kept for the step's later passes too).
+      if (auto && application.apiFlow && !filled && !stepStartShapes.has(step)) {
+        const before = await shapeNow(tab.id);
+        if (before) stepStartShapes.set(step, before);
+      }
       try {
         const filling = filled ? null : application.apiFlow ? interruptible(self.__qtsAutoApplyApi.fillPage(tab.id, application, keepAlive, step, {
           noAi: !aiNow,
@@ -5219,6 +5521,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         // (An account or code page met while filling goes back to the finding too, 2026-11-29.)
         else if (!(error instanceof ApplyStop) || !['email_first_application', 'authentication_required', 'registration_required', 'verification_required'].includes(error.pageType)) throw error;
         if (filled !== MOVED) {
+          // (The page this step started on was an account page: taken again once the form shows.)
+          stepStartShapes.delete(step);
           const decision = await navigateToApplication(step);
           if (decision) return await finishBeforeSubmit(decision);
           continue;
@@ -5238,6 +5542,8 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         filled = { used: {}, unresolved: [], provisional: [], problems: [], canAskAgain: true, stoppedByManager: true };
       }
       if (filled === MOVED) {
+        // (Another tab now: the step's starting page is taken again there.)
+        stepStartShapes.delete(step);
         const ended = await goOnInMovedTab();
         if (ended) {
           if (ended.action === 'submitted') {
@@ -5250,6 +5556,33 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         const known = shape && [...stepShapes].find(([, seen]) => sameStep(seen, shape));
         if (known) { step = known[0]; revisitStep = true; } else if (stepShapes.has(step)) step = Math.max(step, ...stepShapes.keys()) + 1;
         continue;
+      }
+      // The Manager clicked Next while QTS still worked on this step (2026-12-01): the page shown now is the
+      // next step (or one met before), filled as such at once; or the site's confirmation, saved as the bid.
+      const startShape = stepStartShapes.get(step);
+      if (auto && application.apiFlow && startShape && !filled.pageGone && !filled.stoppedByManager) {
+        const nowShape = await shapeNow(tab.id);
+        if (nowShape && movedOn(startShape, nowShape)) {
+          diag('moved-during-fill', { step });
+          const done = await inForm(tab.id, (title) => globalThis.__qtsApplyForm.submittedPage?.(title) || null, [application.job?.title || '']).catch(() => null);
+          if (done?.confirmed) {
+            const saved = await finishSubmitted({ action: 'submitted', detected: done.evidence });
+            if (saved.ok) return;
+            notice = `Not saved: ${saved.message}`;
+          } else {
+            if (filled.askedInParallel) autoAiRounds.set(step, (autoAiRounds.get(step) || 0) + 1);
+            stepShapes.set(step, startShape);
+            const known = [...stepShapes].find(([seenStep, seen]) => seenStep !== step && sameStep(seen, nowShape));
+            if (known) {
+              step = known[0];
+              revisitStep = true;
+            } else {
+              step = Math.max(step, ...stepShapes.keys()) + 1;
+              if (step > AUTO_APPLY_MAX_STEPS) throw new ApplyStop(`The form has more than ${AUTO_APPLY_MAX_STEPS} steps; QTS stopped here. Finish it by hand.`, { skip: false, keepTab: true });
+            }
+            continue;
+          }
+        }
       }
       // The AI was asked beside this fill (2026-11-29): the step's first automatic request.
       if (filled.askedInParallel) autoAiRounds.set(step, (autoAiRounds.get(step) || 0) + 1);
@@ -5286,7 +5619,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       }
       // Auto Apply: every question of this step in the checklist, as the filling saw it.
       if (checklist) checklist.addStep(step, filled, answersUsed, provisional);
-      let buttons = await inForm(tab.id, () => globalThis.__qtsApplyForm.buttons());
+      let buttons = await inFormOnceMore(tab.id, () => globalThis.__qtsApplyForm.buttons());
       // Sites keep Submit disabled while an upload finishes; give it a moment before judging.
       // (2026-11-29: only while the page shows an upload still busy, at most 15 s as before. A Submit that
       // stays disabled because a required question is still empty is no upload: the review comes at once,
@@ -5300,7 +5633,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         }).catch(() => null);
         if (!look?.busy || look.empty) break;
         await sleep(500);
-        buttons = await inForm(tab.id, () => globalThis.__qtsApplyForm.buttons());
+        buttons = await inFormOnceMore(tab.id, () => globalThis.__qtsApplyForm.buttons());
       }
       const final = filled.pageGone || Boolean(buttons?.submit) || !buttons?.next;
       const problems = [...filled.problems];
@@ -5399,7 +5732,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // Auto Apply: the step's checklist checked on the page itself before the Manager sees it.
       await recheckPage(tab.id, step);
       if (auto && !checkBaselines.has(step)) {
-        const baseline = await inForm(tab.id, () => globalThis.__qtsApplyForm.currentAnswers());
+        const baseline = await inFormOnceMore(tab.id, () => globalThis.__qtsApplyForm.currentAnswers(), [], []);
         checkBaselines.set(step, baseline || []);
       }
       // Auto Apply: this step's shape is kept (for the Manager's Back and Next), and the page is
@@ -5458,7 +5791,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         if (auto && decision.action === 'recheck') {
           if (decision.manualCheck && !application.apiFlow) {
             try {
-              const current = decision.answers || await inForm(tab.id, () => globalThis.__qtsApplyForm.currentAnswers());
+              const current = decision.answers || await inFormOnceMore(tab.id, () => globalThis.__qtsApplyForm.currentAnswers(), [], []);
               const items = self.__qtsApplyAnswers.changedCorrections(checkBaselines.get(step), current);
               if (items.length) {
                 const result = await workerApiRequest('POST', '/api/extension/apply/check-answers', { attemptId: application.attemptId, items });
@@ -5640,6 +5973,14 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply: the Manager's Remove while QTS worked: the job row is deleted (or the reason shown).
     if (auto && removeRequested) return await finishRemoved();
     if (auto) endReason = stop.message;
+    // Its site stayed busy with another candidate's application here (2026-12-01): the job goes back
+    // unchanged and is not set aside, so it is taken again later; its tab (if any) closes.
+    if (auto && stop.siteBusy) {
+      await onProgress({ step: currentStep, phase: 'ended', reason: stop.message, resumePending: false, memory: memory() });
+      await release('drop', stop.message).catch(() => {});
+      if (tab?.id != null) await chrome.tabs.remove(tab.id).catch(() => {});
+      return;
+    }
     // A Submitted QTS could not save: the page stays open, so the Manager can save it on the Jobs page.
     if (auto && submitRequest) stop.keepTab = true;
     // Stopped while ChatGPT answered with its tab selected: the application's tab first (its own

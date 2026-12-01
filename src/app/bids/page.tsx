@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CustomKindBadge, CustomNote } from "@/app/components/custom-job-label";
 import { ExportUrlsButton } from "@/app/components/export-urls";
-import { OpenFolderButton, OpenResumeButton } from "@/app/components/open-folder";
+import { OpenFolderButton, OpenResumeButton, ResumeFullPaths } from "@/app/components/open-folder";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { BidActions } from "@/app/components/record-forms";
 import { Badge } from "@/app/ui/badge";
@@ -75,13 +75,14 @@ export default async function BidsPage({
       <PaginatedTable
         columns={[
           { label: "No", className: "w-[4%]" },
-          { label: "Candidate", className: "w-[13%]" },
-          { label: "Source URL", className: "w-[14%]" },
-          { label: "Job title", className: "w-[22%]" },
-          { label: "Company", className: "w-[15%]" },
-          { label: "Résumé", className: "w-[9%]" },
-          { label: "Created", className: "w-[12%]" },
-          { label: "View", className: "w-[11%]" },
+          { label: "Candidate", className: "w-[11%]" },
+          { label: "Source URL", className: "w-[10%]" },
+          { label: "Job title", className: "w-[19%]" },
+          { label: "Company", className: "w-[12%]" },
+          // (Wider for the folder's and file's full paths, 2026-11-30.)
+          { label: "Résumé", className: "w-[26%]" },
+          { label: "Created", className: "w-[10%]" },
+          { label: "View", className: "w-[8%]" },
         ]}
         emptyMessage={query.q ? "No bids match your search" : "No applications confirmed yet"}
         toolbar={<ExportUrlsButton />}
@@ -124,9 +125,12 @@ export default async function BidsPage({
                 </div>
               </div>,
               row.company,
-              <div className="flex items-start gap-1" key="folder">
-                <OpenFolderButton folder={row.resumeFolder} label="Résumé" savedOn={row.resumeSavedOn} />
-                <OpenResumeButton folder={row.resumeFolder} savedOn={row.resumeSavedOn} />
+              <div className="min-w-0" key="folder">
+                <div className="flex items-start gap-1">
+                  <OpenFolderButton folder={row.resumeFolder} label="Résumé" savedOn={row.resumeSavedOn} />
+                  <OpenResumeButton folder={row.resumeFolder} savedOn={row.resumeSavedOn} />
+                </div>
+                <ResumeFullPaths folder={row.resumeFolder} />
               </div>,
               <span className="text-xs" key="created">{created}</span>,
               <BidActions

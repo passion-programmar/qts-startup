@@ -29,14 +29,24 @@ function changeSiteLedger(change) {
 const candidateNameOf = (application) => [application.candidate?.firstName, application.candidate?.lastName].filter(Boolean).join(' ') || 'this candidate';
 
 /** Two candidates never work on one site at the same time in this Chrome: the later one waits. */
+// (At most this long, 2026-12-01: the wait had no end, also while the other application sat in the
+// Manager's review, and held one of this Chrome's jobs-at-once slots all that time.)
+const SITE_WAIT_MS = 3 * 60 * 1000;
 async function holdSite(site, application, { stop, onWaiting }) {
   let told = false;
+  const started = Date.now();
   for (;;) {
     if (siteHolds.tryHold(site, application.attemptId, application.candidate?.candidateId)) return;
     if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
     if (!told) {
       told = true;
       await onWaiting?.(site);
+    }
+    if (Date.now() - started >= SITE_WAIT_MS) {
+      // Given back unchanged (the runner's catch): taken again later, once that application here ends.
+      const error = new ApplyStop(`${site} is still open for another candidate in this Chrome: this job goes back to the list and is taken again later.`, { skip: false, keepTab: false });
+      error.siteBusy = true;
+      throw error;
     }
     await sleep(1500);
   }
@@ -177,6 +187,8 @@ function answerContext(application) {
     jobCompany: application.job.company || '',
     jobLocation: application.job.location || '',
     siteKey: application.siteKey || '',
+    // The answer behind an "Other" picked in this step, for its "please specify" box (2026-12-01).
+    otherSpecify: application.otherSpecify && application.otherSpecify.step === application.aiStep ? application.otherSpecify.value : '',
   };
 }
 
@@ -741,7 +753,11 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
 
 async function fillApiFormPageBody(tabId, application, keepAlive, step, options, stepAttempts) {
   const helpers = self.__qtsApplyAnswers;
-  const managerEditBaseline = await inForm(tabId, () => globalThis.__qtsApplyForm.managerEditRevision());
+  // The step the AI requests count against (spendAiRequest: a limit per step, 2026-12-01).
+  application.aiStep = step;
+  // (A page read that fails while the page is between two addresses is tried once more, 2026-12-01.)
+  const managerEditBaseline = await inForm(tabId, () => globalThis.__qtsApplyForm.managerEditRevision())
+    .catch(async () => { await sleep(800); return inForm(tabId, () => globalThis.__qtsApplyForm.managerEditRevision()).catch(() => 0); });
   // The job site this page is on (its own form of a saved answer is used first): from the page itself.
   application.siteKey = helpers.siteKeyOf?.((await chrome.tabs.get(tabId).catch(() => null))?.url) || application.siteKey || '';
   const throwIfStopped = async () => {
@@ -857,6 +873,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       for (const host of [...new Set(seen.frames || [])]) problem(`Part of this page comes from ${host}, which QTS cannot read: check it for questions to answer.`);
       for (const text of seen.errors || []) problem(`The form shows: ${text}`);
+      // What the site's Submit would refuse, without clicking it (2026-12-01): boxes the site's state does not
+      // hold are given their answer again; what the browser's own check would refuse is listed by question.
+      const submitCheck = await inPageWorld(tabId, pageSubmitCheck, ['data-qts-apply-field']).catch(() => null);
+      if (submitCheck?.fixed?.length) diag('submit-check', { fixed: submitCheck.fixed.length });
+      for (const entry of submitCheck?.refused || []) {
+        const known = problems.some((item) => (entry.id && item.fieldId === entry.id) || (entry.label && String(item.message || '').includes(entry.label)));
+        // (A question QTS already left for the Manager, with its reason, is not listed twice: only a box QTS
+        // holds as filled, or one it never read, is a surprise at Submit.)
+        const recorded = entry.id ? entryOf({ id: entry.id, label: entry.label }) : null;
+        if (!known && (!recorded || recorded.status === 'filled')) problem(`Submit will be refused here: "${entry.label}" (${entry.message}).`, { id: entry.id, label: entry.label, required: true });
+      }
       // The record, from this passive final check (2026-11-29): a box QTS filled that the page shows empty
       // now is empty again, and the questions QTS could not read are its unread entries (the safety net).
       for (const entry of seen.stillEmpty || []) {
@@ -886,7 +913,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const filledIds = new Set(Object.values(used).map((answer) => answer.fieldId).filter(Boolean));
     const left = unresolved.filter((entry) => !filledIds.has(entry.id) && !['filled', 'changed_by_manager'].includes(entryOf(entry)?.status));
     const recordEntries = stepRecord.questions.filter((entry) => touched.has(entry.key));
+    // Where the step's time went (2026-12-01, the Manager: see on real jobs what is slow), parts of 0.5 s+.
+    const secs = (ms) => `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s`;
+    const t = report.timingsMs || {};
+    const parts = [['page', (t.wait || 0) + (t.page || 0)], ['uploads', (t.upload || 0) + (t.import || 0)], ['AI', t.ai || 0], ['filling', t.fill || 0], ['checks', t.checks || 0]]
+      .filter(([, ms]) => ms >= 500).map(([name, ms]) => `${name} ${secs(ms)}`);
+    const timeNote = t.total ? `Step ${step} took ${secs(t.total)}${parts.length ? `: ${parts.join(' · ')}` : ''}.` : '';
     const notes = [
+      timeNote,
       emptiedCount ? `Removed ${emptiedCount} old value${emptiedCount === 1 ? '' : 's'} before filling.` : '',
       ...corrections.map((entry) => `"${entry.label}": the AI wrote "${entry.said.slice(0, 60)}"; QTS used the profile's "${entry.used.slice(0, 60)}".`),
       ...entryNotes,
@@ -1048,7 +1082,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // Résumé first (the Manager, 2026-11-27): a site's "Import resume from ▾" menu gets the résumé once
   // per application, the site fills the form from it, and QTS then fills everything as usual.
   if (!quick && !application.resumeImportTried) {
-    const ready = await needDocuments().catch(() => null);
+    let readError = '';
+    const ready = await needDocuments().catch((error) => { readError = String(error?.message || error).slice(0, 300); return null; });
+    // (2026-12-01: a PDF that could not be read was left out without a word; the panel only said the
+    // upload was missing. The reason is shown now.)
+    if (readError) problem(`The résumé and cover letter were not uploaded: ${readError}`, null, 'upload');
     // (Not when the résumé already went up in this application, 2026-11-30: each PDF once.)
     if (ready?.resume?.base64 && !pdfUploadedOnce(application, ready.resume)) {
       const imported = await inForm(tabId, (file) => globalThis.__qtsApplyForm.importResume(file), [{ ...ready.resume, mimeType: 'application/pdf' }]).catch(() => null);
@@ -1059,9 +1097,20 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (box) {
           application.resumeImportTried = true;
           const outcome = await fillAndCheck(tabId, box, { file: 'resume', source: 'documents' }, { ...ready.resume, mimeType: 'application/pdf' }, seen).catch(() => null);
+          // Sent, and the site still reading it ("Autofill from resume" on Ashby, 2026-12-01: QTS looked too
+          // soon, took it for not attached and uploaded the résumé a second time into "Resume"): the site is
+          // given up to 15 s to finish; either way it went up, so it counts as the one upload.
+          const pending = outcome?.manualUpload && outcome.uploadState === 'pending';
+          if (pending) {
+            await say('The site is reading the résumé…');
+            for (let waited = 0; waited < 15000; waited += 500) {
+              await sleep(500);
+              if (!(await inForm(tabId, () => globalThis.__qtsApplyForm.pageUploadBusy()).catch(() => false))) break;
+            }
+          }
           // The site's own import is the résumé's one upload in this application.
-          if (outcome?.ok || outcome?.preserved) notePdfUploaded(application, ready.resume);
-          if (outcome?.ok || outcome?.preserved) {
+          if (outcome?.ok || outcome?.preserved || pending) notePdfUploaded(application, ready.resume);
+          if (outcome?.ok || outcome?.preserved || pending) {
             await say('The site is reading the résumé…');
             await sleep(1500);
             await settle(800, 6000);
@@ -1097,6 +1146,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     keepValues: [application.job?.title, application.job?.company].filter(Boolean),
     uploads: true,
     keepFiles: [...application.uploadedFileNames],
+    // (The step goes into every box's key, 2026-12-01: see emptyOldAnswers.)
+    stepKey: step,
   }]).catch(() => null);
   application.seedCleanOnce = false;
   timings.clean = Date.now() - cleanStarted;
@@ -1275,6 +1326,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   const lightFill = (await chrome.storage.local.get('qtsApplyLightFill').catch(() => ({}))).qtsApplyLightFill !== false;
   const glanceKey = () => inForm(tabId, () => globalThis.__qtsApplyForm.stepGlance?.()?.key ?? null).catch(() => null);
   let quietAfterFill = false;
+  // Places (city, location, address, country) filled in this pass: ONE try (the Manager's rule,
+  // 2026-11-30/12-01): the extra round for required boxes still empty never fills them again.
+  const placeTried = new Set();
   // The first round reuses the step's first read when the page's watcher saw no box appear or go since,
   // and no document went up (2026-11-29: one whole-page read at a step's start, not two).
   let reuseRead = null;
@@ -1297,6 +1351,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       let again = 0;
       for (const entry of empty || []) {
         if (problems.some((known) => known.fieldId && known.fieldId === entry.id)) continue;
+        if (placeTried.has(entry.id)) continue;
         if (await stillAnswered(metFields.get(entry.id) || entry)) continue;
         seen.delete(entry.id);
         again += 1;
@@ -1306,7 +1361,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // 2. Read every question the page shows now (the first round: the step's first read, when unchanged).
     // Each read goes into the step record: a question that appeared is a new entry, a box drawn anew is
     // found again by its signature.
-    const fields = (round === 0 && reuseRead) || await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })) || [];
+    const fields = (round === 0 && reuseRead) || await inFormOnceMore(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true }), [], []) || [];
     if (fields !== reuseRead) takeRead(fields);
     // Whether the page's watcher is there (2026-11-29, started right before the filling, see 5. and 6.).
     const watching = lightFill && await inForm(tabId, () => typeof globalThis.__qtsApplyForm.watchForm === 'function').catch(() => false);
@@ -1421,6 +1476,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Decided again: the choices are known now.
     plan = helpers.planApiFields(fresh, application.candidate, application.savedAnswers, answerContext(application));
     timings.discovery += Date.now() - discoveryStarted;
+    // Optional questions the plan leaves empty on purpose: listed in the panel with why (2026-12-01).
+    for (const { field, reason } of plan.skipped || []) leave(field, `optional, left empty: ${reason}`);
     for (const { field, message } of plan.manager) {
       // A box that already holds an answer (picked on an earlier fill: a multi-select hides its picked
       // choices, so the saved answer seems missing from its list) is not flagged for the Manager.
@@ -1557,15 +1614,18 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         application.onAi?.({ state: 'done', provider: 'AI', focused: false, ok: !failure });
       }
       if (failure) {
-        // No answers, no filling: the form stays clean for "Ask AI again" or for the Manager.
+        // The AI's questions stay empty for "Ask AI again"; everything the profile and saved answers give
+        // is still filled (2026-12-01: a failed call used to end the pass before anything was filled).
         application.aiUnanswered = [];
         application.aiReview = [];
         canAskAgain = true;
-        problem(`The AI did not answer (${failure}), so it filled nothing. Click Ask AI again, or fill the form yourself.`, null, 'field', true);
-        for (const entry of toAsk) leave(entry.field, failure);
-        return finish();
+        problem(`The AI did not answer (${failure}). QTS filled what the profile and saved answers give; click Ask AI again for the rest, or fill them yourself.`, null, 'field', true);
+        for (const entry of toAsk) {
+          if (entry.check) answers[entry.field.id] = { ...entry.check };
+          else leave(entry.field, failure);
+        }
       }
-      for (const entry of toAsk) {
+      for (const entry of failure ? [] : toAsk) {
         const { field } = entry;
         const reply = replied[field.id];
         if (reply) {
@@ -1621,6 +1681,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const record = (field, answer) => {
       const key = usedKey(used, field);
       used[key] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
+      // "Other" picked for an answer the list lacks (2026-12-01, Duetto: "Romania" among 7 countries): the
+      // answer itself goes into the "please specify" box that follows (answerContext otherSpecify).
+      if (/^other\b/i.test(answerText(answer.value).trim()) && answer.intended && !/^other\b/i.test(String(answer.intended).trim())) {
+        application.otherSpecify = { step, value: String(answer.intended) };
+      }
       // The step record, right after the fill from this box's own read-back (fillAndCheck): filled.
       note(field, 'filled', { answer: answerText(answer.value), source: answer.source || null, reason: '', left: false, usedKey: key, usedFieldId: field.id });
       application.stuckBoxes.delete(field.id);
@@ -1636,6 +1701,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const { alternatives = [], ...first } = forField(field, given);
       // (A place question keeps its one try whoever answered it, the AI included, 2026-11-30.)
       if (!first.place && entry?.check?.place) first.place = entry.check.place;
+      if (first.place) placeTried.add(field.id);
       let chosen = first;
       // A list gets the answer's other wordings with it, looked for in the same single opening
       // ("Mobile", else "Cell" / "Mobile Phone"): picked at once, no second round (2026-11-29).
@@ -1751,6 +1817,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         // Looked at again once the whole page is filled (below): a site that redraws part of its form
         // meanwhile (Oracle after a Country pick) closes a list mid-pick, or marks a good answer late.
         later.push({ field, given, chosen, error: outcome.error });
+      } else {
+        // An optional answer the site refused: listed in the panel with why (2026-12-01: dropped silently).
+        leave(field, `the site did not take "${answerText(chosen.value).slice(0, 80)}": ${outcome.error || 'not taken'}`);
       }
     };
     // Plain boxes in a row (text, email, numbers, native lists, radio and tick boxes) are filled at once,
@@ -1799,6 +1868,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       for (const field of list) {
         await throwIfStopped();
         const given = answers[field.id] || fromCode.get(field.id);
+        if (given?.place) placeTried.add(field.id);
         // (A site's value replaced in Ask AI's empty-only pass goes one by one: the batch skips boxes holding a value.)
         if (given && (fillsAtOnce(field) || reactBatchable(field)) && !(field.replacesSite && options.onlyEmpty)) {
           const { alternatives = [], ...first } = forField(field, given);
@@ -1937,8 +2007,12 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const changes = watching ? await inForm(tabId, () => globalThis.__qtsApplyForm.formChanges?.({ quietMs: 250, maxMs: 1200 }) ?? null).catch(() => null) : null;
     if (changes) {
       diag('form-changes', { step, round, added: changes.added, removed: changes.removed, addressChanged: changes.addressChanged });
-      // (A list opened and closed while picking adds and removes the same: only more added than removed counts.)
-      if (changes.added <= changes.removed && !changes.addressChanged) break;
+      // A question added (also one replacing another: one box went, one came) or another address: the next
+      // round reads the page again. Nothing added: the required questions still empty get their one retry
+      // (the top of the loop) before the step ends. (2026-12-01: "nothing more added than removed" ended the
+      // rounds at once, so a question that replaced another was never read, and the retry never ran.)
+      if (changes.added > 0 || changes.addressChanged) continue;
+      quietAfterFill = true;
       continue;
     }
     await settle(350, 1500);
@@ -1966,16 +2040,28 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const api = globalThis.__qtsApplyForm;
       const squash = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
       const digits = (text) => String(text ?? '').replace(/\D/g, '');
-      return items.map(({ id, kind, text, bool }) => {
+      return items.map(({ id, kind, text, bool, place }) => {
         try {
           if (!api.findField?.(id)) return 'gone';
+          // A place picked from the site's own list shows the site's words ("Cluj-Napoca, Cluj, ROU" for
+          // "Cluj-Napoca, Cluj, Romania", 2026-12-01): the same city first is the same answer.
+          if (place) {
+            const city = squash(String(text).split(',')[0]);
+            const shownPlace = squash(api.shownValue(id) || api.boxValue?.(id) || '');
+            if (city.length >= 3 && shownPlace.startsWith(city)) return 'ok';
+          }
           if (typeof bool === 'boolean') return api.findFieldChecked(id) === bool ? 'ok' : 'changed';
+          // (2026-12-01) A tick box answered "Ticked" / "Not ticked" is read by its tick, not its words.
+          if (kind === 'checkbox' && /^(not )?ticked$/i.test(String(text).trim())) return api.findFieldChecked(id) === /^ticked$/i.test(String(text).trim()) ? 'ok' : 'changed';
           // A box that shows no answer at all (its placeholder, nothing ticked) is changed, whatever
           // letters its placeholder shares with the answer (2026-11-29: "Select One" ends with "One").
           if (kind && api.isUnanswered({ id, kind })) return 'changed';
           if (['radio', 'checkbox'].includes(kind)) return api.optionChecked(id, text) || api.choiceShown(id, text) ? 'ok' : 'changed';
           if (['select', 'combobox', 'menu'].includes(kind) && api.choiceShown(id, text)) return 'ok';
-          const shown = String(api.shownValue(id) || api.boxValue?.(id) || '');
+          // (A typed box by its own value, 2026-12-01: Greenhouse's phone box read with its country
+          // search's "244 results found", so the number never matched and was filled again every time.)
+          const typedBox = ['text', 'tel', 'email', 'url', 'number', 'textarea'].includes(kind) ? String(api.boxValue?.(id) || '') : '';
+          const shown = typedBox || String(api.shownValue(id) || api.boxValue?.(id) || '');
           const [now, wanted] = [squash(shown), squash(text)];
           if (!wanted) return 'ok';
           if (!now) return 'changed';
@@ -1985,6 +2071,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
           if (a.length >= 7 && b.length >= 7 && a.slice(-7) === b.slice(-7)) return 'ok';
           // A code list showing only its code ("+40" for "+40 (Romania)").
           if (['select', 'combobox', 'menu'].includes(kind) && now.length >= 2 && wanted.startsWith(now)) return 'ok';
+          // A language level in the list's grouping ("C2 / C1" for "C1(Fluent)", 2026-12-01).
+          const level = String(text).length <= 40 ? [...new Set((String(text).match(/\b[abc][12]\b/gi) || []).map((item) => item.toUpperCase()))] : [];
+          if (['select', 'combobox', 'menu'].includes(kind) && level.length === 1 && new RegExp(`(^|[^A-Za-z0-9])${level[0]}([^0-9+]|$)`, 'i').test(shown)) return 'ok';
           // A long answer a box cut to its length limit.
           if (wanted.length > 60 && wanted.startsWith(now.slice(0, 40))) return 'ok';
           return 'changed';
@@ -1997,11 +2086,17 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       kind: metFields.get(answer.fieldId)?.kind || '',
       text: answerText(answer.value),
       ...(typeof answer.value === 'boolean' ? { bool: answer.value } : {}),
+      ...(answer.place ? { place: true } : {}),
     }))]).catch(() => null);
     const changed = (looks || []).map((look, index) => (look === 'changed' ? toReadBack[index] : null)).filter(Boolean);
     for (const answer of changed) {
       await throwIfStopped();
       const field = metFields.get(answer.fieldId);
+      // A place is ONE try (the Manager's rule, 2026-11-30): never filled a second time here.
+      if (answer.place) {
+        problem(`Check "${field.label}": pick "${answerText(answer.value).slice(0, 80)}" from the site's list yourself.`, field);
+        continue;
+      }
       const refill = await fillAndCheck(tabId, field, answer, null, seen).catch(() => ({ ok: false }));
       diag('read-back', { question: String(field.label || '').slice(0, 80), refilled: Boolean(refill.ok || refill.preserved) });
       if (refill.ok || refill.preserved || refill.gone) continue;

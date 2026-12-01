@@ -394,8 +394,12 @@ function createChecklist(saved = []) {
       // An upload whose box the site removed after taking the file: attached when the page shows
       // a file of that kind (a CV or résumé, a cover letter).
       if (!field && entry.kind === 'file' && entry.category === 'verified') {
-        const wanted = /cover|letter|motivation/i.test(`${entry.label} ${entry.intended}`) ? /cover|letter|motivation/i : /cv|resume|résumé|lebenslauf/i;
-        const named = (look.fileNames || []).find((name) => wanted.test(name));
+        const coverWanted = /cover|letter|motivation/i.test(`${entry.label} ${entry.intended}`);
+        const wanted = coverWanted ? /cover|letter|motivation/i : /cv|resume|résumé|lebenslauf/i;
+        // (2026-12-01: QTS names the résumé after the candidate, "Andrei Sava.pdf", so a PDF that is not
+        // the cover letter is the résumé; Greenhouse removes the box once the file is taken.)
+        const named = (look.fileNames || []).find((name) => wanted.test(name))
+          || (!coverWanted && (look.fileNames || []).find((name) => /\.pdf$/i.test(name) && !/cover|letter|motivation/i.test(name)));
         Object.assign(entry, named ? { category: 'verified', issue: `The site shows "${named}" attached.` } : { category: 'unknown', issue: 'QTS no longer finds this upload on the page: check that the file is attached.' });
         continue;
       }

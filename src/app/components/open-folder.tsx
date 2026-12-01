@@ -1,7 +1,72 @@
 "use client";
 
-import { Copy, Eye, FolderOpen } from "lucide-react";
-import { useState } from "react";
+import { Check, Copy, Eye, FolderOpen } from "lucide-react";
+import { useEffect, useState } from "react";
+
+/**
+ * A résumé folder's full paths on this PC (2026-11-30, the Manager: folder and file by their full path):
+ * QTS_Resume's full path comes from the QTS extension (its typed path, else where its downloads are); the
+ * résumé file is named after the candidate's folder, as Generation names it. Shown with copy buttons.
+ */
+export function ResumeFullPaths({ folder }: { folder: string }) {
+  const root = useResumeRoot();
+  const [copied, setCopied] = useState<string | null>(null);
+  if (!root || !folder) return null;
+  const { folderPath, filePath } = fullResumePaths(root, folder);
+  const copy = async (text: string) => {
+    await navigator.clipboard.writeText(text).catch(() => {});
+    setCopied(text);
+    setTimeout(() => setCopied((current) => (current === text ? null : current)), 1500);
+  };
+  const line = (label: string, path: string) => path && (
+    <span className="mt-1 flex items-start gap-1 text-[10px] leading-4 text-slate-500" key={label}>
+      <span className="break-all" title={path}>{path}</span>
+      <button aria-label={`Copy the ${label} path`} className="mt-0.5 shrink-0 text-slate-400 hover:text-slate-700" onClick={() => copy(path)} title={`Copy the ${label} path`} type="button">
+        {copied === path ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+      </button>
+    </span>
+  );
+  return <span className="block min-w-0">{line("folder", folderPath)}{line("résumé file", filePath)}</span>;
+}
+
+/** The same rule as the extension (service-worker.js resumeFullPaths). */
+function fullResumePaths(root: string, folder: string) {
+  const rest = folder.replace(/\\/g, "/").replace(/^QTS_Resume\/?/i, "").replace(/\/+$/, "");
+  const folderPath = `${root.replace(/[\\/]+$/, "")}\\${rest.replace(/\//g, "\\")}`;
+  const candidate = rest.split("/")[1] || "";
+  return { folderPath, filePath: candidate ? `${folderPath}\\${candidate}.pdf` : "" };
+}
+
+// One question to the extension per page, shared by every row.
+let rootRequest: Promise<string | null> | null = null;
+function useResumeRoot(): string | null {
+  const [root, setRoot] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    rootRequest ??= askRoot();
+    rootRequest.then((value) => { if (live) setRoot(value); });
+    return () => { live = false; };
+  }, []);
+  return root;
+}
+function askRoot(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const requestId = crypto.randomUUID();
+    const done = (value: string | null) => {
+      window.removeEventListener("message", listen);
+      clearTimeout(timer);
+      if (!value) rootRequest = null;
+      resolve(value);
+    };
+    const listen = (event: MessageEvent) => {
+      if (event.source !== window || event.data?.source !== "qts-extension" || event.data.requestId !== requestId) return;
+      done(event.data.ok === true && typeof event.data.root === "string" ? event.data.root : null);
+    };
+    const timer = setTimeout(() => done(null), 4000);
+    window.addEventListener("message", listen);
+    window.postMessage({ source: "qts-app", type: "resume-root", requestId }, window.location.origin);
+  });
+}
 
 // A résumé folder that opens in Windows Explorer from any Chrome on this PC: the QTS extension shows
 // the résumé it downloaded there, or (saved by another Chrome) reads it through its Apply PDFs folder

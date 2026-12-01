@@ -242,7 +242,7 @@
     // The question and its hint ("Gross annual base salary…") say what period and currency they want.
     const asked = `${field.label} ${field.note || ''}`;
     let askedPeriod = periodIn(asked);
-    const askedCurrency = currencyIn(asked, exchangeRates);
+    let askedCurrency = currencyIn(asked, exchangeRates);
     // A figure saved in the currency asked ("5500 GBP gross per month") is used as it is, not converted.
     const inAsked = askedCurrency && candidate.salaryByCurrency?.[askedCurrency];
     if (inAsked && inAsked.currency !== candidate.salaryExpectationCurrency) {
@@ -255,7 +255,12 @@
     if (periodsNamed.length > 1 && periodsNamed.includes(ownPeriod)) askedPeriod = ownPeriod;
     // A question naming two currencies ("… EUR", hint "USD required") is unclear: the Manager decides.
     const namedCurrencies = new Set((asked.match(/\b[A-Z]{3}\b/g) || []).filter((code) => CURRENCY_CODES.includes(code)));
-    if (namedCurrencies.size > 1) return { skip: 'Conflicting currencies.', byHand: `"${field.label}" names more than one currency; enter the salary yourself.` };
+    // (2026-12-01) A choice of currencies ("in USD or EUR", "EUR/USD") that includes the saved one: the saved
+    // figure in its own currency. Two currencies that are no choice stay the Manager's.
+    const offered = namedCurrencies.size > 1 && namedCurrencies.has(ownCurrency) && !/\brequired\b/i.test(asked)
+      && /\b[A-Z]{3}\b\s*(or|\/|,)\s*\b[A-Z]{3}\b/.test(asked);
+    if (offered) askedCurrency = ownCurrency;
+    if (namedCurrencies.size > 1 && !offered) return { skip: 'Conflicting currencies.', byHand: `"${field.label}" names more than one currency; enter the salary yourself.` };
     // The saved figure is gross (B2B): a question asking for net is the Manager's to answer.
     if (/\bnet\b/i.test(asked) && !/\bgross\b/i.test(asked)) return { skip: 'Net salary asked.', byHand: `"${field.label}" asks for a net figure; your saved salary is gross. Enter it yourself.` };
     if (hasOptions(field)) {
@@ -559,15 +564,21 @@
     // "City, Country", so the right place shows at once (2026-11-29, the Manager's rule); a plain box
     // takes the city alone.
     { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$/, autoTest: /^(your )?city\s*\/\s*town$/,
-      fact: (c, context, label, field) => ((field?.suggest || (field?.kind === 'combobox' && !hasOptions(field))) && c.city && c.country ? `${c.city}, ${c.country}` : c.city),
+      // (2026-12-01, the Manager: a city search box searched like a location box, "City, Province,
+      // Country", so the right place shows at the first search; a plain box still takes the city alone.)
+      fact: (c, context, label, field) => ((field?.suggest || (field?.kind === 'combobox' && !hasOptions(field))) && c.city && c.country
+        ? [...new Set([c.city, c.province, c.country].map((part) => String(part || '').trim()).filter(Boolean))].join(', ')
+        : c.city),
       alternatives: (value, c = {}) => [c.city], name: 'city', personal: true },
     // autoTest (Auto Apply and Normal Apply): also as a whole question, "What is your location?" (Lever, a list of countries).
-    { test: /^(current )?location$|where are you (currently )?(located|based|living)|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c) => [c.city, c.country].filter(Boolean).join(', ') || null, name: 'location', personal: true, orOther: true },
+    { test: /^(current )?location$|where are you (currently )?(located|based|living)|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c, context, label) => (/\bcountry\b/i.test(String(label || '')) && !/\bcity\b/i.test(String(label || '')) && c.country
+      // (A location question that asks for the country itself: "Where are you based? Please specify your country.")
+      ? c.country : [...new Set([c.city, c.province, c.country].map((part) => String(part || '').trim()).filter(Boolean))].join(', ') || null), name: 'location', personal: true, orOther: true },
     // "Country", "Country/Region" (SmartRecruiters), "Country / Territory", "Region/Country"; autoTest
     // (Auto Apply and Normal Apply) also as a question: "What is your current country of residence?"
     // (Greenhouse), "What country are you based in?" (Ashby), "What country do you currently live
     // in?", "Please choose the country in which you are located." (a yes/no question is never this rule's).
-    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
+    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\b(which|what) country (would|will) be your (primary|main) work(ing)? (location|country)\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
     // (Not "Address (Number & Street, Apartment or Box No.)": that is the first line.)
     { test: /second line of (your )?address|address line 2|^(?!.*\b(street|number)\b).*\b(apartment|suite)\b/, fact: () => null, name: 'address line 2', optionalIfMissing: true },
     // The whole address in one box ("Complete Address"): street, postal code and city, province, country.
@@ -1050,6 +1061,12 @@
 
   function resolveField(field, candidate, savedAnswers, context = {}) {
     const label = labelOf(field);
+    // The box after an "Other" pick ("If you selected Other, please specify", "please provide answer below",
+    // 2026-12-01): the answer the list lacked ("Romania"), never the AI's "N/A".
+    if (context.otherSpecify && ['text', 'textarea'].includes(field.kind) && !hasOptions(field)
+      && /\b(if (you )?(selected|chose|picked|choose|answered) ["“']?other|other["”']?,? (please )?(specify|explain|describe|state|indicate)|if other)\b/i.test(label)) {
+      return { value: context.otherSpecify, source: 'profile' };
+    }
     if (field.kind === 'file') {
       // "Autofill from resume" parses the file and overwrites the answers already filled.
       // Apply uploads the résumé there first, before the rest (apply-runner.js); never as an answer.
@@ -1921,10 +1938,14 @@
   }
 
   /** The country code a text names ("Romania", "Rumunia", "RO", "UK"), or null. */
+  // ISO 3166 three-letter codes, as place lists show them ("Cluj-Napoca, Cluj, ROU" on Lever, 2026-12-01).
+  const ISO3 = Object.fromEntries('AFG:AF ALA:AX ALB:AL DZA:DZ ASM:AS AND:AD AGO:AO AIA:AI ATA:AQ ATG:AG ARG:AR ARM:AM ABW:AW AUS:AU AUT:AT AZE:AZ BHS:BS BHR:BH BGD:BD BRB:BB BLR:BY BEL:BE BLZ:BZ BEN:BJ BMU:BM BTN:BT BOL:BO BES:BQ BIH:BA BWA:BW BVT:BV BRA:BR IOT:IO BRN:BN BGR:BG BFA:BF BDI:BI CPV:CV KHM:KH CMR:CM CAN:CA CYM:KY CAF:CF TCD:TD CHL:CL CHN:CN CXR:CX CCK:CC COL:CO COM:KM COG:CG COD:CD COK:CK CRI:CR CIV:CI HRV:HR CUB:CU CUW:CW CYP:CY CZE:CZ DNK:DK DJI:DJ DMA:DM DOM:DO ECU:EC EGY:EG SLV:SV GNQ:GQ ERI:ER EST:EE SWZ:SZ ETH:ET FLK:FK FRO:FO FJI:FJ FIN:FI FRA:FR GUF:GF PYF:PF ATF:TF GAB:GA GMB:GM GEO:GE DEU:DE GHA:GH GIB:GI GRC:GR GRL:GL GRD:GD GLP:GP GUM:GU GTM:GT GGY:GG GIN:GN GNB:GW GUY:GY HTI:HT HMD:HM VAT:VA HND:HN HKG:HK HUN:HU ISL:IS IND:IN IDN:ID IRN:IR IRQ:IQ IRL:IE IMN:IM ISR:IL ITA:IT JAM:JM JPN:JP JEY:JE JOR:JO KAZ:KZ KEN:KE KIR:KI PRK:KP KOR:KR KWT:KW KGZ:KG LAO:LA LVA:LV LBN:LB LSO:LS LBR:LR LBY:LY LIE:LI LTU:LT LUX:LU MAC:MO MDG:MG MWI:MW MYS:MY MDV:MV MLI:ML MLT:MT MHL:MH MTQ:MQ MRT:MR MUS:MU MYT:YT MEX:MX FSM:FM MDA:MD MCO:MC MNG:MN MNE:ME MSR:MS MAR:MA MOZ:MZ MMR:MM NAM:NA NRU:NR NPL:NP NLD:NL NCL:NC NZL:NZ NIC:NI NER:NE NGA:NG NIU:NU NFK:NF MKD:MK MNP:MP NOR:NO OMN:OM PAK:PK PLW:PW PSE:PS PAN:PA PNG:PG PRY:PY PER:PE PHL:PH PCN:PN POL:PL PRT:PT PRI:PR QAT:QA REU:RE ROU:RO RUS:RU RWA:RW BLM:BL SHN:SH KNA:KN LCA:LC MAF:MF SPM:PM VCT:VC WSM:WS SMR:SM STP:ST SAU:SA SEN:SN SRB:RS SYC:SC SLE:SL SGP:SG SXM:SX SVK:SK SVN:SI SLB:SB SOM:SO ZAF:ZA SGS:GS SSD:SS ESP:ES LKA:LK SDN:SD SUR:SR SJM:SJ SWE:SE CHE:CH SYR:SY TWN:TW TJK:TJ TZA:TZ THA:TH TLS:TL TGO:TG TKL:TK TON:TO TTO:TT TUN:TN TUR:TR TKM:TM TCA:TC TUV:TV UGA:UG UKR:UA ARE:AE GBR:GB USA:US UMI:UM URY:UY UZB:UZ VUT:VU VEN:VE VGB:VG VIR:VI WLF:WF ESH:EH YEM:YE ZMB:ZM ZWE:ZW XKX:XK'.split(' ').map((pair) => pair.split(':')));
   function countryCode(text) {
     const words = plain(text);
     if (!words) return null;
     if (COUNTRY_ALIASES[words]) return COUNTRY_ALIASES[words];
+    // (Capitals only: "and" or "can" in a sentence is never Andorra or Canada.)
+    if (/^[A-Z]{3}$/.test(String(text).trim()) && ISO3[String(text).trim()]) return ISO3[String(text).trim()];
     const names = allCountryNames();
     if (/^[a-z]{2}$/.test(words) && names.has(words.toUpperCase())) return words.toUpperCase();
     for (const [code, set] of names) if (set.has(words)) return code;
@@ -2585,6 +2606,10 @@
         continue;
       }
       const resolved = resolveField(field, candidate, savedAnswers, context);
+      // "Other" chosen for a fact the list lacks: the boxes after it in this plan ("If you selected Other…,
+      // please indicate the country name below") take the fact itself (2026-12-01, Duetto).
+      if (resolved && !resolved.skip && /^other\b/i.test(String(resolved.value ?? '').trim()) && resolved.intended
+        && !/^other\b/i.test(String(resolved.intended).trim())) context.otherSpecify = String(resolved.intended);
       // A box no text names for sure (labelUnresolved): only a fact its name hint matches fills it
       // ("first_name"); it is never asked of the AI as if it were some question.
       if (field.labelUnresolved && (!resolved || resolved.missing || resolved.ask) && !context.autoApply) {
@@ -3495,8 +3520,11 @@
     const open = new Map(resolved.open.map((entry) => [entry.id, entry]));
     const lacking = new Map(resolved.missing.map((entry) => [entry.id, entry.fact]));
     const byHand = new Map(resolved.byHand.map((entry) => [entry.id, entry.message]));
-    const plan = { uploads: [], autofillUpload: null, code: [], ai: [], manager: [] };
+    const plan = { uploads: [], autofillUpload: null, code: [], ai: [], manager: [], skipped: [] };
     const askManager = (field, message) => plan.manager.push({ field, message });
+    // Optional questions left empty on purpose, with why (2026-12-01: dropped without a word before; the
+    // panel now lists them as optional left empty).
+    const skipOptional = (field, reason) => { if (!field.required) plan.skipped.push({ field, reason }); };
     // The answer check (2026-11-29): an answer QTS decided itself (the profile, a rule, a saved answer, a
     // site's form of it) that is not what the question asks is never filled: the next way to answer it is
     // tried, else the AI is asked, told why; until then the box stays empty and is listed with the reason.
@@ -3513,6 +3541,7 @@
       }
       if (field.otherLink) {
         if (field.required) askManager(field, OTHER_LINK_MESSAGE(field));
+        else skipOptional(field, 'a link other than LinkedIn or GitHub is never filled');
         continue;
       }
       // Declarations (criminal record, drug test, background check, bankruptcy…): asked of the AI on
@@ -3525,6 +3554,7 @@
       if (EEO.test(label)) {
         if (answer?.value !== undefined) plan.code.push({ field, answer });
         else if (field.required) askManager(field, `Fill "${field.label}" yourself: the candidate's profile has no answer for it.`);
+        else skipOptional(field, 'the profile has no answer for it');
         continue;
       }
       if (answer?.source === 'consent' || answer?.source === 'documents') {
@@ -3554,6 +3584,7 @@
       }
       if (!answer && !asked) {
         if (byHand.has(field.id)) askManager(field, byHand.get(field.id));
+        else skipOptional(field, 'nothing in the profile or saved answers answers it');
         continue;
       }
       // The prompt decides how to answer: no hint written here, except what the profile itself says.
@@ -3654,6 +3685,10 @@
     for (const field of checked) {
       const answer = answers[field.id];
       if (!answer?.fact || answer.fact === 'answer' || answer.source !== 'profile' || answer.value === undefined) continue;
+      // A "Country" box that shows only a calling code is the phone's country picker (Greenhouse: "Country*
+      // +40", 2026-12-01): right when it is the code of the candidate's own phone number.
+      const shownCode = String(field.value ?? '').replace(/\s+/g, '').match(/^\+?(\d{1,4})$/)?.[1];
+      if (answer.fact === 'country' && shownCode && representations?.callingCodeOf?.(String(profile?.phone || '')) === `+${shownCode}`) continue;
       if (!sameAsProfile(answer, field.value, { loose: true })) wrong.push({ id: field.id, label: field.label, shown: String(field.value), profile: answerWords(answer.value), fact: answer.fact });
     }
     return wrong;

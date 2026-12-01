@@ -208,6 +208,20 @@ async function initializeQtsPageLauncher() {
     .custom-card-status { color: #a5b4fc; font: 600 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; }
     .custom-card-status.good { color: #6ee7b7; }
     .custom-card-status.bad { color: #fca5a5; }
+    /* The pinned Easy Apply list (2026-12-01, the Manager: in the QTS panel, under Custom): the chosen
+       candidate's Easy Apply and djinni jobs with their résumé status; the panel stays open on every page
+       until the list's ✕. */
+    .easy-pin { display: flex; flex: none; flex-direction: column; max-height: min(55vh, 520px); border: 1px solid #243047; border-left: 3px solid #10b981; border-radius: 12px; background: #0b1322; color: #e2e8f0; color-scheme: dark; font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .easy-pin[hidden] { display: none; }
+    .easy-pin-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 12px; border-bottom: 1px solid #1e293b; }
+    .easy-pin.folded .easy-pin-head { border-bottom: 0; }
+    .easy-pin-title { flex: none; color: #6ee7b7; font: 800 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .easy-pin-select { flex: 1 1 auto; min-width: 0; padding: 4px 6px; border: 1px solid #2c3a55; border-radius: 8px; background: #081323; color: #e2e8f0; font: 600 12px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; color-scheme: dark; }
+    .easy-pin-icon { flex: none; width: 26px; height: 26px; border: 1px solid #34425a; border-radius: 8px; background: #111a2e; color: #cbd5e1; font: 700 13px/1 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+    .easy-pin-icon:hover { border-color: #818cf8; color: #fff; }
+    .easy-pin-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; overflow: auto; }
+    .easy-pin.folded .easy-pin-body { display: none; }
+    .easy-pin-empty { color: #8b9ab3; font: 600 11.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
     .action-sub { display: flex; flex-direction: column; gap: 6px; margin: 0 12px 12px 30px; padding-left: 12px; border-left: 2px solid rgb(249 115 22 / .35); }
     .action-sub[hidden] { display: none; }
     .action-sub.running { border-left-color: rgb(16 185 129 / .4); }
@@ -804,7 +818,13 @@ async function initializeQtsPageLauncher() {
         accountSelect.style.borderLeftColor = color;
       };
       accent();
-      accountSelect.addEventListener('change', () => { customDraft.candidateId = accountSelect.value; accent(); renderCustomReady(); });
+      accountSelect.addEventListener('change', () => {
+        customDraft.candidateId = accountSelect.value;
+        accent();
+        renderCustomReady();
+        // An Easy Apply candidate chosen: their list is pinned on every page until ✕ (2026-12-01).
+        if (customDraft.kind === 'easy_apply' && accountSelect.value) pinEasyApply(accountSelect.value);
+      });
       form.append(customField('Account', accountSelect));
       // The chosen candidate's jobs of this kind whose résumé is made: ready to apply, with the PDFs'
       // full paths and the cover letter (kept fresh by every card refresh).
@@ -867,6 +887,8 @@ async function initializeQtsPageLauncher() {
     }
     custom.jobs = reply.jobs || custom.jobs;
     if (reply.saved > 0) {
+      // (Saved for the one chosen candidate: their list is pinned; "All Applying candidates" leaves it.)
+      if (customDraft.candidateId) pinEasyApply(customDraft.candidateId);
       // Saved: the form empties and closes into the new cards; the next job can start at once.
       Object.assign(customDraft, { title: '', company: '', description: '', url: '', note: '' });
       custom.open = false;
@@ -914,6 +936,8 @@ async function initializeQtsPageLauncher() {
       return;
     }
     // Saved: the form empties and closes into its card; the next one can start at once.
+    // (An Easy Apply job: its candidate's list is pinned, showing it being made, 2026-12-01.)
+    if (customDraft.kind === 'easy_apply') pinEasyApply(account.id);
     Object.assign(customDraft, { title: '', company: '', description: '', url: '', note: '' });
     custom.open = false;
     custom.jobs = reply.jobs || custom.jobs;
@@ -939,7 +963,10 @@ async function initializeQtsPageLauncher() {
     const cards = customUi.cards;
     cards.replaceChildren();
     if (custom.notice) cards.append(Object.assign(document.createElement('div'), { className: 'custom-notice', textContent: custom.notice }));
-    for (const job of custom.jobs) {
+    // A candidate pinned for Easy Apply: only their other jobs (a recruiter's message) here; their Easy
+    // Apply ones are in the pinned list above (2026-12-01).
+    const pinned = easyPin.candidateId;
+    for (const job of custom.jobs.filter((entry) => !pinned || (entry.candidateId === pinned && entry.kind !== 'easy_apply'))) {
       const card = Object.assign(document.createElement('div'), { className: `custom-card${job.ready ? ' ready' : ''}` });
       const head = Object.assign(document.createElement('div'), { className: 'custom-card-head' });
       head.append(
@@ -1045,6 +1072,177 @@ async function initializeQtsPageLauncher() {
       box.append(row);
     }
   }
+
+  // ---- The pinned Easy Apply panel (2026-12-01, the Manager) ----
+  // Choosing a candidate for Easy Apply (Custom) pins their Easy Apply and djinni jobs, with each résumé's
+  // status, on every page of this Chrome until ✕; the header's list switches the candidate. Kept in
+  // chrome.storage (every tab follows). Refreshed only in the tab in front, and only while a résumé is
+  // still being made (each look is a server call).
+  const EASY_PIN_KEY = 'qtsEasyApplyPinV1';
+  const easyPin = { candidateId: '', name: '', folded: false, jobs: [], loaded: false, armed: '', busy: false, timer: null, lookedAt: 0 };
+  const easyPinCard = Object.assign(document.createElement('section'), { className: 'easy-pin', hidden: true });
+  easyPinCard.setAttribute('aria-label', 'Easy Apply jobs');
+  // At the top of the QTS panel: seen as soon as the panel opens on a page, without scrolling.
+  menuList.insertBefore(easyPinCard, menuList.firstChild);
+  // Pinned, the QTS panel opens by itself once on each page (its own ✕ or Esc still closes it there).
+  let easyPinOpenedHere = false;
+  const easyPinSave = () => chrome.storage.local.set({ [EASY_PIN_KEY]: easyPin.candidateId ? { candidateId: easyPin.candidateId, name: easyPin.name, folded: easyPin.folded } : null }).catch(() => {});
+
+  /** Pins a candidate's Easy Apply list (from Custom's account choice or a saved Easy Apply job). */
+  function pinEasyApply(candidateId) {
+    if (!candidateId) return;
+    const name = candidate.accounts.find((entry) => entry.id === candidateId)?.name || '';
+    if (candidateId === easyPin.candidateId && name === easyPin.name) return;
+    Object.assign(easyPin, { candidateId, name, jobs: [], loaded: false, armed: '' });
+    easyPinSave();
+    renderEasyPin();
+    loadEasyPin();
+  }
+
+  async function loadEasyPin({ timed = false } = {}) {
+    clearTimeout(easyPin.timer);
+    const id = easyPin.candidateId;
+    if (!id || !launcher.classList.contains('signed-in')) return;
+    easyPin.lookedAt = Date.now();
+    const reply = await customSend({ op: 'list', candidateId: id, ...(timed ? { timed: true } : {}) });
+    if (id !== easyPin.candidateId) return;
+    if (reply?.ok) {
+      easyPin.jobs = (reply.jobs || []).filter((job) => job.candidateId === id && ['easy_apply', 'djinni'].includes(job.kind));
+      easyPin.loaded = true;
+    }
+    renderEasyPin();
+    // Again while a résumé is being made: every minute for one made in this Chrome, else every 5 minutes.
+    const pending = easyPin.jobs.filter((job) => !job.ready && job.generationStatus !== 'failed');
+    if (pending.length) {
+      const every = pending.some((job) => job.here !== false) ? 60_000 : 5 * 60_000;
+      easyPin.timer = setTimeout(() => { if (document.visibilityState === 'visible') loadEasyPin({ timed: true }); }, every);
+    }
+  }
+
+  async function easyPinAction(job, op) {
+    easyPin.busy = true;
+    renderEasyPin();
+    const reply = await customSend({ op, jobId: job.id, candidateId: easyPin.candidateId });
+    easyPin.busy = false;
+    if (reply?.ok) {
+      showToast(op === 'submitted' ? `Bid saved: ${job.company} · ${job.title}` : `Removed: ${job.company} · ${job.title}`, 'success');
+      if (reply.notice) showToast(reply.notice, 'info');
+      // The Custom cards follow too.
+      if (customUi && custom.loaded) loadCustomJobs().catch(() => {});
+    } else showToast(reply?.error || 'Could not reach QTS. Try again.', 'error');
+    loadEasyPin();
+  }
+
+  function renderEasyPin() {
+    const card = easyPinCard;
+    const shown = Boolean(easyPin.candidateId) && launcher.classList.contains('signed-in') && active;
+    card.hidden = !shown;
+    if (!shown) return;
+    card.classList.toggle('folded', easyPin.folded);
+    card.replaceChildren();
+    const head = Object.assign(document.createElement('div'), { className: 'easy-pin-head' });
+    const ready = easyPin.jobs.filter((job) => job.ready).length;
+    head.append(Object.assign(document.createElement('span'), { className: 'easy-pin-title', textContent: `Easy Apply${easyPin.loaded ? ` · ${ready}/${easyPin.jobs.length}` : ''}` }));
+    // Switch: the candidates set to Applying in People (all of them from a server too old to say).
+    const select = Object.assign(document.createElement('select'), { className: 'easy-pin-select', title: 'Switch candidate' });
+    const sendsStatus = candidate.accounts.some((entry) => typeof entry.linkedinStatus === 'string');
+    const offered = candidate.accounts.filter((entry) => !sendsStatus || entry.linkedinStatus === 'applying' || entry.id === easyPin.candidateId);
+    if (!offered.some((entry) => entry.id === easyPin.candidateId)) select.append(new Option(easyPin.name || 'Candidate', easyPin.candidateId));
+    for (const [categoryName, accounts] of accountGroups(offered)) {
+      const group = Object.assign(document.createElement('optgroup'), { label: categoryName });
+      for (const entry of accounts) group.append(accountOption(entry));
+      select.append(group);
+    }
+    select.value = easyPin.candidateId;
+    // The other candidates are read only when the list is opened (no server call on every page).
+    const loadChoices = () => { if (!candidate.loaded) loadWorkAccounts().then(() => renderEasyPin()).catch(() => {}); };
+    select.addEventListener('pointerdown', loadChoices);
+    select.addEventListener('focus', loadChoices);
+    select.addEventListener('change', () => pinEasyApply(select.value));
+    const fold = Object.assign(document.createElement('button'), { type: 'button', className: 'easy-pin-icon', textContent: easyPin.folded ? '▴' : '▾', title: easyPin.folded ? 'Show the list' : 'Fold the list' });
+    fold.addEventListener('click', () => { easyPin.folded = !easyPin.folded; easyPinSave(); renderEasyPin(); });
+    const close = Object.assign(document.createElement('button'), { type: 'button', className: 'easy-pin-icon', textContent: '✕', title: 'Close (choose a candidate for Easy Apply in Custom to pin again)' });
+    close.addEventListener('click', () => { clearTimeout(easyPin.timer); Object.assign(easyPin, { candidateId: '', name: '', jobs: [], loaded: false }); easyPinSave(); renderEasyPin(); });
+    head.append(select, fold, close);
+    const body = Object.assign(document.createElement('div'), { className: 'easy-pin-body' });
+    if (!easyPin.loaded) body.append(Object.assign(document.createElement('div'), { className: 'easy-pin-empty', textContent: 'Loading…' }));
+    else if (!easyPin.jobs.length) body.append(Object.assign(document.createElement('div'), { className: 'easy-pin-empty', textContent: `No Easy Apply or djinni job for ${easyPin.name || 'this candidate'} yet.` }));
+    const button = (text, className, onClick) => {
+      const node = Object.assign(document.createElement('button'), { type: 'button', className: `custom-btn ${className}`.trim(), textContent: text });
+      node.disabled = easyPin.busy;
+      node.addEventListener('click', onClick);
+      return node;
+    };
+    // Ready first, then being made, then failed.
+    const order = (job) => (job.ready ? 0 : job.generationStatus === 'failed' ? 2 : 1);
+    for (const job of [...easyPin.jobs].sort((a, b) => order(a) - order(b))) {
+      const row = Object.assign(document.createElement('div'), { className: `custom-card${job.ready ? ' ready' : ''}` });
+      const top = Object.assign(document.createElement('div'), { className: 'custom-card-head' });
+      top.append(
+        Object.assign(document.createElement('span'), { className: 'custom-card-title', textContent: `${job.company} · ${job.title}`, title: `${job.company} · ${job.title}${job.note ? ` · ${job.note}` : ''}` }),
+        Object.assign(document.createElement('span'), { className: 'custom-kind', textContent: job.kind === 'djinni' ? 'djinni' : 'Easy Apply' }),
+      );
+      const madeIn = job.madeIn ? ` · made in ${job.madeIn}` : '';
+      const status = job.ready ? `✅ Résumé ready${madeIn}`
+        : job.generationStatus === 'failed' ? `❌ Résumé failed${job.generationError ? `: ${job.generationError}` : ''}`
+          : job.makingIn ? `⏳ Making the résumé in ${job.makingIn}…` : '⏳ Waiting for the résumé…';
+      row.append(top, Object.assign(document.createElement('div'), { className: `custom-card-status${job.ready ? ' good' : job.generationStatus === 'failed' ? ' bad' : ''}`, textContent: status }));
+      const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
+      if (job.ready && job.resumeFolder) {
+        buttons.append(button('📁 Path', '', async () => {
+          const path = job.resumeFolderPath || `Downloads\\${job.resumeFolder.replace(/\//g, '\\').replace(/\\+$/, '')}`;
+          showToast(await copyPlain(path) ? `Copied: ${path}` : 'Could not copy. Try again.', 'info');
+        }));
+      }
+      if (job.ready && job.coverLetterText) buttons.append(button('Letter', '', async () => showToast(await copyPlain(job.coverLetterText) ? 'Copied: cover letter' : 'Could not copy. Try again.', 'info')));
+      if (job.url) buttons.append(button('Open URL', '', () => window.open(job.url, '_blank', 'noopener')));
+      if (job.ready) buttons.append(button('Submitted', 'primary', () => easyPinAction(job, 'submitted')));
+      // Give back asks once more (it deletes the job and its résumé PDFs on this PC).
+      const sure = easyPin.armed === job.id;
+      buttons.append(button(sure ? 'Sure?' : 'Give back', 'danger', () => {
+        if (!sure) {
+          easyPin.armed = job.id;
+          renderEasyPin();
+          setTimeout(() => { if (easyPin.armed === job.id) { easyPin.armed = ''; renderEasyPin(); } }, 4000);
+          return;
+        }
+        easyPin.armed = '';
+        easyPinAction(job, 'remove');
+      }));
+      row.append(buttons);
+      body.append(row);
+    }
+    card.append(head, body);
+  }
+
+  /** The pin as stored (another tab may have switched or closed it), then its list. */
+  async function syncEasyPin() {
+    const stored = (await chrome.storage.local.get(EASY_PIN_KEY).catch(() => ({})))[EASY_PIN_KEY];
+    const id = typeof stored?.candidateId === 'string' ? stored.candidateId : '';
+    const changed = id !== easyPin.candidateId;
+    Object.assign(easyPin, { candidateId: id, name: String(stored?.name || ''), folded: stored?.folded === true });
+    if (changed) Object.assign(easyPin, { jobs: [], loaded: false, armed: '' });
+    renderEasyPin();
+    if (id && (changed || !easyPin.loaded)) loadEasyPin();
+    // Pinned: the QTS panel is kept open, so the list is at hand on every page (once per page; closed
+    // here by its own ✕ or Esc, it stays closed on this page).
+    if (id && !easyPinOpenedHere && active && launcher.classList.contains('signed-in') && !launcher.classList.contains('open')) {
+      easyPinOpenedHere = true;
+      setOpen(true);
+      // (At its top, where the list is: not wherever a running mode's row had scrolled it.)
+      menuList.scrollTop = 0;
+      setTimeout(() => { menuList.scrollTop = 0; }, 400);
+    }
+    // Only this candidate's other Custom jobs under it (their Easy Apply ones are in the list).
+    if (customUi && custom.loaded) renderCustomCards();
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[EASY_PIN_KEY]) syncEasyPin().catch(() => {});
+  });
+  // Back in this tab after a while: the list looks again (at most every 30 s).
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && easyPin.candidateId && Date.now() - easyPin.lookedAt > 30_000) loadEasyPin({ timed: true });
+  });
 
   /** The row's label and counts, and the cards; the form is not rebuilt. */
   function renderCustomCardsOnly() {
@@ -1918,6 +2116,8 @@ async function initializeQtsPageLauncher() {
     // Signed in just after the panel opened: read today's counts now.
     if (signedIn && !wasSignedIn) refreshDailyCounts();
     menu.classList.toggle('signed-out', !signedIn);
+    // The pinned Easy Apply panel: shown while signed in, with its candidate as stored.
+    syncEasyPin().catch(() => {});
     button.dataset.sessionAction = signedIn ? 'sign_out' : 'sign_in';
     button.setAttribute('aria-label', signedIn ? 'Sign Out' : 'Sign In');
     const label = button.querySelector('.action-icon + span');
@@ -2558,6 +2758,8 @@ async function initializeQtsPageLauncher() {
     setActive(value) {
       if (active === value && (!value || host.isConnected)) return;
       active = value;
+      // (The pinned Easy Apply panel goes and comes with the launcher on this page.)
+      renderEasyPin();
       if (!active) {
         setOpen(false);
         hideSignInForm();

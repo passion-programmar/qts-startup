@@ -1536,7 +1536,7 @@
         ? '✓ Nothing marked for you. Every answer came from the profile, the documents, or an approved reusable answer.'
         : `✓ Nothing marked for you. Check the ${state.aiName || 'ChatGPT'} ⚑ answers first.`));
     }
-    if (state.notice) body.append(element('div', /Not saved/i.test(state.notice) ? 'problems' : 'ok', state.notice));
+    if (state.notice) body.append(element('div', /Not saved|Not removed/i.test(state.notice) ? 'problems' : 'ok', state.notice));
     if (state.savedChanges?.length) {
       const saved = element('section', 'ok');
       saved.append(element('strong', '', 'Saved changes'));
@@ -1717,8 +1717,9 @@
     uiScroll = Number(ui.scrollTop) || 0;
   }
 
-  // Auto Apply: Remove, as Normal Apply's: asked first, then the job row leaves the Jobs table (the PDFs stay).
-  const confirmRemove = () => confirm(`Remove "${state.job.title}" at ${state.job.company} from the Jobs table?`);
+  // Auto Apply: Remove: asked first, then the job row leaves the Jobs table, its résumé PDFs on this PC are
+  // deleted (when the Apply PDFs folder allows it), and the tab closes.
+  const confirmRemove = () => confirm(`Remove "${state.job.title}" at ${state.job.company} from the Jobs table?\n\nIts résumé and cover letter PDFs on this PC are deleted too, and this tab closes.`);
   function removeButton() {
     const node = element('button', 'hide remove', '🗑');
     node.type = 'button';
@@ -1729,7 +1730,13 @@
       if (busy || !confirmRemove()) return;
       busy = true;
       render();
-      await send('remove');
+      // Done: QTS closes this tab. Not done (2026-11-30): the reason shows here and Remove works again;
+      // the panel used to stay greyed out with nothing said.
+      const reply = await send('remove', { jobId: state?.job?.id || null });
+      if (reply?.ok || !state || disposed) return;
+      busy = false;
+      state.notice = reply?.error || 'Not removed: QTS did not answer. Reload this page and try again.';
+      render();
     });
     return node;
   }
@@ -1871,8 +1878,15 @@
       : `✓ Nothing needs you · ${totals.verified} verified · ${totals.optional_empty} optional left empty`));
     // The whole application at a glance: questions found, what is open, uploads, and barriers.
     const questions = items.filter((item) => item.kind !== 'page');
-    const uploads = questions.filter((item) => item.kind === 'file');
-    const attached = uploads.filter((item) => item.category === 'verified').length;
+    // (One upload box counted once, 2026-12-01: Ashby's "Autofill from resume" was listed both as attached
+    // and as an empty optional box, and the count said "3 of 4".)
+    const uploadsByBox = new Map();
+    for (const item of questions.filter((entry) => entry.kind === 'file')) {
+      const key = `${item.step || ''}|${String(item.label || '').trim().toLowerCase()}`;
+      uploadsByBox.set(key, uploadsByBox.get(key) === 'verified' ? 'verified' : item.category);
+    }
+    const uploads = [...uploadsByBox.values()];
+    const attached = uploads.filter((category) => category === 'verified').length;
     const requiredOpen = open.filter((item) => item.required && ['needs_input', 'failed'].includes(item.category)).length;
     const barriers = items.filter((item) => item.category === 'blocked').map((item) => item.label);
     // Questions found: the step records' count, box by box (2026-11-29), at least what the list shows.
