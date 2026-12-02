@@ -78,20 +78,12 @@ export async function readLinkedInSkipChanges(managerId: string, since: string |
   const skipsFrom = sinceDate && sinceDate > keepFloor ? sinceDate : keepFloor;
   const seenFrom = sinceDate && sinceDate > seenFloor ? sinceDate : seenFloor;
   const on = sql`exists (select 1 from users where id = ${managerId} and can_use_linkedin_skips)`;
+  // (2026-12-02, the Manager: "no mark anything": no LinkedIn card is marked, whatever its source.
+  // Clicks, labels, bids and saved jobs are no longer sent; the switch is still read.)
+  void skipsFrom; void seenFrom; void on;
   const result = await db.execute<ChangeRow>(sql`
     select 'off' as kind, null as key, false as removed, null as source, null as location, null as at, null as title, null as company
-      from users where id = ${managerId} and not can_use_linkedin_skips
-    union all
-    select 'skip', skip_key, (removed_at is not null), source, location, updated_at, null, null
-      from linkedin_skips where manager_id = ${managerId} and updated_at > ${skipsFrom} and ${on}
-    union all
-    (select 'bid', title_company_key, false, null, location, applied_at, job_title, company
-      from bids where manager_id = ${managerId} and applied_at > ${seenFrom} and ${on}
-      order by applied_at desc limit ${SEEN_LIMIT})
-    union all
-    (select 'job', title_company_key, false, null, location, created_at, job_title, company
-      from jobs where manager_id = ${managerId} and created_at > ${seenFrom} and ${on}
-      order by created_at desc limit ${SEEN_LIMIT})`);
+      from users where id = ${managerId} and not can_use_linkedin_skips`);
   const cursor = now.toISOString();
   if (result.rows.some((row) => row.kind === "off")) return { disabled: true, cursor, full: !sinceDate, skips: [], seen: [] };
   const skips: SkipListChanges["skips"] = [];
@@ -121,7 +113,10 @@ export async function linkedInSkipsAllowed(managerId: string): Promise<boolean> 
  * (viewed, saved, applied) never brings back a pair the Manager un-skipped; a click or a manual mark
  * does. An un-skip is kept as a row with removed_at, so it reaches every Chrome.
  */
+const SAVING_OFF: boolean = true;
 export async function writeLinkedInSkips(managerId: string, add: SkipPair[], remove: SkipPair[]): Promise<{ added: number; removed: number }> {
+  // (2026-12-02, the Manager: clicks, labels and manual marks are no longer saved; nothing is written.)
+  if (SAVING_OFF) return { added: 0, removed: 0 };
   const keyed = (pairs: SkipPair[]) => {
     const byKey = new Map<string, SkipPair>();
     for (const pair of pairs) {
