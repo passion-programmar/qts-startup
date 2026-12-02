@@ -101,7 +101,6 @@ function loadManagers() {
       canManageTextHighlights: users.canManageTextHighlights,
       canManagePageExclusions: users.canManagePageExclusions,
       canManageJobDetectionUrlRules: users.canManageJobDetectionUrlRules,
-      canUseLinkedInSkips: users.canUseLinkedInSkips,
       canViewRemoteCompanies: users.canViewRemoteCompanies,
       useGeminiMatching: users.useGeminiMatching,
       canUseApply: users.canUseApply,
@@ -139,7 +138,7 @@ function TabIntro({ title, children }: { title: string; children: ReactNode }) {
 // Apply is explained by its own three choices, above these groups.
 const MEANING_GROUPS = [
   { title: "Get JD and ChatGPT", settings: ["geminiMatching", "chatGptUrl"] },
-  { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls", "linkedinSkips"] },
+  { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls"] },
   { title: "Web pages", settings: ["remoteCompanies"] },
 ] as const;
 
@@ -214,7 +213,6 @@ export async function ManagersTab() {
           { label: MANAGER_SETTINGS.textHighlights.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.pageExclusions.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.jobDetectionUrls.column, className: "w-[9%]" },
-          { label: MANAGER_SETTINGS.linkedinSkips.column, className: "w-[10%]" },
           { label: MANAGER_SETTINGS.remoteCompanies.column, className: "w-[9%]" },
         ]}
         emptyMessage="No active Managers"
@@ -231,7 +229,6 @@ export async function ManagersTab() {
               <ManagerSettingSwitch key="text-highlights" managerId={manager.id} managerName={managerName} on={manager.canManageTextHighlights} setting="textHighlights" />,
               <ManagerSettingSwitch key="page-exclusions" managerId={manager.id} managerName={managerName} on={manager.canManagePageExclusions} setting="pageExclusions" />,
               <ManagerSettingSwitch key="job-detection-urls" managerId={manager.id} managerName={managerName} on={manager.canManageJobDetectionUrlRules} setting="jobDetectionUrls" />,
-              <ManagerSettingSwitch key="linkedin-skips" managerId={manager.id} managerName={managerName} on={manager.canUseLinkedInSkips} setting="linkedinSkips" />,
               <ManagerSettingSwitch key="remote-companies" managerId={manager.id} managerName={managerName} on={manager.canViewRemoteCompanies} setting="remoteCompanies" />,
             ],
           };
