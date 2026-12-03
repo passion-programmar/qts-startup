@@ -106,7 +106,7 @@ test("a track: latest round per step (repeats counted) and the latest round over
   const { summarizeTrack } = await import("./interview-record");
   const round = (id: string, step: "intro" | "tech" | "final" | "offer", result: "waiting" | "passed" | "rejected", startsAt: string) => ({
     id, trackId: "t", bidId: null, candidateId: "c", candidateName: "A", category: null, appliedAt: startsAt, company: "X", jobTitle: "Y", jobUrl: "https://x",
-    interviewer: null, step, result, startsAt, endsAt: startsAt, meetingLink: null, comment: null, callerId: null, callerName: null, callerLabel: null,
+    interviewer: null, step, result, startsAt, endsAt: startsAt, meetingLink: null, comment: null, callerId: null, callerName: null, callerLabel: null, resumeFolder: null, jobDescription: null,
   });
   const { byStep, latest } = summarizeTrack([
     round("1", "intro", "passed", "2026-11-01T10:00:00.000Z"),

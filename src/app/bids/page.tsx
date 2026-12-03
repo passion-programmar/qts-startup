@@ -1,16 +1,17 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CustomKindBadge, CustomNote } from "@/app/components/custom-job-label";
+import { CustomKindBadge } from "@/app/components/custom-job-label";
+import { CalendarPlus } from "lucide-react";
 import { ExportUrlsButton } from "@/app/components/export-urls";
-import { OpenFolderButton, OpenResumeButton, ResumeFullPaths } from "@/app/components/open-folder";
+import { ResumeIconBar } from "@/app/components/open-folder";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { BidActions } from "@/app/components/record-forms";
 import { Badge } from "@/app/ui/badge";
 import { PageHeader } from "@/app/ui/page-header";
 import { profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
-import { formatRomaniaDate, formatRomaniaTime } from "@/lib/romania-time";
+import { formatRomaniaDate, formatRomaniaDateTime, formatRomaniaTime } from "@/lib/romania-time";
 import { requireUser } from "@/lib/session";
 import { bidSearchFields, defaultBidPageSize, parseBidsQuery, readBidsPage } from "@/server/bids/bids-list";
 import { interviewSteps, isInterviewResult, isInterviewStep, resultClasses, resultLabel, stepLabel, type InterviewResult, type InterviewStep } from "@/server/interviews/interview-values";
@@ -32,7 +33,7 @@ function InterviewTrack({ value }: { value: string }) {
   if (!latest) return null;
   const byStep = new Map(rounds);
   return (
-    <Link className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset hover:opacity-80 ${resultClasses[latest[1]]}`} href="/interviews?mode=jobs" title={interviewSteps.map((step) => `${step.label}: ${byStep.has(step.key) ? resultLabel(byStep.get(step.key) ?? "waiting") : "–"}`).join(" · ")}>
+    <Link className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset hover:opacity-80 ${resultClasses[latest[1]]}`} href="/interviews?mode=jobs" title={interviewSteps.map((step) => `${step.label}: ${byStep.has(step.key) ? resultLabel(byStep.get(step.key) ?? "waiting") : "–"}`).join(" · ")}>
       <span aria-hidden="true" className="flex gap-0.5">
         {interviewSteps.map((step) => <span className={`size-1.5 rounded-full ${trackDotClasses[byStep.get(step.key) ?? "none"]}`} key={step.key} />)}
       </span>
@@ -68,20 +69,21 @@ export default async function BidsPage({
 
   return (
     <main className="py-1">
-      <PageHeader
-        actions={<Badge className="px-3 py-1 text-xs">{list.all} applied</Badge>}
-        title="Bids"
-      />
+      {/* (2026-12-03, the Manager) No "N applied" row: the table's footer says "of N entries". */}
+      <PageHeader title="Bids" />
       <PaginatedTable
+        alignMiddle
         columns={[
           { label: "No", className: "w-[4%]" },
           { label: "Candidate", className: "w-[11%]" },
           { label: "Source URL", className: "w-[10%]" },
-          { label: "Job title", className: "w-[19%]" },
-          { label: "Company", className: "w-[12%]" },
-          // (Wider for the folder's and file's full paths, 2026-11-30.)
-          { label: "Résumé", className: "w-[26%]" },
-          { label: "Created", className: "w-[10%]" },
+          // (2026-12-03, the Manager: one line per row) Title, its interview chip or track, side by side.
+          { label: "Job title", className: "w-[32%]" },
+          { label: "Company", className: "w-[14%]" },
+          // (2026-12-03: open / folder / copy path as one icon bar; no full paths.)
+          { label: "Résumé", className: "w-[9%]" },
+          // (2026-12-03, the Manager: when the bid was applied, with hour and minute, Romania time; was "Created".)
+          { label: "Applied at", className: "w-[12%]" },
           { label: "View", className: "w-[8%]" },
         ]}
         emptyMessage={query.q ? "No bids match your search" : "No applications confirmed yet"}
@@ -109,30 +111,31 @@ export default async function BidsPage({
                 {row.candidateBlocked && <Badge className="mt-1" tone="danger">Blocked</Badge>}
               </div>,
               row.sourceSiteUrl ? (
-                <a className="break-all text-xs text-blue-700 hover:underline" href={row.sourceSiteUrl} key="source" rel="noreferrer" target="_blank">
+                <a className="line-clamp-1 break-all text-xs text-blue-700 hover:underline" href={row.sourceSiteUrl} key="source" rel="noreferrer" target="_blank" title={row.sourceSiteUrl}>
                   {row.sourceSiteUrl.replace(/^https?:\/\/(www\.)?/, "")}
                 </a>
               ) : "—",
-              <div key="job">
-                {row.url
-                  ? <a className="font-medium text-blue-700 hover:underline" href={row.url} rel="noreferrer" target="_blank" title={row.url}>{row.title}</a>
-                  : <span className="font-medium text-slate-900" title={row.customKind === "recruiter" ? "Recruiter message (no job URL)" : "No job URL (downloaded on the Resume page)"}>{row.title}</span>}
+              // One line: the title (cut with "…", whole on hover), then the interview track, or "+ Interview" when
+              // there is none yet. line-clamp (not truncate) lets the column stay its width in this table.
+              <div className="flex min-w-0 items-center gap-2" key="job">
+                <div className="min-w-0 flex-1">
+                  {row.url
+                    ? <a className="line-clamp-1 break-all font-medium text-blue-700 hover:underline" href={row.url} rel="noreferrer" target="_blank" title={[row.title, row.customNote?.trim()].filter(Boolean).join("\n")}>{row.title}</a>
+                    : <span className="line-clamp-1 break-all font-medium text-slate-900" title={[row.title, row.customNote?.trim(), row.customKind === "recruiter" ? "Recruiter message (no job URL)" : "No job URL (downloaded on the Resume page)"].filter(Boolean).join("\n")}>{row.title}</span>}
+                </div>
                 <CustomKindBadge kind={row.customKind} />
-                <CustomNote note={row.customNote} />
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {row.interviewRounds && <InterviewTrack value={row.interviewRounds} />}
-                  <Link className="text-[11px] font-semibold text-indigo-600 hover:underline" href={`/interviews?add=${row.id}`}>+ Interview</Link>
-                </div>
+                {row.interviewRounds
+                  ? <InterviewTrack value={row.interviewRounds} />
+                  : (
+                    <Link className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 px-1.5 text-[11px] font-semibold text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-600" href={`/interviews?add=${row.id}`} title="Add an interview for this job">
+                      <CalendarPlus aria-hidden="true" className="size-3.5" />
+                      Interview
+                    </Link>
+                  )}
               </div>,
-              row.company,
-              <div className="min-w-0" key="folder">
-                <div className="flex items-start gap-1">
-                  <OpenFolderButton folder={row.resumeFolder} label="Résumé" savedOn={row.resumeSavedOn} />
-                  <OpenResumeButton folder={row.resumeFolder} savedOn={row.resumeSavedOn} />
-                </div>
-                <ResumeFullPaths folder={row.resumeFolder} />
-              </div>,
-              <span className="text-xs" key="created">{created}</span>,
+              <span className="line-clamp-1 break-all" key="company" title={row.company}>{row.company}</span>,
+              <ResumeIconBar folder={row.resumeFolder} key="folder" />,
+              <span className="whitespace-nowrap text-xs tabular-nums" key="applied" title="Romania time">{formatRomaniaDateTime(row.appliedAt)}</span>,
               <BidActions
                 candidates={candidateOptions}
                 key="actions"

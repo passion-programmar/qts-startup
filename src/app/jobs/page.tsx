@@ -1,25 +1,23 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { PaginatedTable } from "@/app/components/paginated-table";
-import { Badge } from "@/app/ui/badge";
 import { PageHeader } from "@/app/ui/page-header";
 import {
   JobDeleteAction,
   JobEditAction,
-  JobGenerationQueueAction,
   type ApplyStatusLine,
   type JobTrack,
 } from "@/app/components/record-forms";
 import { CustomKindBadge, CustomNote } from "@/app/components/custom-job-label";
-import { GenerationSetup } from "@/app/components/generation-setup";
-import { OpenFolderButton } from "@/app/components/open-folder";
+import { CopyResumePath } from "@/app/components/open-folder";
 import { LocalResumeFilesNotice } from "@/app/components/local-resume-files";
 import { ExportUrlsButton } from "@/app/components/export-urls";
 import { StopAllButtons } from "@/app/jobs/stop-all-buttons";
 import { AnswerApplicationButtons, ApplyAgainButton } from "@/app/jobs/apply-buttons";
-import { JobsFilters } from "@/app/jobs/jobs-filters";
+import { JobsCandidateFilter, JobsFilters } from "@/app/jobs/jobs-filters";
+import { stageLooks } from "@/app/jobs/job-stage-look";
 import { JobSelectionProvider, SelectAllJobsCheckbox, SelectedJobsBar, SelectJobCheckbox } from "@/app/jobs/job-selection";
-import { profiles, prompts, users } from "@/db/schema";
+import { profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { romaniaClock } from "@/lib/romania-time";
 import { requireUser } from "@/lib/session";
@@ -69,13 +67,13 @@ function canApplyAgain(attempt: ApplyAttemptSummary | null, jobStatus: string): 
   return attempt.status === "failed" || attempt.status === "skipped" || (attempt.status === "released" && attempt.returns >= 2);
 }
 
-const stageStyles: Record<JobStage, { dot: string; badge: string }> = {
-  answer: { dot: "bg-amber-500", badge: "bg-amber-50 text-amber-800 ring-amber-200" },
-  failed: { dot: "bg-rose-500", badge: "bg-rose-50 text-rose-700 ring-rose-200" },
-  applying: { dot: "bg-sky-500", badge: "bg-sky-50 text-sky-800 ring-sky-200" },
-  generating: { dot: "bg-violet-500", badge: "bg-violet-50 text-violet-800 ring-violet-200" },
-  ready: { dot: "bg-emerald-500", badge: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  not_started: { dot: "bg-slate-400", badge: "bg-slate-50 text-slate-600 ring-slate-200" },
+const stageStyles: Record<JobStage, { badge: string }> = {
+  answer: { badge: "bg-amber-50 text-amber-800 ring-amber-200" },
+  failed: { badge: "bg-rose-50 text-rose-700 ring-rose-200" },
+  applying: { badge: "bg-sky-50 text-sky-800 ring-sky-200" },
+  generating: { badge: "bg-violet-50 text-violet-800 ring-violet-200" },
+  ready: { badge: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
+  not_started: { badge: "bg-slate-50 text-slate-600 ring-slate-200" },
 };
 
 type StatusInput = {
@@ -86,6 +84,9 @@ type StatusInput = {
   generationError: string | null;
   generationBrowserName: string | null;
   applyAttempt: ApplyAttemptSummary | null;
+  description: string | null;
+  candidateActive: boolean;
+  experienceEligible: boolean;
 };
 
 /** The words in a row's Status label, and a second line with the reason when there is one. */
@@ -113,20 +114,31 @@ function statusLabel(row: StatusInput): { text: string; detail: string | null } 
       return { text: "Résumé ready", detail: attempt?.status === "released" && attempt.reason ? `Apply returned: ${attempt.reason}` : null };
     case "not_started":
       if (row.generationStatus === "cancelled") return { text: "Résumé cancelled", detail: null };
-      if (row.generationStatus === "ready") return { text: "Résumé stopped", detail: "Queue it again" };
-      return { text: "Not queued", detail: null };
+      // (2026-12-03, the Manager) Generation takes every ready job by itself, so a job without a résumé is
+      // waiting for one, unless something stops it: then the label says what.
+      if (!row.description?.trim()) return { text: "No job description", detail: null };
+      if (!row.candidateActive) return { text: "Candidate blocked", detail: null };
+      if (!row.experienceEligible) return { text: "Needs 3 work entries", detail: "Add them on the candidate's profile" };
+      if (row.generationStatus === "ready") return { text: "Résumé stopped", detail: "Generation will take it again" };
+      return { text: "Waiting for résumé", detail: null };
   }
 }
 
-function StatusBadge({ row }: { row: StatusInput }) {
+function StatusBadge({ row, resumeFolder }: { row: StatusInput; resumeFolder: string | null }) {
   const style = stageStyles[row.stage];
   const label = statusLabel(row);
+  // (2026-12-03) The same icon as the job's tab (job-stage-look) in place of the dot.
+  const { icon: Icon, color } = stageLooks[row.stage];
+  const badge = (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold ring-1 ${style.badge}`}>
+      <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${color}`} strokeWidth={2} />
+      {label.text}
+    </span>
+  );
   return (
     <div className="text-xs">
-      <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-semibold ring-1 ${style.badge}`}>
-        <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${style.dot}`} />
-        {label.text}
-      </span>
+      {/* (2026-12-03, the Manager) No Résumé column: a job with its résumé copies the PDF's full path on a click. */}
+      {resumeFolder ? <CopyResumePath folder={resumeFolder}>{badge}</CopyResumePath> : badge}
       {label.detail && <span className="mt-1 line-clamp-2 block text-[11px] text-slate-500" title={label.detail}>{label.detail}</span>}
     </div>
   );
@@ -142,22 +154,12 @@ export default async function JobsPage({
   const query = parseJobsQuery(await searchParams);
   const today = romaniaClock().day;
 
-  const [list, candidateRows, generationPromptRows] = await Promise.all([
+  const [list, candidateRows] = await Promise.all([
     readJobsPage(currentUser.id, query, today),
     db.select({ id: profiles.userId, firstName: profiles.firstName, lastName: profiles.lastName, blockedAt: users.blockedAt })
       .from(profiles).innerJoin(users, eq(users.id, profiles.userId))
       .where(eq(users.parentUserId, currentUser.id))
       .orderBy(asc(profiles.firstName), asc(profiles.lastName)),
-    db.select({ id: prompts.id, name: prompts.name, version: prompts.version })
-      .from(prompts)
-      .where(and(
-        eq(prompts.ownerManagerId, currentUser.id),
-        eq(prompts.provider, "openai"),
-        eq(prompts.purpose, "document_generation"),
-        eq(prompts.isActive, true),
-        isNull(prompts.archivedAt),
-      ))
-      .orderBy(asc(prompts.name), asc(prompts.version)),
   ]);
   const nameOf = (candidate: { firstName: string | null; lastName: string | null }) =>
     [candidate.firstName, candidate.lastName].filter(Boolean).join(" ") || "Candidate";
@@ -165,10 +167,6 @@ export default async function JobsPage({
   const filterCandidates = candidateRows.map((candidate) => ({ id: candidate.id, name: nameOf(candidate), blocked: candidate.blockedAt !== null }));
   const candidateOptions = candidateRows.filter((candidate) => candidate.blockedAt === null)
     .map((candidate) => ({ id: candidate.id, name: nameOf(candidate) }));
-  const generationPromptOptions = generationPromptRows.map((prompt) => ({
-    id: prompt.id,
-    name: `${prompt.name} · v${prompt.version}`,
-  }));
   const pageQuery = { ...query, page: list.page };
   const offset = (list.page - 1) * query.size;
   const filtered = query.tab !== "all" || query.candidate !== "all" || query.date !== "all" || query.q !== "";
@@ -178,16 +176,10 @@ export default async function JobsPage({
 
   return (
       <main className="py-1">
-        <PageHeader
-          actions={
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <StopAllButtons />
-              <Badge className="px-3 py-1 text-xs">{list.counts.all} saved</Badge>
-            </div>
-          }
-          title="Jobs"
-        />
-        <JobsFilters candidates={filterCandidates} counts={list.counts} query={pageQuery} today={today} />
+        {/* (2026-12-03, the Manager) No header row: no "N saved" count (the All tab shows it), and the Stop
+            buttons sit at the right end of the tab row. */}
+        <PageHeader title="Jobs" />
+        <JobsFilters counts={list.counts} end={<StopAllButtons />} query={pageQuery} />
         {/* Tick boxes and the Delete selected bar share one selection, limited to this page. */}
         <JobSelectionProvider selectableIds={selectableIds}>
         <PaginatedTable
@@ -195,15 +187,16 @@ export default async function JobsPage({
             { label: "Select", className: "w-[3%]", header: <SelectAllJobsCheckbox /> },
             { label: "No", className: "w-[4%]" },
             { label: "Name", className: "w-[11%]" },
-            { label: "Job title", className: "w-[17%]" },
-            { label: "Company", className: "w-[12%]" },
-            { label: "Status", className: "w-[14%]" },
-            { label: "Résumé", className: "w-[8%]" },
-            { label: "Prompt · Template", className: "w-[11%]" },
-            { label: "Date", className: "w-[7%]" },
+            { label: "Job title", className: "w-[26%]" },
+            { label: "Company", className: "w-[17%]" },
+            { label: "Status", className: "w-[17%]" },
+            // (2026-12-03, the Manager: no Résumé and no Prompt · Template column; clicking "Résumé ready"
+            // copies the PDF's full path, and the edit window still shows the prompt and template.)
+            { label: "Date", className: "w-[9%]" },
             { label: "Actions", className: "w-[13%]" },
           ]}
           emptyMessage={filtered ? "No jobs match these filters" : "No jobs saved yet"}
+          toolbarStart={<JobsCandidateFilter candidates={filterCandidates} query={pageQuery} />}
           toolbar={
             <div className="flex flex-wrap items-center gap-2">
               <SelectedJobsBar />
@@ -282,23 +275,15 @@ export default async function JobsPage({
                   <CustomNote note={row.customNote} />
                 </div>,
                 row.company,
-                <StatusBadge key="status" row={row} />,
-                row.resumeLocalPath
-                  ? <OpenFolderButton folder={resumeFolderOf(row.resumeLocalPath)} key="resume" label="Résumé" savedOn={row.generationBrowserName} />
-                  : "—",
-                <GenerationSetup
-                  key="generation-setup"
-                  pdfTemplate={row.pdfTemplate}
-                  promptName={row.promptName}
-                  promptVersion={row.promptVersion}
-                />,
+                <StatusBadge key="status" resumeFolder={row.resumeLocalPath ? resumeFolderOf(row.resumeLocalPath) : null} row={row} />,
                 <span className="text-xs" key="date">{date}</span>,
                 // The full Apply story lives in the edit window; only what needs an answer stays here.
                 <div key="actions">
                   <div className="flex flex-wrap items-start gap-2">
                     <JobEditAction candidates={candidateOptions} record={editableJob} track={track} />
                     <JobDeleteAction record={editableJob} />
-                    <JobGenerationQueueAction prompts={generationPromptOptions} record={editableJob} />
+                    {/* (2026-12-03, the Manager) No per-row Queue / Cancel / Retry: Generation takes every
+                        eligible job by itself and retries failures; Stop all Generation stays at the top. */}
                   </div>
                   {/* A Custom job is applied to by hand, so Apply's buttons are not offered for it. */}
                   {!row.customKind && row.applyAttempt && ["waiting_confirmation", "submitting"].includes(row.applyAttempt.status) && (

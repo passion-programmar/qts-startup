@@ -1,4 +1,4 @@
-// Account login persists for up to 24 hours (JWT exp). The token lives in the
+// Account login persists for up to 7 days (JWT exp, set by the server; 24 hours before 2026-12-03). The token lives in the
 // extension-only token store; chrome.storage.local keeps just the expiry and
 // session user so content scripts can show signed-in state without the token.
 // Popup memory is a cache; reopening the popup hydrates from storage.
@@ -10,7 +10,7 @@
   const SESSION_USER_KEY = 'qtsSessionUser';
   const AUTH_EXPIRES_KEY = 'authExpiresAt';
   const AUTH_KEYS = [AUTH_TOKEN_KEY, SESSION_USER_KEY, AUTH_EXPIRES_KEY];
-  const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+  const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
   let popupToken = null;
   let popupUser = null;

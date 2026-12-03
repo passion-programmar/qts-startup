@@ -2,7 +2,7 @@
 
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { applyAttempts, jobs, profiles, prompts, users } from "@/db/schema";
+import { applyAttempts, jobs, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getCurrentUser, requireUser } from "@/lib/session";
 import { jobHasBid } from "@/server/jobs/job-bids";
@@ -12,9 +12,6 @@ import { computeJobKey, computeTitleCompanyKey } from "@/server/jobs/job-key";
 import { jobStatusChangeError, type JobStatus } from "@/server/jobs/job-status-change";
 import { isHttpUrl, normalizeJobUrl } from "@/server/jobs/job-values";
 import type { RecordActionState } from "@/app/record-action-state";
-import { effectiveJobDescription } from "@/server/jobs/job-description";
-import { generationFree, generationHeld } from "@/server/generation/generation-hold";
-import { hasEligibleExperienceCount } from "@/server/work/work-eligibility";
 
 export async function updateJobAction(
   _state: RecordActionState,
@@ -135,115 +132,6 @@ export async function updateJobAction(
   if (!updated.length) return { error: "Job is unavailable or Generation started processing; refresh and try again.", success: null };
   revalidatePath("/jobs");
   return { error: null, success: "Job updated." };
-}
-
-export async function setJobGenerationQueueAction(
-  _state: RecordActionState,
-  formData: FormData,
-): Promise<RecordActionState> {
-  const manager = await requireUser();
-  if (manager.role !== "manager") {
-    return { error: "Manager access is required.", success: null };
-  }
-  const id = text(formData, "id", 36);
-  const intent = text(formData, "intent", 20);
-  const selectedPromptId = text(formData, "generationPromptId", 36);
-  if (
-    !uuid(id)
-    || !["queue", "cancel"].includes(intent)
-    || (selectedPromptId && !uuid(selectedPromptId))
-  ) {
-    return { error: "Invalid Generation queue action.", success: null };
-  }
-  if (intent === "queue" && selectedPromptId) {
-    const [selectedPrompt] = await db.select({ id: prompts.id })
-      .from(prompts)
-      .where(and(
-        eq(prompts.id, selectedPromptId),
-        eq(prompts.ownerManagerId, manager.id),
-        eq(prompts.provider, "openai"),
-        eq(prompts.purpose, "document_generation"),
-        eq(prompts.isActive, true),
-        isNull(prompts.archivedAt),
-      ))
-      .limit(1);
-    if (!selectedPrompt) {
-      return { error: "Choose one of your active Generation prompts.", success: null };
-    }
-  }
-
-  const [job] = await db
-    .select({
-      generationStatus: jobs.generationStatus,
-      generationLeaseExpiresAt: jobs.generationLeaseExpiresAt,
-      description: effectiveJobDescription(),
-      resumeLocalPath: jobs.resumeLocalPath,
-      active: sql<boolean>`${users.blockedAt} is null`,
-      experienceEligible: hasEligibleExperienceCount(),
-    })
-    .from(jobs)
-    .innerJoin(profiles, eq(profiles.userId, jobs.candidateId))
-    .innerJoin(users, eq(users.id, jobs.candidateId))
-    .where(and(eq(jobs.id, id), eq(jobs.managerId, manager.id)))
-    .limit(1);
-  if (!job) return { error: "Job was not found.", success: null };
-  const now = new Date();
-  const hasLiveLease = Boolean(job.generationLeaseExpiresAt && job.generationLeaseExpiresAt > now);
-
-  if (intent === "queue") {
-    if (hasLiveLease) {
-      return { error: "This job is already being processed.", success: null };
-    }
-    if (job.generationStatus === "completed") {
-      return { error: "This job has already completed Generation.", success: null };
-    }
-    if (
-      !job.description?.trim()
-      || !job.active
-      || !job.experienceEligible
-      || job.resumeLocalPath !== null
-    ) {
-      return {
-        error: "Generation needs an active candidate, a saved job description and at least three experience records, and the job must not already have a resume.",
-        success: null,
-      };
-    }
-    const [queued] = await db.update(jobs).set({
-      generationStatus: "queued",
-      generationError: null,
-      generationPromptId: selectedPromptId || null,
-      generationLeaseExpiresAt: null,
-      updatedAt: new Date(),
-    }).where(and(
-      eq(jobs.id, id),
-      eq(jobs.managerId, manager.id),
-      generationFree(now),
-    )).returning({ id: jobs.id });
-    if (!queued) {
-      return { error: "This job is already being processed.", success: null };
-    }
-  } else {
-    if (!hasLiveLease && job.generationStatus !== "queued") {
-      return { error: "This job is no longer queued or processing.", success: null };
-    }
-    const [cancelled] = await db.update(jobs).set({
-      generationStatus: "cancelled",
-      generationError: null,
-      generationLeaseExpiresAt: null,
-      updatedAt: new Date(),
-    }).where(and(
-      eq(jobs.id, id),
-      eq(jobs.managerId, manager.id),
-      hasLiveLease ? generationHeld(now) : eq(jobs.generationStatus, "queued"),
-    )).returning({ id: jobs.id });
-    if (!cancelled) {
-      return { error: "Generation state changed; refresh and try again.", success: null };
-    }
-  }
-  revalidatePath("/jobs");
-  return { error: null, success: intent === "queue"
-    ? "Generation prompt saved; eligible jobs can start automatically."
-    : "Generation cancelled. It will be retried automatically while Generation is on." };
 }
 
 export async function deleteJobAction(

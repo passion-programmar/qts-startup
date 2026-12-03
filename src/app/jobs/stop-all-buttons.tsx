@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleStop } from "lucide-react";
 import { useActionState } from "react";
 import { stopAllAction } from "@/app/jobs/actions";
 import { ConfirmButton } from "@/app/components/confirm-button";
@@ -11,10 +12,12 @@ function StopAllButton({ mode, label }: { mode: "generation" | "apply"; label: s
   const [state, action, pending] = useActionState(stopAllAction, initialRecordState);
   const message = state.error ?? state.success;
   return (
-    <form action={action} className="flex items-center gap-2">
+    // (2026-12-03, the Manager) Quiet until needed: grey text with a red stop icon, red on hover; the result
+    // shows under the bar so the bar keeps its shape.
+    <form action={action} className="relative flex items-center">
       <input name="mode" type="hidden" value={mode} />
       <ConfirmButton
-        className="inline-flex h-8 items-center rounded-lg border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-50 disabled:opacity-60"
+        className="group inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
         confirmLabel={label}
         description={mode === "generation"
           ? "Generation stops in every Chrome of yours; jobs being generated go back to the queue."
@@ -22,11 +25,11 @@ function StopAllButton({ mode, label }: { mode: "generation" | "apply"; label: s
         disabled={pending}
         title={`${label} in every Chrome?`}
       >
-        {pending && <LoadingIcon className="mr-1 size-3.5" />}
+        {pending ? <LoadingIcon className="size-4" /> : <CircleStop aria-hidden="true" className="size-4 shrink-0 text-rose-500" strokeWidth={2} />}
         {label}
       </ConfirmButton>
       {message && (
-        <span className={`max-w-xs text-[11px] ${state.error ? "text-rose-700" : "text-slate-500"}`} role="status">
+        <span className={`absolute right-0 top-full z-10 mt-2 w-max max-w-xs text-right text-[11px] ${state.error ? "text-rose-700" : "text-slate-500"}`} role="status">
           {message}
         </span>
       )}
@@ -36,7 +39,7 @@ function StopAllButton({ mode, label }: { mode: "generation" | "apply"; label: s
 
 export function StopAllButtons() {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-1">
       <StopAllButton label="Stop all Generation" mode="generation" />
       <StopAllButton label="Stop all Apply" mode="apply" />
     </div>

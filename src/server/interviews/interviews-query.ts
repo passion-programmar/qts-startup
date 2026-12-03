@@ -63,7 +63,8 @@ export type InterviewsQuery = {
 };
 
 export const defaultInterviewsQuery: InterviewsQuery = {
-  mode: "week",
+  // (2026-12-02, the Manager) The Interviews tab opens on Day.
+  mode: "day",
   date: "",
   view: "upcoming",
   status: "all",
@@ -94,7 +95,7 @@ export function parseInterviewsQuery(raw: Record<string, string | string[] | und
   const size = Number.parseInt(first(raw.size), 10);
   const add = first(raw.add);
   return {
-    mode: calendarModes.some((entry) => entry.key === mode) ? mode as CalendarMode : "week",
+    mode: calendarModes.some((entry) => entry.key === mode) ? mode as CalendarMode : "day",
     date: normalizeInterviewDate(first(raw.date)),
     view: interviewViews.some((entry) => entry.key === view) ? view as InterviewView : "upcoming",
     status: trackStatuses.some((entry) => entry.key === status) ? status as TrackStatus : "all",

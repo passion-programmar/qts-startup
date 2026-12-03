@@ -12,6 +12,8 @@
       label = savedCount ? `${savedCount} saved · ${failedCount || 'Some'} failed` : 'Failed';
       if (!failedCount && Number(result?.saveResponse?.lockedCount) > 0) { outcome = 'review'; label = 'Review needed'; }
     } else if (result?.status === 'processing') { outcome = 'processing'; label = 'Checking'; }
+    else if (result?.status === 'error' && result?.classification?.isJobPage === false) { outcome = 'skipped'; label = 'Not a job page'; }
+    else if (result?.status === 'error' && result?.classification?.isRemote === false) { outcome = 'skipped'; label = 'Not eligible'; }
     else if (result?.status === 'error') { outcome = 'failed'; label = 'Failed'; }
     else if (result?.status === 'duplicate') { outcome = 'skipped'; label = 'Skipped'; }
     else if (result?.status === 'cancelled') { outcome = 'cancelled'; label = 'Cancelled'; }
@@ -53,10 +55,19 @@
     }
   }
 
+  // (2026-12-03, the Manager: "no notification?") A Gemini-mode page that finished (saved, no match,
+  // skipped, not a job, failed) is recorded, so the tab in view shows it as a toast and the panel lists it
+  // under Get JD: since 2026-12-01 a well-read job is sent and its tab closes 10 s later, often before it was
+  // ever looked at. Reading a page ("processing") and a draft waiting for the Manager stay on their own page.
+  const PAGE_ONLY_FINAL = new Set(['complete', 'duplicate', 'error']);
+
+  // A page Gemini found not to be a job (or not eligible) is skipped, not failed.
+  const notAJob = (result) => result?.status === 'error'
+    && (result?.classification?.isJobPage === false || result?.classification?.isRemote === false);
+
   function recordResult(current, result, tabId, now = Date.now()) {
-    // Gemini mode's results stay on their own job page: no history entry, no toast elsewhere.
-    if (result?.pageOnly === true) return { state: current, changed: false };
-    const status = classifyResult(result);
+    if (result?.pageOnly === true && !PAGE_ONLY_FINAL.has(result?.status)) return { state: current, changed: false };
+    const status = notAJob(result) ? 'skipped' : classifyResult(result);
     if (!status || !result?.runId) return { state: current, changed: false };
 
     const operationId = `${tabId}:${result.runId}`;
@@ -68,7 +79,8 @@
       message: String(result.saveError || result.message || '').trim(),
       pageUrl: String(result.pageUrl || ''),
       pageTitle: String(result.pageTitle || '').trim(),
-      evaluationMode: result.evaluationMode === 'gemini' ? 'gemini' : 'manual',
+      // Every page-only result is Gemini mode's (its "already in QTS" skip has no evaluationMode of its own).
+      evaluationMode: result.evaluationMode === 'gemini' || result.pageOnly === true ? 'gemini' : 'manual',
       updatedAt: Number.isFinite(Number(result.updatedAt)) ? Number(result.updatedAt) : now,
       ...resultDetails(result),
     };

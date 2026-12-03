@@ -88,13 +88,15 @@ test('account job pickers show compact links, full URL tooltips, independent sel
     ], 'grouped by category (A–Z): Name · Label, accounts with nothing ready are disabled');
     assert.equal(await page.evaluate(() => window.calls.filter(m => m.type === 'QTS_WORK_ITEMS').map(m => m.mode).join()), 'all', 'one account request for all three modes');
     assert.deepEqual(await readyTexts(), ['11 ready', '2 ready', '3 ready'], 'All accounts shows the totals');
-    assert.match(await page.evaluate(() => window.testRoot.querySelector('.candidate-summary').textContent), /Every account: 11 to generate · 2 to apply · 3 for Auto Apply/);
-    // All accounts: "Choose jobs" too, with every candidate's ready jobs (each with its name); Start
+    // (2026-12-03) No summary line once loaded: each card shows its own "N ready".
+    assert.equal(await page.evaluate(() => window.testRoot.querySelector('.candidate-summary').hidden), true);
+    // All accounts: "Pick jobs" too, with every candidate's ready jobs (each with its name); Start
     // sends the checked ones with no candidate.
     assert.equal(await page.evaluate(() => [...window.testRoot.querySelectorAll('.work-jobs-toggle')].every(n => !n.hidden)), true, 'job lists for All accounts too');
     await openJobs('auto_apply');
     await page.waitForFunction(() => window.testRoot.querySelectorAll('[data-work-picker="auto_apply"] .work-job').length === 2);
-    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="auto_apply"] .work-domain').textContent), /Acme · Jordan Taylor/);
+    // (2026-12-03) Company · site, then the candidate as a chip at the end of the line.
+    assert.deepEqual(await page.evaluate(() => { const meta = window.testRoot.querySelector('[data-work-picker="auto_apply"] .work-meta'); return [meta.querySelector('.work-domain').textContent, meta.querySelector('.work-who').textContent]; }), ['Acme · example.test', 'Jordan Taylor']);
     assert.equal(await page.evaluate(() => window.calls.filter(m => m.type === 'QTS_WORK_ITEMS' && m.allCandidates === true && m.mode === 'auto_apply').length), 1);
     await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="auto_apply"] .work-start').click());
     await page.waitForFunction(() => window.calls.some(m => m.type === 'QTS_PAGE_ACTION' && m.action === 'auto_apply'));
@@ -125,7 +127,8 @@ test('account job pickers show compact links, full URL tooltips, independent sel
     assert.equal(await page.evaluate(C => window.testRoot.querySelector(C).value, C), ONE, 'refresh preserves a still-eligible account');
     assert.equal(await page.evaluate(() => window.testRoot.querySelectorAll('[data-work-picker="generation"] .work-job').length), 2, 'refresh keeps the open job list');
     await page.evaluate(() => { window.clockOffset = 0; });
-    const link = await page.evaluate(() => { const a=window.testRoot.querySelector('.work-link'); return {text:a.textContent,title:a.title,href:a.href,target:a.target,rel:a.rel,heading:a.querySelector('.work-title').title,domain:a.querySelector('.work-domain').title}; });
+    // (2026-12-03) The row is the tick; its small ↗ (.work-open) opens the job in a new tab.
+    const link = await page.evaluate(() => { const row=window.testRoot.querySelector('.work-job'), text=row.querySelector('.work-link'), a=row.querySelector('.work-open'); return {text:text.textContent,title:row.title,href:a.href,target:a.target,rel:a.rel,heading:text.querySelector('.work-title').title,domain:text.querySelector('.work-domain').title}; });
     assert.match(link.text,/remoterocketship\.com/); assert.doesNotMatch(link.text,/publicjobs|tracking=/);
     assert.equal(link.title,link.href); assert.equal(link.heading,link.href); assert.equal(link.domain,link.href);
     assert.equal(link.target,'_blank'); assert.match(link.rel,/noopener/);
@@ -140,7 +143,7 @@ test('account job pickers show compact links, full URL tooltips, independent sel
     await page.evaluate(() => { const input = window.testRoot.querySelector('[data-work-picker="generation"] .work-search'); input.value = ''; input.dispatchEvent(new Event('input')); });
     assert.equal(await page.evaluate(() => window.calls.length), requestsBeforeSearch, 'filtering makes no server requests');
     await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="generation"] .work-job input').click());
-    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="generation"]').textContent), /Choose jobs \(1 of 2\)/);
+    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="generation"]').textContent), /Pick jobs\s*1 of 2/);
     await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="generation"] .work-start').click());
     await page.waitForFunction(() => window.calls.some(m=>m.type==='QTS_PAGE_ACTION' && m.action==='generation'));
     const started = await page.evaluate(() => window.calls.find(m=>m.type==='QTS_PAGE_ACTION' && m.action==='generation'));
@@ -170,7 +173,8 @@ test('account job pickers show compact links, full URL tooltips, independent sel
     // Another candidate resets every mode's list; a failed load fails closed.
     await choose(2);
     assert.equal(await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="generation"]').hidden), true, 'changing candidate closes the old lists');
-    assert.equal(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="apply"]').hidden), true, 'nothing to apply for this candidate');
+    // (2026-12-03) Pick jobs stays on the card's line, dimmed with "0", when nothing is ready.
+    assert.deepEqual(await page.evaluate(() => { const t = window.testRoot.querySelector('[data-work-toggle="apply"]'); return [t.disabled, t.querySelector('.pick-count').textContent]; }), [true, '0'], 'nothing to apply for this candidate');
     await openJobs('auto_apply');
     await page.waitForFunction(() => window.testRoot.querySelector('[data-work-picker="auto_apply"] .error'));
     assert.equal(await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="auto_apply"] .work-start').disabled),true);

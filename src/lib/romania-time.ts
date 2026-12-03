@@ -35,6 +35,18 @@ export function formatRomaniaTime(value: Date | string): string {
   }).format(date);
 }
 
+/** A moment in Romania as "YYYY/MM/DD HH:MM" (24-hour), for example "2026/12/02 08:56". */
+export function formatRomaniaDateTime(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: ROMANIA_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  return `${formatRomaniaDate(date)} ${parts.hour}:${parts.minute}`;
+}
+
 /** A moment's date in Romania as YYYY/MM/DD. */
 export function formatRomaniaDate(value: Date | string): string {
   const date = value instanceof Date ? value : new Date(value);

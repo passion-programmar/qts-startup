@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { loadTrackAction } from "@/app/interviews/actions";
 import { useInterviewChoices } from "@/app/interviews/interview-context";
 import { summarizeTrack, type InterviewRecord } from "@/server/interviews/interview-record";
-import { interviewSteps, resultLabel } from "@/server/interviews/interview-values";
+import { interviewSteps, lastStepIndex, resultLabel } from "@/server/interviews/interview-values";
 import { zonedDay, zonedTime12 } from "@/server/interviews/zone-time";
 
 const shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -72,11 +72,4 @@ export function TrackLine({ trackId, currentId, onOpen }: { trackId: string; cur
       })}
     </ol>
   );
-}
-
-/** The index of the last step that has a round (-1 when none): steps before it without a round were skipped. */
-export function lastStepIndex(byStep: Partial<Record<string, unknown>>): number {
-  let last = -1;
-  interviewSteps.forEach((step, index) => { if (byStep[step.key]) last = index; });
-  return last;
 }

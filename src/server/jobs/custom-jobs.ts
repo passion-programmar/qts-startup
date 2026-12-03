@@ -9,6 +9,7 @@ import { insertGetJdJob } from "@/server/jobs/get-jd-jobs";
 import { localResumeFiles } from "@/server/jobs/delete-jobs";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { templateLabel } from "@/server/apply/apply-attempts";
+import { LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 
 // Custom (the extension launcher's Custom): a job the Manager pastes, with no job page to read it
 // from. "easy_apply": a job board's Easy Apply, with its address. "recruiter": a recruiter's message,
@@ -88,7 +89,9 @@ const makingIn = alias(extensionBrowsers, "custom_making_in");
 // djinni.co jobs (saved by Get JD) are applied by hand like Easy Apply (2026-12-01, the Manager): the pinned
 // Easy Apply panel lists the chosen candidate's ones not applied yet, and its Submitted / Give back work on them.
 const DJINNI_JOB_URL = "^https?://([a-z0-9-]+\\.)*djinni\\.co(/|$)";
-const handApplied = () => or(isNotNull(jobs.customKind), sql`coalesce(${jobs.jobUrl}, '') ~* ${DJINNI_JOB_URL}`);
+// (2026-12-03) Every linkedin.com and djinni.co job is applied by hand (LINKEDIN_JOB_URL covers both), so
+// the Easy Apply page's Submitted / Give back work on LinkedIn jobs Get JD saved too, not only pasted ones.
+const handApplied = () => or(isNotNull(jobs.customKind), sql`coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL}`);
 
 export async function listCustomJobs(managerId: string, browserId: string, candidateId: string | null = null) {
   // With a candidate (the pinned panel): their custom jobs and their djinni jobs with no bid yet. Without:
@@ -129,6 +132,54 @@ export async function listCustomJobs(managerId: string, browserId: string, candi
       makingIn: !row.resumeLocalPath && making ? makingInName || "a Chrome" : "",
     };
   });
+}
+
+export type HandApplyJob = {
+  id: string; candidateId: string; candidate: string; title: string; company: string; url: string; note: string;
+  source: "linkedin" | "djinni"; pasted: boolean; state: "ready" | "making" | "waiting" | "failed";
+  error: string; makingIn: string; resumeFolder: string; coverLetter: string; createdAt: string;
+};
+
+/**
+ * (2026-12-03, the Manager) The Easy Apply page: every job the Manager applies to by hand and has not applied
+ * to yet: pasted Easy Apply jobs, and every linkedin.com and djinni.co job (Get JD's too) with no bid. Each
+ * with its candidate, where its résumé stands, and what the page needs for it (folder, cover letter).
+ */
+export async function listHandApplyJobs(managerId: string): Promise<HandApplyJob[]> {
+  const rows = await db.select({
+    id: jobs.id, kind: jobs.customKind, note: jobs.customNote, url: jobs.jobUrl, title: jobs.jobTitle, company: jobs.company,
+    candidateId: jobs.candidateId, firstName: profiles.firstName, lastName: profiles.lastName,
+    generationStatus: jobs.generationStatus, generationError: jobs.generationError,
+    resumeLocalPath: jobs.resumeLocalPath, coverLetterText: jobs.coverLetterText, createdAt: jobs.createdAt,
+    making: generationHeldSql(), makingInName: makingIn.name,
+  }).from(jobs)
+    .innerJoin(profiles, eq(profiles.userId, jobs.candidateId))
+    .leftJoin(makingIn, eq(makingIn.id, jobs.generationBrowserId))
+    .where(and(eq(jobs.managerId, managerId), or(
+      eq(jobs.customKind, "easy_apply"),
+      and(sql`coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL}`, sql`${jobs.status} <> 'applied'`, sql`not ${jobHasBid()}`),
+    )))
+    .orderBy(desc(jobs.createdAt))
+    .limit(500);
+  return rows.map((row) => ({
+    id: row.id,
+    candidateId: row.candidateId,
+    candidate: [row.firstName, row.lastName].filter(Boolean).join(" ") || "Candidate",
+    title: row.title,
+    company: row.company,
+    url: isRecruiterUrl(row.url) ? "" : row.url || "",
+    note: row.note || "",
+    source: new RegExp(DJINNI_JOB_URL, "i").test(row.url || "") ? "djinni" as const : "linkedin" as const,
+    pasted: row.kind === "easy_apply",
+    state: row.resumeLocalPath ? "ready" as const
+      : row.generationStatus === "failed" ? "failed" as const
+        : row.making ? "making" as const : "waiting" as const,
+    error: row.generationStatus === "failed" ? row.generationError || "" : "",
+    makingIn: !row.resumeLocalPath && row.making ? row.makingInName || "a Chrome" : "",
+    resumeFolder: row.resumeLocalPath ? resumeFolderOf(row.resumeLocalPath) : "",
+    coverLetter: row.resumeLocalPath ? row.coverLetterText || "" : "",
+    createdAt: row.createdAt.toISOString(),
+  }));
 }
 
 /**

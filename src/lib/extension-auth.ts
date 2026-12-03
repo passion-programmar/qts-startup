@@ -5,7 +5,9 @@ import { and, eq, isNull } from "drizzle-orm";
 import { users } from "@/db/schema";
 import { db } from "@/lib/db";
 
-const extensionTokenLifetimeSeconds = 60 * 60 * 24;
+// (2026-12-03, the Manager) 7 days, the same as the website's sign-in (was 24 hours). A password change,
+// a Super Admin edit or a block still ends it at once: every request checks auth_version and blocked_at.
+const extensionTokenLifetimeSeconds = 60 * 60 * 24 * 7;
 const extensionTokenIssuer = "qts-job-system";
 const extensionTokenAudience = "qts-browser-extension";
 

@@ -51,12 +51,12 @@ export function AddInterviewButton({ startBid }: { startBid: BidChoice | null })
   return (
     <>
       <button
-        className="inline-flex h-10 items-center gap-2 rounded-control bg-primary px-4 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
+        className="inline-flex h-10 items-center gap-2 rounded-control bg-primary px-4 max-md:px-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover"
         onClick={() => setRequest({ bid: null, step: "intro" })}
         type="button"
       >
         <Plus aria-hidden="true" className="size-4" />
-        Add interview
+        <span className="max-md:sr-only">Add interview</span>
       </button>
       {request && <InterviewDialog bid={request.bid} defaultStep={request.step} onClose={close} />}
     </>
@@ -359,7 +359,7 @@ export function InterviewsFilters({
 }
 
 /** [Today] ‹ › November 2026, then Day | Week | Month | List, like Google Calendar's top bar. */
-export function CalendarToolbar({ query, title, previous, next }: { query: InterviewsQuery; title: string; previous: string; next: string }) {
+export function CalendarToolbar({ query, title, previous, next, actions }: { query: InterviewsQuery; title: string; previous: string; next: string; actions?: ReactNode }) {
   const { settings } = useInterviewChoices();
   const navButton = "inline-flex size-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100";
   const list = query.mode === "list" || query.mode === "jobs" || query.mode === "today";
@@ -367,7 +367,7 @@ export function CalendarToolbar({ query, title, previous, next }: { query: Inter
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {!list && (
         <>
-          <Link className="inline-flex h-9 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50" href={interviewsHref(query, { date: "" })} scroll={false}>Today</Link>
+          <Link className="inline-flex h-10 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50" href={interviewsHref(query, { date: "" })} scroll={false}>Today</Link>
           <Link aria-label="Previous" className={navButton} href={interviewsHref(query, { date: previous })} scroll={false}><ChevronLeft aria-hidden="true" className="size-5" /></Link>
           <Link aria-label="Next" className={navButton} href={interviewsHref(query, { date: next })} scroll={false}><ChevronRight aria-hidden="true" className="size-5" /></Link>
           <h2 className="ml-1 text-xl font-normal text-slate-800">{title}</h2>
@@ -378,11 +378,12 @@ export function CalendarToolbar({ query, title, previous, next }: { query: Inter
       <span className="text-xs text-slate-500" title={zoneLabel(settings.timeZone)}>
         {zoneShortName(settings.timeZone)}{settings.secondTimeZone ? ` · ${zoneShortName(settings.secondTimeZone)}` : ""}
       </span>
-      <nav aria-label="Calendar view" className="ml-auto flex rounded-full border border-slate-300 bg-white p-0.5">
+      {/* (2026-12-02) The views, then the page's own buttons: settings, and the main action last, on the right. */}
+      <nav aria-label="Calendar view" className={`sm:ml-auto flex h-10 max-w-full items-stretch overflow-x-auto rounded-full border border-slate-300 bg-white p-0.5 max-sm:w-full`}>
         {calendarModes.map((mode) => (
           <Link
             aria-current={query.mode === mode.key ? "page" : undefined}
-            className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${query.mode === mode.key ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            className={`flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-sm font-medium max-sm:flex-1 max-sm:px-2 max-sm:text-center ${query.mode === mode.key ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
             href={interviewsHref(query, { mode: mode.key })}
             key={mode.key}
             scroll={false}
@@ -391,6 +392,7 @@ export function CalendarToolbar({ query, title, previous, next }: { query: Inter
           </Link>
         ))}
       </nav>
+      {actions ? <div className="flex flex-wrap items-center gap-2 max-sm:ml-auto">{actions}</div> : null}
     </div>
   );
 }
@@ -416,7 +418,7 @@ export function TimeSettingsButton() {
         type="button"
       >
         <Settings aria-hidden="true" className="size-4" />
-        Time settings
+        <span className="max-md:sr-only">Time settings</span>
       </button>
       {open && (
         <div aria-labelledby="time-settings-title" aria-modal="true" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} role="dialog">

@@ -1537,9 +1537,12 @@ async function deliverGetJdNotificationBatch(batch) {
   if (!(Number(auth.authExpiresAt) > Date.now())) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !(await launcherFocus.isActive(tab.id))) return;
+  // (2026-12-03) The tab in view gets the results of other tabs; its own result is its note already.
+  const items = launcherBatch.items.filter((item) => item.tabId !== tab.id);
+  if (!items.length) return;
   await chrome.tabs.sendMessage(tab.id, {
     type: 'QTS_GET_JD_NOTIFICATION_SUMMARY',
-    summary: launcherBatch,
+    summary: { ...launcherBatch, items },
   }, { frameId: 0 }).catch(() => {});
 }
 
@@ -6801,6 +6804,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // downloaded there. Only the QTS site may ask; a folder saved by another Chrome is reported missing.
   if (msg.type === 'QTS_IS_QTS_SITE') {
     isQtsSite(sender.url).then((qtsSite) => sendResponse({ qtsSite }), () => sendResponse({ qtsSite: false }));
+    return true;
+  }
+  // (2026-12-03, the Manager) The panel's ⤢ opens the QTS site's Easy Apply page in a new tab, beside the
+  // current one, with the panel's candidate. Only this page, from this extension's own page scripts.
+  if (msg.type === 'QTS_OPEN_EASY_APPLY_PAGE') {
+    (async () => {
+      if (sender.id !== chrome.runtime.id || sender.frameId !== 0) {
+        sendResponse({ ok: false, error: 'Open the list from the QTS panel.' });
+        return;
+      }
+      const candidate = typeof msg.candidateId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.candidateId) ? msg.candidateId : '';
+      const server = await self.__qtsRuntimeConfig.getServerUrl();
+      const url = `${server}/easy-apply${candidate ? `?candidate=${encodeURIComponent(candidate)}` : ''}`;
+      const opener = sender.tab;
+      await chrome.tabs.create({ url, active: true, ...(opener?.index >= 0 ? { index: opener.index + 1, windowId: opener.windowId } : {}) });
+      sendResponse({ ok: true });
+    })().catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'The list could not be opened.' }));
     return true;
   }
   if (msg.type === 'QTS_OPEN_RESUME_FOLDER') {

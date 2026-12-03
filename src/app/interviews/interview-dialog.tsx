@@ -5,7 +5,7 @@
 // also be typed in by hand.
 import { AlertTriangle, Search, X } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { callerHistoryAction, saveInterviewAction, searchBidChoicesAction } from "@/app/interviews/actions";
+import { callerHistoryAction, listResumeFoldersAction, saveInterviewAction, searchBidChoicesAction } from "@/app/interviews/actions";
 import { useInterviewChoices } from "@/app/interviews/interview-context";
 import { TrackLine } from "@/app/interviews/interview-track";
 import { TimeSelect } from "@/app/interviews/time-select";
@@ -55,6 +55,19 @@ const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
 const startOptions = startTimeOptions();
 // With no start yet, the start list opens at 09:00.
 const NINE_O_CLOCK = 36;
+
+/**
+ * "2026-12-03 02:06 · DevOps Engineer (m/f/d) · Intermedia" for the folder "2026-12-03_02-06-02_DevOps Engineer (m_f_d)_Intermedia":
+ * the company is after the last "_"; other "_" in the title stood for "/".
+ */
+function folderLabel(name: string): string {
+  const dated = name.match(/^(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-\d{2}_(.*)$/);
+  if (!dated) return name;
+  const rest = dated[4] ?? "";
+  const cut = rest.lastIndexOf("_");
+  const title = (cut > 0 ? rest.slice(0, cut) : rest).replaceAll("_", "/");
+  return [`${dated[1]} ${dated[2]}:${dated[3]}`, title, cut > 0 ? rest.slice(cut + 1) : ""].filter(Boolean).join(" · ");
+}
 
 /** "Mon, 16 Nov 2026" for "2026-11-16". */
 function readableDay(day: string): string {
@@ -132,6 +145,25 @@ export function InterviewDialog({
     return () => { stale = true; clearTimeout(timer); };
   }, [companyText, ownTrack, record?.startsAt, record?.callerId]);
 
+  // (2026-12-02) The account chosen by hand, and the résumé folders QTS knows for it (optional choice).
+  const [accountId, setAccountId] = useState(job?.candidateId ?? "");
+  // The typed company's résumés come first (asked again a moment after typing stops).
+  const [folders, setFolders] = useState<{ accountId: string; rows: { folder: string; name: string; match: boolean }[] } | null>(null);
+  useEffect(() => {
+    if (bidId || !accountId) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      listResumeFoldersAction(accountId, companyText)
+        .then((rows) => { if (!stale) setFolders({ accountId, rows }); })
+        .catch(() => { if (!stale) setFolders({ accountId, rows: [] }); });
+    }, 400);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [accountId, bidId, companyText]);
+  const folderRows = folders?.accountId === accountId ? folders.rows : [];
+  const matchRows = folderRows.filter((row) => row.match);
+  const otherRows = folderRows.filter((row) => !row.match);
+  const [folderChoice, setFolderChoice] = useState(record?.resumeFolder ?? "");
+
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -142,11 +174,14 @@ export function InterviewDialog({
     changedRef.current = true;
     if (choice) {
       setJob(jobOf(choice, zone));
+      setAccountId(choice.candidateId);
       setCompanyText(choice.company);
       // An edited round stays linked to its own bid; a new one links to the picked bid.
       if (!editing) setBidId(choice.id);
     } else {
-      setJob((current) => current ?? { candidateId: accounts.find((account) => !account.blocked)?.id ?? "", candidateName: "", category: "", appliedDate: today, company: "", jobTitle: "", jobUrl: "" });
+      const firstAccount = accounts.find((account) => !account.blocked)?.id ?? "";
+      setJob((current) => current ?? { candidateId: firstAccount, candidateName: "", category: "", appliedDate: today, company: "", jobTitle: "", jobUrl: "" });
+      setAccountId((current) => (job ? current : firstAccount));
       if (!editing) setBidId(null);
     }
     setFill((count) => count + 1);
@@ -249,7 +284,7 @@ export function InterviewDialog({
                   <>
                     <div>
                       <label className={labelClass} htmlFor="candidateId">Account</label>
-                      <select className={inputClass} defaultValue={job.candidateId} id="candidateId" name="candidateId" required>
+                      <select className={inputClass} defaultValue={job.candidateId} id="candidateId" name="candidateId" onChange={(event) => { setAccountId(event.target.value); setFolderChoice(""); }} required>
                         <option disabled value="">Choose the account</option>
                         {accountMissing && job.candidateId && <option value={job.candidateId}>{record?.candidateName ?? "Unknown account"}</option>}
                         {accounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.blocked ? " (blocked)" : ""}</option>)}
@@ -257,8 +292,13 @@ export function InterviewDialog({
                     </div>
                     <div>
                       <label className={labelClass} htmlFor="category">Category</label>
-                      <input className={inputClass} defaultValue={job.category} id="category" list="interview-categories" maxLength={200} name="category" />
-                      <datalist id="interview-categories">{categories.map((name) => <option key={name} value={name} />)}</datalist>
+                      {/* (2026-12-02) Chosen from the Super Admin's categories, never typed. An older value outside the
+                          list stays as a choice, so an existing round keeps it. */}
+                      <select className={inputClass} defaultValue={job.category} id="category" name="category">
+                        <option value="">No category</option>
+                        {job.category && !categories.includes(job.category) && <option value={job.category}>{job.category}</option>}
+                        {categories.map((name) => <option key={name} value={name}>{name}</option>)}
+                      </select>
                     </div>
                     <DatePicker defaultValue={job.appliedDate} id="appliedDate" label="Applied date" name="appliedDate" required />
                   </>
@@ -274,6 +314,34 @@ export function InterviewDialog({
                 <div>
                   <label className={labelClass} htmlFor="jobUrl">Job URL</label>
                   <input className={inputClass} defaultValue={job.jobUrl} id="jobUrl" maxLength={2048} name="jobUrl" placeholder="https://…" required type="url" />
+                </div>
+                {/* (2026-12-02) Optional. An applied job already has its résumé, so the choice is only for rounds
+                    entered by hand: the account's résumé folders QTS knows, newest first. Left empty on a next
+                    step or new date, the earlier round's résumé and job description are kept. */}
+                {!bidId && (
+                  <div className="sm:col-span-2">
+                    <label className={labelClass} htmlFor="resumeFolder">Résumé <span className="font-normal text-slate-500">(optional)</span></label>
+                    <select className={inputClass} id="resumeFolder" name="resumeFolder" onChange={(event) => setFolderChoice(event.target.value)} value={folderChoice}>
+                      <option value="">{follow ? "Same as the earlier round" : "No résumé"}</option>
+                      {folderChoice && !folderRows.some((row) => row.folder === folderChoice) && (
+                        <option value={folderChoice}>{folderLabel(folderChoice.replace(/\/$/, "").split("/").pop() ?? folderChoice)}</option>
+                      )}
+                      {matchRows.length > 0 && (
+                        <optgroup label={companyText.trim()}>
+                          {matchRows.map((row) => <option key={row.folder} value={row.folder}>{folderLabel(row.name)}</option>)}
+                        </optgroup>
+                      )}
+                      {matchRows.length > 0 ? (
+                        <optgroup label="Newest">
+                          {otherRows.map((row) => <option key={row.folder} value={row.folder}>{folderLabel(row.name)}</option>)}
+                        </optgroup>
+                      ) : otherRows.map((row) => <option key={row.folder} value={row.folder}>{folderLabel(row.name)}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div className="sm:col-span-2">
+                  <label className={labelClass} htmlFor="jobDescription">Job description <span className="font-normal text-slate-500">(optional)</span></label>
+                  <textarea className={`${inputClass} h-auto py-2`} defaultValue={record?.jobDescription ?? ""} id="jobDescription" maxLength={20000} name="jobDescription" placeholder={follow ? "Same as the earlier round" : ""} rows={3} />
                 </div>
               </div>
             </section>

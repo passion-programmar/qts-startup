@@ -33,6 +33,8 @@ const rowColumns = {
   endsAt: interviews.endsAt,
   meetingLink: interviews.meetingLink,
   comment: interviews.comment,
+  resumeFolder: interviews.resumeFolder,
+  jobDescription: interviews.jobDescription,
 };
 export type InterviewRow = Awaited<ReturnType<typeof readRange>>[number];
 
@@ -394,4 +396,18 @@ export async function readCallerHistory(managerId: string, company: string, excl
       candidateId: own ? row.candidateId : null,
     };
   });
+}
+
+/**
+ * (2026-12-02) Which round of its job each round is: the number of different steps its track has up to and
+ * including its own time (so a new date for the same step adds none, and nothing assumes how many rounds a
+ * job has). One query for all the rounds shown. Map id → round.
+ */
+export async function readRoundNumbers(managerId: string, ids: string[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rows = await db.execute<{ id: string; round: number | string }>(sql`
+    select i.id, (select count(distinct earlier.step) from interviews earlier
+      where earlier.track_id = i.track_id and earlier.manager_id = i.manager_id and earlier.starts_at <= i.starts_at) as round
+    from interviews i where i.manager_id = ${managerId} and i.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`);
+  return new Map(rows.rows.map((row) => [row.id, Number(row.round)]));
 }

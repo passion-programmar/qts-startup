@@ -15,6 +15,9 @@ export function PageHeader({
   back?: { href: string; label: string };
   actions?: ReactNode;
 }) {
+  // (2026-12-02, the user: no page title shown on any page.) The title stays for screen readers only;
+  // the back link and the actions keep their place, and a page with neither takes no space.
+  if (!back && !actions) return <h1 className="sr-only">{title}</h1>;
   return (
     <header className="mb-6">
       {back ? (
@@ -23,10 +26,8 @@ export function PageHeader({
           {back.label}
         </Link>
       ) : null}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="min-w-0 text-2xl font-bold tracking-tight text-fg sm:text-[28px] sm:leading-9">{title}</h1>
-        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
-      </div>
+      <h1 className="sr-only">{title}</h1>
+      {actions ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
     </header>
   );
 }

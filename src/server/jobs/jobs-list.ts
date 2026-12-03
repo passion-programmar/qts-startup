@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { effectiveJobDescription } from "@/server/jobs/job-description";
 import { generationHeldSql } from "@/server/generation/generation-hold";
+import { hasEligibleExperienceCount } from "@/server/work/work-eligibility";
 import { pdfTemplateLabels } from "@/server/pdf/pdf-templates";
 import type { ApplyRun } from "@/server/apply/apply-values";
 import {
@@ -138,6 +139,9 @@ export async function readJobsPage(managerId: string, query: JobsQuery, today: s
     promptVersion: prompts.version,
     pdfTemplate: jobs.pdfTemplate,
     stage,
+    // (2026-12-03) Why a job without a résumé is not taken by Generation (the Status label says it).
+    candidateActive: sql<boolean>`exists (select 1 from users u where u.id = ${jobs.candidateId} and u.blocked_at is null)`,
+    experienceEligible: sql<boolean>`${hasEligibleExperienceCount()}`,
     // Where this row runs when several Chromes work, and how its latest application went.
     generationBrowserName: sql<string | null>`(
       select b.name from extension_browsers b where b.id = ${jobs.generationBrowserId}

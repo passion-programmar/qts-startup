@@ -78,9 +78,24 @@ function listFiles(dir) {
   });
 }
 
+// (2026-12-03, the Manager: keep the sign-in and the QTS_Resume folder across updates) The zip's manifest
+// gets a fixed public key, so every version has the same extension ID on every PC, whatever folder it is
+// unpacked into: same ID = same storage (sign-in, QTS_Resume folder, this Chrome's key and name).
+// Only the zip: this PC loads extension/ itself from one folder, so its ID never changes anyway, and a key
+// there would move its Chromes to a new ID once for nothing. The public key is not a secret; no private
+// key is kept (an unpacked extension does not need one). ID: hidibnbhmpdakhnjcmpcphbokhnbhban.
+const ZIP_EXTENSION_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxFLiGT0cfglCFm4ELSM0kDvChb02ySdOQ89I17C/2RpiDCCBQjic1KnvdzE5jlnjsyc8VnHD9WIMvtp9ghrRDnHRusaCT2M831r+HVc5wdFVMT2We1N5cxphGtpYnPVq7DjrxS8NT5bdCUPmdEFT4GEbFI5DIde1dVHR6zRZt+EKk8XadoF6NOPmolBK5fDye/nqRKpto3Ar/2ky1Vyr+xGbiKZCTEUuH+OkOlNPqzbrJBRd3qLiy7XUycNCd+mus5kymPuOgl5F1Q2HWNyMOhfCzdrjMOmZI08AOD58ZCC6WCWhCSh5kFfwuQ6FitU1APuA8nt09Y4AiwqlNFuAOwIDAQAB";
+function withZipKey(manifestText) {
+  const manifest = JSON.parse(manifestText);
+  if (manifest.key) return manifestText;
+  const { manifest_version: manifestVersion, name, version, description, ...rest } = manifest;
+  return `${JSON.stringify({ manifest_version: manifestVersion, name, version, description, key: ZIP_EXTENSION_KEY, ...rest }, null, 2)}\n`;
+}
+
 async function buildFile(sourcePath) {
   const name = path.relative(sourceDir, sourcePath).split(path.sep).join("/");
   const extension = path.extname(sourcePath);
+  if (name === "manifest.json") return { name, data: Buffer.from(withZipKey(fs.readFileSync(sourcePath, "utf8")), "utf8") };
   if (extension === ".js" || extension === ".css") {
     let source = setServerAddress(name, fs.readFileSync(sourcePath, "utf8"), zipServer);
     if (name === WORKER) source = mergeWorkerImports(source, readWorkerImport).source;

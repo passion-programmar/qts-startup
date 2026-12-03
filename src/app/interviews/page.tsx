@@ -7,7 +7,7 @@ import { InterviewChoicesProvider } from "@/app/interviews/interview-context";
 import { InterviewCalendar } from "@/app/interviews/interview-calendar";
 import { InterviewCountdown } from "@/app/interviews/interview-countdown";
 import { TrackStepCell } from "@/app/interviews/interview-details";
-import { lastStepIndex } from "@/app/interviews/interview-track";
+import { lastStepIndex } from "@/server/interviews/interview-values";
 import { TracksFilters } from "@/app/interviews/interview-controls";
 import { summarizeTrack, toInterviewRecord, type InterviewRecord } from "@/server/interviews/interview-record";
 import { AddInterviewButton, CalendarToolbar, InterviewRowActions, InterviewsFilters, TimeSettingsButton } from "@/app/interviews/interview-controls";
@@ -17,7 +17,7 @@ import { categories, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { readCallerOptions } from "@/server/callers/callers";
-import { readBidChoice, readCalendar, readInterviewSettings, readInterviewsPage, readTodayRounds, readTracksPage } from "@/server/interviews/interviews-list";
+import { readBidChoice, readCalendar, readRoundNumbers, readInterviewSettings, readInterviewsPage, readTodayRounds, readTracksPage } from "@/server/interviews/interviews-list";
 import { defaultInterviewPageSize, interviewSearchFields, interviewsFilterParams, parseInterviewsQuery, trackSearchFields, type InterviewsQuery } from "@/server/interviews/interviews-query";
 import { interviewSteps, isEndedResult, resultLabel } from "@/server/interviews/interview-values";
 import { markTodayRounds, stepClasses, stepLabel } from "@/server/interviews/interview-values";
@@ -66,6 +66,8 @@ export default async function InterviewsPage({
     jobsMode ? readTracksPage(currentUser.id, query) : null,
     todayMode ? readTodayRounds(currentUser.id, bounds) : null,
   ]);
+  // Which round of its job each calendar round is (2026-12-02), for the step card.
+  const roundNumbers = calendarRows?.length ? await readRoundNumbers(currentUser.id, calendarRows.map((row) => row.id)) : new Map<string, number>();
   const todayRows = markTodayRounds((todayRounds ?? []).map(toInterviewRecord), now);
   const left = todayRows.filter((row) => !row.done && !isEndedResult(row.result)).length;
   const candidates = candidateRows.map((row) => ({ id: row.id, name: [row.firstName, row.lastName].filter(Boolean).join(" ") || "Candidate", blocked: Boolean(row.blockedAt) }));
@@ -74,13 +76,13 @@ export default async function InterviewsPage({
 
   return (
     <InterviewChoicesProvider value={choices}>
-      <main className="py-1">
-        <PageHeader
-          actions={<><TimeSettingsButton /><AddInterviewButton key={startBid?.id ?? "none"} startBid={startBid} /></>}
-          title="Interviews"
-        />
+      <main className="-mt-3 -mb-7 pb-1">
+        <PageHeader title="Interviews" />
 
-        <CalendarToolbar next={view?.next ?? ""} previous={view?.previous ?? ""} query={query} title={view?.title ?? ""} />
+        <CalendarToolbar
+          actions={<><TimeSettingsButton /><AddInterviewButton key={startBid?.id ?? "none"} startBid={startBid} /></>}
+          next={view?.next ?? ""} previous={view?.previous ?? ""} query={query} title={view?.title ?? ""}
+        />
 
         {todayMode && (
         <section aria-labelledby="today-heading" className="mb-6 overflow-hidden rounded-2xl border border-indigo-200 bg-white shadow-sm">
@@ -141,7 +143,7 @@ export default async function InterviewsPage({
         )}
 
         {calendarRows && view && (query.mode === "day" || query.mode === "week" || query.mode === "month") && (
-          <InterviewCalendar days={view.days} mode={query.mode} month={view.month} query={query} records={calendarRows.map(toInterviewRecord)} />
+          <InterviewCalendar days={view.days} mode={query.mode} month={view.month} query={query} records={calendarRows.map((row) => ({ ...toInterviewRecord(row), round: roundNumbers.get(row.id) }))} />
         )}
 
         {jobs && (

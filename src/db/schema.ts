@@ -764,6 +764,10 @@ export const interviews = pgTable(
     endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }).notNull(),
     meetingLink: text("meeting_link"),
     comment: text("comment"),
+    // (2026-12-02) Optional, for a round entered by hand (a bid's round takes the bid's résumé folder): the
+    // QTS_Resume folder of the résumé sent ("QTS_Resume/MSK/<account>/<job>/"), and the job description.
+    resumeFolder: text("resume_folder"),
+    jobDescription: text("job_description"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

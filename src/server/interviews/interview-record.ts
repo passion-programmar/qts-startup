@@ -25,6 +25,11 @@ export type InterviewRecord = {
   callerId: string | null;
   callerName: string | null;
   callerLabel: string | null;
+  // (2026-12-02) Optional: the résumé folder and job description entered with the round (a bid's round reads its bid's folder).
+  resumeFolder: string | null;
+  jobDescription: string | null;
+  // (2026-12-02) Which round of its job this is (1st, 2nd…), counting the job's different steps up to it; the calendar only.
+  round?: number;
 };
 
 type RoundRow = Omit<InterviewRecord, "candidateName" | "candidateBlocked" | "appliedAt" | "startsAt" | "endsAt"> & {
@@ -59,6 +64,8 @@ export function toInterviewRecord(row: RoundRow): InterviewRecord {
     callerId: row.callerId,
     callerName: row.callerName,
     callerLabel: row.callerLabel,
+    resumeFolder: row.resumeFolder ?? null,
+    jobDescription: row.jobDescription ?? null,
   };
 }
 

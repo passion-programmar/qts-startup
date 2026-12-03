@@ -21,6 +21,10 @@ type PaginatedTableProps = {
   searchFields?: { key: string; label: string }[];
   /** Extra controls at the right end of the search bar, such as an Export button. */
   toolbar?: ReactNode;
+  /** Controls at the start of the search bar, before the field choice (the Jobs page's candidate filter). */
+  toolbarStart?: ReactNode;
+  /** One-line rows (the Bids page): cells centred on the row's height instead of at its top. */
+  alignMiddle?: boolean;
   /**
    * Rows already searched and paged on the server: rows is one page, and paging or searching opens a
    * new page address (keeping params) instead of filtering in the browser.
@@ -47,6 +51,8 @@ export function PaginatedTable({
   embedded = false,
   searchFields,
   toolbar,
+  toolbarStart,
+  alignMiddle = false,
   server,
 }: PaginatedTableProps) {
   const router = useRouter();
@@ -121,6 +127,7 @@ export function PaginatedTable({
       {searchFields && (
         // The search bar stays under the page header while the table scrolls.
         <div className="sticky top-(--header-height) z-20 flex flex-col gap-2 border-b border-slate-200 bg-white px-4 py-3 shadow-[0_4px_12px_-8px_rgba(15,23,42,0.25)] sm:flex-row sm:items-center">
+          {toolbarStart}
           <label className="flex items-center gap-2 text-xs text-slate-500">
             <span className="sr-only">Search in</span>
             <select
@@ -150,7 +157,8 @@ export function PaginatedTable({
               value={query}
             />
           </label>
-          {toolbar}
+          {/* (2026-12-03, the Manager) Pushed to the right end of the bar, e.g. Export today's URLs. */}
+          {toolbar && <div className="sm:ml-auto">{toolbar}</div>}
         </div>
       )}
       <div
@@ -187,7 +195,7 @@ export function PaginatedTable({
                     </th>
                   </tr>
                 )}
-                <tr className="align-top transition-colors hover:bg-indigo-50/40">
+                <tr className={`${alignMiddle ? "align-middle" : "align-top"} transition-colors hover:bg-indigo-50/40`}>
                   {row.cells.map((cell, index) => (
                     <td
                       className={`whitespace-normal px-3 py-3.5 text-slate-700 sm:px-4 ${columns[index]?.className ?? ""}`}

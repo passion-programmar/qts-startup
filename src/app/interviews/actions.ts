@@ -1,8 +1,8 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { interviews, settings, users } from "@/db/schema";
+import { bids, interviews, jobs, settings, users } from "@/db/schema";
 import { isHttpUrl, normalizeJobUrl } from "@/server/jobs/job-values";
 import { db } from "@/lib/db";
 import { getCurrentUser, requireUser } from "@/lib/session";
@@ -59,6 +59,11 @@ export async function saveInterviewAction(_state: RecordActionState, formData: F
   const meetingLink = normalizeMeetingLink(text(formData, "meetingLink", 2048));
   const interviewer = text(formData, "interviewer", 600);
   const comment = text(formData, "comment", 2000);
+  // (2026-12-02) Optional: the résumé's QTS_Resume folder (from the account's known folders) and the job description.
+  let resumeFolder = text(formData, "resumeFolder", 600).replace(/\\/g, "/");
+  if (resumeFolder && !/^QTS_Resume\//i.test(resumeFolder)) return { error: "Choose the résumé folder from the list.", success: null };
+  if (resumeFolder.split("/").includes("..")) return { error: "Choose the résumé folder from the list.", success: null };
+  let jobDescription = text(formData, "jobDescription", 20000);
   if (!isInterviewStep(step)) return { error: "Choose the step.", success: null };
   if (!isInterviewResult(result)) return { error: "Choose the result.", success: null };
   if (!isTimeZone(timeZone)) return { error: "The time zone is not known. Check the time settings.", success: null };
@@ -119,6 +124,15 @@ export async function saveInterviewAction(_state: RecordActionState, formData: F
     accountValues = { candidateId, category: category || null, appliedAt: zonedMoment(appliedDate, "12:00", isTimeZone(appliedZone) ? appliedZone : timeZone) };
   }
 
+  // A next step or new date of a job reuses its résumé and job description when they are left empty here.
+  if (!id && trackId && (!resumeFolder || !jobDescription)) {
+    const [earlier] = await db.select({ resumeFolder: interviews.resumeFolder, jobDescription: interviews.jobDescription }).from(interviews)
+      .where(and(eq(interviews.trackId, trackId), eq(interviews.managerId, manager.id)))
+      .orderBy(desc(interviews.startsAt)).limit(1);
+    resumeFolder ||= earlier?.resumeFolder ?? "";
+    jobDescription ||= earlier?.jobDescription ?? "";
+  }
+
   const values = {
     company,
     jobTitle,
@@ -131,6 +145,8 @@ export async function saveInterviewAction(_state: RecordActionState, formData: F
     interviewer: interviewer || null,
     callerId: callerId || null,
     comment: comment || null,
+    resumeFolder: resumeFolder || null,
+    jobDescription: jobDescription || null,
   };
 
   // The 2-month rule: the same caller may speak to this company for another job only 2 months or
@@ -213,6 +229,15 @@ export async function saveInterviewSettingsAction(_state: RecordActionState, for
 }
 
 /** Every round of a job's track, for the Track line in the details card and the Edit window. */
+/** The résumé folder of a round's applied job (its bid), for the details window's Résumé buttons (2026-12-02). */
+export async function loadResumeFolderAction(bidId: string): Promise<{ folder: string; savedOn: string | null } | null> {
+  const manager = await getCurrentUser();
+  if (!manager || manager.role !== "manager" || typeof bidId !== "string" || !uuid(bidId)) return null;
+  const [row] = await db.select({ folder: bids.resumeFolder, savedOn: bids.resumeSavedOn }).from(bids)
+    .where(and(eq(bids.id, bidId), eq(bids.managerId, manager.id))).limit(1);
+  return row?.folder ? row : null;
+}
+
 export async function loadTrackAction(trackId: string): Promise<InterviewRecord[]> {
   const manager = await getCurrentUser();
   if (!manager || manager.role !== "manager" || typeof trackId !== "string" || !uuid(trackId)) return [];
@@ -225,4 +250,38 @@ export async function callerHistoryAction(company: string, excludeTrackId: strin
   if (!manager || manager.role !== "manager" || typeof company !== "string") return [];
   const track = typeof excludeTrackId === "string" && uuid(excludeTrackId) ? excludeTrackId : null;
   return readCallerHistory(manager.id, company, track);
+}
+
+/**
+ * (2026-12-02) The résumé folders QTS knows for one of the Manager's accounts (its generated jobs and its bids),
+ * newest first, for the Add / Edit window's optional Résumé choice. Those of the typed company come first
+ * (any age, marked match). No file is read.
+ */
+export async function listResumeFoldersAction(candidateId: string, company = ""): Promise<{ folder: string; name: string; match: boolean }[]> {
+  const manager = await getCurrentUser();
+  if (!manager || manager.role !== "manager" || typeof candidateId !== "string" || !uuid(candidateId)) return [];
+  const words = typeof company === "string" ? company.trim().slice(0, 100) : "";
+  const like = words.length >= 2 ? `%${words.replace(/[\\%_]/g, (letter) => `\\${letter}`)}%` : null;
+  const ownJobs = and(eq(jobs.managerId, manager.id), eq(jobs.candidateId, candidateId), isNotNull(jobs.resumeLocalPath));
+  const ownBids = and(eq(bids.managerId, manager.id), eq(bids.candidateId, candidateId), isNotNull(bids.resumeFolder));
+  const [fromJobs, fromBids, matchJobs, matchBids] = await Promise.all([
+    db.select({ path: jobs.resumeLocalPath, at: jobs.createdAt }).from(jobs).where(ownJobs).orderBy(desc(jobs.createdAt)).limit(60),
+    db.select({ path: bids.resumeFolder, at: bids.appliedAt }).from(bids).where(ownBids).orderBy(desc(bids.appliedAt)).limit(60),
+    like ? db.select({ path: jobs.resumeLocalPath, at: jobs.createdAt }).from(jobs).where(and(ownJobs, ilike(jobs.company, like))).orderBy(desc(jobs.createdAt)).limit(20) : [],
+    like ? db.select({ path: bids.resumeFolder, at: bids.appliedAt }).from(bids).where(and(ownBids, ilike(bids.company, like))).orderBy(desc(bids.appliedAt)).limit(20) : [],
+  ]);
+  const matched = new Set<string>();
+  const seen = new Map<string, number>();
+  for (const [index, row] of [...matchJobs, ...matchBids, ...fromJobs, ...fromBids].entries()) {
+    const isMatch = index < matchJobs.length + matchBids.length;
+    // A job keeps its PDF's path; a bid its folder. Both become the folder, with a closing slash.
+    const raw = String(row.path || "").replace(/\\/g, "/");
+    const folder = (/\.pdf$/i.test(raw) ? raw.slice(0, raw.lastIndexOf("/") + 1) : raw.replace(/\/*$/, "/"));
+    if (!/^QTS_Resume\//i.test(folder)) continue;
+    if (isMatch) matched.add(folder);
+    const at = row.at ? new Date(row.at).getTime() : 0;
+    if (!seen.has(folder) || (seen.get(folder) ?? 0) < at) seen.set(folder, at);
+  }
+  return [...seen].sort((a, b) => Number(matched.has(b[0])) - Number(matched.has(a[0])) || b[1] - a[1]).slice(0, 80)
+    .map(([folder]) => ({ folder, name: folder.replace(/\/$/, "").split("/").pop() ?? folder, match: matched.has(folder) }));
 }

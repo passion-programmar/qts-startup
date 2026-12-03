@@ -3666,7 +3666,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (msg.type === 'AUTH_SESSION_EXPIRED') {
       clearAuthState()
         .then(() => {
-          showAlert('login-alert', 'Session expired (24 hours). Please log in again.', 'warn');
+          showAlert('login-alert', 'Session expired. Please log in again.', 'warn');
           return showLogin();
         })
         .catch(() => {});

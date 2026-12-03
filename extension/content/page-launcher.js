@@ -166,6 +166,12 @@ async function initializeQtsPageLauncher() {
     /* A row's list (Apply's applications): items under the row, on a guide line. */
     .custom-form, .custom-cards { display: flex; flex-direction: column; gap: 8px; margin: 0 12px 10px; }
     .custom-cards:empty { display: none; }
+    /* (2026-12-03) Custom's "Easy Apply & djinni list ⤢": the full list as a page, in a new tab. */
+    .custom-list-link { display: flex; align-items: center; gap: 7px; height: 32px; margin: 0 12px 10px; padding: 0 10px; border: 1px solid rgb(148 163 184 / .16); border-radius: 9px; background: rgb(148 163 184 / .05); color: #cbd5e1; font: 600 11.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+    .custom-list-link:hover { border-color: rgb(165 180 252 / .45); background: rgb(99 102 241 / .12); color: #f8fafc; }
+    .custom-list-link:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+    .custom-list-go { margin-left: auto; color: #7d8ba3; font-size: 13px; }
+    .custom-list-link:hover .custom-list-go { color: #c7d2fe; }
     .custom-form { padding: 10px; border: 1px solid #243047; border-radius: 12px; background: #0b1322; }
     .custom-kinds, .custom-buttons, .custom-pair { display: flex; flex-wrap: wrap; gap: 6px; }
     .custom-pair > * { flex: 1 1 120px; }
@@ -251,10 +257,71 @@ async function initializeQtsPageLauncher() {
     .candidate-summary { color: #8b9ab3; font: 500 11.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
     .ready { margin-left: 8px; color: #7d8ba3; font: 600 11.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; }
     .ready:empty { display: none; }
-    .work-jobs-toggle { align-self: flex-start; margin: -6px 12px 10px 59px; padding: 2px 0; border: 0; background: none; color: #a5b4fc; font: 600 12px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
-    .work-jobs-toggle:hover { color: #c4b5fd; }
-    .work-jobs-toggle[hidden] { display: none; }
-    .work-jobs-toggle:focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
+    /* (2026-12-03, the Manager: one line, modern) Each mode is one line:
+         [icon] Name ............ [☰ Pick jobs  all 28] [Start]
+       The row is a grid; the card spans it as a subgrid (icon | name | status | pick | start), so the name
+       always ends where Pick jobs begins. Pick jobs and Start are real buttons on top of the card, which
+       itself no longer takes clicks. */
+    /* The three rows share one set of columns (the group is the grid, each row and card a subgrid), so
+       every Pick jobs and every Start sit in one straight column. Spacing is by margins, not gaps, so the
+       status column takes no room while it is empty. */
+    .work-group { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; container-type: inline-size; }
+    .work-group > .candidate-block { grid-column: 1 / -1; }
+    .work-row[data-mode="generation"] { --tint: rgb(168 85 247 / .16); --ink: #d8b4fe; }
+    .work-row[data-mode="apply"] { --tint: rgb(16 185 129 / .16); --ink: #6ee7b7; }
+    .work-row[data-mode="auto_apply"] { --tint: rgb(59 130 246 / .16); --ink: #93c5fd; }
+    .work-group .row.work-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+    .work-group .row.work-row[hidden] { display: none; }
+    .work-row > .action { grid-column: 1 / -1; grid-row: 1; grid-template-columns: subgrid; column-gap: 0; padding: 10px; font-size: 13px; pointer-events: none; cursor: default; }
+    .work-row > .action::after { display: none; }
+    .work-row > .action .action-icon { width: 32px; height: 32px; margin-right: 10px; border-radius: 10px; }
+    .work-row > .action > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .work-row > .action .action-line2 { grid-column: 2 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; margin-top: 3px; }
+    .work-row > .action .action-line2:has(> .action-tag:empty):has(> .action-detail:empty) { display: none; }
+    .work-row > .action .action-line2 > .action-tag { grid-column: auto; grid-row: auto; }
+    .work-row > .action .action-line2 > .action-detail { flex: 1 1 150px; min-width: 0; }
+    .work-row .ready { display: none; }
+    .work-row > .action-sub { grid-column: 1 / -1; grid-row: 2; }
+    .work-jobs-toggle, .work-start-button { grid-row: 1; align-self: start; height: 30px; margin-top: 11px; border-radius: 9px; font: 650 11.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s, opacity .15s; }
+    .work-jobs-toggle { grid-column: 4; justify-self: stretch; display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 0 4px 0 7px; border: 1px solid rgb(148 163 184 / .16); background: rgb(148 163 184 / .05); color: #cbd5e1; }
+    .work-jobs-toggle .pick-count { margin-left: auto; }
+    .work-jobs-toggle:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ink) 40%, transparent); background: var(--tint); color: #f8fafc; }
+    .work-jobs-toggle:disabled { opacity: .45; cursor: default; }
+    .work-jobs-toggle:focus-visible, .work-start-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .pick-icon { display: inline-grid; place-items: center; width: 15px; height: 15px; color: var(--ink, #a5b4fc); }
+    .pick-icon svg, .pick-back svg, .work-open svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .pick-back svg, .work-open svg { width: 16px; height: 16px; }
+    .pick-count { min-width: 20px; padding: 4px 6px; border-radius: 6px; background: var(--tint); color: var(--ink); font: 750 10.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+    .pick-count.some { background: var(--ink); color: #0b1322; }
+    .pick-count.is-loading { animation: qts-pick-pulse 1.2s ease-in-out infinite; }
+    @keyframes qts-pick-pulse { 50% { opacity: .35; } }
+    .work-start-button { grid-column: 5; justify-self: stretch; margin: 11px 10px 0 6px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); background: var(--tint); color: var(--ink); }
+    .work-start-button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 26%, transparent); color: #fff; }
+    .work-start-button.running { border-color: rgb(244 63 94 / .4); background: rgb(244 63 94 / .14); color: #fda4af; }
+    .work-start-button.running:hover:not(:disabled) { background: rgb(244 63 94 / .24); color: #fff; }
+    .work-start-button:disabled { opacity: .4; cursor: not-allowed; }
+    /* A narrow panel (48vw on a small window): "Pick" without "jobs". */
+    @container (max-width: 340px) { .pick-jobs, .work-jobs-toggle .pick-icon { display: none; } .work-start-button { padding: 0 10px; } }
+    .candidate-summary[hidden] { display: none; }
+    /* The pick screen: in place of the main list, one scroll only. */
+    .menu.picking .menu-list, .menu.picking .menu-foot { display: none; }
+    .pick-view { --tint: rgb(167 139 250 / .16); --ink: #c4b5fd; --solid: #7c3aed; --solid-hover: #6d28d9; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+    /* (2026-12-03) The whole pick screen in its mode's colour, the same as the mode's card. */
+    .pick-view[data-mode="generation"] { --tint: rgb(168 85 247 / .16); --ink: #d8b4fe; --solid: #7c3aed; --solid-hover: #6d28d9; }
+    .pick-view[data-mode="apply"] { --tint: rgb(16 185 129 / .16); --ink: #6ee7b7; --solid: #059669; --solid-hover: #047857; }
+    .pick-view[data-mode="auto_apply"] { --tint: rgb(59 130 246 / .16); --ink: #93c5fd; --solid: #2563eb; --solid-hover: #1d4ed8; }
+    .pick-view[hidden], .menu.signed-out .pick-view { display: none; }
+    .pick-head { display: flex; flex: 0 0 auto; align-items: center; gap: 11px; padding: 12px 14px; border-bottom: 1px solid #1f2a40; background: #0d1526; }
+    .pick-back { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 1px solid #2c3a55; border-radius: 10px; background: transparent; color: #cbd5e1; cursor: pointer; transition: border-color .15s, background .15s; }
+    .pick-back:hover { border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: var(--tint); color: #fff; }
+    .pick-back:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .pick-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .pick-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pick-name { flex: none; color: #f1f5f9; font: 700 14.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.01em; }
+    .pick-mode { display: inline-flex; align-items: center; gap: 5px; min-width: 0; height: 22px; padding: 0 9px 0 7px; border-radius: 999px; background: var(--tint); color: var(--ink); font: 700 11px/1 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }
+    .pick-mode-icon { display: inline-grid; flex: none; place-items: center; width: 13px; height: 13px; }
+    .pick-mode-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .pick-who { overflow: hidden; color: #8b9ab3; font: 500 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
     .work-account { flex: 1 1 auto; width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid #2c3a55; border-radius: 10px; background: #0b1322; color: #cbd5e1; font: 550 12.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; color-scheme: dark; cursor: pointer; }
     .work-account:hover:not(:disabled) { border-color: #3b4b69; }
     /* The chosen account's label colour, as an accent on the left of its dropdown. */
@@ -287,31 +354,64 @@ async function initializeQtsPageLauncher() {
     .tools-grid .action-icon { width: 30px; height: 30px; border-radius: 9px; }
     .tools-grid .action-icon svg { width: 16px; height: 16px; }
     .tools-grid .action-icon + span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .work-picker { margin: 0 12px 12px; padding: 10px; border: 1px solid #263247; border-radius: 12px; background: #0b1322; }
+    /* (2026-12-03) The picker fills the pick screen: toolbar fixed at the top, the list scrolls, footer fixed. */
+    .work-picker { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
     .work-picker[hidden] { display: none; }
-    .work-toolbar, .work-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .work-toolbar { padding-bottom: 8px; color: #94a3b8; font: 500 11px/1.4 system-ui, sans-serif; }
-    .work-toolbar label { display: flex; align-items: center; gap: 6px; }
-    .work-search { flex: 1; min-width: 0; width: 100%; padding: 6px 8px; border: 1px solid #304158; border-radius: 7px; background: #081323; color: #e2e8f0; font: inherit; outline: none; }
-    .work-search:focus { border-color: #a78bfa; box-shadow: 0 0 0 2px #a78bfa22; }
-    .work-search::placeholder { color: #8395ad; }
-    .work-toolbar label, .work-refresh { flex-shrink: 0; }
-    .work-refresh { padding: 3px 6px; border: 0; border-radius: 5px; background: transparent; color: #a5b4fc; font: inherit; cursor: pointer; }
-    .work-jobs { max-height: 230px; overflow-y: auto; overscroll-behavior: contain; }
-    .work-job { display: flex; align-items: flex-start; gap: 9px; padding: 9px 1px; border-top: 1px solid #1d293b; }
+    .work-toolbar { display: flex; flex: 0 0 auto; flex-direction: column; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #1f2a40; background: #0b1322; color: #94a3b8; font: 500 12px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .work-search-row { display: flex; align-items: center; gap: 8px; }
+    .work-search-wrap { position: relative; flex: 1; min-width: 0; }
+    .work-search-icon { position: absolute; top: 50%; left: 11px; display: grid; place-items: center; width: 15px; height: 15px; color: #7d8ba3; pointer-events: none; transform: translateY(-50%); }
+    .work-search-icon svg, .work-refresh svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .work-search { width: 100%; height: 36px; padding: 0 10px 0 34px; border: 1px solid #2c3a55; border-radius: 10px; background: #081323; color: #e2e8f0; font: 500 12.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; outline: none; transition: border-color .15s, box-shadow .15s; }
+    .work-search:focus { border-color: color-mix(in srgb, var(--ink) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 16%, transparent); }
+    .work-search-wrap:focus-within .work-search-icon { color: var(--ink); }
+    .work-search::placeholder { color: #7d8ba3; }
+    .work-refresh { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 1px solid #2c3a55; border-radius: 10px; background: transparent; color: #a3b0c5; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+    .work-refresh:hover:not(:disabled) { border-color: color-mix(in srgb, var(--ink) 45%, transparent); background: var(--tint); color: var(--ink); }
+    .work-refresh:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .work-refresh:disabled { opacity: .5; cursor: wait; }
+    .work-all { display: flex; align-items: center; gap: 10px; width: max-content; padding: 3px 2px; color: #cbd5e1; font-weight: 600; cursor: pointer; }
+    .work-all input, .work-job input { width: 16px; height: 16px; flex-shrink: 0; margin: 0; accent-color: var(--solid); cursor: pointer; }
+    .work-jobs { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #34425a transparent; scrollbar-width: thin; }
+    .work-job { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px 8px 16px; border-bottom: 1px solid #162036; cursor: pointer; transition: background .12s; }
+    .work-job:hover { background: #101a2e; }
+    .work-job:has(input:checked) { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+    .work-job:has(input:checked):hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+    .work-meta { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .work-meta .work-domain { flex: 0 1 auto; min-width: 0; }
+    .work-who { flex: none; max-width: 48%; overflow: hidden; padding: 2px 7px; border: 1px solid #26324a; border-radius: 999px; background: #131d31; color: #cbd5e1; font: 600 10.5px/1.35 Inter, ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+    .work-job.busy { cursor: not-allowed; opacity: .55; }
     .work-job[hidden], .work-note[hidden] { display: none; }
-    .work-job input { flex-shrink: 0; margin-top: 3px; accent-color: #a78bfa; }
-    .work-link { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: #e2e8f0; text-decoration: none; }
-    .work-link:hover .work-title { color: #c4b5fd; }
-    .work-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/1.45 system-ui, sans-serif; }
-    .work-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #94a3b8; font: 400 11px/1.4 system-ui, sans-serif; }
-    .work-note { padding: 9px 0; color: #94a3b8; font: 400 12px/1.5 system-ui, sans-serif; }
+    .work-link { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; color: #e2e8f0; }
+    .work-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .work-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b9ab3; font: 500 11px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .work-open { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #7d8ba3; }
+    .work-open:hover { background: var(--tint); color: var(--ink); }
+    .work-open:focus-visible, .work-job:focus-within { outline: none; }
+    .work-open:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+    .work-note { padding: 12px 16px; color: #94a3b8; font: 400 12px/1.5 system-ui, sans-serif; }
     .work-note.error { color: #fca5a5; }
-    .work-footer { padding-top: 10px; border-top: 1px solid #263247; color: #94a3b8; font: 500 11px/1.4 system-ui, sans-serif; }
-    .work-start { padding: 8px 10px; border: 1px solid #7160b0; border-radius: 8px; background: #29213f; color: #ede9fe; font: 600 12px/1.4 system-ui, sans-serif; cursor: pointer; }
-    .work-start:disabled, .work-account:disabled { opacity: .5; cursor: not-allowed; }
+    .work-footer { display: flex; flex: 0 0 auto; flex-direction: column; gap: 8px; padding: 12px 14px; border-top: 1px solid #1f2a40; background: #0d1526; box-shadow: 0 -10px 24px -18px rgb(0 0 0 / .8); }
+    .work-start-note { padding: 0; color: #fca5a5; }
+    .work-footer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .work-summary-box { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+    .work-summary { color: #e2e8f0; font: 650 12.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    .work-clear { padding: 0; border: 0; background: none; color: #8b9ab3; font: 600 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; text-decoration: underline; text-decoration-color: rgb(139 154 179 / .4); text-underline-offset: 3px; cursor: pointer; }
+    .work-clear:hover:not(:disabled) { color: var(--ink); text-decoration-color: currentColor; }
+    .work-clear:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
+    .work-clear[hidden] { display: none; }
+    /* [▷] Apply [85]: the mode's solid colour, a play icon, the count as a badge. */
+    .work-start { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 5px 0 13px; border: 0; border-radius: 11px; background: var(--solid); color: #fff; font: 700 13px/1 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .005em; cursor: pointer; box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 8px 20px -10px var(--solid); transition: background .15s, box-shadow .15s, opacity .15s; }
+    .work-start:hover:not(:disabled) { background: var(--solid-hover); }
+    .work-start:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .work-start-icon { display: grid; place-items: center; width: 14px; height: 14px; }
+    .work-start-icon svg { width: 14px; height: 14px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+    .work-start-count { min-width: 28px; padding: 6px 8px; border-radius: 8px; background: rgb(255 255 255 / .2); font: 750 12px/1 Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; }
+    .work-start:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+    .work-account:disabled { opacity: .5; cursor: not-allowed; }
     .work-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-    .work-cancel { padding: 8px 10px; border: 1px solid #704050; border-radius: 8px; background: transparent; color: #fda4af; font: 600 12px/1.4 system-ui, sans-serif; cursor: pointer; }
+    .work-cancel { height: 38px; padding: 0 12px; border: 1px solid #704050; border-radius: 11px; background: transparent; color: #fda4af; font: 600 12px/1 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+    .work-cancel[hidden] { display: none; }
     .work-cancel:disabled { opacity: .5; cursor: wait; }
     .work-cancel:focus-visible { outline: 2px solid #fda4af; outline-offset: 2px; }
     /* Not available yet: a quiet dashed line, not a full card. */
@@ -419,7 +519,33 @@ async function initializeQtsPageLauncher() {
   menuList.className = 'menu-list';
   const menuFoot = document.createElement('div');
   menuFoot.className = 'menu-foot';
-  menu.append(menuBrand, menuList, menuFoot);
+  // (2026-12-03, the Manager) "Pick jobs" opens its own screen over the whole panel instead of a short
+  // list inside the card: a header with ← back, then the mode's picker (search and Select all fixed at
+  // the top, one scrolling list, the selected count and Start fixed at the bottom).
+  const pickView = Object.assign(document.createElement('section'), { className: 'pick-view', hidden: true });
+  const pickHead = Object.assign(document.createElement('div'), { className: 'pick-head' });
+  const pickBack = Object.assign(document.createElement('button'), { type: 'button', className: 'pick-back', title: 'Back (Esc)' });
+  pickBack.setAttribute('aria-label', 'Back to the QTS actions');
+  // (2026-12-03) "Pick jobs" with the mode as a chip in its colour, then the account under it.
+  const pickTitle = Object.assign(document.createElement('div'), { className: 'pick-title' });
+  const pickLine = Object.assign(document.createElement('div'), { className: 'pick-line' });
+  const pickName = Object.assign(document.createElement('span'), { className: 'pick-name', textContent: 'Pick jobs' });
+  const pickMode = Object.assign(document.createElement('span'), { className: 'pick-mode' });
+  const pickModeIcon = Object.assign(document.createElement('span'), { className: 'pick-mode-icon' });
+  const pickModeText = document.createElement('span');
+  pickMode.append(pickModeIcon, pickModeText);
+  pickLine.append(pickName, pickMode);
+  const pickWho = Object.assign(document.createElement('span'), { className: 'pick-who' });
+  pickTitle.append(pickLine, pickWho);
+  pickHead.append(pickBack, pickTitle);
+  pickView.append(pickHead);
+  pickView.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    closePickView();
+  });
+  pickBack.addEventListener('click', () => closePickView());
+  menu.append(menuBrand, menuList, pickView, menuFoot);
 
   // Line icons (24×24, stroked), built as SVG nodes: no markup strings reach the page's DOM.
   const ICONS = {
@@ -434,6 +560,11 @@ async function initializeQtsPageLauncher() {
     apply_pdf_folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
     sign_out: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5-5-5', 'M21 12H9'],
     sign_in: ['M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4', 'M10 17l5-5-5-5', 'M15 12H3'],
+    pick_list: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4.5 6h.01', 'M4.5 12h.01', 'M4.5 18h.01'],
+    back: ['M19 12H5', 'M11 18l-6-6 6-6'],
+    open_link: ['M14 4h6v6', 'M10 14L20 4', 'M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5'],
+    refresh: ['M20 12a8 8 0 1 1-2.34-5.66', 'M20 4v5h-5'],
+    play: ['M8 5.5v13l10-6.5z'],
   };
   function setIcon(element, name) {
     if (!element || element.dataset.icon === name) return;
@@ -550,7 +681,13 @@ async function initializeQtsPageLauncher() {
       row.className = 'row custom-row';
       const form = Object.assign(document.createElement('div'), { className: 'custom-form', hidden: true });
       const cards = Object.assign(document.createElement('div'), { className: 'custom-cards' });
-      row.append(button, form, cards);
+      // (2026-12-03) The Easy Apply and djinni jobs as a full page of the QTS site, in a new tab.
+      const listLink = Object.assign(document.createElement('button'), { type: 'button', className: 'custom-list-link', title: 'Open the Easy Apply and djinni list in a new tab' });
+      const listIcon = Object.assign(document.createElement('span'), { className: 'pick-icon' });
+      setIcon(listIcon, 'pick_list');
+      listLink.append(listIcon, Object.assign(document.createElement('span'), { textContent: 'Easy Apply & djinni list' }), Object.assign(document.createElement('span'), { className: 'custom-list-go', textContent: '⤢' }));
+      listLink.addEventListener('click', () => openEasyApplyPage(easyPin.candidateId || ''));
+      row.append(button, listLink, form, cards);
       customUi = { row, button, tag, detail, form, cards };
       menuList.appendChild(row);
       continue;
@@ -565,15 +702,37 @@ async function initializeQtsPageLauncher() {
       sub.hidden = true;
       row.append(button, sub);
       if (WORK_MODES.includes(action)) {
-        // The mode's ready count for the chosen candidate, beside its name.
+        // The mode's ready count (kept for the code that reads it; shown only on Pick jobs since 2026-12-03).
         labelElement.append(Object.assign(document.createElement('span'), { className: 'ready' }));
-        const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'work-jobs-toggle', hidden: true });
+        // (2026-12-03, the Manager: one line, modern) [icon] Name ........ [☰ Pick jobs  all 28] [Start]
+        // Pick jobs carries the only count. Only the Start button starts (or stops) a run: the card itself
+        // no longer reacts to a click, so a click that misses Pick jobs never starts Apply by accident.
+        row.classList.add('work-row');
+        row.dataset.mode = action;
+        button.tabIndex = -1;
+        // The status chip (Running, Busy, Failed, Waiting for you) leads the line under the name, so the
+        // name's line always has room: [chip] what the mode is doing now.
+        const line2 = Object.assign(document.createElement('span'), { className: 'action-line2' });
+        line2.append(tag, detail);
+        button.append(line2);
+        const toggle = Object.assign(document.createElement('button'), { type: 'button', className: 'work-jobs-toggle', disabled: true });
         toggle.dataset.workToggle = action;
+        const toggleIcon = Object.assign(document.createElement('span'), { className: 'pick-icon' });
+        setIcon(toggleIcon, 'pick_list');
+        const toggleWord = Object.assign(document.createElement('span'), { className: 'pick-word', textContent: 'Pick' });
+        toggleWord.append(Object.assign(document.createElement('span'), { className: 'pick-jobs', textContent: ' jobs' }));
+        const toggleCount = Object.assign(document.createElement('span'), { className: 'pick-count', textContent: '…' });
+        toggle.append(toggleIcon, toggleWord, toggleCount);
+        const startButton = Object.assign(document.createElement('button'), { type: 'button', className: 'work-start-button', textContent: 'Start', title: `Start ${label}` });
+        startButton.setAttribute('aria-label', `Start ${label}`);
+        // The card's own click does the work (start, or stop while running); a disabled card ignores it.
+        startButton.addEventListener('click', () => { button.click(); startButton.disabled = button.disabled; });
         const panel = Object.assign(document.createElement('div'), { className: 'work-picker', hidden: true });
         panel.dataset.workPicker = action;
-        workPickers.set(action, { label, toggle, panel, open: false, loaded: false, jobs: [], selected: new Set(), version: 0, loading: false });
+        workPickers.set(action, { label, toggle, toggleCount, startButton, panel, open: false, loaded: false, jobs: [], selected: new Set(), version: 0, loading: false });
         toggle.addEventListener('click', () => toggleWorkJobs(action));
-        row.replaceChildren(button, toggle, panel, sub);
+        row.replaceChildren(button, toggle, startButton, sub);
+        pickView.append(panel);
         workGroup.append(row);
         if (action === 'generation') menuList.appendChild(workGroup);
         continue;
@@ -585,6 +744,7 @@ async function initializeQtsPageLauncher() {
   }
   // The Tools heading shows only when one of its tools does.
   const toolsHeading = [...menuList.querySelectorAll('.label-top')].find((heading) => heading.textContent === 'Tools');
+  setIcon(pickBack, 'back');
 
   // The accounts once, with every mode's ready count (one request, cached briefly).
   async function loadWorkAccounts() {
@@ -1133,6 +1293,14 @@ async function initializeQtsPageLauncher() {
     loadEasyPin();
   }
 
+  // (2026-12-03, the Manager) The QTS site's Easy Apply page in a new tab, beside this one, with this candidate
+  // (the background knows the site's address).
+  function openEasyApplyPage(candidateId) {
+    chrome.runtime.sendMessage({ type: 'QTS_OPEN_EASY_APPLY_PAGE', candidateId: candidateId || '' })
+      .then((reply) => { if (!reply?.ok) showToast(reply?.error || 'Could not open the list.', 'error'); })
+      .catch(() => showToast('Could not open the list. Reload this page and try again.', 'error'));
+  }
+
   function renderEasyPin() {
     const card = easyPinCard;
     const shown = Boolean(easyPin.candidateId) && launcher.classList.contains('signed-in') && active;
@@ -1163,7 +1331,11 @@ async function initializeQtsPageLauncher() {
     fold.addEventListener('click', () => { easyPin.folded = !easyPin.folded; easyPinSave(); renderEasyPin(); });
     const close = Object.assign(document.createElement('button'), { type: 'button', className: 'easy-pin-icon', textContent: '✕', title: 'Close (choose a candidate for Easy Apply in Custom to pin again)' });
     close.addEventListener('click', () => { clearTimeout(easyPin.timer); Object.assign(easyPin, { candidateId: '', name: '', jobs: [], loaded: false }); easyPinSave(); renderEasyPin(); });
-    head.append(select, fold, close);
+    // (2026-12-03) ⤢ The whole list as a page of the QTS site, in a new tab, for this candidate.
+    const full = Object.assign(document.createElement('button'), { type: 'button', className: 'easy-pin-icon', textContent: '⤢', title: 'Open the full list in a new tab' });
+    full.setAttribute('aria-label', 'Open the Easy Apply and djinni list in a new tab');
+    full.addEventListener('click', () => openEasyApplyPage(easyPin.candidateId));
+    head.append(select, full, fold, close);
     const body = Object.assign(document.createElement('div'), { className: 'easy-pin-body' });
     if (!easyPin.loaded) body.append(Object.assign(document.createElement('div'), { className: 'easy-pin-empty', textContent: 'Loading…' }));
     else if (!easyPin.jobs.length) body.append(Object.assign(document.createElement('div'), { className: 'easy-pin-empty', textContent: `No Easy Apply or djinni job for ${easyPin.name || 'this candidate'} yet.` }));
@@ -1264,8 +1436,9 @@ async function initializeQtsPageLauncher() {
     const counts = Object.fromEntries(WORK_MODES.map((mode) => [mode, account
       ? readyCount(account, mode)
       : candidate.accounts.reduce((sum, item) => sum + readyCount(item, mode), 0)]));
-    candidateSummary.textContent = !candidate.loaded ? 'Choose one candidate for all three modes, or work through every account.'
-      : `${account ? '' : 'Every account: '}${counts.generation} to generate · ${counts.apply} to apply · ${counts.auto_apply} for Auto Apply`;
+    // (2026-12-03, the Manager) Once loaded, no summary line: each mode's card shows its own "N ready".
+    candidateSummary.textContent = !candidate.loaded ? 'Choose one candidate for all three modes, or work through every account.' : '';
+    candidateSummary.hidden = candidate.loaded;
     for (const mode of WORK_MODES) {
       const ready = menu.querySelector(`[data-action="${mode}"] .ready`);
       if (ready) {
@@ -1302,11 +1475,41 @@ async function initializeQtsPageLauncher() {
     loadWorkAccounts().catch(() => {});
   }
 
+  // One pick screen at a time: opening a mode's closes any other; its ticks stay for the next time.
   function toggleWorkJobs(mode) {
     const picker = workPickers.get(mode);
-    picker.open = !picker.open;
+    const opening = !picker.open;
+    for (const [other, each] of workPickers) {
+      if (other !== mode && each.open) { each.open = false; renderWorkPicker(other); }
+    }
+    picker.open = opening;
+    picker.startNote = '';
     if (picker.open && !picker.loaded && !picker.loading) loadWorkJobs(mode);
     else renderWorkPicker(mode);
+    if (opening) picker.panel.querySelector('.work-search')?.focus({ preventScroll: true });
+  }
+
+  function closePickView() {
+    for (const [mode, picker] of workPickers) {
+      if (!picker.open) continue;
+      picker.open = false;
+      renderWorkPicker(mode);
+      picker.toggle.focus({ preventScroll: true });
+    }
+    syncPickView();
+  }
+
+  // The pick screen shows while a mode's picker is open, in place of the main list.
+  function syncPickView() {
+    const [mode, open] = [...workPickers].find(([, picker]) => picker.open) || [];
+    menu.classList.toggle('picking', Boolean(open));
+    pickView.hidden = !open;
+    if (!open) return;
+    // The whole screen takes the mode's colour (Generation purple, Apply green, Auto Apply blue).
+    pickView.dataset.mode = mode;
+    setIcon(pickModeIcon, mode);
+    pickModeText.textContent = open.label;
+    pickWho.textContent = chosenAccount()?.name || 'All accounts';
   }
 
   // A mode's jobs for the chosen candidate, all eligible ones checked; loaded when first needed.
@@ -1374,13 +1577,20 @@ async function initializeQtsPageLauncher() {
   function syncWorkToggle(action) {
     const picker = workPickers.get(action);
     const account = chosenAccount();
-    // "Choose jobs" shows with something ready (or a list already open): for the chosen candidate, or
-    // with no candidate chosen, every candidate's jobs.
+    // (2026-12-03) Pick jobs is always on the card's line (so nothing jumps) and holds the mode's only count:
+    // "all 28" (every ready job), "9 of 28" once some are unticked, "0" (disabled) with nothing ready, "…" while
+    // the accounts load. For the chosen candidate, or with no candidate chosen, every candidate's jobs.
     const count = account ? readyCount(account, action) : candidate.accounts.reduce((sum, each) => sum + readyCount(each, action), 0);
-    picker.toggle.hidden = !count && !picker.open;
-    const checked = picker.loaded ? `${picker.selected.size} of ${picker.jobs.length}` : `all ${count}`;
-    picker.toggle.textContent = `${picker.open ? '▾' : '▸'} Choose jobs (${checked})`;
+    const total = picker.loaded ? picker.jobs.length : count;
+    const picked = picker.loaded ? picker.selected.size : count;
+    const some = picker.loaded && picked < total;
+    picker.toggleCount.textContent = !candidate.loaded ? (candidate.loading ? '…' : '–') : !total ? '0' : some ? `${picked} of ${total}` : `all ${total}`;
+    picker.toggleCount.classList.toggle('some', some);
+    picker.toggleCount.classList.toggle('is-loading', !candidate.loaded && candidate.loading === true);
+    picker.toggle.disabled = !picker.open && (!candidate.loaded || !total);
     picker.toggle.setAttribute('aria-expanded', String(picker.open));
+    picker.toggle.setAttribute('aria-label', `Pick jobs for ${picker.label} (${picker.toggleCount.textContent} picked)`);
+    picker.toggle.title = !candidate.loaded ? 'Loading the accounts…' : !total ? `Nothing ready for ${picker.label}` : `Pick which jobs ${picker.label} works on`;
   }
 
   /** Brings the built list up to date with the search and the ticks, without rebuilding it. */
@@ -1396,8 +1606,12 @@ async function initializeQtsPageLauncher() {
     const query = String(picker.search || '').trim().toLowerCase();
     let shown = 0, selectedVisible = 0;
     refs.refresh.disabled = picker.loading || Boolean(picker.cancelling);
-    refs.cancel.textContent = picker.cancelling ? 'Cancelling…' : 'Cancel';
+    const button = menu.querySelector(`[data-action="${action}"]`);
+    const running = button.classList.contains('running');
+    // Stop run shows only while this mode runs; ← in the header leaves the screen.
+    refs.cancel.textContent = picker.cancelling ? 'Stopping…' : 'Stop run';
     refs.cancel.disabled = Boolean(picker.cancelling);
+    refs.cancel.hidden = !running && !picker.cancelling;
     for (const job of picker.jobs) {
       const entry = refs.rows.get(job.id);
       if (!entry) continue;
@@ -1419,19 +1633,35 @@ async function initializeQtsPageLauncher() {
     const hiddenNote = query && hiddenSelected > 0 ? `${hiddenSelected} selected job${hiddenSelected === 1 ? ' is' : 's are'} hidden by this filter.` : '';
     refs.hiddenNote.textContent = hiddenNote;
     refs.hiddenNote.hidden = !hiddenNote;
-    refs.summary.textContent = `${picker.selected.size} selected${query ? ` · ${shown} shown` : ''}`;
-    const button = menu.querySelector(`[data-action="${action}"]`);
-    refs.start.disabled = picker.cancelling || picker.loading || !picker.selected.size || button.disabled || button.classList.contains('running');
+    refs.summary.textContent = `${picker.selected.size} of ${picker.jobs.length} selected${query ? ` · ${shown} shown` : ''}`;
+    refs.clear.hidden = !picker.selected.size;
+    refs.clear.disabled = Boolean(picker.cancelling);
+    refs.allText.textContent = `Select all · ${shown}`;
+    refs.startCount.textContent = String(picker.selected.size);
+    refs.start.setAttribute('aria-label', `${START_WORDS[action]} ${picker.selected.size} job${picker.selected.size === 1 ? '' : 's'}`);
+    refs.start.disabled = picker.cancelling || picker.loading || !picker.selected.size || button.disabled || running;
+    refs.startNote.textContent = picker.startNote || '';
+    refs.startNote.hidden = !picker.startNote;
   }
+
+  // (2026-12-03) The pick screen's main button: [▷ play icon] verb [count badge], in the mode's colour.
+  const START_WORDS = { generation: 'Generate', apply: 'Apply', auto_apply: 'Auto Apply' };
 
   function renderWorkPicker(action) {
     const picker = workPickers.get(action), panel = picker.panel;
     syncWorkToggle(action);
     picker.refs = null;
+    // Typing in the search box survives a rebuild (the list arriving after it opened).
+    const root = panel.getRootNode();
+    const searchHadFocus = Boolean(root.activeElement?.classList?.contains('work-search') && panel.contains(root.activeElement));
     panel.replaceChildren(); panel.hidden = !picker.open;
+    syncPickView();
     if (panel.hidden) return;
+    // (2026-12-03) Fixed at the top: search + Refresh, then Select all. Then one scrolling list, then the
+    // count and Start fixed at the bottom.
     const toolbar = Object.assign(document.createElement('div'), { className: 'work-toolbar' });
-    const allLabel = document.createElement('label');
+    const allLabel = Object.assign(document.createElement('label'), { className: 'work-all' });
+    const allText = document.createElement('span');
     const all = Object.assign(document.createElement('input'), { type: 'checkbox' });
     all.addEventListener('change', () => {
       const query = String(picker.search || '').trim().toLowerCase();
@@ -1441,18 +1671,27 @@ async function initializeQtsPageLauncher() {
       }
       updateWorkPicker(action);
     });
-    allLabel.append(all, 'Select all');
-    const refresh = Object.assign(document.createElement('button'), { type: 'button', className: 'work-refresh', textContent: 'Refresh', disabled: picker.loading || Boolean(picker.cancelling) });
+    allLabel.append(all, allText);
+    const refresh = Object.assign(document.createElement('button'), { type: 'button', className: 'work-refresh', title: 'Refresh the list', disabled: picker.loading || Boolean(picker.cancelling) });
+    refresh.setAttribute('aria-label', 'Refresh the list');
+    setIcon(refresh, 'refresh');
     refresh.addEventListener('click', () => loadWorkJobs(action));
     const search = Object.assign(document.createElement('input'), { type: 'search', className: 'work-search', placeholder: 'Title, URL, company', value: picker.search || '' });
     search.setAttribute('aria-label', 'Filter jobs by title, URL or company');
     // The same box stays while typing: only the rows below are hidden or shown.
     search.addEventListener('input', () => { picker.search = search.value; updateWorkPicker(action); });
-    toolbar.append(allLabel, search, refresh); panel.append(toolbar);
+    const searchWrap = Object.assign(document.createElement('div'), { className: 'work-search-wrap' });
+    const searchIcon = Object.assign(document.createElement('span'), { className: 'work-search-icon' });
+    setIcon(searchIcon, 'get_jd');
+    searchWrap.append(searchIcon, search);
+    const searchRow = Object.assign(document.createElement('div'), { className: 'work-search-row' });
+    searchRow.append(searchWrap, refresh);
+    toolbar.append(searchRow, allLabel); panel.append(toolbar);
     const list = Object.assign(document.createElement('div'), { className: 'work-jobs' });
     const rows = new Map();
     for (const job of picker.jobs) {
-      const row = Object.assign(document.createElement('div'), { className: `work-job${job.busy ? ' busy' : ''}`, title: job.busy ? 'Already in progress; cannot select.' : job.url });
+      // The whole row is the tick (a label); the small ↗ at its end opens the job in a new tab.
+      const row = Object.assign(document.createElement('label'), { className: `work-job${job.busy ? ' busy' : ''}`, title: job.busy ? 'Already in progress; cannot select.' : job.url });
       const check = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !job.busy && picker.selected.has(job.id) });
       check.disabled = Boolean(picker.cancelling || job.busy || job.selectable === false);
       check.setAttribute('aria-label', `Select ${job.title}`);
@@ -1464,37 +1703,70 @@ async function initializeQtsPageLauncher() {
       });
       let url;
       try { const parsed = new URL(job.url); if (['https:', 'http:'].includes(parsed.protocol)) url = parsed; } catch { /* Invalid saved addresses are never executable links. */ }
-      const link = Object.assign(document.createElement(url ? 'a' : 'span'), { className: 'work-link', title: job.url });
-      if (url) { link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+      const text = Object.assign(document.createElement('span'), { className: 'work-link' });
       const title = Object.assign(document.createElement('span'), { className: 'work-title', textContent: job.title, title: job.url });
-      const domain = Object.assign(document.createElement('span'), { className: 'work-domain', textContent: [url?.hostname.replace(/^www\./, '') || 'Link unavailable', job.company, job.candidateName, job.customUrl ? 'Custom URL · off by default' : '', job.busy ? 'In progress · unavailable' : ''].filter(Boolean).join(' · '), title: job.url });
-      link.append(title, domain); row.append(check, link); list.append(row);
+      // (2026-12-03) Second line: company · site, then the candidate as a small chip at its end, so the same
+      // job for several candidates ("All accounts") reads apart at a glance.
+      const meta = Object.assign(document.createElement('span'), { className: 'work-meta' });
+      const domain = Object.assign(document.createElement('span'), { className: 'work-domain', textContent: [job.company, url?.hostname.replace(/^www\./, '') || 'Link unavailable', job.customUrl ? 'Custom URL · off by default' : '', job.busy ? 'In progress · unavailable' : ''].filter(Boolean).join(' · '), title: job.url });
+      meta.append(domain);
+      if (job.candidateName) meta.append(Object.assign(document.createElement('span'), { className: 'work-who', textContent: job.candidateName, title: job.candidateName }));
+      text.append(title, meta);
+      row.append(check, text);
+      if (url) {
+        const open = Object.assign(document.createElement('a'), { className: 'work-open', href: url.href, target: '_blank', rel: 'noopener noreferrer', title: `Open the job: ${url.href}` });
+        open.setAttribute('aria-label', `Open ${job.title} in a new tab`);
+        setIcon(open, 'open_link');
+        row.append(open);
+      }
+      list.append(row);
       rows.set(job.id, { row, check });
     }
-    panel.append(list);
     const noMatch = Object.assign(document.createElement('div'), { className: 'work-note', hidden: true });
     const hiddenNote = Object.assign(document.createElement('div'), { className: 'work-note', hidden: true });
-    panel.append(noMatch, hiddenNote);
+    list.append(noMatch, hiddenNote);
     if (picker.loading || picker.error || !picker.jobs.length || picker.hasMore) {
-      panel.append(Object.assign(document.createElement('div'), { className: `work-note${picker.error ? ' error' : ''}`, textContent: picker.loading ? 'Loading jobs…' : picker.error || (picker.hasMore ? 'Showing the first 200 eligible jobs. Refresh after this batch.' : (candidate.select.value ? 'No eligible jobs for this account.' : 'No eligible jobs.')) }));
+      list.append(Object.assign(document.createElement('div'), { className: `work-note${picker.error ? ' error' : ''}`, textContent: picker.loading ? 'Loading jobs…' : picker.error || (picker.hasMore ? 'Showing the first 200 eligible jobs. Refresh after this batch.' : (candidate.select.value ? 'No eligible jobs for this account.' : 'No eligible jobs.')) }));
     }
+    panel.append(list);
     const footer = Object.assign(document.createElement('div'), { className: 'work-footer' });
-    const start = Object.assign(document.createElement('button'), { type: 'button', className: 'work-start', textContent: { generation: 'Generate selected', apply: 'Apply to selected', auto_apply: 'Auto Apply selected' }[action] });
+    const startNote = Object.assign(document.createElement('div'), { className: 'work-note work-start-note', hidden: true, role: 'alert' });
+    // [▷] Apply [85]: a real play icon, the mode's verb, and the count as a badge, in the mode's colour.
+    const start = Object.assign(document.createElement('button'), { type: 'button', className: 'work-start' });
+    const startIcon = Object.assign(document.createElement('span'), { className: 'work-start-icon' });
+    setIcon(startIcon, 'play');
+    const startCount = Object.assign(document.createElement('span'), { className: 'work-start-count' });
+    start.append(startIcon, Object.assign(document.createElement('span'), { textContent: START_WORDS[action] }), startCount);
     const button = menu.querySelector(`[data-action="${action}"]`);
-    start.addEventListener('click', () => runAction(action, button));
-    const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'work-cancel', textContent: picker.cancelling ? 'Cancelling…' : 'Cancel', disabled: Boolean(picker.cancelling) });
-    cancel.setAttribute('aria-label', `Cancel ${picker.label} selection or run`);
+    // Start runs the picked jobs; the screen closes so the card shows the run, unless it failed to start.
+    start.addEventListener('click', async () => {
+      picker.startNote = '';
+      await runAction(action, button);
+      const note = rowNotes.get(action);
+      if (note?.[1] === 'error') { picker.startNote = note[0]; updateWorkPicker(action); return; }
+      closePickView();
+    });
+    const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'work-cancel', textContent: picker.cancelling ? 'Stopping…' : 'Stop run', disabled: Boolean(picker.cancelling), hidden: true });
+    cancel.setAttribute('aria-label', `Stop the ${picker.label} run`);
     cancel.addEventListener('click', () => cancelWorkPicker(action));
     const buttons = Object.assign(document.createElement('div'), { className: 'work-buttons' });
     buttons.append(cancel, start);
-    const summary = document.createElement('span');
-    footer.append(summary, buttons); panel.append(footer);
+    // "85 of 85 selected", and Clear (unticks every job) under it.
+    const summaryBox = Object.assign(document.createElement('div'), { className: 'work-summary-box' });
+    const summary = Object.assign(document.createElement('span'), { className: 'work-summary' });
+    const clear = Object.assign(document.createElement('button'), { type: 'button', className: 'work-clear', textContent: 'Clear', title: 'Untick every job' });
+    clear.addEventListener('click', () => { picker.selected.clear(); updateWorkPicker(action); });
+    summaryBox.append(summary, clear);
+    const footerRow = Object.assign(document.createElement('div'), { className: 'work-footer-row' });
+    footerRow.append(summaryBox, buttons);
+    footer.append(startNote, footerRow); panel.append(footer);
     picker.refs = {
-      list, rows, all, refresh, cancel, noMatch, hiddenNote, summary, start,
+      list, rows, all, allText, refresh, cancel, noMatch, hiddenNote, summary, clear, start, startCount, startNote,
       jobs: picker.jobs, loading: picker.loading, error: picker.error, hasMore: picker.hasMore,
     };
     // Ticks, counts, filter and the start button come from the one update.
     updateWorkPicker(action);
+    if (searchHadFocus) { search.focus({ preventScroll: true }); search.setSelectionRange(search.value.length, search.value.length); }
   }
 
   // Credentials are typed in an extension-origin frame, never in this page's DOM,
@@ -2436,6 +2708,15 @@ async function initializeQtsPageLauncher() {
       // The name stays; the Stop button (or Get JD's switch) at the end says what a click does.
       button.setAttribute('aria-label', active ? `Cancel ${defaultLabel}` : defaultLabel);
       button.title = active ? `Stop ${defaultLabel}` : `Start ${defaultLabel}`;
+      // (2026-12-03) The mode's real Start button says the same: Start, Stop while it runs, dimmed while busy.
+      const startButton = workPickers.get(action)?.startButton;
+      if (startButton) {
+        startButton.textContent = active ? 'Stop' : 'Start';
+        startButton.classList.toggle('running', active);
+        startButton.disabled = button.disabled;
+        startButton.title = busy[action] || button.title;
+        startButton.setAttribute('aria-label', active ? `Stop ${defaultLabel}` : `Start ${defaultLabel}`);
+      }
       if (action === 'get_jd') button.setAttribute('aria-pressed', String(active));
       const tag = button.querySelector('.action-tag');
       tag.textContent = chip?.[0] || '';

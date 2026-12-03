@@ -665,7 +665,8 @@ test('manager job rows support safe manual edits and deletion', () => {
 
   assert.ok(jobsPage.includes('<JobEditAction'));
   assert.ok(jobsPage.includes('<JobDeleteAction'));
-  assert.ok(jobsPage.includes('<JobGenerationQueueAction'));
+  // (2026-12-03) No per-row Queue / Cancel / Retry button: Generation takes eligible jobs by itself.
+  assert.equal(jobsPage.includes('<JobGenerationQueueAction'), false);
   assert.ok(jobsPage.includes('label: "Name"'));
   assert.ok(jobsPage.includes('label: "Job title"'));
   assert.ok(jobsPage.includes('label: "Résumé"'));

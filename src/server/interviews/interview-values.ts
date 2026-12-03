@@ -75,8 +75,8 @@ export function joinInterviewer(kinds: string[], names: InterviewerNames): strin
 
 export const stepClasses: Record<InterviewStep, string> = {
   intro: "bg-slate-100 text-slate-700 ring-slate-200",
-  tech: "bg-blue-50 text-blue-700 ring-blue-200",
-  final: "bg-violet-50 text-violet-700 ring-violet-200",
+  tech: "bg-violet-50 text-violet-700 ring-violet-200",
+  final: "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200",
   offer: "bg-emerald-50 text-emerald-700 ring-emerald-200",
 };
 
@@ -296,4 +296,12 @@ const companyFormPattern = new RegExp(String.raw`[^\p{L}\p{N}]+` + companyFormEn
 /** "Silent Eight, Inc." and "silent eight" match: lower case, no company-form word, letters and digits only. */
 export function companyKey(company: string): string {
   return company.toLowerCase().replace(companyFormPattern, "").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+// (2026-12-02: moved here from the client file interview-track.tsx, so the server page can call it too.)
+/** The index of the last step that has a round (-1 when none): steps before it without a round were skipped. */
+export function lastStepIndex(byStep: Partial<Record<string, unknown>>): number {
+  let last = -1;
+  interviewSteps.forEach((step, index) => { if (byStep[step.key]) last = index; });
+  return last;
 }
