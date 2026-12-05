@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { UserPlus } from "lucide-react";
 import { PeopleTree, type PeopleTreeUser } from "@/app/components/people-tree";
 import { peopleTreeSummary } from "@/app/components/people-tree-summary";
-import { LinkButton } from "@/app/ui/button";
 import { PageHeader } from "@/app/ui/page-header";
 import { CandidateBoard, type CandidateRowData } from "@/app/users/candidate-board";
 import { CreateUserForm, CredentialResetForm, DeleteStaffUserForm } from "@/app/users/staff-forms";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { countryCodeOf } from "@/server/users/country-code";
 import { linkedInStatusOf } from "@/server/users/linkedin-status";
+import { linkedInProfileCompletion } from "@/server/users/linkedin-profile";
 
 export const instant = false;
 
@@ -32,7 +32,9 @@ type UserRow = {
   last_name: string | null;
   candidate_email: string | null;
   phone: string | null;
+  country: string | null;
   linkedin_status: string | null;
+  linkedin_profile_checks: string[] | null;
   linkedin_status_changed_at: Date | string | null;
   category_id: string | null;
   manager_category: string | null;
@@ -75,8 +77,8 @@ export default async function UsersPage({
     select
       visible_users.id, visible_users.role, visible_users.parent_user_id, visible_users.display_name,
       visible_users.login_name, visible_users.blocked_at, visible_users.deleted_at,
-      profiles.first_name, profiles.last_name, profiles.candidate_email, profiles.phone,
-      profiles.linkedin_status, profiles.linkedin_status_changed_at,
+      profiles.first_name, profiles.last_name, profiles.candidate_email, profiles.phone, profiles.country,
+      profiles.linkedin_status, profiles.linkedin_status_changed_at, profiles.linkedin_profile_checks,
       profiles.category_id, profiles.manager_category, profiles.manager_category_color,
       categories.name as category_name, categories.color as category_color
     from visible_users
@@ -96,7 +98,20 @@ export default async function UsersPage({
 }
 
 // A Manager's candidates: status cards, search and category tabs over a short table (candidate-board.tsx).
-function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; requestedCategory: string }) {
+async function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; requestedCategory: string }) {
+  // Deleted candidates are listed on the Removed tab with their bid count (2026-12-05): one grouped
+  // read, and only when there are deleted candidates.
+  const deletedIds = rows.filter((row) => row.role === "account" && row.deleted_at).map((row) => row.id);
+  const bidCounts = new Map<string, number>();
+  if (deletedIds.length) {
+    const counted = await db.execute<{ candidate_id: string; bids: number }>(sql`
+      select candidate_id, count(*)::integer as bids
+      from bids
+      where candidate_id in (${sql.join(deletedIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      group by candidate_id
+    `);
+    for (const row of counted.rows) bidCounts.set(row.candidate_id, Number(row.bids));
+  }
   // Grouped under each category (A–Z); the query's name order stays within a category.
   const candidates: CandidateRowData[] = rows
     .filter((candidate) => candidate.role === "account")
@@ -112,18 +127,21 @@ function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; requested
       labelColor: candidate.category_color || candidate.manager_category_color,
       email: candidate.candidate_email,
       phone: candidate.phone,
+      country: candidate.country?.trim() || null,
+      countryCode: countryCodeOf(candidate.country),
       linkedinStatus: linkedInStatusOf(candidate.linkedin_status),
+      linkedinProfile: linkedInProfileCompletion(candidate.linkedin_profile_checks),
       linkedinChangedAt: candidate.linkedin_status_changed_at ? new Date(candidate.linkedin_status_changed_at).toISOString() : null,
       active: !candidate.blocked_at,
       deleted: Boolean(candidate.deleted_at),
+      deletedAt: candidate.deleted_at ? new Date(candidate.deleted_at).toISOString() : null,
+      bidCount: candidate.deleted_at ? bidCounts.get(candidate.id) ?? 0 : null,
     }));
 
   return (
     <main className="space-y-4 py-1">
-      <PageHeader
-        actions={<LinkButton href="/users/new" icon={<UserPlus aria-hidden="true" className="size-4" />} rel="noopener" target="_blank">Add candidate</LinkButton>}
-        title="Candidate accounts"
-      />
+      <PageHeader title="Candidate accounts" />
+      {/* Add candidate sits in the board's sticky tab bar (2026-12-05). */}
       <CandidateBoard candidates={candidates} initialCategory={requestedCategory} />
     </main>
   );

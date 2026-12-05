@@ -143,7 +143,9 @@ test('account job pickers show compact links, full URL tooltips, independent sel
     await page.evaluate(() => { const input = window.testRoot.querySelector('[data-work-picker="generation"] .work-search'); input.value = ''; input.dispatchEvent(new Event('input')); });
     assert.equal(await page.evaluate(() => window.calls.length), requestsBeforeSearch, 'filtering makes no server requests');
     await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="generation"] .work-job input').click());
-    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="generation"]').textContent), /Pick jobs\s*1 of 2/);
+    // (2026-12-05) The button shows the icon and the count only; "Pick jobs" is its aria-label.
+    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="generation"]').textContent), /^\s*1 of 2\s*$/);
+    assert.match(await page.evaluate(() => window.testRoot.querySelector('[data-work-toggle="generation"]').getAttribute('aria-label')), /^Pick jobs for /);
     await page.evaluate(() => window.testRoot.querySelector('[data-work-picker="generation"] .work-start').click());
     await page.waitForFunction(() => window.calls.some(m=>m.type==='QTS_PAGE_ACTION' && m.action==='generation'));
     const started = await page.evaluate(() => window.calls.find(m=>m.type==='QTS_PAGE_ACTION' && m.action==='generation'));

@@ -3,6 +3,7 @@ import { asc, desc, eq, sql } from "drizzle-orm";
 import { educations, experiences } from "@/db/schema";
 import { db } from "@/lib/db";
 import { isPdfTemplate } from "@/server/pdf/pdf-templates";
+import { cleanLinkedInProfileChecks } from "@/server/users/linkedin-profile";
 import type { CandidateProfileValues } from "@/app/users/candidate-form";
 
 type CandidateRow = {
@@ -26,6 +27,7 @@ type CandidateRow = {
   manager_category: string | null;
   manager_category_color: string | null;
   linkedin_status: string | null;
+  linkedin_profile_checks: string[] | null;
   work_authorization: string | null;
   needs_sponsorship: boolean | null;
   notice_period: string | null;
@@ -74,7 +76,7 @@ export async function loadManagerCandidateProfile(
       profiles.candidate_email, profiles.phone, profiles.headline, profiles.linkedin_url,
       profiles.country, profiles.city, profiles.province, profiles.address_line_1, profiles.postal_code,
       profiles.category_id, categories.name as category_name,
-      profiles.manager_category, profiles.manager_category_color, profiles.linkedin_status,
+      profiles.manager_category, profiles.manager_category_color, profiles.linkedin_status, profiles.linkedin_profile_checks,
       profiles.work_authorization, profiles.needs_sponsorship, profiles.notice_period,
       profiles.salary_expectation_amount, profiles.salary_expectation_currency, profiles.salary_expectation_period,
       profiles.years_of_experience, profiles.willing_to_relocate, profiles.github_url, profiles.portfolio_url,
@@ -130,6 +132,7 @@ export async function loadManagerCandidateProfile(
       managerCategory: row.manager_category || "",
       managerCategoryColor: row.manager_category_color,
       linkedinStatus: row.linkedin_status,
+      linkedinProfileChecks: cleanLinkedInProfileChecks(row.linkedin_profile_checks) ?? [],
       workAuthorization: row.work_authorization,
       needsSponsorship: row.needs_sponsorship,
       noticePeriod: row.notice_period,

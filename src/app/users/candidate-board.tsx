@@ -5,7 +5,8 @@
 // browser; only the category is kept in the address, so a refresh keeps it.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Mail, Phone, Search, X } from "lucide-react";
+import { Check, Mail, Phone, Search, Trash2, UserPlus, X } from "lucide-react";
+import { LinkButton } from "@/app/ui/button";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { Badge, Count } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
@@ -18,6 +19,8 @@ import {
   ToggleCandidateAccountStatusForm,
 } from "@/app/users/row-actions";
 import { CANDIDATES_CHANNEL } from "@/app/users/candidate-tab";
+import { CountryFlag } from "@/app/users/country-flag";
+import { LINKEDIN_PROFILE_ITEMS, linkedInProfileStepColor } from "@/server/users/linkedin-profile";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { labelTextColor } from "@/server/users/manager-category-color";
 
@@ -32,11 +35,26 @@ export type CandidateRowData = {
   labelColor: string | null;
   email: string | null;
   phone: string | null;
+  /** The profile's country as typed, and its two-letter code (null when not recognised). */
+  country: string | null;
+  countryCode: string | null;
   linkedinStatus: LinkedInStatus;
   linkedinChangedAt: string | null;
+  /** The ticked share of the LinkedIn profile checklist; null = not filled in (no bar). */
+  linkedinProfile: { percent: number; done: number; total: number; missing: string[] } | null;
   active: boolean;
   deleted: boolean;
+  /** When the Manager deleted the candidate (ISO), shown on the Removed tab. */
+  deletedAt: string | null;
+  /** The deleted candidate's bids (null for a current candidate: not read). */
+  bidCount: number | null;
 };
+
+/** The Removed tab's key in the category row and in the address (?category=removed). */
+const REMOVED = "removed";
+
+const deletedOnFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "Europe/Berlin" });
+const deletedAtFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -81,6 +99,52 @@ function LabelChip({ label, color }: { label: string; color: string | null }) {
       style={valid ? { backgroundColor: valid, color: labelTextColor(valid) } : undefined}
     >
       <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+/**
+ * The LinkedIn profile checklist as a segmented bar. Hovering an empty segment shows the item still
+ * missing (2026-12-05): the empty segments are the missing items in the checklist's order.
+ */
+function LinkedInProfileBar({ completion: filled }: { completion: CandidateRowData["linkedinProfile"] }) {
+  const completion = filled ?? {
+    percent: 0,
+    done: 0,
+    total: LINKEDIN_PROFILE_ITEMS.length,
+    missing: LINKEDIN_PROFILE_ITEMS.map((item) => item.label),
+  };
+  const summary = !filled
+    ? "LinkedIn profile not filled in"
+    : completion.missing.length
+      ? `LinkedIn profile ${completion.done} of ${completion.total} · Missing: ${completion.missing.join(", ")}`
+      : "LinkedIn profile complete";
+  return (
+    // (2026-12-05) One segment per checklist item, each filled step in its own colour (red first …
+    // green last); no % text. Same height as the label chip (h-6, rounded-md), the segments inside it.
+    <span className="inline-flex h-6 w-28 items-stretch gap-[3px] rounded-md bg-line-soft p-[3px] ring-1 ring-inset ring-line">
+      {Array.from({ length: completion.total }, (_, index) => {
+        if (index < completion.done) {
+          return (
+            <span
+              aria-hidden="true"
+              className="flex-1 rounded-[3px]"
+              key={index}
+              style={{ backgroundColor: linkedInProfileStepColor(index, completion.total) }}
+            />
+          );
+        }
+        const missing = completion.missing[index - completion.done] ?? "";
+        return (
+          // An empty segment: a tooltip with the missing item shows at once on hover.
+          <span aria-hidden="true" className="group/seg relative flex-1 cursor-help rounded-[3px] bg-card/60 transition-colors hover:bg-line" key={index}>
+            <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-line bg-card px-2 py-1 text-[11px] font-medium text-fg shadow-lg group-hover/seg:block">
+              <span className="text-fg-faint">Missing:</span> {missing}
+            </span>
+          </span>
+        );
+      })}
+      <span className="sr-only">{summary}</span>
     </span>
   );
 }
@@ -150,7 +214,11 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
   const [category, setCategory] = useState(initialCategory);
   const [linkedin, setLinkedin] = useState<LinkedInStatus | "all">("all");
   const [query, setQuery] = useState("");
+  const [removedCategory, setRemovedCategory] = useState("all");
   const router = useRouter();
+  // 2026-12-05: deleted candidates are only on the Removed tab; every other tab and count is current ones.
+  const live = useMemo(() => candidates.filter((candidate) => !candidate.deleted), [candidates]);
+  const removed = useMemo(() => candidates.filter((candidate) => candidate.deleted), [candidates]);
 
   // A candidate saved in its Edit tab: reload the rows here.
   useEffect(() => {
@@ -165,17 +233,27 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
   // One tab per category, in the order the rows come (grouped A–Z by category).
   const categoryTabs = useMemo(() => {
     const tabs: { key: string; label: string; count: number; color?: string | null }[] = [];
-    for (const candidate of candidates) {
+    for (const candidate of live) {
       const tab = tabs.find((item) => item.key === candidate.categoryKey);
       if (tab) tab.count += 1;
       else tabs.push({ key: candidate.categoryKey, label: candidate.categoryName, count: 1, color: candidate.categoryColor });
     }
     return tabs;
-  }, [candidates]);
-  const activeCategory = categoryTabs.some((tab) => tab.key === category) ? category : "all";
+  }, [live]);
+  // The categories the deleted candidates are in, for the Removed tab's category choice.
+  const removedCategories = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const candidate of removed) seen.set(candidate.categoryKey, candidate.categoryName);
+    return [...seen].map(([key, label]) => ({ key, label }));
+  }, [removed]);
+  const activeCategory = category === REMOVED || categoryTabs.some((tab) => tab.key === category) ? category : "all";
+  const onRemoved = activeCategory === REMOVED;
+  const removedFilter = removedCategories.some((item) => item.key === removedCategory) ? removedCategory : "all";
 
-  const inCategory = activeCategory === "all" ? candidates : candidates.filter((candidate) => candidate.categoryKey === activeCategory);
-  const current = inCategory.filter((candidate) => !candidate.deleted);
+  const inCategory = onRemoved
+    ? (removedFilter === "all" ? removed : removed.filter((candidate) => candidate.categoryKey === removedFilter))
+    : activeCategory === "all" ? live : live.filter((candidate) => candidate.categoryKey === activeCategory);
+  const current = onRemoved ? [] : inCategory;
   const statusCounts = Object.fromEntries(
     LINKEDIN_STATUSES.map((status) => [status, current.filter((candidate) => candidate.linkedinStatus === status).length]),
   ) as Record<LinkedInStatus, number>;
@@ -183,7 +261,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
 
   const needle = query.trim().toLowerCase();
   const shown = inCategory.filter((candidate) =>
-    (linkedin === "all" || (!candidate.deleted && candidate.linkedinStatus === linkedin))
+    (onRemoved || linkedin === "all" || candidate.linkedinStatus === linkedin)
     && (!needle || [candidate.name, candidate.email, candidate.phone, candidate.label, candidate.phone?.replace(/\s+/g, "")]
       .some((value) => value?.toLowerCase().includes(needle))));
   const groupCounts = new Map<string, number>();
@@ -198,11 +276,14 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
 
   return (
     <div className="space-y-4">
+      {/* (2026-12-05) The tabs and search stick under the top bar while the list scrolls, with Add
+          candidate at their right end (a band in the page colour covers the rows passing behind). */}
+      <div className="sticky top-(--header-height) z-30 -mx-1 -mt-1 bg-surface px-1 pb-1 pt-1">
       <div className="overflow-hidden rounded-card border border-line bg-card shadow-sm">
         {/* Row 1: the categories as tabs; the open one is underlined in its colour. */}
         <div className="flex items-center border-b border-line pr-4">
           <nav aria-label="Candidate categories" className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {[{ key: "all", label: "All", count: candidates.length, color: null }, ...categoryTabs].map((tab) => {
+            {[{ key: "all", label: "All", count: live.length, color: null }, ...categoryTabs].map((tab) => {
               const open = tab.key === activeCategory;
               const color = tab.color && HEX_COLOR.test(tab.color) ? tab.color : null;
               return (
@@ -227,10 +308,41 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 </button>
               );
             })}
+            {/* Deleted candidates, read-only, kept apart from the current ones (2026-12-05). */}
+            <span aria-hidden="true" className="mx-1 my-3 w-px shrink-0 bg-line" />
+            <button
+              aria-current={onRemoved ? "page" : undefined}
+              className={cn(
+                "relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-medium transition-colors",
+                onRemoved ? "text-fg" : "text-fg-muted hover:text-fg",
+              )}
+              onClick={() => pickCategory(REMOVED)}
+              type="button"
+            >
+              <Trash2 aria-hidden="true" className="size-3.5" />
+              Removed
+              <Count value={removed.length} />
+              <span
+                aria-hidden="true"
+                className={cn("absolute inset-x-2 bottom-0 h-0.5 rounded-full", onRemoved ? "bg-danger" : "bg-transparent")}
+              />
+            </button>
           </nav>
-          <span className="hidden shrink-0 pl-3 text-xs text-fg-faint lg:inline">
-            {inCategory.length} {inCategory.length === 1 ? "candidate" : "candidates"} · {inactiveNote}
+          <span className="hidden shrink-0 pl-3 text-xs text-fg-faint xl:inline">
+            {onRemoved
+              ? `${inCategory.length} removed · read-only`
+              : `${inCategory.length} ${inCategory.length === 1 ? "candidate" : "candidates"} · ${inactiveNote}`}
           </span>
+          <LinkButton
+            className="ml-3 shrink-0"
+            href="/users/new"
+            icon={<UserPlus aria-hidden="true" className="size-4" />}
+            rel="noopener"
+            size="sm"
+            target="_blank"
+          >
+            Add candidate
+          </LinkButton>
         </div>
 
         {/* Row 2: search on the left, the LinkedIn filter on the right. */}
@@ -241,7 +353,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
             <input
               className="h-9 w-full rounded-control border border-line bg-subtle pl-9 pr-8 text-sm text-fg placeholder:text-fg-faint focus:border-primary-ring focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary-soft"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, email, phone or label"
+              placeholder={onRemoved ? "Search removed profiles" : "Search name, email, phone or label"}
               type="text"
               value={query}
             />
@@ -256,6 +368,23 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               </button>
             ) : null}
           </label>
+          {onRemoved ? (
+            <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-fg-muted lg:ml-auto">
+              Category
+              <select
+                className="h-9 rounded-control border border-line bg-subtle px-2 text-xs font-medium text-fg focus:border-primary-ring focus:outline-none focus:ring-2 focus:ring-primary-soft"
+                onChange={(event) => setRemovedCategory(event.target.value)}
+                value={removedFilter}
+              >
+                <option value="all">All · {removed.length}</option>
+                {removedCategories.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label} · {removed.filter((candidate) => candidate.categoryKey === item.key).length}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
           <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] lg:ml-auto [&::-webkit-scrollbar]:hidden">
             {query || linkedin !== "all" ? (
               <button
@@ -284,16 +413,90 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
+      </div>
 
+      {onRemoved ? (
+        <PaginatedTable
+          alignMiddle
+          columns={[
+            { label: "Candidate", className: "w-[22%]" },
+            { label: "Category", className: "w-[11%]" },
+            { label: "Label", className: "w-[15%]" },
+            { label: "Contact", className: "w-[24%]" },
+            { label: "Deleted on", className: "w-[12%]" },
+            { label: "Bids", className: "w-[8%]" },
+            { label: "Actions", className: "w-[8%] text-right", header: <span className="sr-only">Actions</span> },
+          ]}
+          emptyMessage={removed.length ? "No removed profiles match" : "No removed profiles. A deleted candidate shows here, read-only."}
+          key={`${REMOVED}|${removedFilter}|${needle}`}
+          rows={shown.map((candidate) => ({
+            id: candidate.id,
+            cells: [
+              <div className="flex min-w-0 items-center gap-3" key="candidate">
+                <Avatar color={candidate.labelColor} muted name={candidate.name} />
+                <CopyableAccountField
+                  ariaLabel={`Copy full name for ${candidate.name}`}
+                  className="font-semibold text-fg-muted"
+                  value={candidate.name}
+                >
+                  <span className="truncate">{candidate.name}</span>
+                </CopyableAccountField>
+              </div>,
+              <span className="text-xs text-fg-soft" key="category">{candidate.categoryName}</span>,
+              candidate.label ? (
+                <CopyableAccountField ariaLabel={`Copy label for ${candidate.name}`} key="label" value={candidate.label}>
+                  <LabelChip color={candidate.labelColor} label={candidate.label} />
+                </CopyableAccountField>
+              ) : (
+                <span className="text-xs text-fg-faint" key="label">No label</span>
+              ),
+              <div className="min-w-0 space-y-1 text-[13px]" key="contact">
+                {candidate.email ? (
+                  <CopyableAccountField ariaLabel={`Copy email for ${candidate.name}`} className="text-fg-soft" icon value={candidate.email}>
+                    <Mail aria-hidden="true" className="size-3.5 shrink-0 text-fg-faint" />
+                    <span className="truncate">{candidate.email}</span>
+                  </CopyableAccountField>
+                ) : <span className="block text-fg-faint">No email</span>}
+                {candidate.phone ? (
+                  <CopyableAccountField ariaLabel={`Copy phone for ${candidate.name}`} className="text-fg-muted" icon value={candidate.phone}>
+                    <Phone aria-hidden="true" className="size-3.5 shrink-0 text-fg-faint" />
+                    <span className="truncate tabular-nums">{candidate.phone}</span>
+                  </CopyableAccountField>
+                ) : null}
+              </div>,
+              candidate.deletedAt ? (
+                <span className="whitespace-nowrap text-xs tabular-nums text-fg-soft" key="deleted" title={`${deletedAtFormat.format(new Date(candidate.deletedAt))} (CET)`}>
+                  {deletedOnFormat.format(new Date(candidate.deletedAt))}
+                </span>
+              ) : (
+                <span className="text-xs text-fg-faint" key="deleted">—</span>
+              ),
+              <span className="text-sm font-semibold tabular-nums text-fg-soft" key="bids">{(candidate.bidCount ?? 0).toLocaleString()}</span>,
+              <CandidateRowMenu
+                active={candidate.active}
+                candidateName={candidate.name}
+                deleted
+                key="actions"
+                userId={candidate.id}
+              />,
+            ],
+          }))}
+        />
+      ) : (
       <PaginatedTable
+        // Every cell centred on the row's height (2026-12-05).
+        alignMiddle
         columns={[
-          { label: "Candidate", className: "w-[25%]" },
-          { label: "Label", className: "w-[18%]" },
-          { label: "Contact", className: "w-[27%]" },
-          { label: "LinkedIn", className: "w-[12%]" },
-          { label: "Active", className: "w-[13%]" },
+          { label: "Candidate", className: "w-[22%]" },
+          { label: "Label", className: "w-[15%]" },
+          { label: "Contact", className: "w-[24%]" },
+          { label: "Country", className: "w-[7%]" },
+          { label: "LinkedIn", className: "w-[8%]" },
+          { label: "Profile", className: "w-[11%]" },
+          { label: "Active", className: "w-[8%]" },
           { label: "Actions", className: "w-[5%] text-right", header: <span className="sr-only">Actions</span> },
         ]}
         emptyMessage={candidates.length ? "No candidates match" : "No candidate accounts yet"}
@@ -338,6 +541,8 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 </div>
               ) : <span className="block text-fg-faint">No phone</span>}
             </div>,
+            // The profile country's flag, between Contact and LinkedIn (2026-12-05); hover shows the name.
+            <CountryFlag code={candidate.countryCode} key="country" name={candidate.country} />,
             candidate.deleted ? (
               <span className="text-xs text-fg-faint" key="linkedin">—</span>
             ) : (
@@ -349,6 +554,8 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 userId={candidate.id}
               />
             ),
+            // The LinkedIn profile checklist in its own column (2026-12-05); not filled in = the bar empty.
+            <LinkedInProfileBar completion={candidate.linkedinProfile} key="profile" />,
             candidate.deleted ? (
               <Badge key="status" tone="danger">Deleted</Badge>
             ) : (
@@ -364,6 +571,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
           ],
         }))}
       />
+      )}
       <CopyToast />
     </div>
   );

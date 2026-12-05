@@ -45,6 +45,14 @@ type PaginatedTableProps = {
 
 const pageSizes = [10, 25, 50];
 
+/** The page buttons: all pages up to 7, else 1 … (current - 1, current, current + 1) … last. */
+function pageItems(current: number, count: number): (number | "gap")[] {
+  if (count <= 7) return Array.from({ length: count }, (_, index) => index + 1);
+  if (current <= 4) return [1, 2, 3, 4, 5, "gap", count];
+  if (current >= count - 3) return [1, "gap", count - 4, count - 3, count - 2, count - 1, count];
+  return [1, "gap", current - 1, current, current + 1, "gap", count];
+}
+
 export function PaginatedTable({
   columns,
   rows: allRows,
@@ -117,12 +125,9 @@ export function PaginatedTable({
   const start = (currentPage - 1) * pageSize;
   const visibleRows = server ? rows : rows.slice(start, start + pageSize);
   const setPage = (next: number) => (server ? navigate({ page: next }) : setLocalPage(next));
-  const firstPage = Math.max(1, Math.min(currentPage - 2, pageCount - 4));
-  const lastPage = Math.min(pageCount, firstPage + 4);
-  const pageNumbers = Array.from(
-    { length: lastPage - firstPage + 1 },
-    (_, index) => firstPage + index,
-  );
+  // 2026-12-05: the first and last page are always shown, with "…" for the pages between them and
+  // the ones around the current page, so it is clear how many pages there are from anywhere.
+  const pageNumbers = pageItems(currentPage, pageCount);
 
   return (
     // overflow-clip rounds the corners like overflow-hidden but still lets the pagination bar stick.
@@ -233,6 +238,9 @@ export function PaginatedTable({
               ? "0 entries"
               : `Showing ${start + 1} to ${Math.min(start + pageSize, total)} of ${total} entries`}
           </span>
+          {pageCount > 1 ? (
+            <span className="font-medium text-slate-600">· Page {currentPage} of {pageCount}</span>
+          ) : null}
           <label className="flex items-center gap-2">
             <span className="sr-only">Rows per page</span>
             <select
@@ -266,8 +274,13 @@ export function PaginatedTable({
           >
             <ChevronLeft aria-hidden="true" className="size-4" />
           </button>
-          {pageNumbers.map((pageNumber) => (
+          {pageNumbers.map((pageNumber, index) => pageNumber === "gap" ? (
+            <span aria-hidden="true" className="flex h-8 min-w-6 items-end justify-center pb-1.5 text-slate-400" key={`gap-${index}`}>
+              …
+            </span>
+          ) : (
             <button
+              aria-label={`Page ${pageNumber}${pageNumber === pageCount ? " (last)" : ""}`}
               aria-current={currentPage === pageNumber ? "page" : undefined}
               className={`h-8 min-w-8 rounded-lg border px-2 font-medium ${
                 currentPage === pageNumber

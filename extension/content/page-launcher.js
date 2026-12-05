@@ -295,13 +295,13 @@ async function initializeQtsPageLauncher() {
     .pick-count.some { background: var(--ink); color: #0b1322; }
     .pick-count.is-loading { animation: qts-pick-pulse 1.2s ease-in-out infinite; }
     @keyframes qts-pick-pulse { 50% { opacity: .35; } }
-    .work-start-button { grid-column: 5; justify-self: stretch; margin: 11px 10px 0 6px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); background: var(--tint); color: var(--ink); }
+    .work-start-button { grid-column: 5; justify-self: stretch; min-width: 84px; margin: 11px 10px 0 6px; padding: 0 18px; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); background: var(--tint); color: var(--ink); }
     .work-start-button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 26%, transparent); color: #fff; }
     .work-start-button.running { border-color: rgb(244 63 94 / .4); background: rgb(244 63 94 / .14); color: #fda4af; }
     .work-start-button.running:hover:not(:disabled) { background: rgb(244 63 94 / .24); color: #fff; }
     .work-start-button:disabled { opacity: .4; cursor: not-allowed; }
     /* A narrow panel (48vw on a small window): "Pick" without "jobs". */
-    @container (max-width: 340px) { .pick-jobs, .work-jobs-toggle .pick-icon { display: none; } .work-start-button { padding: 0 10px; } }
+    @container (max-width: 340px) { .work-start-button { min-width: 68px; padding: 0 12px; } }
     .candidate-summary[hidden] { display: none; }
     /* The pick screen: in place of the main list, one scroll only. */
     .menu.picking .menu-list, .menu.picking .menu-foot { display: none; }
@@ -719,10 +719,11 @@ async function initializeQtsPageLauncher() {
         toggle.dataset.workToggle = action;
         const toggleIcon = Object.assign(document.createElement('span'), { className: 'pick-icon' });
         setIcon(toggleIcon, 'pick_list');
-        const toggleWord = Object.assign(document.createElement('span'), { className: 'pick-word', textContent: 'Pick' });
-        toggleWord.append(Object.assign(document.createElement('span'), { className: 'pick-jobs', textContent: ' jobs' }));
+        // (2026-12-05, the Manager) No "Pick jobs" words: the list icon and the count only; the name stays
+        // in the hover tip and the aria-label.
+        toggle.title = 'Pick jobs';
         const toggleCount = Object.assign(document.createElement('span'), { className: 'pick-count', textContent: '…' });
-        toggle.append(toggleIcon, toggleWord, toggleCount);
+        toggle.append(toggleIcon, toggleCount);
         const startButton = Object.assign(document.createElement('button'), { type: 'button', className: 'work-start-button', textContent: 'Start', title: `Start ${label}` });
         startButton.setAttribute('aria-label', `Start ${label}`);
         // The card's own click does the work (start, or stop while running); a disabled card ignores it.
@@ -937,11 +938,12 @@ async function initializeQtsPageLauncher() {
     // The account this job is for: its own choice here (the one chosen at the top, when there is one).
     if (!candidate.loaded) loadWorkAccounts().then(() => { if (custom.open) renderCustomForm(); }).catch(() => {});
     // By the LinkedIn signal the Manager sets in People: Easy Apply lists the "Applying" accounts, a
-    // recruiter message the "Live" ones (2026-11-30); a server too old to send the status lists them all.
+    // recruiter message the "Live" and "Applying" (Easy Apply) ones (2026-12-05; Live only before); a
+    // server too old to send the status lists them all.
     const sendsStatus = candidate.accounts.some((entry) => typeof entry.linkedinStatus === 'string');
-    const wantedStatus = customDraft.kind === 'easy_apply' ? 'applying' : 'live';
+    const wantedStatuses = customDraft.kind === 'easy_apply' ? ['applying'] : ['live', 'applying'];
     const offered = sendsStatus
-      ? candidate.accounts.filter((entry) => entry.linkedinStatus === wantedStatus)
+      ? candidate.accounts.filter((entry) => wantedStatuses.includes(entry.linkedinStatus))
       : candidate.accounts;
     if (!customDraft.candidateId || !offered.some((entry) => entry.id === customDraft.candidateId)) {
       const chosen = chosenAccount();
@@ -958,7 +960,7 @@ async function initializeQtsPageLauncher() {
       // and the chosen account's label colour as the accent on its left.
       const accountSelect = Object.assign(document.createElement('select'), { className: 'work-account custom-account' });
       accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
-        : noneApplying ? `No account is set to ${wantedStatus === 'live' ? 'Live' : 'Applying'} (People › LinkedIn)`
+        : noneApplying ? `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (People › LinkedIn)`
           : aiPicks ? 'All Applying candidates' : 'Choose an account…', ''), { disabled: !aiPicks || !candidate.loaded || noneApplying }));
       for (const [categoryName, accounts] of accountGroups(offered)) {
         const group = document.createElement('optgroup');
@@ -1591,6 +1593,22 @@ async function initializeQtsPageLauncher() {
     picker.toggle.setAttribute('aria-expanded', String(picker.open));
     picker.toggle.setAttribute('aria-label', `Pick jobs for ${picker.label} (${picker.toggleCount.textContent} picked)`);
     picker.toggle.title = !candidate.loaded ? 'Loading the accounts…' : !total ? `Nothing ready for ${picker.label}` : `Pick which jobs ${picker.label} works on`;
+    // (2026-12-05, the Manager) No ready job, or every job unticked: Start is off for this mode.
+    picker.noJobs = candidate.loaded && (!total || picked === 0);
+    refreshStartButton(action);
+  }
+
+  /**
+   * A mode's Start button (2026-12-05): off while the mode is busy, or while it is not running and has
+   * no job to work on ("0", or every job unticked). Stop always works while it runs.
+   */
+  function refreshStartButton(action) {
+    const picker = workPickers.get(action);
+    const startButton = picker?.startButton;
+    if (!startButton) return;
+    const noJobs = !picker.running && Boolean(picker.noJobs);
+    startButton.disabled = Boolean(picker.busyText) || noJobs;
+    startButton.title = picker.busyText || (noJobs ? `Nothing to start: no job ready for ${picker.label}` : picker.defaultTitle || startButton.title);
   }
 
   /** Brings the built list up to date with the search and the ticks, without rebuilding it. */
@@ -2709,13 +2727,15 @@ async function initializeQtsPageLauncher() {
       button.setAttribute('aria-label', active ? `Cancel ${defaultLabel}` : defaultLabel);
       button.title = active ? `Stop ${defaultLabel}` : `Start ${defaultLabel}`;
       // (2026-12-03) The mode's real Start button says the same: Start, Stop while it runs, dimmed while busy.
-      const startButton = workPickers.get(action)?.startButton;
-      if (startButton) {
-        startButton.textContent = active ? 'Stop' : 'Start';
-        startButton.classList.toggle('running', active);
-        startButton.disabled = button.disabled;
-        startButton.title = busy[action] || button.title;
-        startButton.setAttribute('aria-label', active ? `Stop ${defaultLabel}` : `Start ${defaultLabel}`);
+      const startPicker = workPickers.get(action);
+      if (startPicker?.startButton) {
+        startPicker.startButton.textContent = active ? 'Stop' : 'Start';
+        startPicker.startButton.classList.toggle('running', active);
+        startPicker.startButton.setAttribute('aria-label', active ? `Stop ${defaultLabel}` : `Start ${defaultLabel}`);
+        startPicker.running = active;
+        startPicker.busyText = busy[action] ? String(busy[action]) : '';
+        startPicker.defaultTitle = button.title;
+        refreshStartButton(action);
       }
       if (action === 'get_jd') button.setAttribute('aria-pressed', String(active));
       const tag = button.querySelector('.action-tag');

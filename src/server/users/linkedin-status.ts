@@ -8,7 +8,8 @@ export type LinkedInStatus = (typeof LINKEDIN_STATUSES)[number];
 export const LINKEDIN_STATUS_LABELS: Record<LinkedInStatus, string> = {
   none: "None",
   live: "Live",
-  applying: "Applying",
+  // Shown as "Easy Apply" since 2026-12-05; the stored value stays "applying".
+  applying: "Easy Apply",
   blocked: "Blocked",
 };
 

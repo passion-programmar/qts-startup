@@ -2,7 +2,7 @@
 
 // The controls in each candidate row of the People list that save something or copy text.
 import { startTransition, useActionState, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Ellipsis, Eye, LoaderCircle, Pencil, Trash2 } from "lucide-react";
+import { Ban, Check, ChevronDown, Copy, Ellipsis, Eye, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { deleteCandidateAccountAction, setLinkedInStatusAction, toggleCandidateAccountStatusAction, type UserActionState } from "@/app/users/actions";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { Button } from "@/app/ui/button";
@@ -182,14 +182,66 @@ export function CopyableAccountField({
 export const LINKEDIN_STATUS_STYLES: Record<LinkedInStatus, { dot: string; badge: string }> = {
   none: { dot: "bg-slate-400", badge: "bg-line-soft text-fg-muted ring-line" },
   live: { dot: "bg-success", badge: "bg-success-soft text-success-text ring-success-ring" },
-  applying: { dot: "bg-primary", badge: "bg-primary-soft text-primary-text ring-primary-ring" },
+  // 2026-12-05: Applying in LinkedIn blue (the list shows LinkedInStatusIcon instead of a chip).
+  applying: { dot: "bg-[#0A66C2]", badge: "bg-[#0A66C2]/15 text-[#0A66C2] ring-[#0A66C2]/40 dark:text-[#7DB8F0]" },
   blocked: { dot: "bg-danger", badge: "bg-danger-soft text-danger-text ring-danger-ring" },
 };
+
+// The LinkedIn "in" letters (the official glyph shape) inside a 24 × 24 square.
+const LINKEDIN_GLYPH =
+  "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 4.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zM7.119 20.452H3.555V9h3.564v11.452z";
+
+/**
+ * The LinkedIn status as a logo (2026-12-05): Applying = solid blue with a glow (used for Easy Apply),
+ * Live = blue outline with a green dot (works, not used to apply), Blocked = grey with a red ⊘.
+ * None = faint grey dashed outline. "list" is the People list size, "menu" the menu and form size.
+ */
+export function LinkedInStatusIcon({ status, size = "list" }: { status: LinkedInStatus; size?: "list" | "menu" }) {
+  const box = size === "list" ? "size-[22px]" : "size-[18px]";
+  return (
+    <span aria-hidden="true" className={cn("relative inline-flex shrink-0", box)}>
+      {status === "none" ? (
+        // An empty slot (2026-12-05): faint grey dashed outline, no badge.
+        <svg className="size-full text-slate-400/80 dark:text-slate-500" viewBox="0 0 24 24">
+          <rect fill="none" height="22.4" rx="4.5" stroke="currentColor" strokeDasharray="3 2.4" strokeWidth="1.4" width="22.4" x=".8" y=".8" />
+          <path d={LINKEDIN_GLYPH} fill="currentColor" opacity=".55" />
+        </svg>
+      ) : status === "applying" ? (
+        <svg className="size-full drop-shadow-[0_0_6px_rgba(10,102,194,0.6)]" viewBox="0 0 24 24">
+          <rect fill="#0A66C2" height="24" rx="5" width="24" />
+          <path d={LINKEDIN_GLYPH} fill="#fff" />
+        </svg>
+      ) : status === "live" ? (
+        <svg className="size-full text-[#0A66C2] dark:text-[#4C9BE8]" viewBox="0 0 24 24">
+          <rect fill="none" height="22.4" rx="4.5" stroke="currentColor" strokeWidth="1.6" width="22.4" x=".8" y=".8" />
+          <path d={LINKEDIN_GLYPH} fill="currentColor" />
+        </svg>
+      ) : (
+        <svg className="size-full text-slate-400 dark:text-slate-500" viewBox="0 0 24 24">
+          <rect fill="currentColor" height="24" rx="5" width="24" />
+          <path d={LINKEDIN_GLYPH} fill="#fff" />
+        </svg>
+      )}
+      {status === "live" ? (
+        <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-success ring-2 ring-card" />
+      ) : null}
+      {status === "applying" ? (
+        // A bright blue check badge (2026-12-05): the account used for Easy Apply.
+        <span className="absolute -bottom-1 -right-1 flex size-3 items-center justify-center rounded-full bg-[#1D9BF0] ring-2 ring-card">
+          <Check className="size-2 text-white" strokeWidth={4} />
+        </span>
+      ) : null}
+      {status === "blocked" ? (
+        <Ban className="absolute -bottom-1 -right-1 size-3 rounded-full bg-card text-danger" strokeWidth={3} />
+      ) : null}
+    </span>
+  );
+}
 
 const LINKEDIN_STATUS_HINTS: Record<LinkedInStatus, string> = {
   none: "No LinkedIn account yet",
   live: "Account works",
-  applying: "Used for Easy Apply",
+  applying: "Account used to apply",
   blocked: "Account blocked",
 };
 
@@ -215,7 +267,6 @@ export function LinkedInStatusMenu({
   const dialog = useRef<HTMLDialogElement>(null);
   // While saving, the badge already shows the new choice.
   const shown = isPending && picked ? picked : status;
-  const style = LINKEDIN_STATUS_STYLES[shown];
   const since = changedAt
     ? `${LINKEDIN_STATUS_LABELS[status]} since ${new Date(changedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
     : LINKEDIN_STATUS_LABELS[status];
@@ -243,24 +294,22 @@ export function LinkedInStatusMenu({
         label={`LinkedIn status for ${candidateName}`}
         title={`${since} · click to change`}
         trigger={
+          // 2026-12-05: in the list every status is its logo alone; the menu still names every status.
           <>
-            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", style.dot)} />
-            {LINKEDIN_STATUS_LABELS[shown]}
+            <LinkedInStatusIcon status={shown} />
+            <span className="sr-only">{LINKEDIN_STATUS_LABELS[shown]}</span>
             {isPending
-              ? <LoaderCircle aria-hidden="true" className="size-3 animate-spin opacity-70" />
-              : <ChevronDown aria-hidden="true" className="size-3 opacity-70" />}
+              ? <LoaderCircle aria-hidden="true" className="size-3 animate-spin text-fg-muted" />
+              : <ChevronDown aria-hidden="true" className="size-3 text-fg-muted" />}
           </>
         }
-        triggerClassName={cn(
-          "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-shadow hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait",
-          style.badge,
-        )}
+        triggerClassName="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md p-1 pr-1.5 text-xs font-semibold transition-colors hover:bg-line-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait"
       >
         {LINKEDIN_STATUSES.map((value) => (
           <MenuItem
             checked={value === status}
             hint={LINKEDIN_STATUS_HINTS[value]}
-            icon={<span aria-hidden="true" className={cn("size-2 rounded-full", LINKEDIN_STATUS_STYLES[value].dot)} />}
+            icon={<LinkedInStatusIcon size="menu" status={value} />}
             key={value}
             focusTrigger={value === status}
             onSelect={() => ask(value)}

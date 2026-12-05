@@ -23,6 +23,7 @@ import { isPdfTemplate } from "@/server/pdf/pdf-templates";
 import { readApplicationFacts } from "@/server/users/application-facts";
 import { isManagerCategoryColor } from "@/server/users/manager-category-color";
 import { isLinkedInStatus } from "@/server/users/linkedin-status";
+import { cleanLinkedInProfileChecks } from "@/server/users/linkedin-profile";
 
 export type UserActionState = {
   error: string | null;
@@ -112,6 +113,8 @@ export async function createUserAction(
     expectedRole === "account" ? normalizeLinkedInProfile(linkedinUrl) : "";
   // The Add candidate page chooses the LinkedIn status (2026-11-28); a new candidate starts at None.
   const newLinkedInStatus = expectedRole === "account" ? readText(formData, "linkedinStatus", 16) : "";
+  // The ticked LinkedIn profile items (2026-12-05, optional): none ticked = not filled in (null).
+  const newLinkedInProfileChecks = expectedRole === "account" ? cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks")) : null;
   // Application facts and diversity answers can be filled on the Add candidate page too (2026-11-28).
   const newApplicationFacts = expectedRole === "account" ? readApplicationFacts(formData) : null;
   if (expectedRole === "account") {
@@ -196,7 +199,7 @@ export async function createUserAction(
           insert into profiles (
             user_id, category_id, manager_category, manager_category_color, first_name, last_name, birthday, pdf_template, candidate_email, phone,
             headline, linkedin_url, country, city, province, address_line_1,
-            postal_code, linkedin_status, linkedin_status_changed_at,
+            postal_code, linkedin_status, linkedin_status_changed_at, linkedin_profile_checks,
             nationality, languages, github_url, portfolio_url, gender, ethnicity,
             veteran_status, disability_status, sexual_orientation, pronouns
           )
@@ -211,6 +214,7 @@ export async function createUserAction(
             ${country || null}, ${city || null}, ${province || null},
             ${addressLine1 || null}, ${postalCode || null},
             coalesce(${newLinkedInStatus || null}::text, 'none'), now(),
+            string_to_array(${newLinkedInProfileChecks?.join(",") || null}::text, ','),
             ${facts?.nationality ?? null}, ${facts?.languages ?? null}, ${facts?.githubUrl ?? null}, ${facts?.portfolioUrl ?? null},
             ${facts?.gender ?? null}, ${facts?.ethnicity ?? null}, ${facts?.veteranStatus ?? null},
             ${facts?.disabilityStatus ?? null}, ${facts?.sexualOrientation ?? null}, ${facts?.pronouns ?? null}
@@ -340,6 +344,8 @@ export async function updateCandidateProfileAction(
     managerCategory: readText(formData, "managerCategory", limits.managerCategory),
     managerCategoryColor: readText(formData, "managerCategoryColor", limits.managerCategoryColor),
     linkedinStatus: readText(formData, "linkedinStatus", 16),
+    // The ticked LinkedIn profile items (2026-12-05); "" = none ticked (not filled in).
+    linkedinProfileChecks: cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks"))?.join(",") ?? "",
   };
   const educationRows = normalizeEducationRows(readHistoryRows(formData, "education", {
     institution: 120,
@@ -448,6 +454,7 @@ export async function updateCandidateProfileAction(
           ),
           linkedin_status_changed_at = case when ${values.linkedinStatus || null}::text is not null and profiles.linkedin_status is distinct from ${values.linkedinStatus || null}::text then now() else profiles.linkedin_status_changed_at end,
           linkedin_status = coalesce(${values.linkedinStatus || null}::text, profiles.linkedin_status),
+          linkedin_profile_checks = string_to_array(${values.linkedinProfileChecks || null}::text, ','),
           category_id = coalesce(${categoryId}::uuid, category_id),
           first_name = ${values.firstName}, last_name = ${values.lastName},
           birthday = ${values.birthday || null}::date,

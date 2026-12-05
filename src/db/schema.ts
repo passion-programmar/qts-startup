@@ -216,6 +216,9 @@ export const profiles = pgTable(
     // Easy Apply), "blocked" or "none" (no LinkedIn account yet); and when the Manager last changed it.
     linkedinStatus: text("linkedin_status").default("live").notNull(),
     linkedinStatusChangedAt: timestamp("linkedin_status_changed_at", { withTimezone: true, mode: "date" }),
+    // (2026-12-05) The LinkedIn profile items the Manager ticked (photo, headline, ...); null = not filled in
+    // (optional). The People list shows the share ticked as a bar under the LinkedIn logo.
+    linkedinProfileChecks: text("linkedin_profile_checks").array(),
     // Facts application forms ask for. Apply fills what fits from here; ChatGPT answers the rest.
     workAuthorization: text("work_authorization"),
     needsSponsorship: boolean("needs_sponsorship"),

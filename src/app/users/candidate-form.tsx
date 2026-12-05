@@ -26,7 +26,6 @@ import {
   Trash2,
   UserRound,
   Users,
-  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LoadingIcon } from "@/app/components/loading-icon";
@@ -35,14 +34,15 @@ import { DatePicker, MonthPicker } from "@/app/components/date-picker";
 import { ConfirmButton } from "@/app/components/confirm-button";
 import { Count } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
-import { LINKEDIN_STATUS_STYLES } from "@/app/users/row-actions";
+import { LINKEDIN_STATUS_STYLES, LinkedInStatusIcon } from "@/app/users/row-actions";
 import { DIVERSITY_FIELDS, type DiversityFieldName } from "@/lib/diversity-options";
 import { pdfTemplateLabels, pdfTemplateValues, type PdfTemplate } from "@/server/pdf/pdf-templates";
 import { formatProfileMonth } from "@/server/users/profile-values";
-import { labelTextColor, managerCategoryColors } from "@/server/users/manager-category-color";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, linkedInStatusOf, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { createUserAction, type UserActionState, updateCandidateProfileAction } from "@/app/users/actions";
 import { FormMessage, TextField } from "@/app/users/form-fields";
+import { CountrySelect } from "@/app/users/country-select";
+import { LINKEDIN_PROFILE_ITEMS, linkedInProfileStepColor } from "@/server/users/linkedin-profile";
 
 const initialState: UserActionState = { error: null, success: null };
 
@@ -73,6 +73,8 @@ export type CandidateProfileValues = {
   managerCategory: string;
   managerCategoryColor: string | null;
   linkedinStatus?: string | null;
+  /** The ticked LinkedIn profile items (2026-12-05); empty = not filled in. */
+  linkedinProfileChecks?: string[];
   workAuthorization: string | null;
   needsSponsorship: boolean | null;
   noticePeriod: string | null;
@@ -313,7 +315,7 @@ function CandidateFormBody({
   readOnly?: boolean;
 }) {
   const fieldId = (field: string) => (candidate ? `${field}-${candidate.userId}` : field);
-  const [managerCategoryColor, setManagerCategoryColor] = useState(candidate?.managerCategoryColor ?? "");
+  const managerCategoryColor = candidate?.managerCategoryColor ?? "";
   // The chosen category; the Edit page's empty choice keeps the current one, the Add page's is the default.
   const [pickedCategory, setPickedCategory] = useState(candidate?.categoryId ?? "");
   const lockedCategory = categoryOf(categories, pickedCategory);
@@ -362,7 +364,7 @@ function CandidateFormBody({
 
         <FormSection copy sectionKey="address">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <TextField autoComplete="country" defaultValue={candidate?.country ?? ""} id={fieldId("country")} label="Country" maxLength={120} name="country" placeholder="Country name" />
+            <CountrySelect defaultValue={candidate?.country ?? ""} id={fieldId("country")} label="Country" name="country" />
             <TextField autoComplete="address-level2" defaultValue={candidate?.city ?? ""} id={fieldId("city")} label="City" maxLength={120} name="city" />
             <TextField autoComplete="address-level1" defaultValue={candidate?.province ?? ""} id={fieldId("province")} label="Province / state" maxLength={120} name="province" />
             <div className="sm:col-span-2">
@@ -389,18 +391,15 @@ function CandidateFormBody({
               maxLength={80}
               name="managerCategory"
               placeholder="Your own label, e.g. AI / ML"
-              style={{ backgroundColor: labelColor || undefined, color: labelColor ? labelTextColor(labelColor) : undefined }}
             />
             <PdfTemplateField defaultValue={candidate?.pdfTemplate} id={fieldId("pdfTemplate")} />
-            <div className="sm:col-span-2 xl:col-span-3">
-              {lockedColor ? (
-                <CategoryColorNote categoryName={lockedCategory?.name ?? "this category"} color={lockedColor} />
-              ) : (
-                <ManagerCategoryColorField id={fieldId("managerCategoryColor")} onChange={setManagerCategoryColor} value={managerCategoryColor} />
-              )}
-            </div>
-            <div className="sm:col-span-2 xl:col-span-3">
+            {/* 2026-12-05: no colour choice; the label takes its category's Super Admin colour (kept as
+                it was when the category has none). */}
+            <input name="managerCategoryColor" type="hidden" value={labelColor || ""} />
+            {/* LinkedIn status and LinkedIn profile on one line (2026-12-05); they wrap on narrow screens. */}
+            <div className="flex flex-wrap items-start gap-x-10 gap-y-4 sm:col-span-2 xl:col-span-3">
               <LinkedInStatusField value={candidate?.linkedinStatus} />
+              <LinkedInProfileField idPrefix={fieldId("linkedinProfile")} value={candidate?.linkedinProfileChecks ?? []} />
             </div>
           </div>
         </FormSection>
@@ -831,62 +830,6 @@ function CopyProfileButton() {
   );
 }
 
-// The label colour when the category has one (set by Super Admin): shown, not picked.
-function CategoryColorNote({ color, categoryName }: { color: string; categoryName: string }) {
-  return (
-    <div className="space-y-2">
-      <p className="block text-xs font-semibold text-slate-700">Label color</p>
-      <input name="managerCategoryColor" type="hidden" value={color} />
-      <p className="flex items-center gap-2 text-xs text-fg-muted">
-        <span aria-hidden="true" className="size-5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: color }} />
-        From the {categoryName} category
-      </p>
-    </div>
-  );
-}
-
-function ManagerCategoryColorField({
-  id = "managerCategoryColor",
-  value,
-  onChange,
-}: {
-  id?: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const labelId = `${id}-label`;
-  const choices = [{ name: "Default color", value: "" }, ...managerCategoryColors];
-
-  return (
-    <div className="space-y-2">
-      <p className="block text-xs font-semibold text-slate-700" id={labelId}>
-        Label color
-      </p>
-      <input name="managerCategoryColor" type="hidden" value={value} />
-      <div aria-labelledby={labelId} className="flex flex-wrap gap-1.5" role="group">
-        {choices.map((choice) => {
-          const selected = choice.value === value;
-          return (
-            <button
-              aria-pressed={selected}
-              aria-label={choice.name}
-              className={`flex size-7 items-center justify-center rounded-full border bg-white p-0.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${selected ? "border-indigo-700 ring-2 ring-indigo-200" : "border-slate-300 hover:ring-2 hover:ring-slate-200"}`}
-              key={choice.value || "none"}
-              onClick={() => onChange(choice.value)}
-              style={choice.value ? { backgroundColor: choice.value } : undefined}
-              title={choice.name}
-              type="button"
-            >
-              {!choice.value && <X aria-hidden="true" className="size-3 text-slate-400" />}
-              {choice.value && selected ? <Check aria-hidden="true" className="size-3.5" style={{ color: labelTextColor(choice.value) }} /> : null}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 const selectClass =
   "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100";
 
@@ -1097,8 +1040,74 @@ function TextAreaField({
   );
 }
 
+// LinkedIn's "All-Star" profile items (2026-12-05, optional) as pill toggles like the LinkedIn status
+// row; the People list shows the share ticked as a segmented bar. Nothing ticked = not filled in.
+function LinkedInProfileField({ idPrefix, value }: { idPrefix: string; value: string[] }) {
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(value));
+  const total = LINKEDIN_PROFILE_ITEMS.length;
+  return (
+    <fieldset>
+      <legend className="mb-2 block text-xs font-semibold text-slate-700">
+        LinkedIn profile <span className="font-normal text-fg-faint">(optional)</span>
+      </legend>
+      <div className="flex flex-wrap items-center gap-2">
+        {LINKEDIN_PROFILE_ITEMS.map((item) => {
+          const on = checked.has(item.key);
+          return (
+            <label
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 ring-inset transition-colors",
+                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                on
+                  ? "bg-[#0A66C2]/15 text-[#0A66C2] ring-[#0A66C2]/40 dark:text-[#7DB8F0]"
+                  : "bg-card text-fg-muted ring-line hover:bg-line-soft hover:text-fg",
+              )}
+              htmlFor={`${idPrefix}-${item.key}`}
+              key={item.key}
+            >
+              <input
+                checked={on}
+                className="sr-only"
+                id={`${idPrefix}-${item.key}`}
+                name="linkedinProfileChecks"
+                onChange={(event) => {
+                  const next = new Set(checked);
+                  if (event.target.checked) next.add(item.key);
+                  else next.delete(item.key);
+                  setChecked(next);
+                }}
+                type="checkbox"
+                value={item.key}
+              />
+              {on ? <Check aria-hidden="true" className="size-3.5" strokeWidth={3} /> : <span aria-hidden="true" className="size-3.5 rounded-full ring-1 ring-inset ring-current opacity-50" />}
+              {item.label}
+            </label>
+          );
+        })}
+        {/* The same segmented bar as the People list; empty segments until something is ticked. */}
+        <span
+          aria-label={`${checked.size} of ${total} ticked`}
+          className="ml-1 inline-flex h-6 w-28 items-stretch gap-[3px] rounded-md bg-line-soft p-[3px] ring-1 ring-inset ring-line"
+          role="img"
+          title={checked.size ? `${checked.size} of ${total}` : "Not filled in"}
+        >
+          {Array.from({ length: total }, (_, index) => (
+            <span
+              aria-hidden="true"
+              className={cn("flex-1 rounded-[3px] transition-colors", index >= checked.size && "bg-card/60")}
+              style={index < checked.size ? { backgroundColor: linkedInProfileStepColor(index, total) } : undefined}
+              key={index}
+            />
+          ))}
+        </span>
+      </div>
+    </fieldset>
+  );
+}
+
 // The LinkedIn account signal (also changed from the People list) as four buttons; a new candidate
 // starts at None (user, 2026-11-28).
+
 function LinkedInStatusField({ value }: { value?: string | null }) {
   const [current, setCurrent] = useState<LinkedInStatus>(value === undefined ? "none" : linkedInStatusOf(value));
   return (
@@ -1125,7 +1134,7 @@ function LinkedInStatusField({ value }: { value?: string | null }) {
                 type="radio"
                 value={status}
               />
-              <span aria-hidden="true" className={cn("size-2 rounded-full", style.dot)} />
+              <LinkedInStatusIcon size="menu" status={status} />
               {LINKEDIN_STATUS_LABELS[status]}
             </label>
           );
