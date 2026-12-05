@@ -125,12 +125,13 @@ export function ResponseDetailsButton({ call: listed }: { call: ResponseDetailsC
   return (
     <>
       <button
-        className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-slate-50"
+        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-indigo-700 hover:bg-slate-50"
         onClick={() => setOpen(true)}
+        title="View details"
         type="button"
       >
         <FileSearch aria-hidden="true" className="size-3.5" />
-        View details
+        Details
       </button>
       {open && (
         <div

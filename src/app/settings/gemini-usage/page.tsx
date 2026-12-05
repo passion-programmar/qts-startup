@@ -20,6 +20,7 @@ import { LinkButton } from "@/app/ui/button";
 import { PageHeader } from "@/app/ui/page-header";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { AiLimitsForm } from "./model-limits-form";
+import { CallsTable, type CallTag } from "./calls-table";
 import { ModelTestPanel } from "./model-test-panel";
 import { TokenComparisonForm } from "./token-comparison-form";
 import { TokenCountModeForm } from "./token-count-mode-form";
@@ -284,12 +285,12 @@ export default async function GeminiUsagePage({
   return (
     <main className="py-1 text-slate-900">
       <div>
+        {/* 2026-12-05: no Settings button; on the responses tab Refresh sits beside the calls search instead. */}
         <PageHeader
           actions={
-            <>
-              <LinkButton href={`/settings/gemini-usage?tab=${activeTab}`} variant="secondary">Refresh</LinkButton>
-              <LinkButton href="/settings" variant="secondary">Settings</LinkButton>
-            </>
+            activeTab === "responses"
+              ? undefined
+              : <LinkButton href={`/settings/gemini-usage?tab=${activeTab}`} variant="secondary">Refresh</LinkButton>
           }
           title="Gemini usage"
         />
@@ -354,17 +355,17 @@ export default async function GeminiUsagePage({
         </>
         ) : (
         <>
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <TokenCountModeForm mode={tokenCountMode} />
-        </section>
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-4">
+        {/* 2026-12-05: Tokens today on the left; counting mode and the local estimate on the right. */}
+        <div className="mb-6 grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-3">
             <h2 className="text-sm font-semibold text-slate-800">Tokens today</h2>
             <p className="mt-1 text-xs text-slate-500">
-              Exact counts the providers sent back since the Pacific day began, when the daily limits reset. Sent is the prompt; received is the reply with any thinking.
+              Exact counts since the Pacific day began (when the daily limits reset). Sent is the prompt; received is the reply with any thinking.
             </p>
           </div>
           <PaginatedTable
+            alignMiddle
             columns={[
               { label: "API key", className: "w-[28%]" },
               { label: "Calls", className: "w-[12%]" },
@@ -377,9 +378,9 @@ export default async function GeminiUsagePage({
             rows={totalsRows.map((row) => ({
               id: row.id,
               cells: [
-                <div key="key">
-                  <div className="font-semibold">{row.label}</div>
-                  {row.prefix ? <div className="mt-1 font-mono text-xs text-slate-500">{row.prefix}</div> : null}
+                <div className="flex flex-wrap items-baseline gap-x-2" key="key">
+                  <span className={row.id === "overall" ? "font-bold text-slate-900" : "font-semibold"}>{row.label}</span>
+                  {row.prefix ? <span className="font-mono text-xs text-slate-500">{row.prefix}</span> : null}
                 </div>,
                 <span className="tabular-nums" key="calls">{row.totals.calls.toLocaleString()}</span>,
                 <span className="tabular-nums" key="exact">{row.totals.exactCalls.toLocaleString()}</span>,
@@ -390,34 +391,41 @@ export default async function GeminiUsagePage({
             }))}
           />
         </section>
-        {tokenFactors ? (
-          <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="mb-4 text-sm font-semibold text-slate-800">Local token estimate per model</h2>
-            <TokenFactorsForm checks={estimateChecks} factors={tokenFactors} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <TokenCountModeForm mode={tokenCountMode} />
           </section>
-        ) : null}
+          {tokenFactors ? (
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="mb-3 text-sm font-semibold text-slate-800">Local token estimate per model</h2>
+              <TokenFactorsForm checks={estimateChecks} factors={tokenFactors} />
+            </section>
+          ) : null}
+        </div>
+        </div>
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-4">
             <h2 className="text-sm font-semibold text-slate-800">
               Gemini and Groq calls today
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Latest 100 requests today, in Pacific time. Records from three or more days ago are removed when a Super Admin opens this page. Response bodies are capped at 1 MB; prompts and API keys are not stored.
+              Latest 100 requests today, in Pacific time. Open ⓘ for the date, local tokens, full reason and reply. Records from three or more days ago are removed when a Super Admin opens this page; prompts and API keys are not stored.
             </p>
           </div>
-          <PaginatedTable
+          {/* One line per call (2026-12-05): date, local tokens, operation and the full reason are in Details. */}
+          <CallsTable
+            toolbar={<LinkButton href="/settings/gemini-usage?tab=responses" size="sm" variant="secondary">Refresh</LinkButton>}
             columns={[
               { label: "No", className: "w-[3%]" },
-              { label: "Time (Pacific)", className: "w-[10%]" },
-              { label: "API key", className: "w-[11%]" },
-              { label: "Asked by", className: "w-[12%]" },
-              { label: "Result / reason", className: "w-[18%]" },
-              { label: "Local tokens", className: "w-[6%]" },
-              { label: "Exact sent", className: "w-[8%]" },
-              { label: "Received", className: "w-[6%]" },
-              { label: "Total", className: "w-[6%]" },
-              { label: "Duration", className: "w-[8%]" },
-              { label: "Details", className: "w-[12%]" },
+              { label: "Time", className: "w-[7%]" },
+              { label: "API key", className: "w-[12%]" },
+              { label: "Asked by", className: "w-[20%]" },
+              { label: "Result", className: "w-[24%]" },
+              { label: "Sent", className: "w-[8%]" },
+              { label: "Received", className: "w-[7%]" },
+              { label: "Total", className: "w-[7%]" },
+              { label: "Time taken", className: "w-[6%]" },
+              { label: "Details", className: "w-[6%]" },
             ]}
             emptyMessage={keys.length ? "No Google API requests recorded today." : "Configure a Gemini API key to see responses."}
             rows={recentApiCalls.map((call, index) => {
@@ -454,33 +462,33 @@ export default async function GeminiUsagePage({
                   : call.status === "network_error"
                     ? "No HTTP response · network error"
                     : "Request pending";
+              const ok = call.status === "http_success";
+              const resultCode = call.httpStatus
+                ? String(call.httpStatus)
+                : call.status === "network_error" ? "No response" : "Pending";
+              const keyShort = [keyNameByHash.get(slot.keyHash) ?? "Key ?", ...(provider === "gemini" && slot.modelId ? [aiModelLabel(slot.modelId)] : [])].join(" · ");
+              const askedLine = jobLabel ? `${askedBy} · ${jobLabel}` : askedBy;
+              const tags: CallTag[] = [provider, ...(ok ? [] : ["error" as const])];
               return {
                 id: call.id,
+                tags,
+                search: { key: keyLabel, asked: `${askedLine} ${operationLabel}`, result: `${statusLabel} ${reason}` },
                 cells: [
                   <span className="text-xs text-slate-500" key="number">{index + 1}</span>,
-                  <span key="time">
-                    {startedDate},{" "}
-                    <strong className="font-semibold text-slate-900">{startedTime}</strong>
-                  </span>,
-                  <span className="font-mono text-xs" key="key">{keyLabel}</span>,
-                  <div className="text-xs" key="asked">
-                    <div className="font-semibold text-slate-800">{askedBy}</div>
-                    {jobLabel ? <div className="mt-0.5 break-words text-slate-500">{jobLabel}</div> : null}
-                    <div className="mt-0.5 text-slate-400">{operationLabel}</div>
+                  <strong className="whitespace-nowrap font-semibold tabular-nums text-slate-900" key="time" title={`${startedDate}, ${startedTime} (Pacific)`}>
+                    {startedTime}
+                  </strong>,
+                  <span className="block truncate whitespace-nowrap font-mono text-xs" key="key" title={keyLabel}>{keyShort}</span>,
+                  <div className="max-w-[22rem] truncate text-xs" key="asked" title={`${askedLine} · ${operationLabel}`}>
+                    <span className="font-semibold text-slate-800">{askedBy}</span>
+                    {jobLabel ? <span className="text-slate-500"> · {jobLabel}</span> : null}
                   </div>,
-                  <div key="result">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                        call.status === "http_success"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : "bg-rose-50 text-rose-700"
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                    <p className="mt-1.5 break-words text-xs text-slate-600">{reason}</p>
+                  <div className="flex max-w-[26rem] min-w-0 items-center gap-2 text-xs" key="result" title={`${statusLabel} · ${reason}`}>
+                    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${ok ? "bg-emerald-500" : "bg-rose-500"}`} />
+                    <span className={`shrink-0 font-semibold tabular-nums ${ok ? "text-emerald-700" : "text-rose-700"}`}>{resultCode}</span>
+                    <span className="sr-only">{statusLabel}</span>
+                    <span className="min-w-0 truncate text-slate-600">{reason}</span>
                   </div>,
-                  <TokenCount key="local-tokens" value={call.localInputTokens} />,
                   <TokenCount
                     compareTo={call.localInputTokens}
                     key="exact-sent"
@@ -488,7 +496,9 @@ export default async function GeminiUsagePage({
                   />,
                   <TokenCount key="received" value={received} />,
                   <TokenCount key="total" value={total} />,
-                  durationLabel,
+                  <span className="whitespace-nowrap text-xs tabular-nums" key="duration" title={durationLabel}>
+                    {call.durationMs === null ? "—" : `${(call.durationMs / 1000).toFixed(1)} s`}
+                  </span>,
                   <ResponseDetailsButton
                     call={{
                       id: call.id,
@@ -516,18 +526,27 @@ export default async function GeminiUsagePage({
             })}
           />
         </section>
-        {process.env.VERCEL === "1" &&
-        process.env.VERCEL_ENV === "production" &&
-        process.env.ENABLE_GEMINI_TOKEN_COMPARISON === "true" ? (
-          <TokenComparisonForm />
-        ) : (
-          <section className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">
-            <h2 className="text-sm font-semibold text-slate-800">Gemini token calibration</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Available on the production deployment when <code>ENABLE_GEMINI_TOKEN_COMPARISON=true</code> is set in Vercel.
-            </p>
-          </section>
-        )}
+        {/* Folded by default (2026-12-05); opening it shows the same calibration form. */}
+        <details className="group mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">▸</span>
+            Token calibration test
+          </summary>
+          <div className="px-5 pb-5">
+            {process.env.VERCEL === "1" &&
+            process.env.VERCEL_ENV === "production" &&
+            process.env.ENABLE_GEMINI_TOKEN_COMPARISON === "true" ? (
+              <TokenComparisonForm />
+            ) : (
+              <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-sm text-slate-600">
+                <h2 className="text-sm font-semibold text-slate-800">Gemini token calibration</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Available on the production deployment when <code>ENABLE_GEMINI_TOKEN_COMPARISON=true</code> is set in Vercel.
+                </p>
+              </section>
+            )}
+          </div>
+        </details>
         </>
         )}
       </div>
@@ -621,11 +640,11 @@ function TokenCount({ value, compareTo }: { value: number | null; compareTo?: nu
   if (value === null) return <span className="text-xs text-slate-400">—</span>;
   const difference = compareTo != null && value > 0 ? Math.round(((compareTo - value) / value) * 100) : null;
   return (
-    <span className="text-xs">
+    <span className="whitespace-nowrap text-xs tabular-nums">
       {value.toLocaleString()}
       {difference !== null ? (
         <span
-          className={`mt-0.5 block ${Math.abs(difference) <= 25 ? "text-emerald-700" : "text-amber-700"}`}
+          className={`ml-1 text-[11px] ${Math.abs(difference) <= 25 ? "text-emerald-700" : "text-amber-700"}`}
           title="Local estimate compared with the exact count"
         >
           local {difference > 0 ? "+" : ""}{difference}%

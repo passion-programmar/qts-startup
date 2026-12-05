@@ -27,15 +27,15 @@ export function TokenFactorsForm({
   const [state, formAction, isPending] = useActionState(saveAiTokenFactorsAction, initialState);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form action={formAction} className="space-y-3">
       <div className="overflow-x-auto rounded-xl border border-slate-200">
-        <table className="w-full min-w-[40rem] text-left text-xs">
+        <table className="w-full min-w-[26rem] text-left text-xs">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-3 py-2 font-semibold" scope="col">Model</th>
-              <th className="px-3 py-2 font-semibold" scope="col">Calls with exact count today</th>
-              <th className="px-3 py-2 font-semibold" scope="col">Local vs exact (average)</th>
-              <th className="px-3 py-2 font-semibold" scope="col">Suggested factor</th>
+              <th className="px-3 py-2 font-semibold" scope="col" title="Calls with exact count today">Exact calls</th>
+              <th className="px-3 py-2 font-semibold" scope="col" title="Local vs exact (average)">Local vs exact</th>
+              <th className="px-3 py-2 font-semibold" scope="col" title="Suggested factor">Suggested</th>
               <th className="px-3 py-2 font-semibold" scope="col">Factor</th>
             </tr>
           </thead>
@@ -57,10 +57,10 @@ export function TokenFactorsForm({
                     )}
                   </td>
                   <td className="px-3 py-2 tabular-nums">{check?.suggestedFactor == null ? "—" : check.suggestedFactor.toFixed(2)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     <input
                       aria-label={`${model.label}: local estimate factor`}
-                      className="h-9 w-full min-w-24 rounded-lg border border-slate-200 bg-white px-3 text-sm tabular-nums outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+                      className="h-8 w-full min-w-20 rounded-lg border border-slate-200 bg-white px-3 text-sm tabular-nums outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
                       defaultValue={factors[model.id]}
                       max={aiTokenFactorMax}
                       min={aiTokenFactorMin}
@@ -76,8 +76,8 @@ export function TokenFactorsForm({
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">
-        Local is QTS&apos;s own estimate before the factor; exact is the prompt count the provider sent back. A minus means QTS counted too few. The limits are checked with the estimate times the factor ({aiTokenFactorMin} to {aiTokenFactorMax}, 1 = as it is). The suggested factor would have made today&apos;s estimates exact.
+      <p className="text-[11px] leading-snug text-slate-500">
+        Minus = QTS counted too few. Limits use estimate × factor ({aiTokenFactorMin}–{aiTokenFactorMax}, 1 = as it is); the suggested factor would have made today exact.
       </p>
       {state.error || state.success ? (
         <p

@@ -23,6 +23,8 @@ type PaginatedTableProps = {
   toolbar?: ReactNode;
   /** Controls at the start of the search bar, before the field choice (the Jobs page's candidate filter). */
   toolbarStart?: ReactNode;
+  /** Puts the toolbar right after the search box instead of at the right end of the bar. */
+  toolbarNextToSearch?: boolean;
   /** One-line rows (the Bids page): cells centred on the row's height instead of at its top. */
   alignMiddle?: boolean;
   /**
@@ -52,6 +54,7 @@ export function PaginatedTable({
   searchFields,
   toolbar,
   toolbarStart,
+  toolbarNextToSearch = false,
   alignMiddle = false,
   server,
 }: PaginatedTableProps) {
@@ -158,7 +161,8 @@ export function PaginatedTable({
             />
           </label>
           {/* (2026-12-03, the Manager) Pushed to the right end of the bar, e.g. Export today's URLs. */}
-          {toolbar && <div className="sm:ml-auto">{toolbar}</div>}
+          {/* toolbarNextToSearch (2026-12-05, AI usage calls): right after the search box instead. */}
+          {toolbar && <div className={toolbarNextToSearch ? "" : "sm:ml-auto"}>{toolbar}</div>}
         </div>
       )}
       <div
