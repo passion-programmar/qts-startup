@@ -13,7 +13,7 @@
   const PERSONAL_FACT = /authori[sz]|\bsponsor|\bvisa\b|citizen|nationality|right to work|work permit|permanent resident|relocat|security clearance|criminal|date of birth|\bage\b|over 18|gender|veteran|disab|\brace\b|ethnic/i;
   const WORK_RIGHT_QUESTION = /\b(legally )?(authori[sz]ed|eligible|entitled|permitted|allowed|right) to (work|be employed)\b|\bwork (authori[sz]ation|permit|visa)\b|\bright to work\b|\bworking rights?\b/i;
   // Auto Apply: a question that asks the candidate to agree to, consent to, or attest something.
-  const LEGAL_QUESTION = /\b(agree|consent|acknowledge|accept|privacy (policy|notice)|terms (and conditions|of (use|service))|above[- ]mentioned terms|certif(?:y|ication)|attest(ation)?|i have read|data processing|process(?:ing)? (?:of )?(?:your |my )?personal (?:information|data)|personal (?:information|data) processing|gdpr|confirm that (everything|all|the information)|true and (your own|complete|accurate)|electronic signature)\b/i;
+  const LEGAL_QUESTION = /\b(agree|consent|acknowledge|accept|privacy (policy|notice)|terms (and conditions|of (use|service))|above[- ]mentioned terms|certify|certification (?:that|of (?:the )?(?:accuracy|truth))|attest(ation)?|i have read|data processing|process(?:ing)? (?:of )?(?:your |my )?personal (?:information|data)|personal (?:information|data) processing|gdpr|confirm that (everything|all|the information)|true and (your own|complete|accurate)|electronic signature)\b/i;
   // Questions about salary, notice or start date, and sponsorship, for the profile rules and for
   // Super Admin's reusable answers on the same topics.
   // "Can you (please) confirm / tell us / share …" asks for a value, not a yes or no (2026-11-26).
@@ -520,7 +520,7 @@
   }
 
   const RULES = [
-    { test: /first (and|&) last name|full name|legal name|^(your )?name$|^name\s*(and|&|\+|\/)\s*surname$|^(first )?name\s*(and|&|\/)\s*last name$/, fact: (c, context, label) => (context?.surnameOnPage && /^(your )?name$/.test(label) ? c.firstName || null : [c.firstName, c.lastName].filter(Boolean).join(' ') || null), name: 'name', personal: true },
+    { test: /first (and|&) last name|full name|legal name|^(your )?name$|^((please )?enter )(your )?name$|^name\s*(and|&|\+|\/)\s*surname$|^(first )?name\s*(and|&|\/)\s*last name$/, fact: (c, context, label) => (context?.surnameOnPage && /^(your )?name$/.test(label) ? c.firstName || null : [c.firstName, c.lastName].filter(Boolean).join(' ') || null), name: 'name', personal: true },
     // English, then the Polish, German, French, and Spanish words forms use.
     { test: /\b(first|given|preferred) name\b|preferred first|^(first|given)$|^fore ?names?$|^imi[eę]$|^vorname$|^pr[ée]nom$|^nombre$/, fact: (c) => c.firstName, name: 'first name', personal: true },
     { test: /\b(last|family) name\b|\bsurname\b|^(last|family)$|^nazwisko$|^nachname$|^nom( de famille)?$|^apellidos?$/, fact: (c) => c.lastName, name: 'last name', personal: true },
@@ -540,7 +540,8 @@
     { test: /\b(phone|telephone|mobile|contact)( number| device)?( \d)? type\b|\btype of (phone|telephone|number|device)\b|^(device|number) type$/, fact: () => 'Mobile', choose: /\b(mobile|mobil|cell(ular)?|cellphone|handy|portable|m[oó]vil|kom[oó]rk\w*|cellulare)\b/i, avoid: /\b(home|work|business|office|fax|landline|pager)\b/i, name: 'phone type', alternatives: () => ['Mobile Phone', 'Cell', 'Cell Phone', 'Cellular', 'Mobile/Cell', 'Personal Mobile', 'Personal Cell'] },
     // The phone's country code asked alone ("Country code", "Dialing code" beside the number box): the
     // number's own code, as the list words it ("🇷🇴 (+40) Romania"), else "+40" typed.
-    { test: /^((phone|telephone|mobile) )?country(\s*\/\s*region)? (phone |calling |dial(l)?ing )?code$|^(phone |telephone )?(dial(l)?ing|calling) code$/, fact: (c) => c.phone, name: 'phone', personal: true, callingCode: true },
+    // (Also a list's search box named so, Revolut's "Search phone country codes", 2026-12-04.)
+    { test: /^(search |select |choose )?((phone|telephone|mobile) )?country(\s*\/\s*region)? (phone |calling |dial(l)?ing )?codes?$|^(search |select |choose )?(phone |telephone )?(dial(l)?ing|calling) codes?$/, fact: (c) => c.phone, name: 'phone', personal: true, callingCode: true },
     // "Cell" alone is a phone only as "cell phone / number" or the whole label: "use this cell for the
     // minimum" (a salary interval) is a form cell.
     // Home / Work / Office / Fax phone: left empty, only Cell or Mobile gets the number (the Manager,
@@ -571,7 +572,7 @@
     // A city box that searches a list (map suggestions, a typed list with no choices read): searched as
     // "City, Country", so the right place shows at once (2026-11-29, the Manager's rule); a plain box
     // takes the city alone.
-    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$|^(lokalizacja|miejscowo[sś][cć])\s*\(\s*miasto\s*\)$/, autoTest: /^(your )?city\s*\/\s*town$/,
+    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$|^(lokalizacja|miejscowo[sś][cć])\s*\(\s*miasto\s*\)$|^(locality|district)(\s*(\/|or)\s*(district|locality|municipality))?$|^siruta( code)?$/, autoTest: /^(your )?city\s*\/\s*town$/,
       // (2026-12-01, the Manager: a city search box searched like a location box, "City, Province,
       // Country", so the right place shows at the first search; a plain box still takes the city alone.)
       fact: (c, context, label, field) => ((field?.suggest || (field?.kind === 'combobox' && !hasOptions(field))) && c.city && c.country
@@ -1255,6 +1256,14 @@
       && !/\bnews ?letter|\bmarketing|\bpromotion|\bproducts?\b|\bspecial offers?\b/.test(label)) {
       return { value: true, source: 'consent', note: 'contact about job opportunities' };
     }
+    // The same as a Yes / No question ("May we use this number to send you text messages from Inviso that
+    // pertain to your job application?", ClearCompany, 2026-12-04, required): Yes.
+    if (hasOptions(field) && ['radio', 'select', 'menu', 'combobox'].includes(field.kind)
+      && /\b(use|contact|reach|text|message)\b.{0,30}\b(my |this |your )?(phone|mobile|number|e-?mail|sms|text messages?)\b.{0,40}\b(recruit\w*|hiring|job|career|application)\b/.test(label)
+      && !/\bnews ?letter|\bmarketing|\bpromotion|\bproducts?\b|\bspecial offers?\b/.test(label)) {
+      const yes = field.options.find((option) => /^\s*yes\b/i.test(String(option)));
+      if (yes) return { value: yes, source: 'consent', note: 'contact about the application' };
+    }
     // Auto Apply too (decision 2026-11-06, both Applies): future-recruitment / talent-pool consent ticks
     // when the Manager saved Yes for it (any wording of that question); No or none leaves it.
     // "Do you currently work for Arden University? (… may only apply to new roles …)" is an employer
@@ -1354,7 +1363,11 @@
       if (yes && no) return { value: yes, source: 'consent' };
     }
     const policyAgreement = /\b(privacy|terms|data processing|gdpr)\b/i.test(label);
-    const requiredAgreement = (field.required || policyAgreement) && !OPT_IN.test(label);
+    // (Never a diversity question whose choices are answers, not agreement: refurbed's "We process your gender
+    // for statistical reasons … our privacy policy" with Male / Female / Diverse, 2026-12-04.)
+    const diversityChoices = EEO.test(label) && hasOptions(field)
+      && !field.options.some((option) => YES_START.test(String(option).trim()) || /^(?:i\s+)?(?:agree|accept|consent|acknowledge)\b/i.test(String(option).trim()));
+    const requiredAgreement = (field.required || policyAgreement) && !OPT_IN.test(label) && !diversityChoices;
     // The Manager explicitly allows required agreements and attestations to be accepted before review.
     // A conflicting saved answer must not leave a required agreement unchecked.
     if (requiredAgreement && LEGAL_QUESTION.test(label)
@@ -1370,9 +1383,11 @@
       && LEGAL_QUESTION.test(label)) {
       const affirmative = field.options.filter((option) => (
         YES_START.test(String(option).trim())
-        || /^(?:i\s+)?(?:agree|accept|consent|acknowledge|certify|attest)\b/i.test(String(option).trim())
+        || /^(?:i\s+)?(?:agree|accept|consent|a?c?knowledge|confirm|certify|attest)/i.test(String(option).trim())
       ));
       if (affirmative.length === 1) return { value: affirmative[0], source: 'consent' };
+      // One choice only (Preply's "GDPR": "Aknowledge/confirm", 2026-12-04): that choice.
+      if (field.options.length === 1 && !/^\s*(no|decline|disagree|i do not)\b/i.test(String(field.options[0]))) return { value: field.options[0], source: 'consent' };
       return { skip: 'The required agreement has no single clear affirmative choice.', byHand: `Choose the agreement for "${field.label}" yourself.` };
     }
     const controlled = controlledAnswer(field, savedAnswers);
@@ -1442,6 +1457,16 @@
       }
       // "Are you based in Spain, the UK or the Netherlands?" from the profile's country, as Normal Apply
       // does (2026-11-26: Workable's question went to the AI though the profile says Romania).
+      // "Is Poland your current country of residence?" (Yes / No, Recruitee 2026-12-04): Yes only for the profile's
+      // own country. (It was read as the country question, so the AI's right "No" was refused against "Romania".)
+      if (hasOptions(field) && /\bis (.{2,60}) your (current |present |permanent )?(country of (current |permanent )?residence|home country|residence country)\b/.test(label)) {
+        const named = countriesNamed(label);
+        const own = countryCode(candidate.country || '');
+        const pick = (yes) => field.options.find((option) => (yes ? /^\s*yes\b/i : /^\s*no\b/i).test(String(option)));
+        if (named.length === 1 && own && pick(true) && pick(false)) {
+          return { value: pick(named[0] === own), source: 'profile', fact: 'answer', note: `lives in ${candidate.country}` };
+        }
+      }
       if (LOCATED_QUESTION.test(label)) {
         const located = derivedFromProfile(field, label, candidate, context, savedAnswers);
         if (located && /^lives in /.test(located.provenance?.reason || '')) return { value: located.value, source: 'profile', fact: 'answer', note: located.provenance.reason };
@@ -2574,7 +2599,8 @@
 
   // A cover letter and a résumé as job sites name them, in the languages they use.
   const COVER_DOCUMENT = /cover|motivation(al)? letter|letter of motivation|anschreiben|motivationsschreiben|list motywacyjny|lettre de motivation|carta de (presentaci[oó]n|motivaci[oó]n)|lettera (di )?(presentazione|motivazione)|carta de apresenta[cç][aã]o/;
-  const RESUME_DOCUMENT = /resume|résumé|\bcv\b|curriculum|lebenslauf|życiorys/;
+  // (Spanish "Subir currículum", Portuguese "currículo", 2026-12-04.)
+  const RESUME_DOCUMENT = /resume|résumé|\bcv\b|curr[ií]cul(um|o)|lebenslauf|życiorys/;
 
   /**
    * Which document an upload takes, 'coverLetter' or 'resume', or null when nothing says. Its own
@@ -3663,6 +3689,12 @@
     }
     // A city searched as "City, Country" may show more words ("Cluj-Napoca, Cluj County, Romania"): the
     // same city when it holds the city's own name (2026-11-29).
+    // An address as the site's place search writes it ("Strada Firiza 37, Baia Mare 430002, România" for "37,
+    // Strada Firiza", TalentLyft 2026-12-04): the same when it holds every word of the profile's, in any order.
+    if (check.fact === 'address' && loose && meant) {
+      const has = new Set(said.split(/\s+/));
+      if (meant.split(/\s+/).every((word) => has.has(word))) return true;
+    }
     if (check.fact === 'city' && loose && plain(intended.split(',')[0]) && ` ${said} `.includes(` ${plain(intended.split(',')[0])} `)) return true;
     if (check.fact === 'location') {
       const city = plain(intended.split(',')[0]);

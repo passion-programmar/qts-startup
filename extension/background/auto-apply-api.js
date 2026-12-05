@@ -156,7 +156,9 @@ async function describeNoRoute(tabId, clicked, trail, lead = 'No way to the appl
   const url = (await getTab(tabId))?.url || trail.at(-1) || '';
   let host = '';
   try { host = new URL(url).hostname; } catch { host = ''; }
-  const boardOnly = (seen || []).some((text) => /easy apply/i.test(text)) || /(^|\.)(indeed|ziprecruiter|glassdoor|monster|simplyhired)\.[a-z.]+$/i.test(host);
+  // (A company's own "Easy Apply" is its form's start, not a job board's application, 2026-12-04.)
+  const boardHost = /(^|\.)(linkedin|indeed|ziprecruiter|glassdoor|monster|simplyhired|xing|djinni|seek|stepstone|dice)\.[a-z.]+$/i.test(host);
+  const boardOnly = ((seen || []).some((text) => /easy apply/i.test(text)) && boardHost) || /(^|\.)(indeed|ziprecruiter|glassdoor|monster|simplyhired|welcometothejungle)\.[a-z.]+$/i.test(host);
   const parts = [
     `${boardOnly ? 'This job board only offers its own application here, which QTS does not use' : lead}.`,
     `Ended at ${url.slice(0, 150)}.`,
@@ -1012,6 +1014,16 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         note(field, 'filled', { answer: file.filename || name, source: 'documents', reason: '', left: false });
         continue;
       }
+      // (2026-12-04) A site that swaps its upload box for the file's name once attached (Greenhouse): the box is
+      // gone, the name shows. That is attached: counted, and remembered so the PDF is never sent again.
+      if (outcome.gone && file.filename
+        && await inForm(tabId, (name) => String(document.body?.innerText || '').includes(name), [file.filename]).catch(() => false)) {
+        uploaded = true;
+        application.uploadedFileNames.add(file.filename);
+        application.stuckBoxes.delete(field.id);
+        note(field, 'filled', { answer: file.filename, source: 'documents', reason: '', left: false });
+        continue;
+      }
       if (outcome.gone || outcome.preserved) continue;
       // Sent but not seen yet (a site redrawing its uploads while it reads the résumé, Telekom): looked
       // at again for up to 6 s once the page settles; shown by then, it is attached.
@@ -1062,7 +1074,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       await sleep(600);
     }
     // (A later pass on the same step needs one look, not two steady ones, 2026-11-30.)
-    const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved ? 1 : 2, pollMs: 300, steadyPolls: options.newOnly || options.onlyEmpty ? 1 : 2 }).then(() => true, (error) => {
+    // (A first step the page shows as the form's start with one question, Jobvite's location list, 2026-12-04:
+    // one is enough; waiting for two took 25 s.)
+    const formStart = step === 1 && !application.tabMoved
+      && (await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()?.type).catch(() => '')) === 'partial_application_form';
+    const waited = await waitForFormFields(tabId, { minFields: step > 1 || application.tabMoved || formStart ? 1 : 2, pollMs: 300, steadyPolls: options.newOnly || options.onlyEmpty ? 1 : 2 }).then(() => true, (error) => {
       if (error instanceof ApplyStop && !/did not appear/i.test(String(error.message || ''))) throw error;
       return false;
     });
@@ -2037,7 +2053,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // page is quiet (at most 1.2 s), whether any question appeared. None: no re-read and no re-check of the
     // whole page: the read-back below checks every box QTS filled. New ones (or another address): the next
     // round reads the page again, as before. Without the watcher: the old quick look.
-    const changes = watching ? await inForm(tabId, () => globalThis.__qtsApplyForm.formChanges?.({ quietMs: 250, maxMs: 1200 }) ?? null).catch(() => null) : null;
+    // (A step of one or two questions waits longer: the answer may fetch the rest of the form, Jobvite's
+    // "Location of Residence and Language", 2026-12-04, drew its form after the quiet check had ended.)
+    const fewAsked = Object.values(used).filter((item) => item?.step === step).length <= 2;
+    const changes = watching ? await inForm(tabId, (quietMs, maxMs) => globalThis.__qtsApplyForm.formChanges?.({ quietMs, maxMs }) ?? null,
+      fewAsked ? [800, 4000] : [250, 1200]).catch(() => null) : null;
     if (changes) {
       diag('form-changes', { step, round, added: changes.added, removed: changes.removed, addressChanged: changes.addressChanged });
       // A question added (also one replacing another: one box went, one came) or another address: the next

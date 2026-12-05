@@ -283,6 +283,27 @@ async function rememberFormRoute(jobUrl, formUrl) {
   await chrome.storage.local.set({ [FORM_ROUTES_KEY]: Object.fromEntries(keep) }).catch(() => {});
   diag('form-route-learned', { host: job.host, suffix });
 }
+// (2026-12-04, the Manager: "recognize the sites already read, click directly quickly") Each site's way from a
+// job page to its form: the start buttons clicked in order, saved when the form is reached. On that site's next
+// job each saved button is clicked as soon as it shows (no waiting for the page to settle); a site that changed
+// falls back to the usual search and its new way is saved. Kept in this Chrome: 300 sites, 60 days.
+const SITE_ROUTES_KEY = 'qtsSiteRoutesV1';
+const SITE_ROUTE_DAYS = 60;
+async function readSiteRoute(host) {
+  if (!host) return null;
+  const routes = (await chrome.storage.local.get(SITE_ROUTES_KEY).catch(() => ({})))[SITE_ROUTES_KEY] || {};
+  const route = routes[host];
+  return route?.steps?.length && route.at > Date.now() - SITE_ROUTE_DAYS * 24 * 3600 * 1000 ? route : null;
+}
+async function saveSiteRoute(host, steps) {
+  if (!host || !steps.length || steps.length > 5) return;
+  const routes = (await chrome.storage.local.get(SITE_ROUTES_KEY).catch(() => ({})))[SITE_ROUTES_KEY] || {};
+  routes[host] = { steps: steps.map((text) => String(text).slice(0, 80)), at: Date.now() };
+  const keep = Object.entries(routes).sort((a, b) => b[1].at - a[1].at).slice(0, 300);
+  await chrome.storage.local.set({ [SITE_ROUTES_KEY]: Object.fromEntries(keep) }).catch(() => {});
+  diag('site-route-saved', { host, steps: routes[host].steps });
+}
+
 async function forgetFormRoute(jobUrl) {
   let url;
   try { url = new URL(jobUrl); } catch { return; }
@@ -735,6 +756,17 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   // clicked at once (about half a second), not after 2 s. The same buttons, the same order; only the
   // wait is shorter. Off switch: qtsAutoApplySpeedOff in local storage brings back the 2 s wait.
   const steadyClicks = guestFirst && (await chrome.storage.local.get('qtsAutoApplySpeedOff').catch(() => ({}))).qtsAutoApplySpeedOff !== true;
+  // (2026-12-04) The site's saved route (Auto Apply): its next button is clicked as soon as it shows; the
+  // buttons that reached the form are saved for the site's next job.
+  const routeHost = guestFirst ? siteHost((await getTab(tab.id))?.url || '') : '';
+  const route = guestFirst ? await readSiteRoute(routeHost).catch(() => null) : null;
+  let routeStep = 0;
+  const routeNext = () => route?.steps?.[routeStep] || '';
+  const reached = (form) => {
+    if (guestFirst && clicked.length) saveSiteRoute(routeHost, clicked).catch(() => {});
+    return form;
+  };
+  if (route) diag('site-route', { host: routeHost, steps: route.steps });
   for (let step = 0; step < APPLY_START_STEPS; step += 1) {
     if (stop?.()) throw new ApplyStop('Application continued in another tab.', { skip: false, keepTab: false });
     halt();
@@ -757,7 +789,12 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     let closedCheckedAt = 0;
     for (let waited = 0; waited < 20000; waited += tick) {
       page = await inForm(tab.id, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
-      if (['application_form', 'partial_application_form'].includes(page?.type)) return tab;
+      if (['application_form', 'partial_application_form'].includes(page?.type)) return reached(tab);
+      // The saved route's next button is on the page: clicked at once (no waiting for the page to settle).
+      if (routeNext() && ['application_navigation', 'unsupported_page'].includes(page?.type)) {
+        const hit = await inForm(tab.id, (skip, prefer) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true, prefer }), [await clickedHere(), routeNext()]).catch(() => null);
+        if (hit?.preferred) break;
+      }
       // A job the site says is gone ("The page you are looking for doesn't exist", "no longer available"):
       // given back at once (2026-11-30: was only after the whole search, ~90 s on a dead Workday link).
       // (Only a page with no Apply and no form, 2026-12-01: a job page that can still be applied to is never
@@ -919,8 +956,12 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     // header's "Sign up" was clicked instead).
     const closedFirst = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
     if (closedFirst) throw new ApplyStop(`The job is closed on the site ("${String(closedFirst).slice(0, 60)}").`);
-    let start = await inForm(tab.id, (skip, assistant, apiFlow, realStart) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow, realStart }),
-      [await clickedHere(), seeksGuestWay, guestFirst, await realStartFirst(tab.id)]).catch(() => null);
+    let start = await inForm(tab.id, (skip, assistant, apiFlow, realStart, prefer) => globalThis.__qtsApplyForm.clickStart(skip, { assistant, apiFlow, realStart, prefer }),
+      [await clickedHere(), seeksGuestWay, guestFirst, await realStartFirst(tab.id), routeNext()]).catch(() => null);
+    if (start?.ok && routeNext() && start.text === routeNext()) {
+      diag('site-route-step', { host: routeHost, step: routeStep, text: start.text });
+      routeStep += 1;
+    }
     // A pop-up hiding the job page ("We see you're back!", an open menu: the rest marked aria-hidden) is closed,
     // and the page looked at again (at most 3 times), before anything else (2026-12-01, justjoin.it).
     if (guestFirst && !start?.ok && !start?.email && popupsClosed < 3
@@ -1003,7 +1044,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     // A site learned to need it gets the real click at once (start.real: clickStart left the button for it).
     if (start.real && start.box) await realClick(tab.id, start.box).catch(() => {});
     let led = await followStart();
-    if (led === 'form') return tab;
+    if (led === 'form') return reached(tab);
     // (2026-12-01, justjoin.it) An Apply button that opens the employer's page with window.open: Chrome's
     // pop-up blocker stops it after a simulated click, and nothing happens. The same button gets one real
     // mouse click, as a person's, and the site is remembered: its next jobs get the real click at once.
@@ -1015,7 +1056,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         led = await followStart();
         if (led === 'form') {
           await rememberRealInputSite(tab.id, 'start', siteHost(startFrom));
-          return tab;
+          return reached(tab);
         }
         if (led) await rememberRealInputSite(tab.id, 'start', siteHost(startFrom));
       }
@@ -1031,7 +1072,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     }
     if (start.action === 'account') return tab;
   }
-  if (await applicationFormShown(tab.id)) return tab;
+  if (await applicationFormShown(tab.id)) return reached(tab);
   const closed = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
   if (closed) throw new ApplyStop(`The job is closed on the site ("${closed}").`);
   const blockers = await inForm(tab.id, () => globalThis.__qtsApplyForm.detectBlockers()).catch(() => []);
@@ -1343,6 +1384,12 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = [], { f
         if (choice) wanted = inList;
       }
     }
+    // The choice is there but out of a real click's reach (a fixed pop-up past the screen's edge, HiBob
+    // 2026-12-04): pressed inside the page, then read back as after a real click.
+    if (!choice) {
+      const pressed = await inForm(tabId, (texts, id, exact) => globalThis.__qtsApplyForm.pressOffscreenChoice?.(texts, id, exact) || '', [wordings, field.id, Boolean(typed)]).catch(() => '');
+      if (pressed) choice = { inPage: true, text: pressed };
+    }
     if (!choice) {
       const choices = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownChoiceTexts(id), [field.id]).catch(() => []);
       await realEscape(tabId);
@@ -1351,7 +1398,7 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = [], { f
       return { ok: false, error: `the list has no "${wanted}"`, choices: choices || [] };
     }
     if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
-    await realClick(tabId, choice);
+    if (!choice.inPage) await realClick(tabId, choice);
     const squash = (text) => String(text).toLowerCase().replace(/[^a-z0-9À-ɏ]+/g, '');
     const picked = squash(choice.text);
     const holds = (text) => { const now = squash(text); return Boolean(now) && (now.includes(picked) || (now.length >= 2 && picked.includes(now))); };
@@ -2748,12 +2795,17 @@ async function pageSubmitCheck(attribute) {
     if (tickLost(el) || !el.checked) refused.push({ id: idOf(el), label: labelOf(el), message: 'it looks ticked, but the site has not taken it: click it again' });
     else fixed.push(labelOf(el));
   }
+  // The application's form: the one holding the most of the questions read (N-iX's one-box job-alerts form
+  // beside it, 2026-12-04, is checked by its own Submit, never the application's).
+  const formCounts = new Map();
+  for (const el of document.querySelectorAll(`[${attribute}]`)) if (el.form) formCounts.set(el.form, (formCounts.get(el.form) || 0) + 1);
+  const applicationForm = [...formCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   for (const el of document.querySelectorAll('input, textarea, select')) {
     if (!el.willValidate || el.validity.valid || skip(el)) continue;
     // (Only what the browser itself checks: a box in a form that is checked on Submit. Ashby has no form
     // element and sends with its own code, so its file box's "required" is never the browser's. Nor a form
     // whose Submit button skips the browser's check, formnovalidate.)
-    if (!el.form || el.form.noValidate) continue;
+    if (!el.form || el.form.noValidate || (applicationForm && el.form !== applicationForm)) continue;
     const submitButton = el.form.querySelector('button[type=submit], input[type=submit], button:not([type])');
     if (submitButton?.formNoValidate) continue;
     refused.push({ id: idOf(el), label: labelOf(el), message: el.validationMessage || 'the browser will refuse it' });
@@ -3238,6 +3290,10 @@ async function realFileUpload(tabId, fieldId, file) {
       return el && (el.matches('input[type=file]') ? el : el.querySelector('input[type=file]')); })()`,
   });
   const objectId = found?.result?.objectId;
+  // The file's name on the page before: a name shown only after is the site taking it, also where the site
+  // swaps its file box for a new one on taking it (SoftServe, 2026-12-04).
+  const namedOnPage = () => inForm(tabId, (name) => String(document.body?.innerText || '').includes(name), [file.filename]).catch(() => false);
+  const namedBefore = file.filename ? await namedOnPage() : true;
   if (objectId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
   else {
     // An upload that is only a button making its file box when clicked (HiBob's "Add file", 2026-12-01): the
@@ -3263,7 +3319,7 @@ async function realFileUpload(tabId, fieldId, file) {
   for (let waited = 0; waited < 4000; waited += 500) {
     await sleep(500);
     const look = await inForm(tabId, (id, given) => globalThis.__qtsApplyForm.uploadAccepted?.(id, given) || globalThis.__qtsApplyForm.uploadHolds?.(id), [fieldId, { filename: file.filename }]).catch(() => false);
-    if (look) return { ok: true, value: file.filename };
+    if (look || (!namedBefore && await namedOnPage())) return { ok: true, value: file.filename };
   }
   return null;
 }
@@ -3304,8 +3360,12 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        const click = HTMLInputElement.prototype.click;
-        const picker = HTMLInputElement.prototype.showPicker;
+        // The page's own click and picker, kept once: set up twice (a second try), the second set-up's undo
+        // put back the first one's catcher, and every file box after it took nothing (HiBob, 2026-12-04).
+        const natives = window.__qtsNativeFilePick || (window.__qtsNativeFilePick = {
+          click: HTMLInputElement.prototype.click, picker: HTMLInputElement.prototype.showPicker,
+        });
+        const { click, picker } = natives;
         const restore = () => { HTMLInputElement.prototype.click = click; if (picker) HTMLInputElement.prototype.showPicker = picker; };
         HTMLInputElement.prototype.click = function qtsClick() {
           if (this.type !== 'file') return click.call(this);
@@ -3362,11 +3422,36 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
       result = once.result;
       if (once.result.ok) inspected = { issue: once.issue || '', unanswered: once.unanswered === true };
     }
+    // (2026-12-04, Teamtailor) A phone widget (intl-tel-input) that set itself up just after the fill wipes the
+    // box: read back empty, it is filled once more a moment later.
+    if (field.kind === 'tel' && once?.result && !once.result.ok && !String(once.result.value ?? '').trim()) {
+      await sleep(700);
+      const again = await inForm(tabId, (id, value, entry) => globalThis.__qtsApplyForm.fillAndInspect?.(id, value, entry) ?? null, [fieldId, answer.value ?? null, field]).catch(() => null);
+      if (again?.result) {
+        result = again.result;
+        if (again.result.ok) inspected = { issue: again.issue || '', unanswered: again.unanswered === true };
+      }
+    }
   }
   if (!result) result = await fill(fieldId);
+  // A phone box still not holding the number (Spyrosoft's Teamtailor, 2026-12-04: its phone widget wipes a number
+  // set from inside the page): typed for real, as a person types it.
+  if (!file && field.kind === 'tel' && !result?.ok && !result?.preserved && typeof answer.value === 'string' && answer.value.trim()
+    && !(await managerEditedDuringFill(tabId, field))) {
+    const typed = await realTypeBox(tabId, fieldId, answer.value).catch(() => null);
+    diag('phone-real-type', { field: fieldId, ok: Boolean(typed?.ok) });
+    if (typed?.ok) { result = typed; inspected = null; }
+  }
   if (result?.preserved) return { preserved: true };
   // A file the page's own code would not take from inside the page (Greenhouse's embedded form: "reading
   // 'uploadFile'", 2026-12-01): set as Chrome's file chooser sets it, from the PDF on this PC, once.
+  // Taken by the box but not by the site (SoftServe, 2026-12-04: no file name shown, "The field is required"):
+  // given once more as Chrome's file chooser gives it.
+  if (file && result?.ok && file.localPath) {
+    await sleep(500);
+    const refused = await inForm(tabId, (id, name) => globalThis.__qtsApplyForm.uploadRefused?.(id, name) || false, [fieldId, file.filename]).catch(() => false);
+    if (refused) result = { ok: false, error: 'the site did not take the file' };
+  }
   if (file && !result?.ok && result?.uploadState !== 'pending' && file.localPath) {
     const real = await realFileUpload(tabId, fieldId, file).catch(() => null);
     if (real?.ok) {
@@ -5510,6 +5595,10 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   const confirmDestination = async (stepNumber) => {
     const page = await inForm(tab.id, () => globalThis.__qtsApplyForm.pageIdentity()).catch(() => null);
     if (!self.__qtsApplyRecipes.sameJobPage({ savedUrl: application.job.url, page, company: application.job.company, title: application.job.title })) {
+      // A page that names no job because the job is gone (Greenhouse's "Sorry, but we can't find that page",
+      // Elastic 2026-12-04): closed, not a question for the Manager.
+      const closed = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
+      if (closed) throw new ApplyStop(`The job is closed on the site ("${String(closed).slice(0, 60)}").`);
       const decision = await manualAccountStep(stepNumber, `This page does not mention ${application.job.title} at ${application.job.company}. Choose Continue only if it is the right job; otherwise choose Skip.`, 'Check this is the right job.');
       // A new tab of this application: its page is checked again.
       if (decision.action === 'tab_moved') return confirmDestination(stepNumber);

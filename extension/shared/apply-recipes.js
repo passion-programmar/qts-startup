@@ -89,7 +89,7 @@
   }
 
   // Auto Apply with APIs: a job board's own application, which QTS never uses.
-  const HOSTED_APPLY_URL = /^https?:\/\/(?:smartapply\.indeed\.[a-z.]+|[^/]*apply\.indeed\.[a-z.]+|[^/]*\.indeed\.[a-z.]+\/(?:applystart|apply\/)|[^/]*linkedin\.com\/(?:job-apply|jobs\/(?:view\/[^/?#]+\/)?apply)|[^/]*glassdoor\.[a-z.]+\/job\/easy-?apply|[^/]*ziprecruiter\.[a-z.]+\/(?:apply|candidate\/apply|jobs\/[^?#]*\/apply))/i;
+  const HOSTED_APPLY_URL = /^https?:\/\/(?:smartapply\.indeed\.[a-z.]+|[^/]*apply\.indeed\.[a-z.]+|[^/]*\.indeed\.[a-z.]+\/(?:applystart|apply\/)|[^/]*linkedin\.com\/(?:job-apply|jobs\/(?:view\/[^/?#]+\/)?apply)|[^/]*glassdoor\.[a-z.]+\/job\/easy-?apply|[^/]*ziprecruiter\.[a-z.]+\/(?:apply|candidate\/apply|jobs\/[^?#]*\/apply)|[^/]*welcometothejungle\.com\/[a-z-]+\/authenticate\/(?:signup|signin|login)|(?:www\.)?cord\.com\/(?:signup|login))/i;
   const hostedBoardApply = (url) => HOSTED_APPLY_URL.test(String(url || ''));
 
   const GENERIC_COMPANY_WORDS = new Set(['inc', 'llc', 'ltd', 'limited', 'gmbh', 'corp', 'corporation', 'company', 'group', 'holdings', 'logo', 'the', 'and', 'plc', 'srl', 'uab', 'recruitment', 'recruiting', 'careers', 'jobs', 'technologies', 'technology', 'solutions', 'software', 'systems', 'labs', 'projects', 'services', 'global', 'international']);
