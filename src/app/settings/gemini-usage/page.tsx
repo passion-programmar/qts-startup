@@ -239,20 +239,22 @@ export default async function GeminiUsagePage({
     const hashes = hashesOf(provider);
     if (!hashes.length) return null;
     return (
-      <div className="mb-6" key={provider}>
+      <div className="min-w-0" key={provider}>
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</h3>
+        {/* One-line rows (key name + hash, then "used" + status side by side) so a page of keys fits on screen. */}
         <PaginatedTable
+          alignMiddle
           columns={[
-            { label: "API key", className: "w-[20%]" },
+            { label: "API key", className: "w-[30%]" },
             ...models.map((model) => ({ label: model.label })),
           ]}
           emptyMessage="No API keys configured"
           rows={hashes.map((hash) => ({
             id: hash,
             cells: [
-              <div key="key">
-                <div className="font-semibold">{keyNameByHash.get(hash)}</div>
-                <div className="mt-1 font-mono text-xs text-slate-500">{hash.slice(0, 10)}</div>
+              <div className="flex flex-wrap items-baseline gap-x-2" key="key">
+                <span className="font-semibold">{keyNameByHash.get(hash)}</span>
+                <span className="font-mono text-xs text-slate-500">{hash.slice(0, 10)}</span>
               </div>,
               ...models.map((model) => {
                 const slotId = aiSlotId(hash, model.id);
@@ -264,9 +266,9 @@ export default async function GeminiUsagePage({
                   statusAt,
                 );
                 return (
-                  <div key={model.id}>
-                    <div className="font-semibold tabular-nums text-slate-800">{view.used}</div>
-                    <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${slotToneClass[view.tone]}`}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1" key={model.id}>
+                    <span className="font-semibold tabular-nums text-slate-800">{view.used}</span>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${slotToneClass[view.tone]}`}>
                       {view.status}
                     </span>
                   </div>
@@ -343,10 +345,11 @@ export default async function GeminiUsagePage({
             No Gemini or Groq API keys are configured on the server.
           </section>
         ) : (
-          <>
+          // Gemini on the left, Groq on the right (each keeps its own pager); one column on narrow screens.
+          <div className="mb-6 grid items-start gap-4 xl:grid-cols-2">
             {keyStatusTable("Gemini keys", "gemini")}
             {keyStatusTable("Groq keys", "groq")}
-          </>
+          </div>
         )}
         </>
         ) : (
