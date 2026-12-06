@@ -34,7 +34,8 @@ import { DatePicker, MonthPicker } from "@/app/components/date-picker";
 import { ConfirmButton } from "@/app/components/confirm-button";
 import { Count } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
-import { LINKEDIN_STATUS_STYLES, LinkedInStatusIcon } from "@/app/users/row-actions";
+import { DJINNI_STATUS_STYLES, DjinniStatusIcon, LINKEDIN_STATUS_STYLES, LinkedInStatusIcon } from "@/app/users/row-actions";
+import { DJINNI_STATUS_LABELS, DJINNI_STATUSES, djinniStatusOf, type DjinniStatus } from "@/server/users/djinni-status";
 import { DIVERSITY_FIELDS, type DiversityFieldName } from "@/lib/diversity-options";
 import { pdfTemplateLabels, pdfTemplateValues, type PdfTemplate } from "@/server/pdf/pdf-templates";
 import { formatProfileMonth } from "@/server/users/profile-values";
@@ -73,6 +74,7 @@ export type CandidateProfileValues = {
   managerCategory: string;
   managerCategoryColor: string | null;
   linkedinStatus?: string | null;
+  djinniStatus?: string | null;
   /** The ticked LinkedIn profile items (2026-12-05); empty = not filled in. */
   linkedinProfileChecks?: string[];
   workAuthorization: string | null;
@@ -400,6 +402,7 @@ function CandidateFormBody({
             <div className="flex flex-wrap items-start gap-x-10 gap-y-4 sm:col-span-2 xl:col-span-3">
               <LinkedInStatusField value={candidate?.linkedinStatus} />
               <LinkedInProfileField idPrefix={fieldId("linkedinProfile")} value={candidate?.linkedinProfileChecks ?? []} />
+              <DjinniStatusField value={candidate?.djinniStatus} />
             </div>
           </div>
         </FormSection>
@@ -1074,6 +1077,9 @@ function LinkedInProfileField({ idPrefix, value }: { idPrefix: string; value: st
                   const next = new Set(checked);
                   if (event.target.checked) next.add(item.key);
                   else next.delete(item.key);
+                  // 50+ connections includes 10+ (2026-12-06): ticking 50+ ticks 10+, unticking 10+ unticks 50+.
+                  if (item.key === "connections" && event.target.checked) next.add("connections_10");
+                  if (item.key === "connections_10" && !event.target.checked) next.delete("connections");
                   setChecked(next);
                 }}
                 type="checkbox"
@@ -1136,6 +1142,44 @@ function LinkedInStatusField({ value }: { value?: string | null }) {
               />
               <LinkedInStatusIcon size="menu" status={status} />
               {LINKEDIN_STATUS_LABELS[status]}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+// The djinni.co account signal (also changed from the People list, 2026-12-06) as three buttons; a new
+// candidate starts at None. Only Live candidates get djinni jobs.
+function DjinniStatusField({ value }: { value?: string | null }) {
+  const [current, setCurrent] = useState<DjinniStatus>(djinniStatusOf(value));
+  return (
+    <fieldset>
+      <legend className="mb-2 block text-xs font-semibold text-slate-700">Djinni status</legend>
+      <div className="flex flex-wrap gap-2">
+        {DJINNI_STATUSES.map((status) => {
+          const checked = status === current;
+          const style = DJINNI_STATUS_STYLES[status];
+          return (
+            <label
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold ring-1 ring-inset transition-colors",
+                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                checked ? style.badge : "bg-card text-fg-muted ring-line hover:bg-line-soft hover:text-fg",
+              )}
+              key={status}
+            >
+              <input
+                checked={checked}
+                className="sr-only"
+                name="djinniStatus"
+                onChange={() => setCurrent(status)}
+                type="radio"
+                value={status}
+              />
+              <DjinniStatusIcon size="menu" status={status} />
+              {DJINNI_STATUS_LABELS[status]}
             </label>
           );
         })}

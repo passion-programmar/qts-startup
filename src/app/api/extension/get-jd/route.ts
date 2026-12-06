@@ -33,7 +33,7 @@ import { getPrecheckTickets } from "@/server/get-jd/precheck-ticket";
 import { type GetJdIdentity, globalJobPrecheckQuery } from "@/server/get-jd/global-precheck";
 import type { GetJdDuplicate } from "@/server/jobs/get-jd-account-states";
 import { sourceSiteUrl } from "@/server/jobs/source-site";
-import { hasEligibleExperienceCount } from "@/server/work/work-eligibility";
+import { hasEligibleExperienceCount, isDjinniJobUrl } from "@/server/work/work-eligibility";
 import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
 
 // The AI tries can take up to 55 s in total (see ai-job.ts). Without this, a Vercel project
@@ -173,8 +173,11 @@ async function evaluateGetJdPage(
     if (await getGetJdMatchingMode(manager.id) !== "gemini") {
       return jsonResponse({ success: false, message: "Gemini matching is not assigned to your account. Ask your Super Admin." }, 409);
     }
+    // A djinni.co job is for the candidates marked Live on Djinni only (People › Djinni, 2026-12-06).
+    const djinniJob = isDjinniJobUrl(pageUrl);
     const profileResult = await loadManagerCandidateProfiles(manager.id, {
-      linkedinApplyingOnly: Boolean(easyApply),
+      linkedinApplyingOnly: Boolean(easyApply) && !djinniJob,
+      djinniLiveOnly: djinniJob,
       candidateId: easyApply?.candidateId ?? null,
     });
     if (profileResult.tooMany) {
@@ -187,7 +190,11 @@ async function evaluateGetJdPage(
       return jsonResponse(
         {
           success: false,
-          message: easyApply?.candidateId
+          message: djinniJob
+            ? easyApply?.candidateId
+              ? "This candidate is not marked Live on Djinni (People › Djinni), or is not ready: a name, an email and at least three experience records are needed."
+              : "No candidate is marked Live on Djinni (People › Djinni), or none of them is ready: each needs a name, an email and at least three experience records."
+            : easyApply?.candidateId
             ? "This candidate is not set to Applying on LinkedIn (People › LinkedIn), or is not ready: a name, an email and at least three experience records are needed."
             : easyApply
             ? "No candidate is set to Applying on LinkedIn (People › LinkedIn), or none of them is ready: each needs a name, an email and at least three experience records."
@@ -418,7 +425,7 @@ async function isAlreadyInQts(jobUrl: string, jobTitle: string, company: string,
 
 async function loadManagerCandidateProfiles(
   managerId: string,
-  { linkedinApplyingOnly = false, candidateId = null }: { linkedinApplyingOnly?: boolean; candidateId?: string | null } = {},
+  { linkedinApplyingOnly = false, djinniLiveOnly = false, candidateId = null }: { linkedinApplyingOnly?: boolean; djinniLiveOnly?: boolean; candidateId?: string | null } = {},
 ): Promise<{
   profiles: CandidateProfileForEvaluation[];
   tooMany: boolean;
@@ -454,6 +461,8 @@ async function loadManagerCandidateProfiles(
         sql`btrim(concat_ws(' ', ${profiles.firstName}, ${profiles.lastName})) <> ''`,
         // Easy Apply: only the accounts the Manager marked "Applying" (People › LinkedIn).
         ...(linkedinApplyingOnly ? [eq(profiles.linkedinStatus, "applying")] : []),
+        // A djinni.co job: only the candidates marked Live on Djinni (People › Djinni).
+        ...(djinniLiveOnly ? [eq(profiles.djinniStatus, "live")] : []),
         // Easy Apply for one chosen candidate: only that one is checked.
         ...(candidateId ? [eq(profiles.userId, candidateId)] : []),
       ),

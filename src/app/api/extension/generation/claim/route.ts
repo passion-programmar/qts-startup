@@ -8,7 +8,7 @@ import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
 import { generationFree, generationHeld, holdUntil } from "@/server/generation/generation-hold";
 import { DEFAULT_GENERATION_PARALLEL_LIMIT, MAX_GENERATION_PARALLEL_LIMIT } from "@/server/generation/generation-values";
 import { effectiveJobDescription, hasEffectiveJobDescription } from "@/server/jobs/job-description";
-import { hasEligibleExperienceCount, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
+import { djinniJobAllowed, hasEligibleExperienceCount, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 import { readWorkSelection } from "@/server/work/work-selection";
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -115,6 +115,8 @@ export async function POST(request: Request): Promise<NextResponse> {
             isNull(jobs.resumeLocalPath),
             hasEffectiveJobDescription(),
             hasEligibleExperienceCount(),
+            // A djinni.co job waits until its candidate is marked Live on Djinni (People).
+            djinniJobAllowed(),
             eq(users.parentUserId, manager.id),
             eq(users.role, "account"),
             isNull(users.blockedAt),

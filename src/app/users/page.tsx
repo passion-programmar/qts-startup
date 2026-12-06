@@ -11,7 +11,9 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
 import { countryCodeOf } from "@/server/users/country-code";
 import { linkedInStatusOf } from "@/server/users/linkedin-status";
+import { djinniStatusOf } from "@/server/users/djinni-status";
 import { linkedInProfileCompletion } from "@/server/users/linkedin-profile";
+import { openLoginPassword } from "@/server/users/login-password";
 
 export const instant = false;
 
@@ -29,6 +31,7 @@ type UserRow = {
   blocked_at: Date | string | null;
   deleted_at: Date | string | null;
   avatar_updated_at: Date | string | null;
+  login_password_sealed: string | null;
   first_name: string | null;
   last_name: string | null;
   candidate_email: string | null;
@@ -37,6 +40,8 @@ type UserRow = {
   linkedin_status: string | null;
   linkedin_profile_checks: string[] | null;
   linkedin_status_changed_at: Date | string | null;
+  djinni_status: string | null;
+  djinni_status_changed_at: Date | string | null;
   category_id: string | null;
   manager_category: string | null;
   manager_category_color: string | null;
@@ -62,14 +67,16 @@ export default async function UsersPage({
   const includeBlocked = actor.role === "super_admin";
   const result = await db.execute<UserRow>(sql`
     with recursive visible_users as (
-      select id, role, parent_user_id, display_name, login_name, blocked_at, deleted_at, avatar_updated_at
+      select id, role, parent_user_id, display_name, login_name, blocked_at, deleted_at, avatar_updated_at,
+        login_password_sealed
       from users
       where id = ${actor.id}
 
       union all
 
       select child.id, child.role, child.parent_user_id, child.display_name,
-        child.login_name, child.blocked_at, child.deleted_at, child.avatar_updated_at
+        child.login_name, child.blocked_at, child.deleted_at, child.avatar_updated_at,
+        child.login_password_sealed
       from users as child
       inner join visible_users as parent on child.parent_user_id = parent.id
       -- Inactive and deleted candidate accounts stay visible to their Manager.
@@ -78,8 +85,11 @@ export default async function UsersPage({
     select
       visible_users.id, visible_users.role, visible_users.parent_user_id, visible_users.display_name,
       visible_users.login_name, visible_users.blocked_at, visible_users.deleted_at, visible_users.avatar_updated_at,
+      -- Sign-in passwords leave the database for the Super Admin only (Change credentials).
+      case when ${includeBlocked} and visible_users.role <> 'account' then visible_users.login_password_sealed end as login_password_sealed,
       profiles.first_name, profiles.last_name, profiles.candidate_email, profiles.phone, profiles.country,
       profiles.linkedin_status, profiles.linkedin_status_changed_at, profiles.linkedin_profile_checks,
+      profiles.djinni_status, profiles.djinni_status_changed_at,
       profiles.category_id, profiles.manager_category, profiles.manager_category_color,
       categories.name as category_name, categories.color as category_color
     from visible_users
@@ -133,6 +143,8 @@ async function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; req
       linkedinStatus: linkedInStatusOf(candidate.linkedin_status),
       linkedinProfile: linkedInProfileCompletion(candidate.linkedin_profile_checks),
       linkedinChangedAt: candidate.linkedin_status_changed_at ? new Date(candidate.linkedin_status_changed_at).toISOString() : null,
+      djinniStatus: djinniStatusOf(candidate.djinni_status),
+      djinniChangedAt: candidate.djinni_status_changed_at ? new Date(candidate.djinni_status_changed_at).toISOString() : null,
       active: !candidate.blocked_at,
       deleted: Boolean(candidate.deleted_at),
       deletedAt: candidate.deleted_at ? new Date(candidate.deleted_at).toISOString() : null,
@@ -191,7 +203,7 @@ function StaffList({ rows, actorId, actorRole }: { rows: UserRow[]; actorId: str
         .map((peer) => ({ id: peer.id, name: `${userName(peer)} (@${peer.login_name ?? "no username"})` }));
       actions[person.id] = (
         <>
-          <CredentialResetForm loginName={person.login_name} userId={person.id} />
+          <CredentialResetForm loginName={person.login_name} savedPassword={openLoginPassword(person.login_password_sealed)} userId={person.id} />
           <DeleteStaffUserForm reportsCount={directReports.length} replacementUsers={replacementUsers} userId={person.id} />
         </>
       );

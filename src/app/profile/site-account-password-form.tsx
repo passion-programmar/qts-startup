@@ -9,31 +9,25 @@ import { minimumPasswordLength } from "@/lib/password-policy";
 
 const initialState: ProfileState = { error: null, success: null };
 
-// The Manager's one password for the candidates' job-site accounts. Never shown once saved.
-export function SiteAccountPasswordForm({ saved }: { saved: boolean }) {
+// The Manager's one password for the candidates' job-site accounts: shown as dots once saved (eye to read it).
+export function SiteAccountPasswordForm({ savedPassword }: { savedPassword: string | null }) {
   const [state, formAction, isPending] = useActionState(saveSiteAccountPasswordAction, initialState);
+  const saved = savedPassword !== null;
 
   return (
     <form action={formAction} className="space-y-5">
-      <p className="text-xs text-slate-500">
-        {saved
-          ? "A password is saved. Type a new one to change it."
-          : "No password is saved yet. Apply leaves password boxes to you until one is saved."}
-      </p>
+      {!saved && (
+        <p className="text-xs text-slate-500">No password is saved yet. Apply leaves password boxes to you until one is saved.</p>
+      )}
       <div className="grid gap-5 sm:grid-cols-2">
         <PasswordField
-          autoComplete="off"
+          autoComplete="new-password"
+          defaultValue={savedPassword ?? undefined}
           id="siteAccountPassword"
-          label={saved ? "New password" : "Password"}
+          key={savedPassword ?? ""}
+          label="Password"
           minLength={minimumPasswordLength}
           name="siteAccountPassword"
-        />
-        <PasswordField
-          autoComplete="off"
-          id="confirmSiteAccountPassword"
-          label="Confirm password"
-          minLength={minimumPasswordLength}
-          name="confirmSiteAccountPassword"
         />
       </div>
 

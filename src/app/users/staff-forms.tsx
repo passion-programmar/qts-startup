@@ -135,11 +135,14 @@ export function CreateUserForm({ role }: CreateUserFormProps) {
 type CredentialResetFormProps = {
   userId: string;
   loginName: string;
+  // Their sign-in password (Super Admin only), or null until it is kept (their next sign-in).
+  savedPassword: string | null;
 };
 
 export function CredentialResetForm({
   userId,
   loginName,
+  savedPassword,
 }: CredentialResetFormProps) {
   const [state, formAction, isPending] = useActionState(
     updateUserCredentialsAction,
@@ -165,11 +168,13 @@ export function CredentialResetForm({
         />
         <PasswordField
           autoComplete="new-password"
+          defaultValue={savedPassword ?? undefined}
           id={`resetPassword-${userId}`}
-          label="Set a new password (optional)"
+          key={savedPassword ?? ""}
+          label={savedPassword ? "Password" : "Set a new password (optional)"}
           minLength={minimumPasswordLength}
           name="password"
-          placeholder="At least 4 characters"
+          placeholder={savedPassword ? undefined : "Shows after their next sign-in; or type a new one"}
         />
         {state.error && <FormMessage variant="error">{state.error}</FormMessage>}
         {state.success && (

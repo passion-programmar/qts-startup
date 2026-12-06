@@ -2,6 +2,7 @@ import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { loginHistory, users } from "@/db/schema";
 import { createExtensionToken } from "@/lib/extension-auth";
+import { rememberLoginPassword } from "@/server/users/login-password";
 import { db } from "@/lib/db";
 import {
   performDummyPasswordCheck,
@@ -76,6 +77,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         displayName: users.displayName,
         loginName: users.loginName,
         passwordHash: users.passwordHash,
+        loginPasswordSealed: users.loginPasswordSealed,
         authVersion: users.authVersion,
       })
       .from(users)
@@ -100,6 +102,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (!(await verifyPassword(password, manager.passwordHash))) {
     return jsonResponse(invalidCredentials, 401);
   }
+  await rememberLoginPassword(manager.id, password, manager.loginPasswordSealed);
 
   try {
     await clearLoginAttempts(normalizedLoginName, request.headers);

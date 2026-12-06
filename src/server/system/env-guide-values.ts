@@ -37,8 +37,8 @@ export const ENV_VAR_GUIDE: EnvVarGuide[] = [
     place: "both",
     need: "required",
     secret: true,
-    purpose: "Signs sign-in sessions (website and extension) and encrypts the saved job-site passwords and verification mailbox passwords.",
-    note: "At least 32 characters. Changing it signs everyone out and makes every saved job-site password and mailbox password unreadable (they must be typed again). Keep the same value in .env.local when running the site locally against the live database.",
+    purpose: "Signs sign-in sessions (website and extension) and encrypts the saved job-site passwords, verification mailbox passwords and the readable copies of sign-in passwords.",
+    note: "At least 32 characters. Changing it signs everyone out and makes every saved job-site password and mailbox password unreadable (they must be typed again); shown sign-in passwords come back at each person's next sign-in. Keep the same value in .env.local when running the site locally against the live database.",
     example: "a random string of 32+ characters",
   },
   {

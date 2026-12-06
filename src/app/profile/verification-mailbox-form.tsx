@@ -12,8 +12,16 @@ const inputClass = "h-11 w-full rounded-lg border border-slate-200 px-3 text-sm 
 const labelClass = "mb-2 block text-xs font-semibold text-slate-700";
 
 // The Manager's verification mailbox: address, IMAP server and app password. Save logs in first and
-// keeps it only when the login works. The app password is never shown once saved.
-export function VerificationMailboxForm({ address, host }: { address: string | null; host: string | null }) {
+// keeps it only when the login works. A saved app password shows as dots (eye to read it).
+export function VerificationMailboxForm({
+  address,
+  host,
+  savedPassword,
+}: {
+  address: string | null;
+  host: string | null;
+  savedPassword: string | null;
+}) {
   const [state, formAction, isPending] = useActionState(saveVerificationMailboxAction, initialState);
   const saved = Boolean(address);
 
@@ -21,7 +29,7 @@ export function VerificationMailboxForm({ address, host }: { address: string | n
     <form action={formAction} className="space-y-5">
       <p className="text-xs text-slate-500">
         {saved
-          ? `Connected: ${address}. To change it, type the details again (the app password too).`
+          ? `Connected: ${address}.`
           : "No mailbox yet. Apply leaves codes and links sent by email to you until one is saved."}
       </p>
       <div className="grid gap-5 sm:grid-cols-2">
@@ -38,7 +46,9 @@ export function VerificationMailboxForm({ address, host }: { address: string | n
           />
         </div>
         <PasswordField
-          autoComplete="off"
+          autoComplete="new-password"
+          defaultValue={savedPassword ?? undefined}
+          key={savedPassword ?? ""}
           id="verificationMailPassword"
           label="App password (16 letters)"
           name="verificationMailPassword"

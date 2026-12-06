@@ -94,6 +94,11 @@ export const users = pgTable(
     displayName: text("display_name"),
     loginName: text("login_name"),
     passwordHash: text("password_hash"),
+    // The same sign-in password, sealed (AES-256-GCM, key from AUTH_SECRET; src/server/users/login-password.ts)
+    // so it can be shown: to the person on My profile and to the Super Admin under Change credentials.
+    // Written whenever a password is set and at each sign-in that finds it missing; sign-in still checks
+    // password_hash only.
+    loginPasswordSealed: text("login_password_sealed"),
     // The staff member's own photo from My profile: a small square image the browser cut and shrank
     // to 256 px, kept as a data URL and served by /api/avatar/[userId]. avatar_updated_at is null when
     // there is no photo; otherwise it versions the image address so a browser caches each photo once.
@@ -135,7 +140,7 @@ export const users = pgTable(
     siteAccountPassword: text("site_account_password"),
     // The Manager's verification mailbox (a Gmail made only for QTS, or another IMAP mailbox) that the
     // candidates' mailboxes forward code mails to. Apply reads codes and links from it; the app
-    // password is encrypted (src/server/apply/verification-mailbox.ts) and never sent to a browser.
+    // password is encrypted (src/server/apply/verification-mailbox.ts); only the Manager sees it, on My profile.
     verificationMailAddress: text("verification_mail_address"),
     verificationMailHost: text("verification_mail_host"),
     verificationMailPassword: text("verification_mail_password"),
@@ -221,6 +226,10 @@ export const profiles = pgTable(
     // Easy Apply), "blocked" or "none" (no LinkedIn account yet); and when the Manager last changed it.
     linkedinStatus: text("linkedin_status").default("live").notNull(),
     linkedinStatusChangedAt: timestamp("linkedin_status_changed_at", { withTimezone: true, mode: "date" }),
+    // (2026-12-06) The candidate's djinni.co account as the Manager marks it: "none" (no account yet, the
+    // default), "live" or "blocked"; only "live" candidates get djinni jobs (src/server/users/djinni-status.ts).
+    djinniStatus: text("djinni_status").default("none").notNull(),
+    djinniStatusChangedAt: timestamp("djinni_status_changed_at", { withTimezone: true, mode: "date" }),
     // (2026-12-05) The LinkedIn profile items the Manager ticked (photo, headline, ...); null = not filled in
     // (optional). The People list shows the share ticked as a bar under the LinkedIn logo.
     linkedinProfileChecks: text("linkedin_profile_checks").array(),
@@ -281,6 +290,7 @@ export const profiles = pgTable(
       sql`(${table.contractType} is null or ${table.contractType} in ('employment', 'b2b', 'either')) and (${table.workHours} is null or ${table.workHours} in ('full_time', 'part_time', 'either')) and (${table.workMode} is null or ${table.workMode} in ('remote', 'hybrid', 'onsite', 'any'))`,
     ),
     check("profiles_linkedin_status_check", sql`${table.linkedinStatus} in ('none', 'live', 'applying', 'blocked')`),
+    check("profiles_djinni_status_check", sql`${table.djinniStatus} in ('none', 'live', 'blocked')`),
     check(
       "profiles_manager_category_color_check",
       sql`${table.managerCategoryColor} is null or ${table.managerCategoryColor} ~ '^#[0-9a-fA-F]{6}$'`,

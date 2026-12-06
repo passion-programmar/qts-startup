@@ -9,7 +9,7 @@ import { insertGetJdJob } from "@/server/jobs/get-jd-jobs";
 import { localResumeFiles } from "@/server/jobs/delete-jobs";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { templateLabel } from "@/server/apply/apply-attempts";
-import { LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
+import { djinniJobAllowed, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 
 // Custom (the extension launcher's Custom): a job the Manager pastes, with no job page to read it
 // from. "easy_apply": a job board's Easy Apply, with its address. "recruiter": a recruiter's message,
@@ -98,7 +98,9 @@ export async function listCustomJobs(managerId: string, browserId: string, candi
   // every custom job, as before.
   const which = candidateId
     ? and(eq(jobs.candidateId, candidateId), or(isNotNull(jobs.customKind),
-      and(sql`coalesce(${jobs.jobUrl}, '') ~* ${DJINNI_JOB_URL}`, sql`${jobs.status} <> 'applied'`, sql`not ${jobHasBid()}`)))
+      and(sql`coalesce(${jobs.jobUrl}, '') ~* ${DJINNI_JOB_URL}`, sql`${jobs.status} <> 'applied'`, sql`not ${jobHasBid()}`,
+        // Only while the candidate is marked Live on Djinni (People › Djinni, 2026-12-06).
+        djinniJobAllowed())))
     : isNotNull(jobs.customKind);
   const rows = await db.select({
     id: jobs.id, kind: jobs.customKind, note: jobs.customNote, url: jobs.jobUrl, title: jobs.jobTitle, company: jobs.company,
@@ -158,7 +160,9 @@ export async function listHandApplyJobs(managerId: string): Promise<HandApplyJob
     .where(and(eq(jobs.managerId, managerId), or(
       eq(jobs.customKind, "easy_apply"),
       and(sql`coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL}`, sql`${jobs.status} <> 'applied'`, sql`not ${jobHasBid()}`),
-    )))
+    ),
+    // A djinni job shows only while its candidate is marked Live on Djinni (People › Djinni, 2026-12-06).
+    djinniJobAllowed()))
     .orderBy(desc(jobs.createdAt))
     .limit(500);
   return rows.map((row) => ({

@@ -792,6 +792,20 @@
       "when": 1796555493575,
       "tag": "0112_staff_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796558476516,
+      "tag": "0113_login_password_sealed",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796559692143,
+      "tag": "0114_djinni_status",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 "use client";
 
-// A Manager's candidates (People page): LinkedIn status cards that filter, a search box, category
-// tabs, and a short table (Candidate · Contact · LinkedIn · Active · ⋯). Everything filters in the
+// A Manager's candidates (People page): djinni + LinkedIn status filters, a search box, category
+// tabs, and a short table (Candidate · Label · Contact · Country · Djinni · LinkedIn + bar · Active · ⋯). Everything filters in the
 // browser; only the category is kept in the address, so a refresh keeps it.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
@@ -14,12 +14,16 @@ import {
   CandidateRowMenu,
   COPIED_EVENT,
   CopyableAccountField,
+  DJINNI_STATUS_STYLES,
+  DjinniStatusMenu,
+  DjinniWordmark,
   LINKEDIN_STATUS_STYLES,
   LinkedInStatusMenu,
   ToggleCandidateAccountStatusForm,
 } from "@/app/users/row-actions";
 import { CANDIDATES_CHANNEL } from "@/app/users/candidate-tab";
 import { CountryFlag } from "@/app/users/country-flag";
+import { DJINNI_STATUS_LABELS, DJINNI_STATUSES, type DjinniStatus } from "@/server/users/djinni-status";
 import { LINKEDIN_PROFILE_ITEMS, linkedInProfileStepColor } from "@/server/users/linkedin-profile";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { labelTextColor } from "@/server/users/manager-category-color";
@@ -42,6 +46,9 @@ export type CandidateRowData = {
   linkedinChangedAt: string | null;
   /** The ticked share of the LinkedIn profile checklist; null = not filled in (no bar). */
   linkedinProfile: { percent: number; done: number; total: number; missing: string[] } | null;
+  /** The djinni.co account signal (2026-12-06); only Live candidates get djinni jobs. */
+  djinniStatus: DjinniStatus;
+  djinniChangedAt: string | null;
   active: boolean;
   deleted: boolean;
   /** When the Manager deleted the candidate (ISO), shown on the Removed tab. */
@@ -213,6 +220,7 @@ function Segment({
 export function CandidateBoard({ candidates, initialCategory }: { candidates: CandidateRowData[]; initialCategory: string }) {
   const [category, setCategory] = useState(initialCategory);
   const [linkedin, setLinkedin] = useState<LinkedInStatus | "all">("all");
+  const [djinni, setDjinni] = useState<DjinniStatus | "all">("all");
   const [query, setQuery] = useState("");
   const [removedCategory, setRemovedCategory] = useState("all");
   const router = useRouter();
@@ -257,11 +265,16 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
   const statusCounts = Object.fromEntries(
     LINKEDIN_STATUSES.map((status) => [status, current.filter((candidate) => candidate.linkedinStatus === status).length]),
   ) as Record<LinkedInStatus, number>;
+  const djinniCounts = Object.fromEntries(
+    DJINNI_STATUSES.map((status) => [status, current.filter((candidate) => candidate.djinniStatus === status).length]),
+  ) as Record<DjinniStatus, number>;
   const activeCount = current.filter((candidate) => candidate.active).length;
 
   const needle = query.trim().toLowerCase();
+  // The Djinni and LinkedIn filters work together (both must match).
   const shown = inCategory.filter((candidate) =>
     (onRemoved || linkedin === "all" || candidate.linkedinStatus === linkedin)
+    && (onRemoved || djinni === "all" || candidate.djinniStatus === djinni)
     && (!needle || [candidate.name, candidate.email, candidate.phone, candidate.label, candidate.phone?.replace(/\s+/g, "")]
       .some((value) => value?.toLowerCase().includes(needle))));
   const groupCounts = new Map<string, number>();
@@ -386,18 +399,37 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
             </label>
           ) : (
           <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] lg:ml-auto [&::-webkit-scrollbar]:hidden">
-            {query || linkedin !== "all" ? (
+            {query || linkedin !== "all" || djinni !== "all" ? (
               <button
                 className="shrink-0 text-xs font-semibold text-primary-text hover:underline"
                 onClick={() => {
                   setQuery("");
                   setLinkedin("all");
+                  setDjinni("all");
                 }}
                 type="button"
               >
                 Clear filters
               </button>
             ) : null}
+            {/* The Djinni filter (2026-12-06), its logo as the label, before LinkedIn's. */}
+            <span className="shrink-0" title="Djinni">
+              <DjinniWordmark className="text-[12.5px]" />
+              <span className="sr-only">Djinni</span>
+            </span>
+            <div aria-label="Djinni status filter" className="inline-flex shrink-0 gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
+              <Segment active={djinni === "all"} label="All" onClick={() => setDjinni("all")} value={inCategory.length} />
+              {(["live", "none", "blocked"] as const).map((status) => (
+                <Segment
+                  active={djinni === status}
+                  dot={DJINNI_STATUS_STYLES[status].dot}
+                  key={status}
+                  label={DJINNI_STATUS_LABELS[status]}
+                  onClick={() => setDjinni(djinni === status ? "all" : status)}
+                  value={djinniCounts[status]}
+                />
+              ))}
+            </div>
             <span className="shrink-0 text-xs font-semibold text-fg-muted">LinkedIn</span>
             <div aria-label="LinkedIn status filter" className="inline-flex shrink-0 gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
               <Segment active={linkedin === "all"} label="All" onClick={() => setLinkedin("all")} value={inCategory.length} />
@@ -490,17 +522,18 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
         // Every cell centred on the row's height (2026-12-05).
         alignMiddle
         columns={[
-          { label: "Candidate", className: "w-[22%]" },
-          { label: "Label", className: "w-[15%]" },
-          { label: "Contact", className: "w-[24%]" },
-          { label: "Country", className: "w-[7%]" },
-          { label: "LinkedIn", className: "w-[8%]" },
-          { label: "Profile", className: "w-[11%]" },
+          { label: "Candidate", className: "w-[19%]" },
+          { label: "Label", className: "w-[14%]" },
+          { label: "Contact", className: "w-[22%]" },
+          { label: "Country", className: "w-[6%]" },
+          // (2026-12-06) Djinni, then LinkedIn with its profile bar beside the badge (no Profile column).
+          { label: "Djinni", className: "w-[9%]" },
+          { label: "LinkedIn", className: "w-[17%]" },
           { label: "Active", className: "w-[8%]" },
           { label: "Actions", className: "w-[5%] text-right", header: <span className="sr-only">Actions</span> },
         ]}
         emptyMessage={candidates.length ? "No candidates match" : "No candidate accounts yet"}
-        key={`${activeCategory}|${linkedin}|${needle}`}
+        key={`${activeCategory}|${linkedin}|${djinni}|${needle}`}
         rows={shown.map((candidate) => ({
           id: candidate.id,
           // On a category tab every row has the same category, so the heading row is left out.
@@ -543,19 +576,33 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
             </div>,
             // The profile country's flag, between Contact and LinkedIn (2026-12-05); hover shows the name.
             <CountryFlag code={candidate.countryCode} key="country" name={candidate.country} />,
+            // Djinni (2026-12-06): its badge opens its status menu.
             candidate.deleted ? (
-              <span className="text-xs text-fg-faint" key="linkedin">—</span>
+              <span className="text-xs text-fg-faint" key="djinni">—</span>
             ) : (
-              <LinkedInStatusMenu
+              <DjinniStatusMenu
                 candidateName={candidate.name}
-                changedAt={candidate.linkedinChangedAt}
-                key="linkedin"
-                status={candidate.linkedinStatus}
+                changedAt={candidate.djinniChangedAt}
+                key="djinni"
+                status={candidate.djinniStatus}
                 userId={candidate.id}
               />
             ),
-            // The LinkedIn profile checklist in its own column (2026-12-05); not filled in = the bar empty.
-            <LinkedInProfileBar completion={candidate.linkedinProfile} key="profile" />,
+            // LinkedIn: its badge with the profile checklist bar beside it (2026-12-06; not filled in =
+            // the bar empty).
+            <div className="flex items-center gap-1.5" key="linkedin">
+              {candidate.deleted ? (
+                <span className="text-xs text-fg-faint">—</span>
+              ) : (
+                <LinkedInStatusMenu
+                  candidateName={candidate.name}
+                  changedAt={candidate.linkedinChangedAt}
+                  status={candidate.linkedinStatus}
+                  userId={candidate.id}
+                />
+              )}
+              <LinkedInProfileBar completion={candidate.linkedinProfile} />
+            </div>,
             candidate.deleted ? (
               <Badge key="status" tone="danger">Deleted</Badge>
             ) : (

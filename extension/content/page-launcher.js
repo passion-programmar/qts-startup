@@ -1313,10 +1313,11 @@ async function initializeQtsPageLauncher() {
     const head = Object.assign(document.createElement('div'), { className: 'easy-pin-head' });
     const ready = easyPin.jobs.filter((job) => job.ready).length;
     head.append(Object.assign(document.createElement('span'), { className: 'easy-pin-title', textContent: `Easy Apply${easyPin.loaded ? ` · ${ready}/${easyPin.jobs.length}` : ''}` }));
-    // Switch: the candidates set to Applying in People (all of them from a server too old to say).
+    // Switch: the candidates set to Applying on LinkedIn or Live on Djinni in People (2026-12-06; all of
+    // them from a server too old to say).
     const select = Object.assign(document.createElement('select'), { className: 'easy-pin-select', title: 'Switch candidate' });
     const sendsStatus = candidate.accounts.some((entry) => typeof entry.linkedinStatus === 'string');
-    const offered = candidate.accounts.filter((entry) => !sendsStatus || entry.linkedinStatus === 'applying' || entry.id === easyPin.candidateId);
+    const offered = candidate.accounts.filter((entry) => !sendsStatus || entry.linkedinStatus === 'applying' || entry.djinniStatus === 'live' || entry.id === easyPin.candidateId);
     if (!offered.some((entry) => entry.id === easyPin.candidateId)) select.append(new Option(easyPin.name || 'Candidate', easyPin.candidateId));
     for (const [categoryName, accounts] of accountGroups(offered)) {
       const group = Object.assign(document.createElement('optgroup'), { label: categoryName });

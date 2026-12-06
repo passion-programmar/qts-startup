@@ -13,6 +13,7 @@ import { isGetJdEvaluationAccepted } from "@/server/gemini/job-evaluation-config
 import { getGetJdMatchingMode } from "@/server/jobs/get-jd-mode";
 import { normalizeCompanyName } from "@/server/jobs/job-key";
 import { sourceSiteUrl } from "@/server/jobs/source-site";
+import { isDjinniJobUrl } from "@/server/work/work-eligibility";
 
 const maxProfilesPerSave = 100;
 
@@ -82,6 +83,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         firstName: profiles.firstName,
         lastName: profiles.lastName,
         category: profiles.managerCategory,
+        djinniStatus: profiles.djinniStatus,
         // The company of the candidate's most recent experience: a job there is never saved for them.
         currentEmployer: sql<string | null>`(
           select e.company_name from experiences e
@@ -106,6 +108,18 @@ export async function POST(request: Request): Promise<NextResponse> {
         { success: false, message: "One or more selected candidates are no longer available. Run Get JD again to refresh the list." },
         403,
       );
+    }
+
+    // A djinni.co job is saved only for candidates marked Live on Djinni (People › Djinni, 2026-12-06).
+    if (isDjinniJobUrl(job.jobUrl)) {
+      const notLive = candidates.filter((entry) => profileIds.includes(entry.id) && entry.djinniStatus !== "live");
+      if (notLive.length) {
+        const names = notLive.map((entry) => [entry.firstName, entry.lastName].filter(Boolean).join(" ") || "Candidate").join(", ");
+        return jsonResponse(
+          { success: false, message: `Not marked Live on Djinni (People › Djinni): ${names}. A djinni job is saved only for Live candidates.` },
+          409,
+        );
+      }
     }
 
     const results: SaveProfileResult[] = [];

@@ -27,6 +27,7 @@ type CandidateRow = {
   manager_category: string | null;
   manager_category_color: string | null;
   linkedin_status: string | null;
+  djinni_status: string | null;
   linkedin_profile_checks: string[] | null;
   work_authorization: string | null;
   needs_sponsorship: boolean | null;
@@ -76,7 +77,7 @@ export async function loadManagerCandidateProfile(
       profiles.candidate_email, profiles.phone, profiles.headline, profiles.linkedin_url,
       profiles.country, profiles.city, profiles.province, profiles.address_line_1, profiles.postal_code,
       profiles.category_id, categories.name as category_name,
-      profiles.manager_category, profiles.manager_category_color, profiles.linkedin_status, profiles.linkedin_profile_checks,
+      profiles.manager_category, profiles.manager_category_color, profiles.linkedin_status, profiles.linkedin_profile_checks, profiles.djinni_status,
       profiles.work_authorization, profiles.needs_sponsorship, profiles.notice_period,
       profiles.salary_expectation_amount, profiles.salary_expectation_currency, profiles.salary_expectation_period,
       profiles.years_of_experience, profiles.willing_to_relocate, profiles.github_url, profiles.portfolio_url,
@@ -132,6 +133,7 @@ export async function loadManagerCandidateProfile(
       managerCategory: row.manager_category || "",
       managerCategoryColor: row.manager_category_color,
       linkedinStatus: row.linkedin_status,
+      djinniStatus: row.djinni_status,
       linkedinProfileChecks: cleanLinkedInProfileChecks(row.linkedin_profile_checks) ?? [],
       workAuthorization: row.work_authorization,
       needsSponsorship: row.needs_sponsorship,

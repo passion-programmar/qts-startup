@@ -3,7 +3,8 @@
 // The controls in each candidate row of the People list that save something or copy text.
 import { startTransition, useActionState, useRef, useState, type ReactNode } from "react";
 import { Ban, Check, ChevronDown, Copy, Ellipsis, Eye, LoaderCircle, Pencil, Trash2 } from "lucide-react";
-import { deleteCandidateAccountAction, setLinkedInStatusAction, toggleCandidateAccountStatusAction, type UserActionState } from "@/app/users/actions";
+import { deleteCandidateAccountAction, setDjinniStatusAction, setLinkedInStatusAction, toggleCandidateAccountStatusAction, type UserActionState } from "@/app/users/actions";
+import { DJINNI_STATUS_LABELS, DJINNI_STATUSES, type DjinniStatus } from "@/server/users/djinni-status";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { Button } from "@/app/ui/button";
 import { cn } from "@/app/ui/cn";
@@ -354,6 +355,185 @@ function StatusChip({ status }: { status: LinkedInStatus }) {
     <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset", style.badge)}>
       <span aria-hidden="true" className={cn("size-1.5 rounded-full", style.dot)} />
       {LINKEDIN_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+// Each Djinni status's dot and chip (filter and Yes / No dialog), in the app's badge colours.
+export const DJINNI_STATUS_STYLES: Record<DjinniStatus, { dot: string; badge: string }> = {
+  none: { dot: "bg-slate-400", badge: "bg-line-soft text-fg-muted ring-line" },
+  live: { dot: "bg-success", badge: "bg-success-soft text-success-text ring-success-ring" },
+  blocked: { dot: "bg-danger", badge: "bg-danger-soft text-danger-text ring-danger-ring" },
+};
+
+const DJINNI_STATUS_HINTS: Record<DjinniStatus, string> = {
+  none: "No Djinni account yet",
+  live: "Account works",
+  blocked: "Account blocked",
+};
+
+/** The Ukrainian flag of the djinni logo, drawn (Windows shows the 🇺🇦 emoji as the letters "UA"). */
+function UkraineFlag({ muted = false, className }: { muted?: boolean; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={cn("shrink-0 overflow-hidden rounded-[1.5px]", muted && "opacity-55 grayscale", className)} viewBox="0 0 3 2">
+      <rect fill="#0057B7" height="1" width="3" />
+      <rect fill="#FFD700" height="1" width="3" y="1" />
+    </svg>
+  );
+}
+
+/** The djinni logo: the bold word and its flag (white in the dark theme). */
+export function DjinniWordmark({ muted = false, className }: { muted?: boolean; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn("inline-flex items-center gap-[3px] font-extrabold leading-none tracking-tight", muted ? "text-slate-400 dark:text-slate-500" : "text-fg", className)}>
+      djinni
+      <UkraineFlag className="h-[7px] w-[10.5px]" muted={muted} />
+    </span>
+  );
+}
+
+/**
+ * The Djinni status as a filled logo tile, like LinkedIn's (2026-12-06): Live = the logo's own black with
+ * the white word, the flag and a green dot; Blocked = grey with a red ⊘; None = faint grey in a dashed
+ * outline. "list" is the People list (the whole word, LinkedIn's 22 px height), "menu" the menu's small
+ * square (the flag alone).
+ */
+export function DjinniStatusIcon({ status, size = "list" }: { status: DjinniStatus; size?: "list" | "menu" }) {
+  const mark = size === "list"
+    ? (
+      <span className="inline-flex items-center gap-[3px] text-[12px] font-extrabold leading-none tracking-tight">
+        djinni
+        <UkraineFlag className="h-[7px] w-[10.5px]" muted={status !== "live"} />
+      </span>
+    )
+    : <UkraineFlag className="h-2 w-3" muted={status !== "live"} />;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative inline-flex shrink-0 items-center justify-center rounded-[5px] border",
+        size === "list" ? "h-[22px] px-1.5" : "size-[18px]",
+        status === "live"
+          // A thin light edge keeps the black tile visible in the dark theme.
+          ? "border-transparent bg-[#141414] text-white ring-1 ring-inset ring-white/25"
+          : status === "blocked"
+            ? "border-transparent bg-slate-400 text-white dark:bg-slate-500"
+            : "border-dashed border-slate-400/70 text-slate-400 opacity-80 dark:border-slate-500 dark:text-slate-500",
+      )}
+    >
+      {mark}
+      {status === "live" ? <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-success ring-2 ring-card" /> : null}
+      {status === "blocked" ? <Ban className="absolute -bottom-1 -right-1 size-3 rounded-full bg-card text-danger" strokeWidth={3} /> : null}
+    </span>
+  );
+}
+
+/**
+ * The Djinni account signal: the logo opens a menu (None / Live / Blocked). A new choice asks Yes / No
+ * first, like LinkedIn's, and is saved on Yes. Hovering shows since when. Only Live candidates get djinni jobs.
+ */
+export function DjinniStatusMenu({
+  userId,
+  candidateName,
+  status,
+  changedAt,
+}: {
+  userId: string;
+  candidateName: string;
+  status: DjinniStatus;
+  changedAt: string | null;
+}) {
+  const [state, formAction, isPending] = useActionState(setDjinniStatusAction, initialState);
+  const [picked, setPicked] = useState<DjinniStatus | null>(null);
+  const [asked, setAsked] = useState<DjinniStatus | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const shown = isPending && picked ? picked : status;
+  const since = changedAt
+    ? `${DJINNI_STATUS_LABELS[status]} since ${new Date(changedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
+    : DJINNI_STATUS_LABELS[status];
+
+  function ask(next: DjinniStatus) {
+    if (next === status) return;
+    setAsked(next);
+    dialog.current?.showModal();
+  }
+
+  function choose(next: DjinniStatus) {
+    dialog.current?.close();
+    setAsked(null);
+    setPicked(next);
+    const form = new FormData();
+    form.set("userId", userId);
+    form.set("djinniStatus", next);
+    startTransition(() => formAction(form));
+  }
+
+  return (
+    <div>
+      <Menu
+        disabled={isPending}
+        label={`Djinni status for ${candidateName}`}
+        title={`Djinni: ${since} · click to change`}
+        trigger={
+          <>
+            <DjinniStatusIcon status={shown} />
+            <span className="sr-only">{DJINNI_STATUS_LABELS[shown]}</span>
+            {isPending
+              ? <LoaderCircle aria-hidden="true" className="size-3 animate-spin text-fg-muted" />
+              : <ChevronDown aria-hidden="true" className="size-3 text-fg-muted" />}
+          </>
+        }
+        triggerClassName="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md p-1 pr-1.5 text-xs font-semibold transition-colors hover:bg-line-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-wait"
+      >
+        {DJINNI_STATUSES.map((value) => (
+          <MenuItem
+            checked={value === status}
+            hint={DJINNI_STATUS_HINTS[value]}
+            icon={<DjinniStatusIcon size="menu" status={value} />}
+            key={value}
+            focusTrigger={value === status}
+            onSelect={() => ask(value)}
+          >
+            {DJINNI_STATUS_LABELS[value]}
+          </MenuItem>
+        ))}
+      </Menu>
+      <dialog
+        aria-labelledby={`djinni-title-${userId}`}
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-card border border-line bg-card p-5 text-left text-fg shadow-2xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-[2px]"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current?.close();
+        }}
+        onClose={() => setAsked(null)}
+        ref={dialog}
+      >
+        <h2 className="text-base font-semibold" id={`djinni-title-${userId}`}>Change Djinni status?</h2>
+        {asked ? (
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+            {candidateName}:
+            <DjinniStatusChip status={status} />
+            <span aria-hidden="true">→</span>
+            <span className="sr-only">to</span>
+            <DjinniStatusChip status={asked} />
+          </p>
+        ) : null}
+        <div className="mt-5 flex justify-end gap-2">
+          {/* No is first and focused, so Enter never changes the status by accident. */}
+          <Button autoFocus onClick={() => dialog.current?.close()} variant="secondary">No</Button>
+          <Button onClick={() => asked && choose(asked)}>Yes, change</Button>
+        </div>
+      </dialog>
+      <RowError message={state.error} />
+    </div>
+  );
+}
+
+function DjinniStatusChip({ status }: { status: DjinniStatus }) {
+  const style = DJINNI_STATUS_STYLES[status];
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset", style.badge)}>
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", style.dot)} />
+      {DJINNI_STATUS_LABELS[status]}
     </span>
   );
 }

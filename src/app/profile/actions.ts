@@ -25,6 +25,7 @@ import {
   sealMailboxPassword,
 } from "@/server/apply/verification-mailbox";
 import { toAvatarDataUrl } from "@/server/users/avatar";
+import { openLoginPassword, sealLoginPassword } from "@/server/users/login-password";
 
 export type ProfileState = {
   error: string | null;
@@ -38,37 +39,36 @@ export async function updateProfileAction(
   const actor = await requireUser();
   const displayName = readText(formData, "displayName", 120);
   const loginName = readText(formData, "loginName", 128);
-  const currentPassword = readSecret(formData, "currentPassword");
-  const newPassword = readSecret(formData, "newPassword");
-  const confirmPassword = readSecret(formData, "confirmPassword");
+  // The Password box shows the saved password (2026-12-06), so there is no separate "current password":
+  // left as it is (or empty), the password stays; anything else becomes the new password.
+  const password = readSecret(formData, "password");
 
-  if (!displayName || !loginName || !currentPassword) {
+  if (!displayName || !loginName) {
     return { error: "Complete the required fields.", success: null };
   }
 
-  if (newPassword !== confirmPassword) {
-    return { error: "The new passwords do not match.", success: null };
-  }
-
-  if (newPassword && newPassword.length < minimumPasswordLength) {
-    return {
-      error: passwordLengthError("A new password"),
-      success: null,
-    };
-  }
-
   const [account] = await db
-    .select({ passwordHash: users.passwordHash, authVersion: users.authVersion })
+    .select({ passwordHash: users.passwordHash, authVersion: users.authVersion, loginPasswordSealed: users.loginPasswordSealed })
     .from(users)
     .where(eq(users.id, actor.id))
     .limit(1);
 
   if (!account?.passwordHash) redirect("/login");
-  if (!(await verifyPassword(currentPassword, account.passwordHash))) {
-    return { error: "The current password is incorrect.", success: null };
-  }
 
-  const passwordHash = newPassword ? await hashPassword(newPassword) : undefined;
+  const saved = openLoginPassword(account.loginPasswordSealed);
+  let passwordHash: string | undefined;
+  let loginPasswordSealed: string | undefined;
+  if (password && password !== saved) {
+    loginPasswordSealed = sealLoginPassword(password);
+    // Typed the same as the old one while no readable copy was kept yet: keep the copy, change nothing else.
+    const unchanged = saved === null && (await verifyPassword(password, account.passwordHash));
+    if (!unchanged) {
+      if (password.length < minimumPasswordLength) {
+        return { error: passwordLengthError("A new password"), success: null };
+      }
+      passwordHash = await hashPassword(password);
+    }
+  }
 
   try {
     await db
@@ -76,6 +76,7 @@ export async function updateProfileAction(
       .set({
         displayName,
         loginName,
+        ...(loginPasswordSealed ? { loginPasswordSealed } : {}),
         ...(passwordHash ? { passwordHash } : {}),
         ...(passwordHash ? { authVersion: sql`${users.authVersion} + 1` } : {}),
         updatedAt: new Date(),
@@ -125,15 +126,14 @@ export async function saveSiteAccountPasswordAction(
   const actor = await requireUser();
   if (actor.role !== "manager") return { error: "Only Managers keep a site account password.", success: null };
   const remove = formData.get("intent") === "remove";
+  // One box that shows the saved password (eye to read it), so no second "confirm" box.
   const password = readSecret(formData, "siteAccountPassword");
-  const confirm = readSecret(formData, "confirmSiteAccountPassword");
   if (!remove) {
     if (!password) return { error: "Type the password.", success: null };
     if (password.length < minimumPasswordLength) return { error: passwordLengthError("The password"), success: null };
     if (password.length > SITE_ACCOUNT_PASSWORD_MAX) {
       return { error: `Use at most ${SITE_ACCOUNT_PASSWORD_MAX} characters.`, success: null };
     }
-    if (password !== confirm) return { error: "The passwords do not match.", success: null };
   }
   try {
     await db

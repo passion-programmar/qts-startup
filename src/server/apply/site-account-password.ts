@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 // The Manager's password for the candidates' accounts on job sites: kept encrypted (AES-256-GCM,
-// a key derived from AUTH_SECRET), never shown again, and sent only to the Manager's own extension
+// a key derived from AUTH_SECRET), shown only to the Manager on My profile, and sent only to their own extension
 // with an application it claimed. A changed AUTH_SECRET makes the saved one unreadable: it is set again.
 // The same sealing keeps the verification mailbox's app password, under its own key ("purpose").
 

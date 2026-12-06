@@ -14,6 +14,7 @@ import {
   clearLoginAttempts,
   consumeLoginAttempt,
 } from "@/server/auth/login-rate-limit";
+import { rememberLoginPassword } from "@/server/users/login-password";
 
 export type LoginState = {
   error: string | null;
@@ -60,6 +61,7 @@ export async function loginAction(
         displayName: users.displayName,
         loginName: users.loginName,
         passwordHash: users.passwordHash,
+        loginPasswordSealed: users.loginPasswordSealed,
         authVersion: users.authVersion,
       })
       .from(users)
@@ -86,6 +88,7 @@ export async function loginAction(
   if (!(await verifyPassword(password, user.passwordHash))) {
     return invalidCredentials;
   }
+  await rememberLoginPassword(user.id, password, user.loginPasswordSealed);
 
   stage = "clearing login attempts";
   try {

@@ -11,6 +11,8 @@ type PasswordFieldProps = {
   placeholder?: string;
   required?: boolean;
   minLength?: number;
+  // A password already saved: it fills the box as dots, and the eye shows it.
+  defaultValue?: string;
 };
 
 export function PasswordField({
@@ -21,6 +23,7 @@ export function PasswordField({
   placeholder,
   required = false,
   minLength,
+  defaultValue,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
 
@@ -37,6 +40,7 @@ export function PasswordField({
         <input
           autoComplete={autoComplete}
           className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-12 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
+          defaultValue={defaultValue}
           id={id}
           minLength={minLength}
           maxLength={1024}

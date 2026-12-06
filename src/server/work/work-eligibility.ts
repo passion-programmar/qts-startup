@@ -14,8 +14,22 @@ export const hasEligibleExperienceCount = () => sql`exists (
 // The job-level half of Generation readiness; the account-level half is an active account with experience.
 export function readyGenerationJob(now = new Date()): SQL {
   return and(ne(jobs.generationStatus, "completed"), generationFree(now),
-    isNull(jobs.resumeLocalPath), hasEffectiveJobDescription()) as SQL;
+    isNull(jobs.resumeLocalPath), hasEffectiveJobDescription(), djinniJobAllowed()) as SQL;
 }
+
+export const DJINNI_JOB_URL = "^https?://([a-z0-9-]+\\.)*djinni\\.co(/|$)";
+
+// (2026-12-06, the Manager) A djinni.co job goes ahead only for a candidate marked Live on Djinni (People ›
+// Djinni): Generation, the Easy Apply page and the pinned panel leave other candidates' djinni jobs waiting
+// until they are marked Live. Any other job passes. Works wherever "jobs" is in the query.
+export function djinniJobAllowed(): SQL {
+  return sql`(coalesce(${jobs.jobUrl}, '') !~* ${DJINNI_JOB_URL} or exists (
+    select 1 from profiles djinni_profile
+    where djinni_profile.user_id = ${jobs.candidateId} and djinni_profile.djinni_status = 'live'
+  ))`;
+}
+
+export const isDjinniJobUrl = (url: string | null | undefined): boolean => new RegExp(DJINNI_JOB_URL, "i").test(url || "");
 
 export function readyGeneration(now = new Date()) {
   return and(readyGenerationJob(now), hasEligibleExperienceCount());

@@ -9,6 +9,9 @@ import { VerificationMailboxForm } from "@/app/profile/verification-mailbox-form
 import { users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { decryptSiteAccountPassword } from "@/server/apply/site-account-password";
+import { openMailboxPassword } from "@/server/apply/verification-mailbox";
+import { openLoginPassword } from "@/server/users/login-password";
 import { Badge } from "@/app/ui/badge";
 import { Card, CardHeader } from "@/app/ui/card";
 import { PageHeader } from "@/app/ui/page-header";
@@ -24,10 +27,20 @@ const roleLabels = { super_admin: "Super Admin", admin: "Admin", manager: "Manag
 export default async function ProfilePage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  // Reusable answers have their own page now (Answers).
-  const [siteAccount] = user.role === "manager"
-    ? await db.select({ password: users.siteAccountPassword, mailAddress: users.verificationMailAddress, mailHost: users.verificationMailHost }).from(users).where(eq(users.id, user.id)).limit(1)
-    : [];
+  // Reusable answers have their own page now (Answers). The person's own saved passwords show as dots
+  // in their boxes (eye to read them); only ever their own here.
+  const [account] = await db
+    .select({
+      loginPassword: users.loginPasswordSealed,
+      password: users.siteAccountPassword,
+      mailAddress: users.verificationMailAddress,
+      mailHost: users.verificationMailHost,
+      mailPassword: users.verificationMailPassword,
+    })
+    .from(users)
+    .where(eq(users.id, user.id))
+    .limit(1);
+  const siteAccount = user.role === "manager" ? account : undefined;
 
   return (
     <main className="space-y-5 py-1">
@@ -40,7 +53,7 @@ export default async function ProfilePage() {
 
       <Card>
         <CardHeader className="mb-6 border-b border-line-soft pb-4" icon={<KeyRound />} title="Sign-in details" />
-        <ProfileForm displayName={user.displayName} loginName={user.loginName} />
+        <ProfileForm displayName={user.displayName} loginName={user.loginName} savedPassword={openLoginPassword(account?.loginPassword)} />
       </Card>
 
       {user.role === "manager" && (
@@ -51,7 +64,7 @@ export default async function ProfilePage() {
             icon={<LockKeyhole />}
             title="Site account password"
           />
-          <SiteAccountPasswordForm saved={Boolean(siteAccount?.password)} />
+          <SiteAccountPasswordForm savedPassword={decryptSiteAccountPassword(siteAccount?.password)} />
         </Card>
       )}
 
@@ -63,7 +76,11 @@ export default async function ProfilePage() {
             icon={<MailCheck />}
             title="Verification mailbox"
           />
-          <VerificationMailboxForm address={siteAccount?.mailAddress ?? null} host={siteAccount?.mailHost ?? null} />
+          <VerificationMailboxForm
+            address={siteAccount?.mailAddress ?? null}
+            host={siteAccount?.mailHost ?? null}
+            savedPassword={siteAccount?.mailAddress ? openMailboxPassword(siteAccount.mailPassword) : null}
+          />
         </Card>
       )}
     </main>

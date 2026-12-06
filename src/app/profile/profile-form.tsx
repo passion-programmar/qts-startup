@@ -12,9 +12,11 @@ const initialState: ProfileState = { error: null, success: null };
 type ProfileFormProps = {
   displayName: string;
   loginName: string;
+  // The person's own sign-in password, shown as dots (eye to read it); null until it is kept.
+  savedPassword: string | null;
 };
 
-export function ProfileForm({ displayName, loginName }: ProfileFormProps) {
+export function ProfileForm({ displayName, loginName, savedPassword }: ProfileFormProps) {
   const [state, formAction, isPending] = useActionState(
     updateProfileAction,
     initialState,
@@ -59,28 +61,16 @@ export function ProfileForm({ displayName, loginName }: ProfileFormProps) {
         </div>
       </div>
 
-      <PasswordField
-        autoComplete="current-password"
-        id="currentPassword"
-        label="Current password"
-        name="currentPassword"
-        required
-      />
-
       <div className="grid gap-5 sm:grid-cols-2">
         <PasswordField
           autoComplete="new-password"
-          id="newPassword"
-          label="New password"
-          name="newPassword"
+          defaultValue={savedPassword ?? undefined}
+          id="password"
+          key={savedPassword ?? ""}
+          label="Password"
           minLength={minimumPasswordLength}
-        />
-        <PasswordField
-          autoComplete="new-password"
-          id="confirmPassword"
-          label="Confirm new password"
-          name="confirmPassword"
-          minLength={minimumPasswordLength}
+          name="password"
+          placeholder={savedPassword ? undefined : "Shows after your next sign-in; or type a new one"}
         />
       </div>
 
