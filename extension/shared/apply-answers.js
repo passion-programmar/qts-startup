@@ -9,28 +9,30 @@
   const meaning = global.__qtsAnswerMeaning || (typeof module !== 'undefined' && module.exports ? module.require('./answer-meaning.js') : null);
   const answerFeature = (name) => global.__qtsAnswerRollout?.[name] ?? global.__qtsRuntimeConfig?.features?.[name] ?? true;
   const DECLINE = /decline|prefer not|don['’]?t wish|do not wish|not to (say|answer|disclose)|i do not want|rather not/i;
-  const EEO = /\b(gender|sex|race|racial|ethnic|ethnicity|veteran|disabilit\w*|disabled|hispanic|latin[oa]|sexual orientation|pronouns?|transgender)\b/i;
-  const PERSONAL_FACT = /authori[sz]|\bsponsor|\bvisa\b|citizen|nationality|right to work|work permit|permanent resident|relocat|security clearance|criminal|date of birth|\bage\b|over 18|gender|veteran|disab|\brace\b|ethnic/i;
+  // (2026-12-05: also religion or belief and neurodiversity, Codat's optional questions went to the AI; diversity
+  // answers come from the profile only.)
+  const EEO = /\b(gender|sex|race|racial|ethnic|ethnicity|veteran|disabilit\w*|disabled|hispanic|latin[oa]|sexual orientation|pronouns?|transgender|religio\w*|belief|faith|n(eu|ue)ro-?diver\w*|n(eu|ue)ro-?divergen\w*|caste|socio-?economic|marital status)\b/i;
+  const PERSONAL_FACT = /authori[sz]|\bsponsor|\bvisa\b|citizen|nationality|right to work|work permit|permanent resident|rea?locat|security clearance|criminal|date of birth|\bage\b|over 18|gender|veteran|disab|\brace\b|ethnic/i;
   const WORK_RIGHT_QUESTION = /\b(legally )?(authori[sz]ed|eligible|entitled|permitted|allowed|right) to (work|be employed)\b|\bwork (authori[sz]ation|permit|visa)\b|\bright to work\b|\bworking rights?\b/i;
   // Auto Apply: a question that asks the candidate to agree to, consent to, or attest something.
-  const LEGAL_QUESTION = /\b(agree|consent|acknowledge|accept|privacy (policy|notice)|terms (and conditions|of (use|service))|above[- ]mentioned terms|certify|certification (?:that|of (?:the )?(?:accuracy|truth))|attest(ation)?|i have read|data processing|process(?:ing)? (?:of )?(?:your |my )?personal (?:information|data)|personal (?:information|data) processing|gdpr|confirm that (everything|all|the information)|true and (your own|complete|accurate)|electronic signature)\b/i;
+  const LEGAL_QUESTION = /\b(agreed?|consent|acknowledge(?:d|ment)?|accept|privacy (policy|notice)|terms (and conditions|of (use|service))|above[- ]mentioned terms|certify|certification (?:that|of (?:the )?(?:accuracy|truth))|attest(ation)?|i have read|data processing|process(?:ing)? (?:of )?(?:your |my )?personal (?:information|data)|personal (?:information|data) processing|gdpr|confirm that (everything|all|the information)|true and (your own|complete|accurate)|electronic signature)\b/i;
   // Questions about salary, notice or start date, and sponsorship, for the profile rules and for
   // Super Admin's reusable answers on the same topics.
   // "Can you (please) confirm / tell us / share …" asks for a value, not a yes or no (2026-11-26).
   const POLITE_REQUEST = /^(can|could|would|will) you (please |kindly )?(confirm|tell|share|provide|give|state|specify|indicate|let us know|list|write|enter|describe)\b/;
-  const SALARY_QUESTION = /salary|compensation|financial expectations?|remuneration|renumeration|pay expectation|expected (pay|rate)|desired (pay|rate)|\b(hourly|daily|day) rate\b|rate expectation|\bpay (period|frequency)\b|^(payment |salary )?frequency$|\bcurrency\b|stawk|wynagrodzeni/;
-  const NOTICE_QUESTION = /notice period|when are you (able|available|free|ready) to (start|join|begin)|^available from$|^availability( date)?$|\bavailable (from|starting)\b|when (can|could|would|will) you (start|join|be able to start|be available to start)|(be able|be available) to (start|join)|earliest start|availability to start|available to start|start date|date (you are |you're )?available|okres wypowiedzenia|od kiedy mo[zż]esz|^dost[eę]pno[sś][cć]( od)?$/;
+  const SALARY_QUESTION = /salary|compensation|financial expectations?|remuneration|renumeration|pay expectation|expected (pay|rate)|desired (pay|rate)|\b(hourly|daily|day) rate\b|rate expectation|\bpay (period|frequency)\b|^(payment |salary )?frequency$|\bcurrency\b|stawk|wynagrodzeni|oczekiwania finansowe|oczekiwa\w* finansow\w*|gehalt|verg[uü]tung|pr[ée]tentions? salariales?|r[ée]mun[ée]ration|salaire|salario|expectativas? salarial(es)?|pretensi[oó]n(es)? salarial(es)?|salariu|l[öo]neanspr[åa]k|l[öo]nekrav|l[öo]nn(sforventning|skrav)|palkkatoive/;
+  const NOTICE_QUESTION = /notice period|period of notice|when are you (able|available|free|ready) to (start|join|begin)|^available from$|^availability( date)?$|\bavailable (from|starting)\b|when (can|could|would|will) you (start|join|be able to start|be available to start)|(be able|be available) to (start|join)|earliest start|availability to start|available to start|start date|date (you are |you're )?available|okres wypowiedzenia|od kiedy mo[zż]esz|^dost[eę]pno[sś][cć]( od)?$/;
   const SPONSORSHIP_QUESTION = /sponsor|\bvisa\b/;
   // Opt-ins a person may refuse without losing the application.
   const OPT_IN = /\b(marketing|newsletters?|(future|other|new) (jobs?|roles?|opportunit\w*|vacanc\w*|positions?|openings?)|talent (pool|community|network)|sms|text messages?|updates|offers|promotional|job alerts?|contact me about)\b/i;
   // Questions that use "accept"/"agree"/"confirm" but ask about the candidate, not about terms.
-  const NOT_AN_AGREEMENT = /\b(willing|salary|compensation|relocat\w*|travel|overtime|lower|shift|weekends?|night)\b/i;
+  const NOT_AN_AGREEMENT = /\b(willing|salary|compensation|rea?locat\w*|travel|overtime|lower|shift|weekends?|night)\b/i;
   // Auto Apply with APIs: declarations with legal weight. QTS and the AI never answer these; the Manager does.
   // Auto Apply with APIs: facts Super Admin writes in the prompt, by the name a missing fact goes by.
   // An answer about one of these is taken when the prompt covers its topic; QTS cannot check it further.
   const PROMPT_TOPICS = {
     'visa sponsorship': /sponsor|\bvisa\b/i,
-    relocation: /relocat/i,
+    relocation: /rea?locat/i,
     'notice period': /\bnotice\b|start date|\bavailab/i,
     'salary expectation': /salar|compensation|\bpay\b/i,
   };
@@ -84,9 +86,11 @@
 
   function labelOf(field) {
     return String(field.label || '')
-      .replace(/[*✱]\s*(optional|required)\s*$/i, ' ')
+      // (2026-12-05: the required/optional word in the form's own language too: Teamtailor's Spanish "Nombre*
+      // Obligatorio" was no first name.)
+      .replace(/[*✱]\s*(optional|required|obligatori[oa]|obligatoire|facultatif|opcional|pflichtfeld|erforderlich|optional|wymagane|obowi[aą]zkowe|opcjonalne|obrigat[oó]ri[oa]|obbligatori[oa]|facoltativo|obligatoriu|op[tț]ional|verplicht|optioneel|obligatoriskt?|valfri(tt)?|p[åa]kr[æa]vet|p[åa]krevd|pakollinen|valinnainen|povinn[eé])\s*$/i, ' ')
       .replace(/[*✱]/g, ' ')
-      .replace(/\(\s*(optional|required)\s*\)/gi, ' ')
+      .replace(/\(\s*(optional|required|obligatori[oa]|obligatoire|facultatif|opcional|wymagane|opcjonalne|obrigat[oó]ri[oa]|obbligatori[oa]|obligatoriu)\s*\)/gi, ' ')
       .replace(/\s+/g, ' ')
       .trim()
       // (A label's closing colon, "City:" and "Country/Region of Residence:", SuccessFactors, 2026-12-01.)
@@ -100,7 +104,8 @@
 
   /** The option whose text matches, for selects, radios, and comboboxes. */
   // A yes/no question about where the candidate lives ("Are you based in ...?", "Do you live in ...?").
-  const LOCATED_QUESTION = /\b(are you|do you)\b.*\b(based|located|living|live|reside|residing|resident)\b/;
+  // (Also "Please confirm if you are currently residing within …", CAST AI 2026-12-05.)
+  const LOCATED_QUESTION = /\b(are you|do you)\b.*\b(based|located|living|live|reside|residing|resident)\b|\b(confirm|state|tell us) (if|whether) you are (currently )?(based|located|living|residing|resident)\b/;
 
   /** Whether the question names the candidate's country or city as a whole word. */
   function namesCandidatePlace(label, candidate) {
@@ -522,13 +527,13 @@
   const RULES = [
     { test: /first (and|&) last name|full name|legal name|^(your )?name$|^((please )?enter )(your )?name$|^name\s*(and|&|\+|\/)\s*surname$|^(first )?name\s*(and|&|\/)\s*last name$/, fact: (c, context, label) => (context?.surnameOnPage && /^(your )?name$/.test(label) ? c.firstName || null : [c.firstName, c.lastName].filter(Boolean).join(' ') || null), name: 'name', personal: true },
     // English, then the Polish, German, French, and Spanish words forms use.
-    { test: /\b(first|given|preferred) name\b|preferred first|^(first|given)$|^fore ?names?$|^imi[eę]$|^vorname$|^pr[ée]nom$|^nombre$/, fact: (c) => c.firstName, name: 'first name', personal: true },
-    { test: /\b(last|family) name\b|\bsurname\b|^(last|family)$|^nazwisko$|^nachname$|^nom( de famille)?$|^apellidos?$/, fact: (c) => c.lastName, name: 'last name', personal: true },
+    { test: /\b(first|given|preferred) name\b|preferred first|^(first|given)$|^fore ?names?$|^imi[eę]$|^vorname$|^pr[ée]nom$|^nombre$|^f[öo]rnamn$|^fornavn$|^etunimi$|^nome$|^prenume$|^voornaam$/, fact: (c) => c.firstName, name: 'first name', personal: true },
+    { test: /\b(last|family) name\b|\bsurname\b|^(last|family)$|^nazwisko$|^nachname$|^nom( de famille)?$|^apellidos?$|^efternamn$|^etternavn$|^efternavn$|^sukunimi$|^cognome$|^sobrenome$|^achternaam$/, fact: (c) => c.lastName, name: 'last name', personal: true },
     // An email AT the hiring company ("uSoftware internal email: if you have/had @usoftware.co email"):
     // not the candidate's own, left empty.
     { test: /\binternal e-?mail\b|\b(company|corporate) e-?mail\b|@[a-z0-9-]+(\.[a-z0-9-]+)+ e-?mail\b|\bhave\/had @|e-?mail (address )?(at|with) (our|the) company/, skipWith: 'An email at the hiring company (not the candidate\'s own): left empty.', name: 'company email' },
     // ("E - mail" with spaces, Traffit 2026-12-01.)
-    { test: /\be\s*-?\s*mail|^correo( electr[oó]nico)?$|^courriel$/, fact: (c) => c.email, name: 'email', personal: true },
+    { test: /\be\s*-?\s*mail|^correo( electr[oó]nico)?$|^courriel$|^e-?post(adress)?$|^s[äa]hk[öo]posti$/, fact: (c) => c.email, name: 'email', personal: true },
     // A phone picker's own country search ("country selector phone", "Search country"): not a question.
     { test: /\bcountry (selector|search|picker)\b|\bsearch (for a )?country\b/, skipWith: 'The phone picker\'s country search: left alone.', name: 'country search' },
     // A phone extension is not the phone number: left empty (the profile has none).
@@ -541,7 +546,7 @@
     // The phone's country code asked alone ("Country code", "Dialing code" beside the number box): the
     // number's own code, as the list words it ("🇷🇴 (+40) Romania"), else "+40" typed.
     // (Also a list's search box named so, Revolut's "Search phone country codes", 2026-12-04.)
-    { test: /^(search |select |choose )?((phone|telephone|mobile) )?country(\s*\/\s*region)? (phone |calling |dial(l)?ing )?codes?$|^(search |select |choose )?(phone |telephone )?(dial(l)?ing|calling) codes?$/, fact: (c) => c.phone, name: 'phone', personal: true, callingCode: true },
+    { test: /^(search |select |choose )?((phone|telephone|mobile) )?country(\s*\/\s*region)? (phone |calling |dial(l)?ing )?codes?$|^(search |select |choose )?(phone |telephone )?(dial(l)?ing|calling) codes?$|^(phone|telephone|mobile)( number)? (country )?codes?$|^selected country( code)?$|^(search |select |choose )?(phone )?dial codes?$/, fact: (c) => c.phone, name: 'phone', personal: true, callingCode: true },
     // "Cell" alone is a phone only as "cell phone / number" or the whole label: "use this cell for the
     // minimum" (a salary interval) is a form cell.
     // Home / Work / Office / Fax phone: left empty, only Cell or Mobile gets the number (the Manager,
@@ -559,7 +564,7 @@
     // "Current company", "Current employer", "Most recent company"; "Current job title", "Current
     // position": the profile's current job (else its latest one, for "most recent").
     { test: /^(your )?(current|present) (company|employer|organi[sz]ation)( name)?$|^(name of )?(your )?current employer$|^(most recent|latest|last) (company|employer)( name)?$/, fact: (c, context, label) => currentJob(context, label)?.companyName || null, name: 'current company', optionalIfMissing: true },
-    { test: /^(your )?(current|present) (job )?(title|position|role)$|^(most recent|latest|last) (job )?(title|position|role)$/, fact: (c, context, label) => currentJob(context, label)?.jobTitle || null, name: 'current job title', optionalIfMissing: true },
+    { test: /^(your )?(current|present) (job )?(title|position|role)$|^(most recent|latest|last) (job )?(title|position|role)$|^(what is|what's) your (current|present|most recent|latest) (job )?(title|position|role)\??$/, fact: (c, context, label) => currentJob(context, label)?.jobTitle || null, name: 'current job title', optionalIfMissing: true },
     // "How many companies have you worked for…?", "Number of employers in the last 5 years": counted
     // from the profile's work history; a list of numbers or ranges ("10+", "3-5") takes the one it falls in.
     { test: /how many (different )?(companies|employers|organi[sz]ations)\b.*\b(work(ed)?|employed)\b|\bnumber of (companies|employers|organi[sz]ations)\b.*\b(work(ed)?|employed)\b/, fact: (c, context, label) => companiesWorkedFor(context, label), name: 'number of companies', count: true },
@@ -572,7 +577,7 @@
     // A city box that searches a list (map suggestions, a typed list with no choices read): searched as
     // "City, Country", so the right place shows at once (2026-11-29, the Manager's rule); a plain box
     // takes the city alone.
-    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$|^(lokalizacja|miejscowo[sś][cć])\s*\(\s*miasto\s*\)$|^(locality|district)(\s*(\/|or)\s*(district|locality|municipality))?$|^siruta( code)?$/, autoTest: /^(your )?city\s*\/\s*town$/,
+    { test: /^(current )?(city|town)(\s*(\/|or)\s*(city|town|locality))?$|^(current )?location\s*\(\s*(city|town)\s*\)$|city of residence|^(stadt|ort|wohnort|ville|ciudad|miasto|localidad|localit[ée]|citt[àa])$|^(lokalizacja|miejscowo[sś][cć])\s*\(\s*miasto\s*\)$|^(locality|district)(\s*(\/|or)\s*(district|locality|municipality))?$|^siruta( code)?$|^(the )?(city|town) (you|where you) (currently )?(live|reside)( in)?$|^(what|which|in which|in what) (city|town) (do|are) you (currently )?(reside|live|located|living|based)( in)?\??$|^(what is )?your (current )?place of residence\??$|^(what is )?your (current )?(city|town) of residence\??$/, autoTest: /^(your )?city\s*\/\s*town$/,
       // (2026-12-01, the Manager: a city search box searched like a location box, "City, Province,
       // Country", so the right place shows at the first search; a plain box still takes the city alone.)
       fact: (c, context, label, field) => ((field?.suggest || (field?.kind === 'combobox' && !hasOptions(field))) && c.city && c.country
@@ -580,14 +585,14 @@
         : c.city),
       alternatives: (value, c = {}) => [c.city], name: 'city', personal: true, orOther: true },
     // autoTest (Auto Apply and Normal Apply): also as a whole question, "What is your location?" (Lever, a list of countries).
-    { test: /^(current )?location$|^(current )?(city|town)\s*(,|\/|and|&)\s*country$|^country\s*(,|\/|and|&)\s*(city|town)$|where are you (currently )?(located|based|living)|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c, context, label) => (/\bcountry\b/i.test(String(label || '')) && !/\bcity\b/i.test(String(label || '')) && c.country
+    { test: /^(current )?location$|^(current )?(city|town)\s*(,|\/|and|&)\s*country$|^country\s*(,|\/|and|&)\s*(city|town)$|where are you (currently )?(located|based|living)|where you are (currently )?(located|based|living)\b|which (geography|location|place|city and country|country and city) are you (currently )?(based|located|living) in|^(city|town)\s*,\s*(state|region|province)(\s*\/\s*(state|region|province))*$|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c, context, label) => (/\bcountry\b/i.test(String(label || '')) && !/\bcity\b/i.test(String(label || '')) && c.country
       // (A location question that asks for the country itself: "Where are you based? Please specify your country.")
       ? c.country : [...new Set([c.city, c.province, c.country].map((part) => String(part || '').trim()).filter(Boolean))].join(', ') || null), name: 'location', personal: true, orOther: true },
     // "Country", "Country/Region" (SmartRecruiters), "Country / Territory", "Region/Country"; autoTest
     // (Auto Apply and Normal Apply) also as a question: "What is your current country of residence?"
     // (Greenhouse), "What country are you based in?" (Ashby), "What country do you currently live
     // in?", "Please choose the country in which you are located." (a yes/no question is never this rule's).
-    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\bfrom (which|what) country (will|do|would|are) you (be )?work(ing)?\b|\b(which|what) country (will|would) you (be )?work(ing)? from\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\b(which|what) country (would|will) be your (primary|main) work(ing)? (location|country)\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
+    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(the )?country (you|where you) (currently )?(live|reside)( in)?$|^(your )?country of (tax residence|tax residency)$|^tax (residence|residency)( country)?$|^(what is )?your (country of )?tax (residence|residency)( country)?\??$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /\bcountry (where|in which) you are (a )?(legal |tax |permanent )?(resident|residing|based|located)\b|\bcountry where you (legally )?(reside|live) and pay taxes\b|\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\bfrom (which|what) country (will|do|would|are) you (be )?work(ing)?\b|\b(which|what) country (will|would) you (be )?work(ing)? from\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\b(which|what) country (would|will) be your (primary|main) work(ing)? (location|country)\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
     // (Not "Address (Number & Street, Apartment or Box No.)": that is the first line.)
     { test: /second line of (your )?address|address line 2|^(?!.*\b(street|number)\b).*\b(apartment|suite)\b/, fact: () => null, name: 'address line 2', optionalIfMissing: true },
     // The whole address in one box ("Complete Address"): street, postal code and city, province, country.
@@ -599,7 +604,7 @@
       // An address search box (Teamtailor's map suggestions) finds no street alone: the street with
       // the city, then the city and country, are tried in turn (2026-11-27).
       alternatives: (value, c = {}) => [c.city] },
-    { test: /^(state|province|region|county)(\s*\/\s*(state|province|region|county))*$|^(bundesland|wojew[oó]dztwo|r[ée]gion|provincia)$/, fact: (c) => c.province, name: 'state or province', personal: true, loosePlace: true,
+    { test: /^(state|province|region|county)(\s*\/\s*(state|province|region|county))*$|^(bundesland|wojew[oó]dztwo|r[ée]gion|provincia)$|^(what is )?the (region|state|province|county)(\s*\/\s*(region|state|province|county))* of your (current )?(place of )?residence\??$/, fact: (c) => c.province, name: 'state or province', personal: true, loosePlace: true,
       // (A list not read yet: the same place without accents, or with "County" around it, in turn.)
       alternatives: (fact) => [plainLetters(fact), `${fact} County`, `${plainLetters(fact)} County`, `Județul ${fact}`, `Judetul ${plainLetters(fact)}`] },
     // "Passport Country", "Country of citizenship": the country of the nationality (Romanian → Romania).
@@ -620,7 +625,7 @@
     // Relocation: always No (the Manager's rule of 2026-11-22), whatever the profile says. Yes only when
     // the question also asks whether the candidate lives there and the profile's country is the one named
     // ("Do you live in or plan to relocate to Poland?" for a candidate living in Poland).
-    { test: /relocat/, yesNo: (c, label) => livesInNamedCountry(c, label), name: 'relocation' },
+    { test: /rea?locat/, yesNo: (c, label) => livesInNamedCountry(c, label), name: 'relocation' },
     { test: NOTICE_QUESTION, notice: true, name: 'notice period' },
     { test: SALARY_QUESTION, salary: true, name: 'salary expectation' },
     { test: /^(total )?(years of (professional |work |relevant )?experience|how many years of (professional |work )?experience( do you have)?)\??$/, fact: (c) => (c.yearsOfExperience ?? null), years: true, name: 'years of experience' },
@@ -642,7 +647,7 @@
     { topic: 'salary', test: SALARY_QUESTION },
     { topic: 'notice', test: NOTICE_QUESTION },
     { topic: 'sponsorship', test: SPONSORSHIP_QUESTION },
-    { topic: 'relocation', test: /relocat/ },
+    { topic: 'relocation', test: /rea?locat/ },
     { topic: 'work authorization', test: /authori[sz](ed|ation) to work|right to (live and )?work|eligib(le|ility) to work|work (permit|authori[sz]ation)|permission to work|(legally|lawfully) (allowed|entitled|able|permitted) to work|unrestricted right/ },
     { topic: 'employment type', test: /employment type|type of employment|(contract|employment) (type|form)|type of contract|model wsp[oó]łpracy|forma (zatrudnienia|wsp[oó]łpracy)/ },
     { topic: 'open to opportunities', test: /open to (new )?(opportunit|roles|offers)/ },
@@ -879,11 +884,21 @@
       if (!hasOptions(field) && !['text', 'textarea'].includes(field.kind)) return null;
       return derived(yesNoAnswer(field, yes), reason);
     };
+    // "Are you an EU citizen?" ("Czy jesteś obywatelem UE?", Codest 2026-12-05): from the nationality (an EU
+    // country's national, not EEA or Swiss). Never a work-right or sponsorship question, which has its own rule.
+    if (!negated && /\b(citizen|citizenship|national|obywatel\w*|staatsb[uü]rger\w*|citoyen\w*|ciudadan\w*|cet[ăa][tț]ean\w*)\b/.test(label)
+      && (EU_AREA.test(label) || /\bue\b/.test(label)) && !/sponsor|\bvisa\b|permit|authori[sz]|right to work/.test(label)) {
+      const nat = nationalityCode(candidate.nationality || '');
+      if (nat) return fit(FREE_MOVEMENT.has(nat) && !['NO', 'IS', 'LI', 'CH'].includes(nat), `nationality ${candidate.nationality}`);
+    }
     // "Are you located in Spain, Portugal, Poland…?" from the profile's country (and the EU/EEA for "in the EU").
     if (!negated && LOCATED_QUESTION.test(label) && !/\b(employee|referr\w*|their|someone|office|team|company)\b/.test(label)) {
       const own = countryCode(candidate.country || '');
       if (own) {
-        const listed = countriesNamed(label);
+        // (The UK and the U.S. by their short names too, 2026-12-05: Codat's "Are you curently living in the UK?".)
+        const listed = [...new Set([...countriesNamed(label),
+          ...(/\b(uk|u\.k\.|united kingdom|great britain|britain)\b/.test(label) ? ['GB'] : []),
+          ...(/\b(u\.\s?s\.?(\s?a\.?)?|usa|united states( of america)?)(?=\W|$)|\bthe us\b|\b(in|within) us(?=\s*[?!.,;:)]|\s*$)/.test(label) ? ['US'] : [])])];
         if (listed.includes(own)) return fit(true, `lives in ${candidate.country}`);
         if (EU_AREA.test(label) && !listed.length) return fit(FREE_MOVEMENT.has(own), `lives in ${candidate.country}`);
         // One named country or more, none the candidate's ("Are you located in the United States?"): No.
@@ -1258,10 +1273,13 @@
     }
     // The same as a Yes / No question ("May we use this number to send you text messages from Inviso that
     // pertain to your job application?", ClearCompany, 2026-12-04, required): Yes.
-    if (hasOptions(field) && ['radio', 'select', 'menu', 'combobox'].includes(field.kind)
-      && /\b(use|contact|reach|text|message)\b.{0,30}\b(my |this |your )?(phone|mobile|number|e-?mail|sms|text messages?)\b.{0,40}\b(recruit\w*|hiring|job|career|application)\b/.test(label)
+    // (Also a list whose choices are read only when opened, 2026-12-05: Paylocity's required "We may use SMS during the
+    // hiring process. Do you give us permission to text you?" was left with no plan at all: "Yes", picked from them.)
+    if ((hasOptions(field) || ['select', 'menu', 'combobox'].includes(field.kind)) && ['radio', 'select', 'menu', 'combobox'].includes(field.kind)
+      && (/\b(use|contact|reach|text|message)\b.{0,30}\b(my |this |your )?(phone|mobile|number|e-?mail|sms|text messages?)\b.{0,40}\b(recruit\w*|hiring|job|career|application)\b/.test(label)
+        || /\bpermission to (text|sms|message|call) you\b/.test(label))
       && !/\bnews ?letter|\bmarketing|\bpromotion|\bproducts?\b|\bspecial offers?\b/.test(label)) {
-      const yes = field.options.find((option) => /^\s*yes\b/i.test(String(option)));
+      const yes = hasOptions(field) ? field.options.find((option) => /^\s*yes\b/i.test(String(option))) : 'Yes';
       if (yes) return { value: yes, source: 'consent', note: 'contact about the application' };
     }
     // Auto Apply too (decision 2026-11-06, both Applies): future-recruitment / talent-pool consent ticks
@@ -1370,13 +1388,24 @@
     const requiredAgreement = (field.required || policyAgreement) && !OPT_IN.test(label) && !diversityChoices;
     // The Manager explicitly allows required agreements and attestations to be accepted before review.
     // A conflicting saved answer must not leave a required agreement unchecked.
-    if (requiredAgreement && LEGAL_QUESTION.test(label)
+    // (Also a required box saying "I understand …" / "I confirm …", 2026-12-05: Veeva's "I understand that next steps will
+    // be sent via email and I have marked the sender addresses above as safe" waited for the AI.)
+    if (requiredAgreement && (LEGAL_QUESTION.test(label) || (field.required && /^i (understand|acknowledge|confirm|agree|accept|certify|declare|am aware)\b/.test(label)))
       && field.kind === 'checkbox' && !hasOptions(field)) {
       return { value: true, source: 'consent' };
     }
     if (requiredAgreement && hasOptions(field) && field.options.length === 1
       && LEGAL_QUESTION.test(String(field.options[0]))) {
       return { value: field.options[0], source: 'consent' };
+    }
+    // A required group of agreement boxes ("Legal Agreements": "I agree with … Terms", "I consent to the processing
+    // of my personal data…", Recruitee/Codest 2026-12-05): every agreement ticked, never a marketing or newsletter
+    // opt-in among them. Only when every box is an agreement or such an opt-in (a real question's choices never are).
+    if (field.kind === 'checkbox-group' && hasOptions(field) && field.options.length > 1 && (field.required || policyAgreement || /\b(agreements?|consents?|legal|declarations?)\b/.test(label))) {
+      const agreement = (option) => LEGAL_QUESTION.test(String(option)) || /^\s*pursuant to\b/i.test(String(option));
+      const optIn = (option) => OPT_IN.test(String(option)) && !/\b(personal data|privacy|terms)\b/i.test(String(option));
+      const agreements = field.options.filter((option) => agreement(option) && !optIn(option));
+      if (agreements.length && field.options.every((option) => agreement(option) || optIn(option))) return { value: agreements, source: 'consent' };
     }
     if (requiredAgreement && hasOptions(field)
       && ['select', 'radio', 'menu', 'combobox'].includes(field.kind)
@@ -1392,6 +1421,21 @@
     }
     const controlled = controlledAnswer(field, savedAnswers);
     if (controlled) return controlled;
+    // Optional boxes the profile has nothing for, which the AI must not invent (2026-12-05: Paylocity's and Snoonu's
+    // "Middle Name", "Referred by", Group-IB's "Resume/CV" paste box beside the uploaded PDF): left empty.
+    if (!field.required && !hasOptions(field) && ['text', 'textarea'].includes(field.kind)) {
+      if (/^middle (name|initial)s?$/.test(label) && !candidate.middleName) return { skip: 'No middle name in the profile: left empty.' };
+      if (/^if (you were )?referred by\b|^(referred by|(employee )?referral( name)?|referrer('s)?( name)?|who referred you\??|name of (the )?(person|employee) who referred you\??)$/.test(label)) return { skip: 'No referral: left empty.' };
+      if (/^(resume|résumé|cv)(\s*(\/|or)\s*(cv|resume|résumé))?$|^paste (your )?(resume|résumé|cv)\b/.test(label)) return { skip: 'The résumé PDF is uploaded: left empty.' };
+    }
+    // An academic title (Dr., Prof.: softgarden's "Academic title", 2026-12-05): the profile holds none, so it is left
+    // empty and never asked of the AI (which might pick "Dr."); a required one is the Manager's.
+    if (/\b(academic|akademisch\w*) (title|grade|grad)\b|^(akademischer )?titel$|^title \(academic\)$/.test(label)
+      || (hasOptions(field) && /^(academic )?title$/.test(label) && field.options.every((option) => /^\s*(dr|prof|mag|ing|dipl|phd|msc|bsc)\b\.?/i.test(String(option))))) {
+      return field.required
+        ? { skip: 'No academic title in the profile.', byHand: `Choose "${field.label}" yourself (the profile has no academic title).` }
+        : { skip: 'No academic title in the profile: left empty.' };
+    }
     const salutation = salutationAnswer(field, candidate);
     if (salutation) return salutation;
     // Diversity questions (gender, race, veteran, disability...): Super Admin's reusable answer for
@@ -1471,6 +1515,24 @@
         const located = derivedFromProfile(field, label, candidate, context, savedAnswers);
         if (located && /^lives in /.test(located.provenance?.reason || '')) return { value: located.value, source: 'profile', fact: 'answer', note: located.provenance.reason };
       }
+      // "Are you an EU citizen?" / "Czy jesteś obywatelem UE?" (2026-12-05): from the nationality.
+      if (/\b(citizen|citizenship|national|obywatel\w*|staatsb[uü]rger\w*|citoyen\w*|ciudadan\w*)\b/.test(label) && (EU_AREA.test(label) || /\bue\b/.test(label))) {
+        const citizen = derivedFromProfile(field, label, candidate, context, savedAnswers);
+        if (citizen && /^nationality /.test(citizen.provenance?.reason || '')) return { value: citizen.value, source: 'profile', fact: 'answer', note: citizen.provenance.reason };
+      }
+      // "Is your most recent country of citizenship / legal permanent residency one of the following countries: Cuba,
+      // Iran, North Korea (DPRK), or Syria?" (Elastic, 2026-12-05): Yes only when the nationality (or the country of
+      // residence) is one of them.
+      if (hasOptions(field) && /\b(one of the following|any of the following|following countries|in any of these)\b/.test(label)
+        && /\b(citizenship|nationality|citizen|residency|residence|resident)\b/.test(label)) {
+        const named = countriesNamed(label);
+        const pick = (yes) => field.options.find((option) => (yes ? /^\s*yes\b/i : /^\s*no\b/i).test(String(option)));
+        const byNationality = /\b(citizenship|nationality|citizen)\b/.test(label);
+        const own = byNationality ? nationalityCode(candidate.nationality || '') : countryCode(candidate.country || '');
+        if (named.length && own && pick(true) && pick(false)) {
+          return { value: pick(named.includes(own)), source: 'profile', fact: 'answer', note: byNationality ? `nationality ${candidate.nationality}` : `lives in ${candidate.country}` };
+        }
+      }
       // "Are you legally authorized to work in Ireland?" for an EU citizen: Yes, from the nationality,
       // as Normal Apply does (2026-11-26: Greenhouse's question waited for the AI).
       // So is a sponsorship question (2026-11-29, the EU rule): "Will you now or in the future require visa
@@ -1489,6 +1551,11 @@
         && (YES_NO_QUESTION.test(label) || /\bcomfortable|\bopen to\b|\bwilling\b|\bok with\b/.test(label))) {
         const yes = hasOptions(field) ? yesNoAnswer(field, true) : field.kind === 'checkbox' ? true : 'Yes';
         if (yes !== null && yes !== undefined) return { value: yes, source: 'profile', fact: 'answer', note: 'B2B is preferred' };
+      }
+      // A contract-type list offering B2B ("Contract Type: Employment Contract / B2B / UZ", Billennium 2026-12-05): B2B.
+      if (hasOptions(field) && /\b(contract|employment|cooperation|engagement) (type|form|model|style)\b|\btype of (contract|employment|cooperation|engagement)\b|\bpreferred (contract|form of (employment|cooperation))\b/.test(label)) {
+        const b2b = field.options.filter((option) => /\bb2b\b/i.test(String(option)));
+        if (b2b.length === 1) return { value: b2b[0], source: 'profile', fact: 'answer', note: 'B2B is preferred' };
       }
       // "Please type your name to electronically sign": the full name (2026-11-27, Greenhouse Wikimedia).
       if (['text', 'textarea'].includes(field.kind) && !hasOptions(field) && /\btype (in )?your (full |legal )?name\b|\belectronic(ally)? sign|\be-?signature\b|\bdigital signature\b|^signature$/.test(label)) {
@@ -2193,7 +2260,7 @@
   const AUTOFILL_UPLOAD = /auto-?fill|auto-?complete|auto-?populate|pre-?fill|easy apply|\b(parse|import)\b[^.]{0,30}\b(resume|résumé|cv)\b|\b(resume|résumé|cv)\b[^.]{0,40}\b(to |and )?(fill|complete) (in )?(the |your )?(form|application|profile|fields)/;
 
   function correctionKey(question) {
-    return /how did you (first |initially |originally )?(hear|find|learn|come across)|where did you (first )?(hear|find|see|come across)|where you (heard|found|learned)|where (have|did) you appl(y|ied) from|referral source/i.test(question)
+    return /how did you (first |initially |originally )?(hear|find|learn|come across|become aware|get to know)|where did you (first )?(hear|find|see|come across|learn)|where you (heard|found|learned)|where (have|did) you appl(y|ied) from|referral source/i.test(question)
       ? 'application source' : normalizeQuestionKey(question);
   }
 
@@ -2470,6 +2537,12 @@
       if (key === 'application source' && String(wanted).toLowerCase() === 'linkedin' && !field.options.some((option) => /linkedin.*recruiter|recruiter.*linkedin/i.test(option))) {
         const posts = field.options.filter((option) => /^linkedin job post(?:ing)?$/i.test(String(option).trim()));
         if (posts.length === 1) return { value: posts[0], source: 'reusable' };
+        // (2026-12-05) No plain "LinkedIn": the one choice naming it ("Social media (LinkedIn, X)"), else the general
+        // choice LinkedIn belongs to (Veralto's "Job Board"; "Social media", "Internet").
+        const naming = field.options.filter((option) => /linked\s?in/i.test(String(option)) && !/recruiter/i.test(String(option)));
+        if (naming.length === 1) return { value: naming[0], source: 'reusable' };
+        const general = field.options.filter((option) => /^(online )?job ?(boards?|sites?|portals?)( \/ .*)?$|^social (media|networks?)$|^internet$|^online$|^job (search|posting) (site|website|board)$/i.test(String(option).trim()));
+        if (general.length) return { value: general[0], source: 'reusable' };
       }
       return { skip: 'Saved answer does not uniquely match the offered choices.', byHand: 'Choose an answer and explicitly Save it in Reusable answers (or Check in legacy review).' };
     }
@@ -2541,7 +2614,8 @@
   }
 
   // A box for the cover letter, or a message to the employer, takes Generation's cover letter text.
-  const COVER_LETTER_BOX = /cover letter|motivation(al)? letter|letter of motivation/;
+  // (2026-12-05: in the EU languages too, "Carta de motivación" on a Spanish Teamtailor form went to the AI.)
+  const COVER_LETTER_BOX = /cover letter|motivation(al)? letter|letter of motivation|anschreiben|motivationsschreiben|list motywacyjny|lettre de motivation|carta de (presentaci[oó]n|motivaci[oó]n)|lettera (di )?(presentazione|motivazione)|scrisoare de (inten[tț]ie|motiva[tț]ie)|motivatiebrief|personligt brev/;
   const MESSAGE_BOX = /\b(messages?|comments?)\b|note to (the )?(hiring|recruit)|let (the|us) (company|team|employer|hiring team|recruiter) know (about )?(your|why)/;
 
   const IMAGE_WORDS = /\b(photos?|photograph|pictures?|pic|images?|headshot|avatar|selfie|portrait)\b/;
@@ -3116,7 +3190,12 @@
         const parts = text.split(/\s*\|\s*/).filter(Boolean);
         const picked = parts.map(find);
         const wrong = parts.filter((_, index) => picked[index] === undefined);
-        return wrong.length ? { ok: false, reason: `"${wrong.join('", "')}" is not one of the options` } : { ok: true, value: picked };
+        if (wrong.length) return { ok: false, reason: `"${wrong.join('", "')}" is not one of the options` };
+        // (2026-12-05) "Other" or "None of the above" beside real choices says nothing more (and "Other" often
+        // asks for words QTS has not got): only the real choices are picked.
+        const VAGUE = /^(other|others|other \(please specify\)|other:?|none|none of (the )?above|n\/?a|not applicable)$/i;
+        const real = picked.filter((entry) => !VAGUE.test(String(entry).trim()));
+        return { ok: true, value: real.length ? real : picked };
       }
       const option = find(text);
       return option === undefined
@@ -3347,8 +3426,10 @@
   // "not / without" flips it), so "Can you work WITHOUT sponsorship?" gets Yes from "Do you need
   // sponsorship? No". Anything unclear (two meanings, another country, another time) is left alone.
   const POLAR_MEANINGS = [
-    ['sponsorship', /\bsponsor(ship|ed|ing)?\b|\bvisa (support|sponsorship|assistance)\b|\bwork visa\b|\bh-?1b\b|\bwiz[ayę]\b|\bvisum\b|\bparrainage\b|\bpatrocinio\b/],
-    ['workPermit', /\b(legally )?(authori[sz]ed|eligible|entitled|permitted|allowed|able) to (work|be employed)\b|\bright to work\b|\bwork (permit|authori[sz]ation)\b|\bpozwoleni\w* na prac|\barbeitserlaubnis\b|\bautorisation de travail\b|\bpermiso de trabajo\b/],
+    // ("…require Maisa to provide any work permit related assistance?" asks about sponsorship, not about
+    // holding a permit, 2026-12-05.)
+    ['sponsorship', /\bsponsor(ship|ed|ing)?\b|\bvisa (support|sponsorship|assistance)\b|\b(work permit|work visa|visa|immigration)( related| relating)? (assistance|support|help)\b|\bwork visa\b|\bh-?1b\b|\bwiz[ayę]\b|\bvisum\b|\bparrainage\b|\bpatrocinio\b/],
+    ['workPermit', /\b(legally )?(authori[sz]ed|eligible|entitled|permitted|allowed|able) to (work|be employed)\b|\bright to work\b|\bwork (permit|authori[sz]ation)\b(?! (related |relating )?(assistance|support|help|sponsorship))|\bpozwoleni\w* na prac|\barbeitserlaubnis\b|\bautorisation de travail\b|\bpermiso de trabajo\b/],
     ['relocate', /\brelocat\w*|\bwilling to move\b|\bmove to\b|\bprzeprowadz\w*|\bumz(ug|iehen)\b|\bdéménag\w*|\breubic\w*/],
     ['travel', /\btravel(l?ing)?\b|\bbusiness trips?\b|\bdelegacj\w*|\bdienstreise\w*|\bdéplacements?\b|\bviajar\b/],
     ['remote', /\bremote(ly)?\b|\bwork(ing)? from home\b|\bzdaln\w*|\bhome ?office\b|\btélétravail\b|\bteletrabajo\b/],

@@ -1846,6 +1846,7 @@ async function initializeGetJdReviewOnce() {
     const verdict = result.classification || {};
     let headline;
     if (running) headline = 'Checking with Gemini…';
+    else if (result.status === 'duplicate' && result.notEnglish) headline = 'Not in English';
     else if (result.status === 'duplicate') headline = 'Already in QTS';
     else if (result.status === 'error' && verdict.isJobPage === false) headline = 'Not a job page';
     else if (result.status === 'error' && verdict.isJobPage === true && verdict.isRemote === false) headline = 'Not eligible';

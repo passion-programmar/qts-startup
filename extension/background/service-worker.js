@@ -3,6 +3,7 @@
 importScripts(
   '../shared/page-exclusions.js',
   '../shared/job-page-detection.js',
+  '../shared/text-language.js',
   '../shared/page-activity.js',
   '../shared/tab-ownership.js',
   '../shared/runtime-config.js',
@@ -2323,6 +2324,16 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       if (!(await isGetJdActive()) || (await getTab(tabId))?.url !== url) return;
       const { draftJob, listPage: draftListPage, surelyJob } = await readGetJdDraftJob(tabId, url, jobText.text);
       getJdFinishedPageByTab.set(tabId, { url, listPage: draftListPage });
+      // (2026-12-05, the Manager's rule) A job whose own text is clearly not in English is never saved and no
+      // AI is asked: the tab shows why, then closes. Only the job's text is judged (never the site's menus or
+      // language picker); a short, empty or mixed text is kept, so no English job is lost.
+      const language = self.__qtsTextLanguage?.judge(draftJob.description, 'description');
+      if (language?.verdict === 'foreign') {
+        const message = `Not in English (${self.__qtsTextLanguage.languageName(language.language)}): skipped, not saved.`;
+        await saveGetJdResult(tabId, { ...initialResult, pageTitle: draftJob.title || tab.title || '', status: 'duplicate', notEnglish: true, message, updatedAt: Date.now() });
+        await showGetJdResultThenClose(tabId, url, message, 'info');
+        return;
+      }
       if (!(await checkDuplicate({ jobUrl: url, jobTitle: draftJob.title, company: draftJob.company }))) return;
       if (!(await isGetJdActive()) || (await getTab(tabId))?.url !== url) return;
       // A Site Setting rule added while the page was read: no draft is shown.

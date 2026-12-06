@@ -270,6 +270,18 @@
     }
     return found;
   }
+  /** Whether an element is unseen only because an animation that draws it in is still running. */
+  function animatingIn(element) {
+    let found = false;
+    for (let node = element; node && node.nodeType === 1 && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.opacity !== '0' && style.visibility !== 'hidden') continue;
+      const running = typeof node.getAnimations === 'function' ? node.getAnimations().filter((animation) => animation.playState !== 'finished') : [];
+      if (!running.length) return false;
+      found = true;
+    }
+    return found;
+  }
   function isShown(element) {
     if (!element?.isConnected) return false;
     // Helper inputs that libraries hide from people (React Select's validation input) are not fields.
@@ -282,6 +294,9 @@
       // A block a scroll animation keeps see-through until it is scrolled to (Webflow's data-w-id, AOS, WOW:
       // OpsFleet's whole application form, 2026-12-04): shown, when every see-through parent is such a block.
       if (element.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) && revealPending(element)) return true;
+      // A list opening with a fade-in that has not run yet (2026-12-05, Teamtailor's tick menu: visibility hidden at
+      // its first frame while the window is not drawn, e.g. behind other windows or a tab not in view): shown.
+      if (element.checkVisibility() && animatingIn(element)) return true;
       // A list's own search box that the list draws invisible once it holds an answer (React Select sets its
       // opacity to 0, 2026-12-01): shown while the list it belongs to is. Taken for hidden, every answered list
       // left the step's questions, and the step was taken for a new one ("moved on") and filled again.
@@ -361,6 +376,26 @@
    * <select>…</select></label> and "Highest degree *" for a table row, never "Gender Please select Female
    * Male" (the AI was asked the wrong question). A box with no list inside: its text, as textOf.
    */
+  /**
+   * A label's words without the box it wraps (2026-12-05, Paylocity: <label for> holding "State" and the
+   * list box showing "Select a state" became "State Select a state"). Only for a text or list box: a tick
+   * box's or radio's words often sit beside it inside the same part. Falls back to textBesides.
+   */
+  function ownLabelWords(label, control) {
+    if (!label) return '';
+    if (label.contains(control) && !['checkbox', 'radio'].includes(String(control.type || '').toLowerCase())) {
+      const parts = [];
+      for (const child of label.childNodes) {
+        if (child.nodeType === 3) parts.push(child.textContent || '');
+        else if (child.nodeType === 1 && !child.contains(control) && !child.matches('select, [role="listbox"], datalist, option, script, style, template')) {
+          parts.push(child.innerText ?? child.textContent ?? '');
+        }
+      }
+      const own = cleanText(parts.join(' '));
+      if (hasWords(own)) return own;
+    }
+    return textBesides(label);
+  }
   function textBesides(node) {
     if (!node?.querySelector?.('select, [role="listbox"], datalist')) return textOf(node);
     const parts = [];
@@ -408,7 +443,10 @@
   // A label has words: a lone required mark ("*") is not a question (SmartRecruiters' screening
   // questions label each box with just "*" and show the question beside it).
   const hasWords = (text) => /\p{L}{2}/u.test(String(text || ''));
-  const worded = (text) => (hasWords(text) ? text : '');
+  // (A label that is only the required/optional mark is no question, 2026-12-05: ClearCompany's phone box was
+  // "Optional", its placeholder "Mobile Phone" being the question.)
+  const MARK_ONLY = /^\s*[(*]?\s*(optional|required|mandatory|opcional|obligatori[oa]|facultatif|obligatoire|optionnel|pflichtfeld|wymagane|opcjonalne|obrigat[oó]rio|facoltativo|obbligatorio)\s*[)*:]?\s*$/i;
+  const worded = (text) => (hasWords(text) && !MARK_ONLY.test(String(text)) ? text : '');
 
   /**
    * A fieldset's legend when it names only this question: a fieldset holding other questions is a
@@ -456,7 +494,7 @@
       if (text) return text;
     }
     if (control.id) {
-      const label = worded(textOf(root.querySelector?.(`label[for="${CSS.escape(control.id)}"]`)));
+      const label = worded(ownLabelWords(root.querySelector?.(`label[for="${CSS.escape(control.id)}"]`), control));
       if (label) return label;
     }
     // A wrapping <label> named by aria-labelledby (Rippling's upload: "Résumé", its own text only "Drop or
@@ -469,7 +507,7 @@
       if (text) return text;
     }
     // (Without the choices of a list inside the label, 2026-11-29.)
-    const wrapping = worded(textBesides(control.closest('label')));
+    const wrapping = worded(ownLabelWords(control.closest('label'), control));
     if (wrapping) return wrapping;
     // A list component whose <label for> names the component, not its inner input (Angular ng-select:
     // <ng-select id="language0">…<input role="combobox"></ng-select><label for="language0">), catchHR.
@@ -486,6 +524,17 @@
       return named;
     }
     const ariaLabel = useAria ? worded(cleanText(control.getAttribute('aria-label'))) : '';
+    // A list's search box named only "Search" (Rippling's phone code: aria-label "Search" inside
+    // data-testid="phone_number-code", 2026-12-05): the nearest wrapper's test id, in words, names the question.
+    if (ariaLabel && /^(search|select|choose|type to search)\W*$/i.test(ariaLabel)) {
+      for (let node = control.parentElement, depth = 0; node && depth < 8 && node.tagName !== 'FORM'; node = node.parentElement, depth += 1) {
+        const testId = node.getAttribute?.('data-testid') || '';
+        if (!/^[a-z]+([_-][a-z]+)+$/i.test(testId)) continue;
+        const words = testId.replace(/[_-]+/g, ' ').toLowerCase();
+        if (/\b(controller|wrapper|container|input|search|select|dropdown|field|root)\b/.test(words)) continue;
+        return words.charAt(0).toUpperCase() + words.slice(1);
+      }
+    }
     if (ariaLabel) return ariaLabel;
     // A label drawn as a plain element beside the box in its own row (Contact Form 7's floating
     // <span class="form-field-label">Enter Your Name</span> after the input, Innovecs 2026-12-04).
@@ -513,7 +562,19 @@
       const target = element.getRootNode().getElementById?.(element.htmlFor);
       return Boolean(target && target !== control && !target.contains(control) && target.matches(FIELD_CONTROLS));
     };
-    for (let node = control.parentElement, depth = 0; node && depth < 5; node = node.parentElement, depth += 1) {
+    // (Up to 7 levels, 2026-12-05: Recruiterflow's React Select sits 6 levels under its <p> question.)
+    for (let node = control.parentElement, depth = 0; node && depth < 7; node = node.parentElement, depth += 1) {
+      // Levels 6 and 7: only the text right before the control's own branch (Recruiterflow's <p> question beside
+      // its list), never a heading further away (N-iX's "Easy apply" above the whole form, 2026-12-05).
+      if (depth >= 5) {
+        const branch = [...node.children].find((child) => child.contains(control));
+        // (The branch must hold this control alone: Kake's fieldset of Name, Email and Location sits under a notice.)
+        if (!branch || deepQuery(branch, FIELD_CONTROLS).some((other) => other !== control && !other.contains(control) && other.type !== 'hidden' && isShown(other))) break;
+        const before = branch.previousElementSibling;
+        if (before && before.matches('p, label, legend, h3, h4, h5, h6, [class*="label" i], [class*="question" i]') && !before.querySelector(FIELD_CONTROLS) && hasWords(textOf(before)) && textOf(before).length <= 300) return textOf(before);
+        if (deepQuery(node, FIELD_CONTROLS).some((other) => other !== control && !other.contains(control) && other.type !== 'hidden' && isShown(other))) break;
+        continue;
+      }
       const fieldsHere = [...node.querySelectorAll(FIELD_CONTROLS)].filter((other) => other !== control && other.type !== 'hidden' && isShown(other));
       // Texts before the control with no other field between them and it, nearest last.
       const headings = [...node.querySelectorAll('label, legend, [class*="label" i], [class*="question" i], h2, h3, h4, h5, h6, [role="heading"], p')]
@@ -575,7 +636,7 @@
   // (A "Public Profile" box is the LinkedIn one, 2026-11-27.)
   // (And a bare first "Link 1" / "Link" / "URL" box, Oracle's: the LinkedIn one, 2026-11-27.)
   const OWN_LINK = /linked\s?in|git\s?hub|^\s*(your )?(public|online|professional|social) profile( (url|link))?\s*\*?\s*$|^\s*(site )?(link|url)( 1)?\s*\*?\s*$/i;
-  const LINK_NAME = /\b(urls?|links?|web ?sites?|web ?pages?|home ?pages?|portfolios?|personal (site|page)|blogs?|twitter|facebook|instagram|tiktok|youtube|dribbble|behance|medium|stack ?overflow|gitlab|bitbucket|kaggle|leetcode|hackerrank|mastodon|substack|codepen|xing|social (media|profiles?|networks?))\b|^x$|^x\s*[/(]|\(x\)|\/\s*x\b|\bx\.com\b/i;
+  const LINK_NAME = /\b(urls?|links?|web ?sites?|web ?pages?|home ?pages?|portfolios?|personal (site|page)|blogs?|twitter|facebook|instagram|tiktok|youtube|dribbble|behance|medium|stack ?overflow|gitlab|bitbucket|kaggle|leetcode|hackerrank|mastodon|substack|codepen|xing|social (media|profiles?|networks?)|google scholar|scholar profile|orcid|researchgate|hugging ?face|bluesky|threads|telegram|dev\.to|hashnode)\b|^x$|^x\s*[/(]|\(x\)|\/\s*x\b|\bx\.com\b/i;
   // A question about something else that only mentions a site ("How did you hear about us? Website…").
   const ASKS_SOMETHING_ELSE = /^(how|why|what|where|when|which|who|whom|whose|do|does|did|are|is|was|were|have|has|had|can|could|would|will|should|may)\b/i;
   const OTHER_LABEL = /^(any )?others?( (links?|urls?|web ?sites?|profiles?|social( media)?|pages?))?$/i;
@@ -1461,6 +1522,7 @@
           label,
           kind: 'menu',
           lazy: true,
+          multiple: true,
           required: control.hasAttribute('required') || isRequired(control, label),
           options: [],
           hidden: !isShown(control),
@@ -1480,6 +1542,7 @@
           kind: 'menu',
           required: isRequired(control, label),
           options: menuChoices(control).map(itemText).filter(answerable),
+          ...(isMultiple(control, label) ? { multiple: true } : {}),
           hidden: !isShown(control),
           disabled: control.disabled,
         });
@@ -1518,6 +1581,7 @@
             kind: 'menu',
             lazy: true,
             required: isRequired(control, label) || ariaSaysRequired(control) || helperRequired(control),
+            ...(isMultiple(control, label) ? { multiple: true } : {}),
             options: [],
             hidden: !isShown(control),
             disabled: control.disabled,
@@ -1534,6 +1598,7 @@
           kind: 'menu',
           required: isRequired(control, label),
           options: listboxChoices(control),
+          ...(isMultiple(control, label) ? { multiple: true } : {}),
           hidden: !isShown(control),
           disabled: control.disabled,
         });
@@ -1542,6 +1607,11 @@
       // A styled tick box (role="checkbox" on a button) is one yes/no box.
       // (So is a switch, 2026-11-29: Radix's <button role="switch"> was no field, only its hidden box.)
       if (tag !== 'INPUT' && ['checkbox', 'switch'].includes(control.getAttribute('role'))) {
+        // One choice of a "select all that apply" group whose real tick box sits inside it (2026-12-05, Workable:
+        // <div role="checkbox"> around <input type="checkbox">, five in a role="group"): the group, read from
+        // those boxes, is the question; each choice is not a yes/no question of its own as well.
+        if (control.querySelector('input[type="checkbox"]')
+          && (control.closest('[role="group"], fieldset')?.querySelectorAll('[role="checkbox"]').length || 0) >= 2) continue;
         // Its own words sit next to it ("I agree to the terms"); a far-off heading would be another question.
         const label = cleanText(control.getAttribute('aria-label')) || questionAround(control) || labelFor(control);
         fields.push({
@@ -1629,6 +1699,7 @@
           searchable: true,
           ...(options.length ? {} : { lazy: true }),
           required: Boolean(original?.required) || isRequired(control, label),
+          ...(original?.multiple ? { multiple: true } : {}),
           options,
           hidden: !isShown(control),
           disabled: control.disabled,
@@ -1748,7 +1819,9 @@
       // (Only a box nobody types into, or one showing a file's name, 2026-11-29: "Full name as it appears
       // on your CV *" and "Resume headline" in a section with the upload were dropped.)
       if (tag === 'INPUT' && type !== 'file' && /attach|upload|r[eé]sum[eé]|\bcv\b/i.test(label)
-        && (control.readOnly || control.disabled || SHOWN_FILE_NAME.test(String(control.value || '')))
+        && (control.readOnly || control.disabled || SHOWN_FILE_NAME.test(String(control.value || ''))
+          // (A box beside the file input in the upload's own wrapper, SoftServe's twin id="resume", 2026-12-05.)
+          || Boolean(control.parentElement?.querySelector(':scope > input[type="file"]')))
         && deepQuery(blockQuestion(control).block || control.parentElement || document.body, 'input[type="file"]').length) continue;
       // A styled upload's input has no useful label of its own ("Attach"); its question names it.
       const blockLabel = type === 'file' ? blockQuestion(control).text : '';
@@ -1769,8 +1842,20 @@
       const alpineMenu = tag === 'INPUT' && control.readOnly ? control.closest('[x-data]')?.querySelector('[data-select-menu]') : null;
       const alpineChoices = alpineMenu ? [...alpineMenu.querySelectorAll('[data-value][data-text]')].map((node) => cleanText(node.getAttribute('data-text'))).filter(Boolean) : [];
       if (alpineChoices.length) {
+        // Named only by the choice it shows (its title, "PLN - Polish Złoty", PeopleForce's currency beside "Desired base
+        // compensation", 2026-12-05): the block's own label names it; a currency list is that question's currency.
+        let alpineLabel = fieldLabel;
+        if (!alpineLabel || sameWords(alpineLabel, control.value) || alpineChoices.some((choice) => sameWords(choice, alpineLabel))) {
+          let own = '';
+          for (let node = control.closest('[x-data]')?.parentElement, depth = 0; node && depth < 4 && !own; node = node.parentElement, depth += 1) {
+            own = cleanText(textOf(node.querySelector(':scope > label')));
+          }
+          const named = control.closest('[data-cy]')?.getAttribute('data-cy') || '';
+          const currency = /currency/i.test(named) || alpineChoices.filter((choice) => /^[A-Z]{3}\b/.test(choice)).length >= alpineChoices.length * 0.8;
+          alpineLabel = currency ? `${own || 'Salary'} currency` : (own || cleanText(named.replace(/[_-]+/g, ' ').replace(/\b(select|career|application|form)\b/gi, ' ')) || alpineLabel);
+        }
         fields.push({
-          id: fieldId(control), label: fieldLabel, kind: 'menu', options: alpineChoices,
+          id: fieldId(control), label: alpineLabel, kind: 'menu', options: alpineChoices,
           required: isRequired(control, fieldLabel), hidden: !shown, disabled: control.disabled,
         });
         continue;
@@ -1876,7 +1961,8 @@
         const own = field.options[0];
         field.kind = 'checkbox';
         // Only "Confirm" / "I agree" / "Yes" (Greenhouse talent-pool consent): its question block names it.
-        const bare = /^\s*(i )?(confirm|agree|accept|consent|yes|ok)\s*\*?\s*$/i.test(own || '');
+        // (2026-12-05: also "Acknowledged", "I understand", "Agreed", "Confirmed", "I have read".)
+        const bare = /^\s*(i )?(confirm(ed)?|agreed?|accept(ed)?|consent|yes|ok|acknowledged?|understood|understand|have read( (it|this|the above))?)\s*\*?\s*$/i.test(own || '');
         // (All the text above a bare "I agree", not its first paragraph only: Patrianna's second paragraph
         // says the box is about being contacted for future roles, 2026-11-27.)
         let above = '';
@@ -1887,6 +1973,12 @@
           }
         }
         field.label = own && /[a-z]{3}/i.test(own) && !(bare && (above || question) && (above || question).length > 10) ? own : (above || question).slice(0, 900);
+        // A short box label under its own heading (2026-12-05, Greenhouse: legend "Recorded Future – Candidate
+        // Privacy Notice EMEA *", box "Acknowledged"): the heading says what the box is about, so both are the question.
+        const legend = ownLegendText(control);
+        if (legend && own && own.length <= 60 && !sameWords(legend, own) && !wordsOf(legend).includes(wordsOf(own))) {
+          field.label = `${legend.replace(/\s*\*\s*$/, '')}: ${own}`;
+        }
         delete field.options;
       } else {
         field.label = declaredGroupName(control).text || question || labelForGroup(control);
@@ -1950,11 +2042,23 @@
   const MULTIPLE_TEXT = /select all that apply|all that apply|select (one or more|several|multiple|any)|choose (all|one or more|several|multiple)|multiple (choices|answers|selections?)|(select|choose|pick) up to \d/i;
 
   /** Whether a typed list takes several choices: marked so, or its question says so. */
+  // (2026-12-05) Also a menu whose choices are tick items (Teamtailor's "Select one or more options":
+  // role="menuitemcheckbox"), a list whose button or box says so in its own words, and Revolut People's
+  // multi-select: each takes every choice that fits, never just one.
   function isMultiple(control, label) {
     if (control.getAttribute('aria-multiselectable') === 'true') return true;
     const listId = control.getAttribute('aria-controls') || control.getAttribute('aria-owns');
     const list = listId && control.getRootNode().getElementById?.(listId);
-    return list?.getAttribute('aria-multiselectable') === 'true' || MULTIPLE_TEXT.test(label);
+    if (list?.getAttribute('aria-multiselectable') === 'true') return true;
+    if (list && list.querySelector('[role="menuitemcheckbox"]') && !list.querySelector('[role="menuitemradio"]')) return true;
+    if (control.matches?.(MULTI_SELECT)) return true;
+    const ownWords = `${control.getAttribute('aria-label') || ''} ${control.getAttribute('placeholder') || ''} ${['BUTTON', 'DIV'].includes(control.tagName) ? textOf(control).slice(0, 120) : ''}`;
+    return MULTIPLE_TEXT.test(label || '') || MULTIPLE_TEXT.test(ownWords);
+  }
+  /** Whether a list's choice shows as chosen by its own marks (ticked in a list that takes several). */
+  function choiceMarkedChosen(option) {
+    const node = option?.closest?.('[role="option"], [role="menuitemcheckbox"], [role="menuitemradio"], [aria-checked], [aria-selected]') || option;
+    return Boolean(node && (node.getAttribute('aria-checked') === 'true' || node.getAttribute('aria-selected') === 'true'));
   }
 
   function labelForGroup(control) {
@@ -3073,6 +3177,16 @@
   }
 
   async function pickMenuChoice(button, value) {
+    // Several answers (a list taking several choices, 2026-12-05): each picked in turn, one at a time.
+    if (Array.isArray(value)) {
+      const values = value.map((entry) => String(entry ?? '').trim()).filter(Boolean);
+      if (!values.length) return { ok: false, error: 'no answer' };
+      for (const entry of values) {
+        const one = await pickMenuChoice(button, entry);
+        if (!one.ok) return one;
+      }
+      return { ok: true, value: textOf(button) };
+    }
     const wanted = cleanText(value).toLowerCase();
     // Already showing this choice: left as it is, never opened again (a multi-select shows its picks
     // beside its name, "Preferred work locations Romania": picking Romania again would untick it).
@@ -3115,6 +3229,11 @@
         return { ok: false, error: `"${value}" is not an option.` };
       }
       const picked = itemText(option);
+      // Already ticked in a list taking several choices: a press would untick it.
+      if (choiceMarkedChosen(option)) {
+        if (button.getAttribute('aria-expanded') === 'true') button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        return { ok: true, value: picked };
+      }
       press(option);
       await pause(300);
       // A Selectize input is empty; its box shows the choice.
@@ -3131,6 +3250,8 @@
     const items = menuChoices(button) || [];
     const item = items.find((entry) => itemText(entry).toLowerCase() === wanted);
     if (!item) return { ok: false, error: `"${value}" is not an option.` };
+    // Already ticked (a tick menu taking several choices): a click would untick it.
+    if (choiceMarkedChosen(item)) return { ok: true, value: itemText(item) };
     if (button.getAttribute('aria-expanded') !== 'true') button.click();
     await pause(300);
     item.click();
@@ -3904,7 +4025,7 @@
    * clicked the same way. texts: the answer, then its other wordings (each only exactly). exact: only the
    * same choice (a searchable list, whose whole list shows). { ok, text } | { ok: false, reason, host }.
    */
-  async function pickListInPage(id, texts, exact = false) {
+  async function pickListInPage(id, texts, exact = false, multiple = false) {
     const host = location.host;
     const element = findField(id);
     if (!element || !isShown(element) || element.disabled) return { ok: false, reason: 'not shown', host };
@@ -3925,9 +4046,20 @@
       return { ok: false, reason: 'no option showed', host };
     }
     const text = itemText(option);
+    // A list taking several choices (2026-12-05, Teamtailor's tick menu) stays open after each pick, and a
+    // second press unticks: a choice already ticked is left as it is; a pick counts once it shows ticked.
+    const many = multiple || choiceMarkedChosen(option) || Boolean(option.closest?.('[role="menuitemcheckbox"], [aria-multiselectable="true"]'));
+    if (many && choiceMarkedChosen(option)) {
+      await closeListInPage(id, element, target);
+      return { ok: true, text, host };
+    }
     pressInPage(option);
     for (let waited = 0; waited < 600; waited += 50) {
       await pause(50);
+      if (many && (choiceMarkedChosen(option) || (option.isConnected && holdsPick(id, text)))) {
+        await closeListInPage(id, element, target);
+        return { ok: true, text, host };
+      }
       if (holdsPick(id, text) && pickClosedList(id, option)) return { ok: true, text, host };
     }
     await closeListInPage(id, element, target);
@@ -5007,7 +5139,8 @@
     if (clickable(element)) return true;
     if (element.disabled || element.getAttribute('aria-disabled') === 'true') return false;
     const role = element.getAttribute('role') || '';
-    if (['link', 'menuitem', 'tab'].includes(role) && element.tabIndex >= 0) return isShown(element);
+    // (A tab not selected has tabindex -1 in a tab bar, as is usual: HiBob's "Application" tab, 2026-12-05.)
+    if (['link', 'menuitem', 'tab'].includes(role) && (element.tabIndex >= 0 || (role === 'tab' && element.getAttribute('aria-selected') === 'false'))) return isShown(element);
     return element.tagName === 'INPUT' && element.type === 'image' && isShown(element);
   }
 
@@ -5640,7 +5773,9 @@
         && !inOtherJobs(element) && !inChat(element)
         // (A product's "Get Started" in the site's header is no start of the job: MongoDB's led to its Atlas
         // sign-up, 2026-12-04. Only real Apply words count there.)
-        && !(!isStartText(startText(element)) && closestAcross(element, PAGE_PARTS)))
+        // (A tab of the job's own tab bar is no page header, though its bar may be named one: HiBob's
+        // "mat-mdc-tab-header" around its "Application" tab, 2026-12-05.)
+        && !(!isStartText(startText(element)) && closestAcross(element, PAGE_PARTS) && !(element.getAttribute('role') === 'tab' && element.closest('[role="tablist"]'))))
       .sort((a, b) => tier(a) - tier(b) || ownJob(a) - ownJob(b) || area(b) - area(a));
     // The application's own boxes, by the one shared filter (never the site's search, alert, newsletter,
     // chat, save, share, cookie or sign-in boxes). (2026-11-29) A box holds back only the start controls of
@@ -7736,6 +7871,13 @@
     if (!passwords.length && !applicationShown && asked.length < 2
       && (/\b(create account|sign ?in|log ?in)\b/i.test(stepNameNow()) || actions.some((action) => EMAIL_SIGN_IN.test(action.text)))) {
       return { type: 'authentication_required', reason: 'The page asks to sign in (its email way first).' };
+    }
+    // A sign-in by email alone, no password (2026-12-05, Talent Hawk: one "Email address" box and "Sign in and apply",
+    // the code or link sent by email): a sign-in step, never "no application questions".
+    const emailOnly = deepQuery(document, 'input[type="email"], input[name*="email" i], input[id*="email" i], input[autocomplete="email"]').filter(isShown);
+    if (!passwords.length && !applicationShown && asked.length < 2 && emailOnly.length === 1
+      && actions.some((action) => /^(sign ?in|log ?in|continue with e-?mail|sign ?in (and|to) apply|log ?in (and|to) apply)\b/i.test(String(action.text || '').trim()))) {
+      return { type: 'authentication_required', reason: 'The page asks to sign in with the email (a code or link is sent).' };
     }
     // A sign-in page named by its heading or its address's query (ADP, 2026-12-01: "Sign In" over one "Email or
     // Mobile Number" box, "?selectedMenuKey=SignIn"): never a one-question application form.

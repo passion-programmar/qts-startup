@@ -1261,6 +1261,8 @@ async function pickWithRealClick(tabId, field, value, { alternatives = [], force
     const result = await pickOneWithRealClick(tabId, field, wanted, values.length === 1 ? alternatives : [], { force });
     if (!result.ok) return result;
   }
+  // A list taking several choices stays open after its picks (2026-12-05): closed, as a person closes it.
+  if (field.multiple && await inForm(tabId, (id) => globalThis.__qtsApplyForm.listOpen?.(id) || false, [field.id]).catch(() => false)) await realEscape(tabId);
   return { ok: true };
 }
 
@@ -1304,6 +1306,9 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = [], { f
     // 2026-12-01: picked again with a real click all the same.)
     const before = await inForm(tabId, (id) => globalThis.__qtsApplyForm.shownValue(id), [field.id]).catch(() => '');
     if (!force && showsAnswer(before, wanted) && !/^(select|choose|please select|--)/i.test(String(before).trim())) return { ok: true };
+    // A list taking several choices (2026-12-05): a choice it already shows is never clicked again (a second
+    // click unticks it).
+    if (field.multiple && await inForm(tabId, (id, text) => globalThis.__qtsApplyForm.choiceShown(id, text), [field.id, wanted]).catch(() => false)) return { ok: true };
     // Search lists and suggestion boxes get the answer's first part typed; menus are only opened.
     // Typed up to the first apostrophe, bracket, or slash: "Associate's" may be written "Associate’s".
     const typed = field.kind === 'combobox' || field.kind === 'text' || field.searchable
@@ -1338,7 +1343,7 @@ async function pickOneWithRealClick(tabId, field, wanted, alternatives = [], { f
       const kind = typed ? 'search-list' : 'list';
       const key = await inPageKey(tabId, kind);
       if (inPageWorth(key)) {
-        const inPage = await inForm(tabId, (id, texts, exact) => globalThis.__qtsApplyForm.pickListInPage?.(id, texts, exact) ?? null, [field.id, wordings, Boolean(typed)]).catch(() => null);
+        const inPage = await inForm(tabId, (id, texts, exact, many) => globalThis.__qtsApplyForm.pickListInPage?.(id, texts, exact, many) ?? null, [field.id, wordings, Boolean(typed), Boolean(field.multiple)]).catch(() => null);
         noteInPage(key, kind, inPage);
         if (inPage?.ok) return { ok: true };
         if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
@@ -6431,6 +6436,21 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply: the Manager's Remove while QTS worked: the job row is deleted (or the reason shown).
     if (auto && removeRequested) return await finishRemoved();
     if (auto) endReason = stop.message;
+    // A form not in English (2026-12-05, the Manager's rule): the job is removed as the panel's Remove does (its
+    // PDFs deleted when on this PC) and its tabs close. Not removed (no server): stopped as any other stop, with why.
+    if (auto && stop.notEnglish) {
+      const removed = await removeAutoJob(application.attemptId, application.job.id, application.job.company, stop.message);
+      await onProgress({ step: currentStep, phase: 'ended', reason: removed.ok ? stop.message : `Not removed: ${removed.message}`, resumePending: false, memory: memory() });
+      if (removed.ok) {
+        const others = [...(review.autoChildren?.keys() || []), ...(review.askTabs?.keys() || []), ...(review.closeAfterMove || [])];
+        for (const id of others) await chrome.tabs.remove(id).catch(() => {});
+        if (tab?.id != null) await chrome.tabs.remove(tab.id).catch(() => {});
+        await notifyApply(`${application.job.company}: ${stop.message}`).catch(() => {});
+        return;
+      }
+      stop.message = `${stop.message.replace(/: the job was removed\.$/, '.')} QTS could not remove it: ${removed.message}`;
+      endReason = stop.message;
+    }
     // Its site stayed busy with another candidate's application here (2026-12-01): the job goes back
     // unchanged and is not set aside, so it is taken again later; its tab (if any) closes.
     if (auto && stop.siteBusy) {
@@ -7310,8 +7330,8 @@ async function deleteRemovedJobPdfs(resumeFiles, company = '') {
  * résumé, or another Manager's). Its PDFs are deleted too when they are on this PC (else skipped).
  * { ok } or { ok: false, message }.
  */
-async function removeAutoJob(attemptId, jobId, company = '') {
-  const released = await workerApiRequest('POST', '/api/extension/apply/release', { attemptId, mode: 'remove', reason: 'Removed by the Manager.' }).catch(() => null);
+async function removeAutoJob(attemptId, jobId, company = '', reason = 'Removed by the Manager.') {
+  const released = await workerApiRequest('POST', '/api/extension/apply/release', { attemptId, mode: 'remove', reason: String(reason).slice(0, 300) }).catch(() => null);
   if (released?.success === true) {
     await deleteRemovedJobPdfs(released.resumeFiles, company);
     return { ok: true };

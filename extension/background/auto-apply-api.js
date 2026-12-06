@@ -397,6 +397,26 @@ async function greenhouseChoices(url) {
 }
 
 /** Lists on this page with no choices read yet take them from the site's own data, where it has them. */
+/**
+ * Why a form is not in English ("The application form is in Polish…"), or '' (2026-12-05, the Manager's rule:
+ * such a job is removed). The employer's own questions decide: the platform's standard boxes (name, email,
+ * phone, address, uploads, consent), which the profile and documents answer, are in the platform's language.
+ * Only when those questions do not settle it are all the labels read. Unsure is always English.
+ */
+function formLanguageStop(fields, plan) {
+  const judge = self.__qtsTextLanguage?.judge;
+  if (!judge) return '';
+  const standard = new Set();
+  for (const entry of plan?.code || []) if (['profile', 'documents', 'consent'].includes(entry.answer?.source)) standard.add(entry.field.id);
+  for (const entry of plan?.ai || []) if (entry.check && ['profile', 'documents', 'consent'].includes(entry.check.source)) standard.add(entry.field.id);
+  const asked = (fields || []).filter((field) => field.kind !== 'file' && !field.hidden && !field.unrelated && !field.account);
+  const own = asked.filter((field) => !standard.has(field.id)).map((field) => field.label || '').join(' \n ');
+  let verdict = judge(own, 'form');
+  if (verdict.verdict === 'unsure') verdict = judge(asked.map((field) => field.label || '').join(' \n '), 'form');
+  if (verdict.verdict !== 'foreign') return '';
+  return `The application form is in ${self.__qtsTextLanguage.languageName(verdict.language)}, not English: the job was removed.`;
+}
+
 async function addSiteChoices(tabId, fields) {
   const lists = fields.filter((field) => ['combobox', 'select', 'menu', 'radio'].includes(field.kind) && !field.options?.length);
   if (!lists.length) return 0;
@@ -1520,6 +1540,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Decided again: the choices are known now.
     plan = helpers.planApiFields(fresh, application.candidate, application.savedAnswers, answerContext(application));
     timings.discovery += Date.now() - discoveryStarted;
+    // (2026-12-05, the Manager's rule) A form whose own questions are clearly not in English: the job is removed
+    // (as the panel's Remove does) and its tab closes, before anything is filled or any AI is asked.
+    const foreignForm = formLanguageStop(fresh, plan);
+    if (foreignForm) {
+      const stop = new ApplyStop(foreignForm, { skip: false });
+      stop.notEnglish = true;
+      throw stop;
+    }
     // Optional questions the plan leaves empty on purpose: listed in the panel with why (2026-12-01).
     for (const { field, reason } of plan.skipped || []) leave(field, `optional, left empty: ${reason}`);
     for (const { field, message } of plan.manager) {
