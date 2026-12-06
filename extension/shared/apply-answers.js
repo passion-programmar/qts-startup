@@ -260,6 +260,11 @@
     // "Monthly or hourly rate": the saved period when the question offers it (2026-11-27).
     const periodsNamed = PERIOD_PATTERNS.filter(([, pattern]) => pattern.test(asked)).map(([name]) => name);
     if (periodsNamed.length > 1 && periodsNamed.includes(ownPeriod)) askedPeriod = ownPeriod;
+    // Otherwise the one it names first ("annual base salary or hourly rate" is a yearly figure, MDLZ 2026-12-06;
+    // the patterns' own order gave "35 EUR per hour").
+    else if (periodsNamed.length > 1) {
+      askedPeriod = PERIOD_PATTERNS.map(([name, pattern]) => ({ name, at: asked.search(pattern) })).filter((entry) => entry.at >= 0).sort((a, b) => a.at - b.at)[0]?.name || askedPeriod;
+    }
     // A question naming two currencies ("… EUR", hint "USD required") is unclear: the Manager decides.
     const namedCurrencies = new Set((asked.match(/\b[A-Z]{3}\b/g) || []).filter((code) => CURRENCY_CODES.includes(code)));
     // (2026-12-01) A choice of currencies ("in USD or EUR", "EUR/USD") that includes the saved one: the saved
@@ -316,7 +321,9 @@
     const asksCurrencyItself = /^\W*((preferred|desired|expected|salary|payment|pay|compensation|wage)\s+)?currency(\s+(code|type|of (your )?(salary|payment|pay|compensation)))?\W*$/i.test(String(label).trim())
       || /\b(which|what) currency\b|\bcurrency (code|type)\b|\bin which currency\b/i.test(label)
       // (The currency list beside an amount box, named after it: "Desired salary (Gross) currency", HiBob, 2026-12-01.)
-      || /\bcurrency\W*$/i.test(String(label).trim());
+      // (Never "… in local currency?", which asks for the amount in it: that HiBob rule gave MDLZ's Workday question
+      // "EUR" again, 2026-12-06.)
+      || (/\bcurrency\W*$/i.test(String(label).trim()) && !/\b(in|using|use)\s+(\w+\s+){0,2}currency\W*$/i.test(String(label).trim()));
     if (asksCurrencyItself && !/\b(amount|how much|figure|and currency|includ\w* (?:the )?currency|with (?:the )?currency|(specify|state|mention|indicate|add|note) (?:the |your )?currency|expectations?)\b/.test(label)) {
       return { value: ownCurrency, source: 'profile' };
     }
@@ -569,8 +576,8 @@
     // from the profile's work history; a list of numbers or ranges ("10+", "3-5") takes the one it falls in.
     { test: /how many (different )?(companies|employers|organi[sz]ations)\b.*\b(work(ed)?|employed)\b|\bnumber of (companies|employers|organi[sz]ations)\b.*\b(work(ed)?|employed)\b/, fact: (c, context, label) => companiesWorkedFor(context, label), name: 'number of companies', count: true },
     // An education block (Greenhouse: School, Degree, Discipline): the profile's latest school.
-    { test: /^(school|university|college|institution|education institution|school name|university name|name of (your )?(school|university|college|institution))$/, fact: (c, context) => latestSchool(context)?.institution || null, name: 'school', optionalIfMissing: true, orOther: true },
-    { test: /^(degree|degree type|degree level|highest degree|education level|level of education|highest level of education)$/, fact: (c, context) => latestSchool(context)?.degree || null, name: 'degree', optionalIfMissing: true,
+    { test: /^(school|university|college|institution|education institution|school name|university name|(school|college|university)( ?(or|\/) ?(school|college|university|institution))+|name of (your )?(school|university|college|institution))$/, fact: (c, context) => latestSchool(context)?.institution || null, name: 'school', optionalIfMissing: true, orOther: true },
+    { test: /^(degree|degree type|degree level|highest degree|education level|level of education|highest level of education)$/, fact: (c, context) => latestSchool(context)?.degree || null, name: 'degree', optionalIfMissing: true, alternatives: (fact) => degreeWordings(fact),
       autoTest: /^(what is |what's )?(your )?highest (level of )?(education|degree|qualification)( (completed|attained|achieved|obtained))?\??$/ },
     { test: /^(discipline|field of study|major|area of study|study field|specialization|specialisation)$/, fact: (c, context) => latestSchool(context)?.fieldOfStudy || null, name: 'field of study', optionalIfMissing: true },
     // City-labelled location fields are profile facts in both modes; sites vary parenthesis spacing.
@@ -621,7 +628,9 @@
     // as a number or the range it falls in ("25–34", "Under 25", "65 or over"). Never guessed without one.
     { test: /^(what is |what's )?(your )?(current )?age( range| group| bracket)?\b(?! of)|how old are you/, age: true, neverGuess: true, name: 'age', personal: true },
     { test: /birth ?day|date of birth|birth ?date|\bd.?o.?b\b|geburtsdatum|date de naissance|fecha de nacimiento|data (urodzenia|di nascita)/, fact: (c) => c.birthday, date: true, neverGuess: true, name: 'birthday', personal: true },
-    { test: SPONSORSHIP_QUESTION, yesNo: (c) => c.needsSponsorship, name: 'visa sponsorship' },
+    // (Never for a box asking the right to work AND sponsorship as two questions: its Yes and No mean
+    // different things, 2026-12-06 Centific; the work-right rule answers it, else the AI.)
+    { test: SPONSORSHIP_QUESTION, yesNo: (c, label) => (WORK_RIGHT_QUESTION.test(label) && (String(label).match(/\?/g) || []).length > 1 ? null : c.needsSponsorship), name: 'visa sponsorship' },
     // Relocation: always No (the Manager's rule of 2026-11-22), whatever the profile says. Yes only when
     // the question also asks whether the candidate lives there and the profile's country is the one named
     // ("Do you live in or plan to relocate to Poland?" for a candidate living in Poland).
@@ -731,6 +740,15 @@
       && (hasOptions(field) || /^(are|is) (you|the candidate)\b/.test(label))) {
       const yesNo = yesNoAnswer(field, value === 'hispanic_or_latino');
       if (yesNo !== null) return { value: yesNo, source: 'profile' };
+    }
+    // One tick box per choice ("Yes, I have a disability…", "No, I do not have a disability…", "I do not want to
+    // answer": Workday's CC-305 form, Centific 2026-12-06, all three were left unticked): the box whose words
+    // say the profile's answer is ticked, the others not.
+    if (field.kind === 'checkbox' && !hasOptions(field)) {
+      const text = String(field.label || '');
+      if (DECLINE.test(text)) return { value: value === 'prefer_not_to_say', source: 'profile' };
+      const says = Object.keys(entry.answers).filter((key) => entry.answers[key][1].test(text));
+      if (says.length === 1) return { value: says[0] === value, source: 'profile' };
     }
     if (!hasOptions(field)) return { value: words, source: 'profile' };
     const option = value === 'prefer_not_to_say'
@@ -906,8 +924,8 @@
       }
     }
     // An EU/EEA/Swiss national applying to work in an EU/EEA country or Switzerland: authorized, no sponsorship.
-    // "Authorized to work …?" is Yes; "need (visa) sponsorship?" is No. A question asking both at once
-    // (not "… without sponsorship") is left alone: its Yes and No mean different things.
+    // "Authorized to work …?" is Yes; "need (visa) sponsorship?" is No. A Yes/No box asking both at once
+    // (not "… without sponsorship") answers the first question asked (2026-12-06, below).
     // Where the question asks about: a country it names, "your country of residence" (the profile's
     // country), the EU, else the job's own country. Citizens may work in their own country; EU/EEA/Swiss
     // nationals in any EU/EEA country and Switzerland.
@@ -930,7 +948,16 @@
       const fromJob = countriesNamed(context.jobLocation || '');
       if (fromJob.length > 1) return fromJob.every((code) => FREE_MOVEMENT.has(code)) ? 'EU' : null;
       // (A job "Remote (EU)" or "European Union": the EU.)
-      return fromJob[0] || (EU_AREA.test(String(context.jobLocation || '').toLowerCase()) ? 'EU' : null);
+      if (fromJob[0] || EU_AREA.test(String(context.jobLocation || '').toLowerCase())) return fromJob[0] || 'EU';
+      const jobPlace = String(context.jobLocation || '');
+      // A job place named by its short name ("Remote - UK", "Remote, US"), which the country finder does not read
+      // (2026-12-06: a UK job's "Will you require employer sponsorship…?" took the Manager's EU "No").
+      if (/(^|[^a-z])(uk|u\.k\.|united kingdom|great britain)([^a-z]|$)/i.test(jobPlace)) return 'GB';
+      if (/(^|[^a-z])(us|usa|u\.s\.a?\.?|united states)([^a-z]|$)/i.test(jobPlace)) return 'US';
+      // A job open anywhere ("Global Remote (Contractor Only)", Centific 2026-12-06): the candidate works from home,
+      // so the country asked about is the candidate's own.
+      if (/\b(global|worldwide|anywhere|remote)\b/i.test(jobPlace) && !/(^|[^a-z])(us|usa|u\.s\.a?\.?|uk|u\.k\.)([^a-z]|$)/i.test(jobPlace)) return countryCode(candidate.country || '') || null;
+      return null;
     };
     // Every candidate is authorised to work in the EU (the Manager, 2026-11-27), whatever the nationality.
     const mayWorkIn = (target) => Boolean(target && (target === 'EU' || FREE_MOVEMENT.has(target)
@@ -974,7 +1001,38 @@
     // H-1B status)?", is only an example, and the question is answered.)
     const asking = askingPart(field.label);
     const yesNoForm = asksYesOrNo(field.label) || field.kind === 'checkbox' || hasOptions(field);
-    const openForm = /\b(on what basis|what (kind|type) of|which (visa|permit|status))\b/.test(label) || (/\be\.?g\.?(?=\W|$)/.test(label) && !yesNoForm);
+    // (Also a question asking for the countries themselves, "List the countries you are authorized to work in",
+    // 2026-12-06, Genesys: was answered "Yes".)
+    const countriesAsked = /\b(list|name|state|specify|enter|what|which|in what|in which)\b(?: (all|the|of the|any))* countr(y|ies)\b/.test(label) && !yesNoForm;
+    const openForm = /\b(on what basis|what (kind|type) of|which (visa|permit|status))\b/.test(label) || (/\be\.?g\.?(?=\W|$)/.test(label) && !yesNoForm) || countriesAsked;
+    // Both asked in one Yes/No box ("3. ARE YOU AUTHORIZED TO WORK IN THE COUNTRY WHICH YOUR APPLYNG FOR ?
+    // WILL YOU REQUIRE SPONSORSHIP IN THE FUTURE?", Centific's Workday 2026-12-06: it took the saved
+    // sponsorship "No"): the first question asked is the one answered; the other follows from it.
+    if (combined && !negated && yesNoForm && !openForm) {
+      const target = targetOf();
+      const may = mayWorkIn(target) ? true : target && target !== 'EU' && nationality && nationality !== target ? false : null;
+      if (may !== null) {
+        const text = String(field.label || '').toLowerCase();
+        const rightAt = Math.min(...[text.search(WORK_RIGHT_QUESTION), text.search(mayWorkWords)].filter((at) => at !== -1), Infinity);
+        const sponsorAt = text.search(/sponsor|\b(require|need)\w*\b.{0,30}\bvisa\b/);
+        const rightFirst = rightAt !== Infinity && (sponsorAt === -1 || rightAt < sponsorAt);
+        // (A Workday list whose choices are read only when opened: a plain Yes or No, matched to its "YES".)
+        const listUnread = !hasOptions(field) && ['menu', 'combobox', 'select'].includes(field.kind);
+        if (listUnread) return derived((rightFirst ? may : !may) ? 'Yes' : 'No', 'both asked, the first answered');
+        // Choices that are the two answers themselves ("AUTHORIZED TO WORK" / "SPONSORSHIP REQUIRE", Centific's
+        // Workday 2026-12-06, read as Yes / No before the list was opened): the one that says it.
+        if (hasOptions(field) && !(yesNoAnswer(field, true) && yesNoAnswer(field, false))) {
+          const real = field.options.map(String).filter((option) => option.trim() && !/^(select|choose|please (select|choose)|-{2,}|none selected)\b/i.test(option.trim()));
+          const denies = /\b(not|no|never|without|don['’]?t|do not|does not|un(authori[sz]ed|able))\b/i;
+          const authorised = real.filter((option) => /\b(authori[sz]ed|eligible|entitled|permitted|allowed|right) to work\b|\bwork (authori[sz]ation|permit)\b|\bcitizen\b/i.test(option)
+            && !/sponsor|\bvisa\b/i.test(option) && !denies.test(option));
+          const sponsored = real.filter((option) => /sponsor|\bvisa\b/i.test(option) && !denies.test(option));
+          const pick = may ? (authorised.length === 1 ? authorised[0] : null) : (sponsored.length === 1 ? sponsored[0] : null);
+          if (pick) return derived(pick, `${may ? `${candidate.nationality || 'every'} candidate may work in ${where(target)}` : `${candidate.nationality} national, not ${where(target)}`}; the choice that says it`);
+        }
+        return fit(rightFirst ? may : !may,`${may ? `${candidate.nationality || 'every'} candidate may work in ${where(target)}` : `${candidate.nationality} national, not ${where(target)}`}; both asked, the first answered`);
+      }
+    }
     // ("Since we cannot sponsor, will you be able to work in Germany?": "able to work" asks the right to work
     // where the question is about sponsorship.)
     if (!combined && (workRight || mentionsSponsorship || (mayWorkWords.test(asked) && sponsorshipIn(label))) && !openForm) {
@@ -1091,6 +1149,12 @@
       && /\b(if (you )?(selected|chose|picked|choose|answered) ["“']?other|other["”']?,? (please )?(specify|explain|describe|state|indicate)|if other)\b/i.test(label)) {
       return { value: context.otherSpecify, source: 'profile' };
     }
+    // The same box shown and required although nothing was "Other" (MagentIQ's Teamtailor form: "If "Other,"
+    // please specify.*" under "Where did you learn about this opening?" answered LinkedIn, 2026-12-06): "N/A".
+    if (!context.otherSpecify && field.required && ['text', 'textarea'].includes(field.kind) && !hasOptions(field)
+      && /^(if (you )?(selected|chose|picked|choose|answered) ["“']?other["”']?|if ["“']?other["”']?)[,.:]? ?(please )?(specify|explain|describe|state|indicate)?\b/i.test(label.trim())) {
+      return { value: 'N/A', source: 'rule' };
+    }
     if (field.kind === 'file') {
       // "Autofill from resume" parses the file and overwrites the answers already filled.
       // Apply uploads the résumé there first, before the rest (apply-runner.js); never as an answer.
@@ -1106,6 +1170,9 @@
       const document = uploadDocument(field);
       if (document) return { file: document, source: 'documents' };
       if (field.id === context.generalUploadId) return { file: 'resume', source: 'documents' };
+      // One upload naming both documents ("Resume/CV/Cover Letter", Workday's argenx, 2026-12-06: left as unclear,
+      // and Save refused the page) on a page with no résumé upload of its own: the résumé goes there.
+      if (field.id === context.bothUploadId) return { file: 'resume', source: 'documents' };
       if (field.id === context.extraLetterUploadId) return { file: 'coverLetter', source: 'documents' };
       return { skip: 'The document type is unclear.', byHand: `Choose the correct document for "${field.label}" manually; QTS could not identify this upload safely.` };
     }
@@ -1147,13 +1214,10 @@
       // goes in every such box). The AI shortens it better on Ask AI.
       const fitted = letter && field.maxLength ? fitLetter(letter, field.maxLength) : '';
       if (fitted) return { value: fitted, source: 'documents' };
-      if (letter && field.maxLength) {
-        return {
-          ask: letter,
-          from: 'document',
-          note: `Adapt the generated cover letter to fit within ${field.maxLength} characters without losing its main message.`,
-        };
-      }
+      // A box too small even for its first sentence: the letter cut at the last whole word that fits, by QTS
+      // itself (2026-12-07, the Manager: the cover letter is never sent to the AI).
+      const cut = letter && field.maxLength ? letter.slice(0, field.maxLength).replace(/\s+\S*$/, '').trim() : '';
+      if (cut) return { value: cut, source: 'documents' };
       return null;
     }
     // A salary question always goes through the salary rule (period and currency from the question and
@@ -1290,7 +1354,10 @@
     // (Never a typed box or a notice question: "What is your notice period to start a new position?", Lever's
     // textarea, read as consent to "new positions", 2026-12-01.)
     const typedBox = ['text', 'textarea', 'email', 'tel', 'url', 'number', 'date'].includes(field.kind);
+    // (Nor a relocation question: Palo Alto's Workday "If this role or future roles require relocation:" was taken
+    // for consent to "future roles", 2026-12-06; the relocation rule answers it.)
     if (context.normalApply !== true && field.kind !== 'file' && !employerQuestion && !typedBox && !NOTICE_QUESTION.test(label)
+      && !/rea?locat/.test(label)
       && semantics?.recognize(field.label)?.definition?.id === 'application.futureRecruitmentConsent') {
       const saved = ['application', 'candidate', 'manager'].map((scope) => (savedAnswers || []).find((entry) => entry.scope === scope
         && semantics.recognize(entry.questionText)?.definition?.id === 'application.futureRecruitmentConsent')).find(Boolean);
@@ -1372,7 +1439,8 @@
       if (own) return { ...own, provenance: { policy: 'answer-safety-v1', authority: 'candidate-profile', operation: 'existing-profile-rule' } };
     }
     // Optional marketing and future-contact opt-ins are never accepted automatically.
-    if (OPT_IN.test(label) && !employerQuestion && !(typedBox && NOTICE_QUESTION.test(label))) return { skip: 'Optional opt-in.' };
+    // (Never a relocation question, "If this role or future roles require relocation:", 2026-12-06.)
+    if (OPT_IN.test(label) && !employerQuestion && !(typedBox && NOTICE_QUESTION.test(label)) && !/rea?locat/.test(label)) return { skip: 'Optional opt-in.' };
     // A consent asked as a choice between "Yes, I consent" and "No, I don't consent" (Revolut People's
     // AI interview transcripts): Yes, the Manager's rule of 2026-11-22, required or not.
     if (hasOptions(field) && !OPT_IN.test(field.options.join(' '))) {
@@ -1418,6 +1486,14 @@
       // One choice only (Preply's "GDPR": "Aknowledge/confirm", 2026-12-04): that choice.
       if (field.options.length === 1 && !/^\s*(no|decline|disagree|i do not)\b/i.test(String(field.options[0]))) return { value: field.options[0], source: 'consent' };
       return { skip: 'The required agreement has no single clear affirmative choice.', byHand: `Choose the agreement for "${field.label}" yourself.` };
+    }
+    // Auto Apply: a work-right or sponsorship question for a job whose country is known: that country decides,
+    // before any saved answer (2026-12-06, Worldwide's Mexico/Serbia job: the Manager's "Do you need visa
+    // sponsorship…? No", saved for EU jobs, gave "No" beside "authorised to work there? No").
+    if (context.autoApply && field.kind !== 'file' && answerFeature('answerSemanticV1')
+      && (WORK_RIGHT_QUESTION.test(label) || /sponsor/.test(label) || /\b(require|need)\w*\b.{0,30}\bvisa\b/.test(label))) {
+      const right = derivedFromProfile(field, label, candidate, context, savedAnswers);
+      if (right && right.value !== undefined) return { value: right.value, source: 'profile', fact: 'answer', note: right.provenance?.reason || 'work rights from the nationality' };
     }
     const controlled = controlledAnswer(field, savedAnswers);
     if (controlled) return controlled;
@@ -1545,6 +1621,17 @@
     }
     // The Manager's standing preferences (2026-11-26), in every application:
     if (field.kind !== 'file') {
+      // How much the candidate can travel ("PLEASE MENTION HOW MUCH % CAN TRAVEL?", Centific's Workday
+      // 2026-12-06: the AI gave nothing, the profile has no travel figure): up to 50%.
+      if (/\btravel/.test(label) && /%|\bpercent(age)?\b|\bhow much\b/.test(label) && !asksYesOrNo(field.label) && !/\b(expense|reimburs\w*|allowance|budget|cost)\b/.test(label)) {
+        // (A one-line box gets the number: Centific's keeps digits only, "Up to 50%" read back as "50".)
+        if (field.kind === 'textarea' && !hasOptions(field)) return { value: 'Up to 50%', source: 'profile', fact: 'answer', note: 'travel: up to 50%' };
+        if (['text', 'number'].includes(field.kind) && !hasOptions(field)) return { value: '50', source: 'profile', fact: 'answer', note: 'travel: up to 50%' };
+        if (hasOptions(field)) {
+          const fifty = field.options.filter((option) => /(^|[^\d])50\s*%/.test(String(option)) && !/\b(more than|over|above|at least|minimum)\b/i.test(String(option)));
+          if (fifty.length === 1) return { value: fifty[0], source: 'profile', fact: 'answer', note: 'travel: up to 50%' };
+        }
+      }
       // B2B is always preferred: "Would you be comfortable working via a B2B contract?" → Yes.
       // (Also "Do you have an LTD company set up/active?": the B2B way of working, 2026-11-27, YLD.)
       if (/\bb2b\b|\b(independent )?contractor (basis|contract|agreement)\b|\bself[- ]employed\b|\bvia (a )?(contractor|freelance) contract\b|\b(ltd|limited|own|registered|umbrella) company\b|\bcompany (set up|setup|registered)\b|\bsole trader\b/.test(label)
@@ -1741,7 +1828,7 @@
     // a right-to-work topic's saved "Yes". Every candidate may work in the EU; the UK or the US only with that
     // nationality (the Manager's rule of 2026-11-27).
     if (!aboutSomeoneElse && ['text', 'textarea'].includes(field.kind) && !hasOptions(field)
-      && /\b(what|which) countr(y|ies)\b/.test(label)
+      && /\b(what|which|list|name|specify|state)\b(?: (all|the|of the|any))* countr(y|ies)\b/.test(label)
       && /\b(right to work|authori[sz]ed to work|eligible to work|permitted to work|allowed to work|legally work|work without|work permits?)\b/.test(label)) {
       const nationality = nationalityCode(candidate.nationality || '');
       const home = candidate.country && FREE_MOVEMENT.has(countryCode(candidate.country) || '') ? candidate.country : '';
@@ -1793,7 +1880,9 @@
     if (reusable) return reusableAnswer(field, reusable);
     // A fact the profile lacks (salary, notice…): the Manager's saved answer on the same topic, worded
     // differently ("expected compensation (base salary + OTE)" for "salary expectations for this role").
-    if (fromProfile?.missing && topic && FACT_TOPICS.has(topic)) {
+    // (Never the saved sponsorship answer for a box asking the right to work AND sponsorship, 2026-12-06.)
+    const bothRightAndSponsorship = topic === 'sponsorship' && WORK_RIGHT_QUESTION.test(label) && (String(field.label || '').match(/\?/g) || []).length > 1;
+    if (fromProfile?.missing && topic && FACT_TOPICS.has(topic) && !bothRightAndSponsorship) {
       const row = topicAnswer(field, topic, savedAnswers);
       const saved = row ? reusableAnswer(field, row) : null;
       if (saved) return { ...saved, topicMatch: true };
@@ -1902,6 +1991,16 @@
           + (rule.name === 'visa sponsorship' && /\bwithout\b[^?]{0,40}\b(sponsor\w*|visas?|h-?1b)\b/.test(asking) ? 1 : 0);
         const said = turnsCount(field.label) && negations % 2 === 1 ? !fact : fact;
         const value = yesNoAnswer(field, said);
+        // Choices that are sentences, ONE of them saying no ("Relocation is not an option for me at this
+        // time" beside two "I am willing to relocate…", Palo Alto's Workday, 2026-12-06): that one for a no;
+        // for a yes, the one choice that says no nothing, when there is only one.
+        if (value === null && hasOptions(field)) {
+          const real = field.options.filter((option) => String(option).trim() && !/^(select|choose|please (select|choose)|-{2,}|none selected)\b/i.test(String(option).trim()));
+          const negative = real.filter((option) => /\b(not|no|never|unable|cannot|can['’]t|don['’]t|do not|won['’]t|will not|isn['’]t|aren['’]t)\b/i.test(String(option)));
+          const positive = real.filter((option) => !negative.includes(option));
+          const pick = said ? (positive.length === 1 ? positive[0] : null) : (negative.length === 1 ? negative[0] : null);
+          if (pick) return { value: pick, source: 'profile', fact: 'answer', intended: said ? 'Yes' : 'No' };
+        }
         // Choices that are not yes/no (a list of visa types) go to the AI with the profile's yes or no.
         // The AI's pick is then checked to keep the yes or the no (fact 'answer').
         return value !== null ? { value, source: 'profile' } : { ask: `${rule.name}: ${fact ? 'yes' : 'no'}`, fact: 'answer', intended: said ? 'Yes' : 'No' };
@@ -1948,6 +2047,13 @@
           ?? (rule.loosePlace ? field.options.find((entry) => plainLetters(entry) === plainLetters(fact))
             ?? field.options.find((entry) => ` ${plainLetters(entry)} `.includes(` ${plainLetters(fact)} `)) : null);
         if (option) return { value: option, source: 'profile', ...placeMark(rule) };
+        // The rule's own other wordings among the choices ("Bachelors" for "Bachelor's Degree"), then a degree by
+        // its level in the list's words ("BS/BA", "Bachelor of Science (BS)", "Undergraduate", 2026-12-06).
+        const otherWords = typeof rule.alternatives === 'function' ? rule.alternatives(String(fact), candidate) || [] : [];
+        const worded = otherWords.map((word) => field.options.find((entry) => squashText(entry) && squashText(entry) === squashText(word))).find((entry) => entry != null);
+        if (worded != null) return { value: worded, source: 'profile', intended: String(fact) };
+        const level = rule.name === 'degree' ? degreeOption(String(fact), field.options, latestSchool(context)?.fieldOfStudy) : null;
+        if (level != null) return { value: level, source: 'profile', intended: String(fact) };
         // The same fact in the list's words: "Romania" is "Rumunia", "Roumanie", or "RO".
         const same = rule.personal ? sameFactOption(rule.name, String(fact), field.options) : null;
         if (same) return { value: same, source: 'profile', intended: String(fact), ...placeMark(rule) };
@@ -1999,13 +2105,71 @@
       // A calling code alone in a box or a list not read yet: "+40".
       if (rule.callingCode) {
         const code = representations?.callingCodeOf?.(String(fact));
-        return code ? { value: `+${String(code).replace(/^\+/, '')}`, source: 'profile', intended: String(fact) } : { skip: 'No calling code in the phone number.' };
+        // (A list searched only by country name, Workday's "Country Phone Code", 2026-12-06: the candidate's
+        // country next; the code check after the pick still says whether it is the number's code.)
+        const country = String(candidate?.country || '').trim();
+        return code ? { value: `+${String(code).replace(/^\+/, '')}`, source: 'profile', intended: String(fact), ...(country ? { alternatives: [country] } : {}) } : { skip: 'No calling code in the phone number.' };
       }
       // Choices not read yet (a search list): "Other" when the list has no such name.
       // (The rule's own other wordings, tried in turn when the list's choices are not read yet.)
       const others = typeof rule.alternatives === 'function' ? [...new Set(rule.alternatives(String(fact), candidate).filter((entry) => entry && entry !== String(fact)))] : [];
-      return { value: String(fact), source: 'profile', ...placeMark(rule), ...(rule.orOther ? { alternatives: ['Other'] } : others.length ? { alternatives: others } : {}) };
+      return { value: String(fact), source: 'profile', ...placeMark(rule), ...(rule.orOther ? { alternatives: ['Other'] } : others.length ? { alternatives: others } : {}),
+        // (A degree: its level among the choices the list shows once opened, when none of its wordings is there.)
+        ...(rule.name === 'degree' ? { levelOf: { degree: String(fact), study: String(latestSchool(context)?.fieldOfStudy || '') } } : {}) };
     }
+  }
+
+  /**
+   * A degree in the words lists use for its level, for a list whose choices show only once opened
+   * (Workday's Degree: "Bachelors", "Masters", "Doctorate"; the profile says "Bachelor's Degree", 2026-12-06).
+   */
+  function degreeWordings(degree) {
+    const text = String(degree || '').toLowerCase();
+    if (/\b(ph\.?\s?d|doctor\w*|dphil)\b/.test(text)) return ['Doctorate', 'PhD', 'Ph.D.', 'Doctoral Degree', 'Doctor', 'Doctoral'];
+    if (/\bmaster|\bm\.?\s?(sc|a|eng|ba)\b|\bmsc\b|\bmba\b/.test(text)) return ['Masters', "Master's", "Master's Degree", 'Master', 'Master of Science', 'Masters Degree', 'MSc'];
+    if (/\bbachelor|\bb\.?\s?(sc|a|eng|s)\b|\bbsc\b|\blicen[tc]\w*/.test(text)) return ['Bachelors', "Bachelor's", "Bachelor's Degree", 'Bachelor', 'Bachelor of Science', 'Bachelors Degree', 'BSc'];
+    if (/\bassociate/.test(text)) return ['Associates', "Associate's", "Associate's Degree", 'Associate Degree', 'Associate'];
+    if (/\bhigh school|\bsecondary|\bbaccalaur/.test(text)) return ['High School', 'High School Diploma', 'Secondary School', 'Secondary Education'];
+    return [];
+  }
+
+  /**
+   * A degree's choice by its level in a list's own words (2026-12-06, Workday lists: "BS/BA", "Bachelor of Science
+   * (BS)", "Undergraduate Degree"): the only choice of that level and no other; of several (Bachelor of Arts /
+   * of Science), the one the degree itself names, else the only general one. null when unsure (the AI decides).
+   */
+  const DEGREE_LEVELS = [
+    ['doctor', /\b(ph\.?\s?d|doctor\w*|dphil|doctoral)\b/i],
+    ['master', /\bmaster|\bm\.?\s?(sc|a|s|eng|ba)\b|\bmsc\b|\bmba\b|\bpost-?graduate\b|\bgraduate degree\b/i],
+    ['bachelor', /\bbachelor|\bb\.?\s?(sc|a|s|eng|tech)\b|\bbsc\b|\bbs\/ba\b|\bba\/bs\b|\bundergraduate\b|\blicen[tc]\w*/i],
+    ['associate', /\bassociate/i],
+    ['school', /\bhigh school|\bsecondary school|\bgcse\b|\ba-?levels?\b/i],
+  ];
+  function degreeOption(degree, options, fieldOfStudy = '') {
+    const level = DEGREE_LEVELS.find(([, test]) => test.test(degree));
+    if (!level) return null;
+    const fitting = (options || []).map(String).filter((option) => level[1].test(option)
+      && !DEGREE_LEVELS.some(([name, test]) => name !== level[0] && test.test(option)));
+    if (fitting.length <= 1) return fitting[0] ?? null;
+    const LEVEL_WORDS = /^(bachelor|bachelors|master|masters|doctor|doctorate|degree|of|in|the|and|associate|associates|science|arts)$/;
+    const own = plain(degree).split(' ').filter((word) => word.length > 2 && !LEVEL_WORDS.test(word));
+    const named = own.length ? fitting.filter((option) => own.some((word) => plain(option).split(' ').includes(word))) : [];
+    if (named.length === 1) return named[0];
+    let science = /\bscience|\bsc\b|\bbs\b|\bms\b/i.test(degree);
+    let arts = /\barts?\b|\bba\b|\bma\b/i.test(degree);
+    // Neither said ("Bachelor's Degree" beside "Bachelor of Arts (B.A)" and "Bachelor of Science (B.S)", Workday's
+    // Acronis 2026-12-06): the field of study decides, Computer Science is a science.
+    if (science === arts && fieldOfStudy) {
+      science = /scien|comput|informati|math|physic|chemi|biolog|engineer|technolog|data|statist|software|electr|mechan|econom|financ|medic|nursing|pharma/i.test(String(fieldOfStudy));
+      arts = !science && /\barts?\b|literat|histor|philosoph|language|linguist|music|design|theat|journalis|communicat|humanit|english|psycholog|sociolog/i.test(String(fieldOfStudy));
+    }
+    if (science !== arts) {
+      // (Also the bare short forms "BS" / "BA", "B.S.", "BSc", "MS", Workday's Centific 2026-12-06.)
+      const kind = fitting.filter((option) => (science ? /\bscience|\bsc\b|\b[bm]\.?\s?sc\b|\(b?m?s\)|^\s*[bm]\.?\s?s\.?\s*$/i : /\barts?\b|\(b?m?a\)|^\s*[bm]\.?\s?a\.?\s*$/i).test(option));
+      if (kind.length === 1) return kind[0];
+    }
+    const general = fitting.filter((option) => !/\b(of|in)\b/i.test(option));
+    return general.length === 1 ? general[0] : null;
   }
 
   // ---- The same fact in a list's own words, never another one ----
@@ -2632,7 +2796,8 @@
     return IMAGE_WORDS.test(label) && !/resume|résumé|\bcv\b|curriculum|cover/.test(label);
   }
 
-  const GENERAL_UPLOAD = /\b(files?|upload|attach|attachments?|documents?|pdf|docx?|dateien?|unterlagen|fichiers?|archivos?)\b/;
+  // (Innovecs, 2026-12-06: the only box reads "Click to upload or drag and drop" and is named "attache".)
+  const GENERAL_UPLOAD = /\b(files?|upload|attach\w*|documents?|pdf|docx?|dateien?|unterlagen|fichiers?|archivos?)\b|\bdrag (and|&|or) drop\b/;
   const OTHER_DOCUMENT = /\b(additional|other|supporting|extra|portfolio|photo|picture|image|avatar|headshot|certificates?|certifications?|transcripts?|diploma|degree|passport|identity|id|samples?|writing|references?|recommendation|video|audio)\b/;
 
   /**
@@ -2652,6 +2817,15 @@
     const extra = uploads.filter((field) => !uploadDocument(field)
       && /^(additional|other|supporting|further|extra) (attachments?|documents?|files?|uploads?)$/.test(labelOf(field).trim()));
     return extra.length === 1 ? extra[0].id : null;
+  }
+
+  /** The one upload naming both the résumé and the cover letter, on a page with no résumé upload of its own; or null. */
+  function bothUploadId(fields) {
+    const uploads = (fields || []).filter((field) => field.kind === 'file' && !field.hidden && !field.disabled
+      && !isImageUpload(field) && !isAutofillUpload(field));
+    if (uploads.some((field) => uploadDocument(field) === 'resume')) return null;
+    const both = uploads.filter((field) => COVER_DOCUMENT.test(labelOf(field)) && RESUME_DOCUMENT.test(labelOf(field)));
+    return both.length === 1 ? both[0].id : null;
   }
 
   function generalUploadId(fields) {
@@ -2703,7 +2877,7 @@
    */
   function resolveFields(fields, profile, savedAnswerRows, givenContext = {}) {
     const savedAnswers = savedAnswerRows || [];
-    const context = { ...givenContext, generalUploadId: generalUploadId(fields), extraLetterUploadId: extraLetterUploadId(fields),
+    const context = { ...givenContext, generalUploadId: generalUploadId(fields), extraLetterUploadId: extraLetterUploadId(fields), bothUploadId: bothUploadId(fields),
       // A salary period choice on the page (Manatal: amount + currency + period): a bare amount box then
       // takes the saved period's figure, and that choice is set to the saved period.
       salaryUnitsOnPage: fields.some((entry) => hasOptions(entry) && SALARY_QUESTION.test(labelOf(entry))
@@ -2841,7 +3015,7 @@
 
   const REPLY_FORMAT = [
     'Reply with JSON only, in this shape: {"answers":[{"id":"<question id>","value":"<answer>","status":"ready"}]}',
-    'status "review" with value null and a short "reason" when nothing given (candidate facts, résumé, job description, reusable answers) supports an answer, for example the candidate\'s own account name, a reference\'s contact, or a figure not stated: never guess a fact. Otherwise "ready".',
+    'status "review" with value null and a short "reason" when nothing given (candidate facts, résumé, job description, reusable answers) supports an answer, for example the candidate\'s own account name, a reference\'s contact, or a figure not stated: never guess a fact. Otherwise "ready". A choice about the candidate\'s habits, ways of working or opinions ("How do you use AI in your work?") is no such fact: pick what an engineer with this résumé would truthfully pick. "Have you heard of / do you know anyone at / worked for this company?" with nothing saying so: No. Nor is motivation ("What about our mission inspires you?", "Why us?"): write it from the job description and what it says of the company. A question that says what to write when it does not apply ("If yes, name them, otherwise write N/A"): that text. A required choice about the scope or level of the candidate\'s own work: the option the résumé best supports, the lowest one when it supports none. A required choice with no option exactly true (a time zone list without the candidate\'s zone): the nearest one.',
     'A question with "labelUncertain": true has text taken only from its box\'s hint: answer it only when that text clearly says what it asks, else status "review".',
     'For "options", copy exactly one option character for character; for type "checkbox-group" or "multiple": true, every option that truly fits the candidate, separated by " | ".',
     'For "optionsPartial": true, "options" are only some of the list\'s choices (shown for sample searches): copy one when it fits; otherwise answer as for "choicesUnknown".',
@@ -2857,6 +3031,7 @@
     '- Requirement questions ("Do you have experience with X?"): Yes when the résumé shows X or closely related experience; No only when it clearly lacks it.',
     '- Free text: confident and specific. Open with how the candidate meets this job\'s main requirements, in the job description\'s own terms, then one or two concrete results from the résumé (with its numbers). A one-line box: one or two sentences; a large box: three to six sentences, unless maxLength or a note says otherwise. No generic phrases.',
     '- Willingness questions the candidate facts and reusable answers do not cover (travel, assessments, background checks, interview availability): Yes.',
+    '- How much the candidate can travel (a percentage or a share of time) when the candidate facts give none: up to 50%.',
   ];
   const AUTO_APPLY_REPLY_FORMAT = [
     REPLY_FORMAT[0],
@@ -2873,7 +3048,7 @@
   // itself): left out of Auto Apply's prompts.
   const NOT_FOR_AI = ['email', 'phone', 'address', 'linkedin', 'github', 'portfolio', 'diversityAnswers'];
 
-  function candidateFacts(candidate, job, fields, exchangeRates, today, { minimal = false, apiFlow = false, noContact = false } = {}) {
+  function candidateFacts(candidate, job, fields, exchangeRates, today, { minimal = false, apiFlow = false, noContact = false, everything = false, profileDetails = null } = {}) {
     const facts = {
       name: [candidate.firstName, candidate.lastName].filter(Boolean).join(' '),
       email: candidate.email,
@@ -2905,16 +3080,32 @@
       .map(([topic, entry]) => [topic, diversityLabelOf(topic, candidate[entry.field])])
       .filter(([, words]) => words));
     if (Object.keys(diversity).length) facts.diversityAnswers = diversity;
-    if (candidate.salaryExpectationAmount) {
+    // The AI fills everything (2026-12-07, the Manager: "no use salaryExpectation"): the prompt alone gives the
+    // salary, so the profile's figure and its equivalents are not sent.
+    if (candidate.salaryExpectationAmount && !everything) {
       const asked = [job.description, ...fields.map((field) => `${field.label} ${(field.options || []).join(' ')}`)]
         .map((text) => currencyIn(text, exchangeRates));
       facts.salaryExpectation = salaryText(candidate);
       facts.salaryEquivalents = salaryEquivalents(candidate, asked, exchangeRates);
     }
-    if (minimal || noContact) for (const key of NOT_FOR_AI) delete facts[key];
-    // Auto Apply with APIs: the AI gets the profile, but never race, gender, disability or the like;
-    // QTS fills those from the profile itself.
-    if (apiFlow) delete facts.diversityAnswers;
+    // The AI fills everything (2026-12-06): it gets every detail it fills, the contact details, the diversity
+    // answers, the name and address in parts, the birthday, and the profile's jobs and schools with their dates.
+    if (everything) {
+      Object.assign(facts, {
+        firstName: candidate.firstName, lastName: candidate.lastName, birthday: candidate.birthday,
+        street: candidate.addressLine1, postalCode: candidate.postalCode, city: candidate.city, region: candidate.province, country: candidate.country,
+      });
+      const when = (entry) => [entry.startDate, entry.isCurrent ? 'present' : entry.endDate].map((date) => String(date || '').slice(0, 7)).filter(Boolean).join(' to ');
+      const jobs = (profileDetails?.experiences || []).map((entry) => [entry.jobTitle, entry.companyName, entry.location, when(entry)].filter(Boolean).join(' | '));
+      const schools = (profileDetails?.educations || []).map((entry) => [entry.institution, entry.degree, entry.fieldOfStudy, when(entry)].filter(Boolean).join(' | '));
+      if (jobs.length) facts.workHistory = jobs;
+      if (schools.length) facts.education = schools;
+    } else {
+      if (minimal || noContact) for (const key of NOT_FOR_AI) delete facts[key];
+      // Auto Apply with APIs: the AI gets the profile, but never race, gender, disability or the like;
+      // QTS fills those from the profile itself.
+      if (apiFlow) delete facts.diversityAnswers;
+    }
     // Auto Apply (minimal): the AI is never told the usual default as if it were the candidate's notice.
     if ((minimal || apiFlow) && !hasNotice(candidate)) {
       delete facts.noticePeriod;
@@ -2958,7 +3149,7 @@
    * The AI request for a page's open questions: Super Admin's prompt (or the default) with its
    * placeholders filled, then the fixed reply format. One message, answered as strict JSON.
    */
-  function buildAnswerPrompt({ template, job, candidate: profile, resumeText, coverLetterText, documentsJson, fields, exchangeRates, today, savedAnswers, minimal = false, autoApply = minimal, apiFlow = false, noContact = false }) {
+  function buildAnswerPrompt({ template, job, candidate: profile, resumeText, coverLetterText, documentsJson, fields, exchangeRates, today, savedAnswers, minimal = false, autoApply = minimal, apiFlow = false, noContact = false, everything = false, profileDetails = null }) {
     // The AI sees the salary, notice, and sponsorship Apply uses: Super Admin's reusable ones first.
     const candidate = withReusableFacts(profile, savedAnswers, exchangeRates);
     const questions = JSON.stringify(questionList(fields, { apiFlow }));
@@ -2978,7 +3169,7 @@
       job_location: job.location || 'not stated',
       job_description: String(job.description || '').slice(0, minimal ? 6000 : apiFlow ? undefined : 12000),
       today: formatDate(new Date(today || Date.now())),
-      candidate_profile: JSON.stringify(candidateFacts(candidate, job, fields, exchangeRates, today, { minimal, apiFlow, noContact })),
+      candidate_profile: JSON.stringify(candidateFacts(candidate, job, fields, exchangeRates, today, { minimal, apiFlow, noContact, everything, profileDetails })),
       resume: resume || '(none)',
       cover_letter: coverLetter || '(none)',
       resume_and_cover_letter: documents,
@@ -3203,7 +3394,12 @@
         : fitting({ ok: true, value: option });
     }
     // A list whose choices show only while typing: each choice is searched for in turn.
-    if (field.multiple) return fitting({ ok: true, value: text.split(/\s*\|\s*/).filter(Boolean) });
+    // (A skills box given its skills with commas, "AWS, Azure, Kubernetes", 2026-12-06: one skill each, at most
+    // 6, so the box does not take half a minute.)
+    if (field.multiple && /\bskills?\b/i.test(String(field.label || '')) && !text.includes('|')) {
+      return fitting({ ok: true, value: text.split(/\s*[,;]\s*/).filter(Boolean).slice(0, 6) });
+    }
+    if (field.multiple) return fitting({ ok: true, value: text.split(/\s*\|\s*/).filter(Boolean).slice(0, /\bskills?\b/i.test(String(field.label || '')) ? 6 : 50) });
     if (field.maxLength && text.length > field.maxLength) {
       return { ok: false, reason: `longer than ${field.maxLength} characters` };
     }
@@ -3652,6 +3848,21 @@
     return null;
   }
 
+  // The candidate's own details in the profile (2026-12-06), never a question about them ("Are you based in…?"):
+  // when the AI fills everything, its answer to one of these is checked against the profile (verifyWith).
+  const PROFILE_FACT_RULES = new Set(['name', 'first name', 'last name', 'email', 'phone', 'phone type', 'other phone',
+    'LinkedIn profile', 'GitHub', 'portfolio', 'current company', 'current job title', 'school', 'degree', 'field of study',
+    'city', 'location', 'country', 'address line 2', 'full address', 'postal code', 'address', 'state or province',
+    'passport country', 'nationality', 'age', 'birthday']);
+  function isProfileFact(field) {
+    const label = labelOf(field);
+    // (A follow-up, "If yes to the above question, which languages are you fluent in?", is a question: the AI
+    // answers it beside the one it follows.)
+    if (!label || asksYesOrNo(field.label) || /^\W*if\b/.test(label)) return false;
+    const rule = RULES.find((entry) => entry.test.test(label));
+    return Boolean(rule && PROFILE_FACT_RULES.has(rule.name));
+  }
+
   function planApiFields(fields, profile, savedAnswers, context = {}) {
     const shown = (fields || []).filter((field) => !field.hidden && !field.disabled);
     const resolved = resolveFields(shown, profile, savedAnswers, { ...context, autoApply: true, normalApply: false });
@@ -3680,6 +3891,43 @@
       if (field.otherLink) {
         if (field.required) askManager(field, OTHER_LINK_MESSAGE(field));
         else skipOptional(field, 'a link other than LinkedIn or GitHub is never filled');
+        continue;
+      }
+      // The AI fills everything (2026-12-06, the Manager's decision: "use ai for all filling, not without ai
+      // filling … only pdf upload using qts itself"): with the AI on, every box goes to the AI — the profile's
+      // own facts (name, birthday, contact, address), terms and consents, diversity, the cover-letter box and
+      // every question — and QTS itself only uploads the PDFs (above). No answer of QTS's is filled before or
+      // instead of the AI's. Two checks stay: a profile fact the AI writes differently (another email, phone,
+      // birthday…) is corrected to the profile's (verifyWith), and the answer check (a choice that exists, digits
+      // in a number box, a date's format). Boxes QTS never fills stay empty as before (other links, marketing
+      // opt-ins, a company email, a phone extension…).
+      if (context.aiAll === true) {
+        // The cover letter (2026-12-07, the Manager: "cover letter must be filled on qts level without ai calling"):
+        // Generation already wrote it with ChatGPT, so QTS types it itself, cut to the box's length; never the AI.
+        if (answer?.source === 'documents' && typeof answer.value === 'string') {
+          plan.code.push({ field, answer });
+          continue;
+        }
+        // No generated letter for this job: the box is never sent to the AI to write one; the Manager fills it.
+        if (!hasOptions(field) && ['textarea', 'text'].includes(field.kind) && (COVER_LETTER_BOX.test(label) || MESSAGE_BOX.test(label))) {
+          if (field.required) askManager(field, `Fill "${field.label}" yourself: this job has no generated cover letter.`);
+          else skipOptional(field, 'this job has no generated cover letter');
+          continue;
+        }
+        const sensitive = SENSITIVE_DECLARATION.test(label);
+        if (!sensitive && !answer && !asked && !(EEO.test(label) && field.required)) {
+          if (byHand.has(field.id)) askManager(field, byHand.get(field.id));
+          else skipOptional(field, 'nothing in the profile or saved answers answers it');
+          continue;
+        }
+        const { hint: _hint, intended: _intended, fact: _fact, typeProblem: _typeProblem, ...question } = asked || field;
+        const own = isProfileFact(field) && answer?.source === 'profile' && answer.value !== undefined && !answer.checkedNote ? answer : null;
+        const sent = sensitive ? { ...question, hint: FAVORABLE_DECLARATION_HINT } : question;
+        plan.ai.push({ field: sent, ...(own ? { verifyWith: own } : {}),
+          // (A platform's standard box, which the language check of the form leaves out: formLanguageStop.)
+          ...(answer && ['profile', 'documents', 'consent'].includes(answer.source) ? { standard: true } : {}),
+          // (A profile fact the profile lacks: the AI's answer must come from the prompt or the résumé, never made up.)
+          ...(isProfileFact(field) && lacking.has(field.id) ? { lacking: lacking.get(field.id) } : {}) });
         continue;
       }
       // Declarations (criminal record, drug test, background check, bankruptcy…): asked of the AI on
@@ -3794,10 +4042,12 @@
    * { answer, corrected? } or { refused: reason }.
    */
   function verifyApiAnswer(entry, answer, { evidence = '', instructions = '' } = {}) {
-    const { field, check, lacking } = entry;
-    if (check) {
-      if (sameAsProfile(check, answer.value)) return { answer };
-      return { answer: { ...check }, corrected: { said: answerWords(answer.value), used: answerWords(check.value) } };
+    const { field, check, lacking, verifyWith } = entry;
+    // (verifyWith: the AI fills everything, 2026-12-06; a profile fact it writes differently takes the profile's.)
+    const against = check || verifyWith;
+    if (against) {
+      if (sameAsProfile(against, answer.value)) return { answer };
+      return { answer: { ...against }, corrected: { said: answerWords(answer.value), used: answerWords(against.value) } };
     }
     if (field.fact && field.intended) {
       if (keepsMeaning(field, answer.value)) return { answer };
@@ -3823,7 +4073,8 @@
 
   /** Answers on the page that differ from the candidate's profile: { id, label, shown, profile }. */
   function personalMismatches(fields, profile, savedAnswers, context = {}) {
-    const checked = (fields || []).filter((field) => field.answered && !field.managerChanged && !EEO.test(labelOf(field)));
+    // (Never a past job's or school's own boxes, inEntry: their "Location" is where that job was, 2026-12-06.)
+    const checked = (fields || []).filter((field) => field.answered && !field.managerChanged && !field.inEntry && !EEO.test(labelOf(field)));
     const { answers } = resolveFields(checked, profile, savedAnswers, { ...context, autoApply: true, normalApply: false });
     const wrong = [];
     for (const field of checked) {
@@ -3891,7 +4142,7 @@
     return bullets.join('\n');
   }
 
-  const api = { resumeSkills, resumeBullets, planApiFields, polarAnswer, siteFormAnswer, siteKeyOf, verifyApiAnswer, personalMismatches, siteValuesToReplace, expectedAnswerType, answerProblem, changedCorrections, correctionKey, controlledAnswer, checkboxAnswerValue, normalizeQuestionKey, resolveField, resolveFields, worthReading, isAutofillUpload, buildAnswerPrompt, checkAnswer, parseAnswerReply, buildFixPrompt, optionsKey, findRememberedChoice, sameFactOption, keepsMeaning, factSources, verifyAiAnswer, DEFAULT_ANSWER_PROMPT };
+  const api = { resumeSkills, resumeBullets, planApiFields, polarAnswer, siteFormAnswer, siteKeyOf, verifyApiAnswer, personalMismatches, siteValuesToReplace, expectedAnswerType, answerProblem, changedCorrections, correctionKey, controlledAnswer, checkboxAnswerValue, normalizeQuestionKey, resolveField, resolveFields, worthReading, isAutofillUpload, buildAnswerPrompt, checkAnswer, parseAnswerReply, buildFixPrompt, optionsKey, findRememberedChoice, sameFactOption, degreeWordings, degreeOption, keepsMeaning, factSources, verifyAiAnswer, DEFAULT_ANSWER_PROMPT };
   global.__qtsApplyAnswers = Object.freeze(api);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -13,6 +13,9 @@
     answerSemanticV1: true,
     answerRepresentationsV1: true,
     answerIdentityV1: true,
+    // The AI fills everything (2026-12-06): with Auto Apply's AI on, every box of the form goes to the AI and QTS
+    // itself only uploads the PDFs. false: the code's rules, the profile and saved answers fill as before.
+    aiFillsAll: true,
     textHighlights: true,
     pageExclusions: true,
     jobDetectionUrlRules: true,

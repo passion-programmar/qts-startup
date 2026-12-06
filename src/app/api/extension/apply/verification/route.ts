@@ -17,6 +17,9 @@ const WAIT_MS = 40_000;
 // Mails a little older than the code page count (the PC's clock and the mail server's differ).
 const CLOCK_MARGIN_MS = 60_000;
 const OLDEST_MS = 15 * 60_000;
+// An account's activation link from the job site may be older (2026-12-06: Workday mailed it when the account
+// was made, and asks for it only at a later sign-in): such a link is used up to a day back, never a code.
+const LINK_OLDEST_MS = 24 * 60 * 60_000;
 
 // The platform a job is on, for "one code wait per candidate per platform" (two Workday companies
 // share myworkdayjobs.com): the last two parts of the job link's host.
@@ -24,8 +27,9 @@ function platformOf(url: string | null | undefined): string {
   try { return new URL(String(url || "")).hostname.toLowerCase().split(".").slice(-2).join("."); } catch { return ""; }
 }
 
-type CheckInput = { attemptId?: unknown; since?: unknown; pageUrl?: unknown; exclude?: unknown };
+type CheckInput = { attemptId?: unknown; since?: unknown; linkSince?: unknown; pageUrl?: unknown; exclude?: unknown };
 const cleanSince = (value: unknown, now: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(value, now - OLDEST_MS), now) : now);
+const cleanLinkSince = (value: unknown, since: number, now: number) => (typeof value === "number" && Number.isFinite(value) && value < since ? Math.max(value, now - LINK_OLDEST_MS) : null);
 const cleanPageUrl = (value: unknown) => (typeof value === "string" && /^https?:\/\//i.test(value) ? value.slice(0, 2000) : "");
 const cleanExclude = (value: unknown) => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string").map((entry) => entry.slice(0, 2000)).slice(0, 20) : []);
 
@@ -68,11 +72,14 @@ async function checkTogether(auth: { manager: { id: string }; browser: { id: str
     if (!login) { results[id] = { status: "no_mailbox" }; continue; }
     if (!row.candidateEmail) { results[id] = { status: "no_candidate_email" }; continue; }
     const pageUrl = cleanPageUrl(check.pageUrl);
+    const since = cleanSince(check.since, now) - CLOCK_MARGIN_MS;
+    const linkSince = cleanLinkSince(check.linkSince, since, now);
     waiters.push({
       key: id,
       candidateEmail: row.candidateEmail,
       tokens: siteTokens([row.jobUrl, pageUrl].filter(Boolean), row.company),
-      since: new Date(cleanSince(check.since, now) - CLOCK_MARGIN_MS),
+      since: new Date(since),
+      ...(linkSince ? { linkSince: new Date(linkSince) } : {}),
       exclude: cleanExclude(check.exclude),
       platform: platformOf(row.jobUrl),
     });

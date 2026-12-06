@@ -191,6 +191,9 @@ function answerContext(application) {
     siteKey: application.siteKey || '',
     // The answer behind an "Other" picked in this step, for its "please specify" box (2026-12-01).
     otherSpecify: application.otherSpecify && application.otherSpecify.step === application.aiStep ? application.otherSpecify.value : '',
+    // The AI fills everything (2026-12-06, the Manager's decision): with the AI on, every box goes to the AI and
+    // QTS only uploads the PDFs (helpers.planApiFields). With the AI off, the code's rules answer as before.
+    aiAll: aiFillsAll(application),
   };
 }
 
@@ -408,7 +411,8 @@ function formLanguageStop(fields, plan) {
   if (!judge) return '';
   const standard = new Set();
   for (const entry of plan?.code || []) if (['profile', 'documents', 'consent'].includes(entry.answer?.source)) standard.add(entry.field.id);
-  for (const entry of plan?.ai || []) if (entry.check && ['profile', 'documents', 'consent'].includes(entry.check.source)) standard.add(entry.field.id);
+  // (entry.standard: the same boxes when the AI fills everything, 2026-12-06.)
+  for (const entry of plan?.ai || []) if ((entry.check && ['profile', 'documents', 'consent'].includes(entry.check.source)) || entry.standard) standard.add(entry.field.id);
   const asked = (fields || []).filter((field) => field.kind !== 'file' && !field.hidden && !field.unrelated && !field.account);
   const own = asked.filter((field) => !standard.has(field.id)).map((field) => field.label || '').join(' \n ');
   let verdict = judge(own, 'form');
@@ -500,6 +504,12 @@ function entrySays(role, shown, want) {
     const first = entrySquash(String(want).split('\n')[0]).slice(0, 40);
     return Boolean(first) && now.includes(first);
   }
+  // A field of study in the site's own words (2026-12-06, the Manager: "Computer Science" is "Computer and
+  // Information Science"): every word of the profile's field in it.
+  if (role === 'field' || role === 'field of study') {
+    const [a, b] = [new Set(entryWords(shown)), entryWords(want).filter((word) => word.length > 2 && !['and', 'the', 'for'].includes(word))];
+    return b.length > 0 && b.every((word) => a.has(word));
+  }
   return false;
 }
 
@@ -548,10 +558,18 @@ function entryDateValue(box, date, half) {
 }
 
 /** A list's choice for a school or degree: the same one, else "Other" (then the name is typed). */
-function entryChoice(role, box, want) {
+function entryChoice(role, box, want, study = '') {
   const options = (box.options || []).map((option) => String(option));
   if (!options.length) return { value: want };
-  const exact = options.find((option) => entrySquash(option) === entrySquash(want)) || options.find((option) => entrySays(role, option, want));
+  const same = options.find((option) => entrySquash(option) === entrySquash(want));
+  if (same) return { value: same };
+  // A degree among several of its level ("Bachelor of Arts (B.A)", "Bachelor of Science (B.S)"): by the field of
+  // study, as on Workday (degreeOption), never simply the first one listed (2026-12-06).
+  const level = role === 'degree' ? self.__qtsApplyAnswers?.degreeOption?.(want, options, study) : null;
+  if (level) return { value: level };
+  // (The closest wording first: "Computer and Information Science" before "Computer Science and Engineering
+  // Technology", by the fewest extra words.)
+  const exact = options.filter((option) => entrySays(role, option, want)).sort((a, b) => entryWords(a).length - entryWords(b).length)[0];
   if (exact) return { value: exact };
   const other = role === 'school' || role === 'field' ? options.find((option) => /^other\b/i.test(option.trim())) : null;
   return other ? { value: other, other: true } : { value: null };
@@ -581,8 +599,27 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
   /** The profile's values written into one entry where it says otherwise. Returns what changed. */
   const correct = async (kind, entry, item, number) => {
     const changed = [];
+    // An entry's plain boxes (title, company, location) filled in ONE trip first (2026-12-06: one by one,
+    // Workday's four jobs took 19 s); what that trip did not plainly fill goes one by one below.
+    const done = new Set();
+    const atOnce = async (list) => {
+      const items = list.filter(([role, box, want]) => box?.id && want !== null && want !== undefined && want !== ''
+        && ['text', 'textarea'].includes(box.kind) && !box.dateParts?.length && !entrySays(role, box.value, want))
+        .map(([role, box, want]) => ({ role, box, want,
+          field: { id: box.id, label: box.label, kind: box.kind, required: box.required, options: box.options || [], ...(box.placeholder ? { placeholder: box.placeholder } : {}), managerEditBaseline, entryBox: true },
+          answer: { value: want, source: 'profile' } }));
+      if (items.length < 2 || typeof fillManyAndCheck !== 'function') return;
+      const results = await fillManyAndCheck(tabId, items).catch(() => new Map());
+      for (const item of items) {
+        const outcome = results.get(item.box.id);
+        if (!outcome?.ok && !outcome?.preserved) continue;
+        done.add(item.box.id);
+        if (outcome.ok) changed.push(`${item.role} "${String(item.box.value || '—').slice(0, 40)}" → "${String(item.want).slice(0, 40)}"`);
+      }
+    };
     const set = async (role, box, want, shownAs = want) => {
       if (!box || want === null || want === undefined || want === '') return;
+      if (done.has(box.id)) return;
       if (box.kind === 'checkbox' ? box.value === want : entrySays(role, box.value, shownAs)) return;
       if (await fill(box, want)) changed.push(`${role} "${String(box.value || (box.kind === 'checkbox' ? 'no' : '—')).slice(0, 40)}" → "${String(typeof want === 'boolean' ? (want ? 'ticked' : 'not ticked') : want).slice(0, 40)}"`);
       else problem(`${label(kind)} ${number}: set ${role} to "${String(want).slice(0, 60)}" yourself.`, { id: box.id });
@@ -611,6 +648,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
       if (!ok) problem(`${label(kind)} ${number}: set ${role} to ${MONTH_NAMES[date.m - 1].slice(0, 3)} ${date.y} yourself.`, { id: (part.month || part.year).id });
     };
     if (kind === 'experience') {
+      await atOnce([['title', entry.title, item.jobTitle], ['company', entry.company, item.companyName], ...(entry.location && item.location ? [['location', entry.location, item.location]] : [])]);
       await set('title', entry.title, item.jobTitle);
       await set('company', entry.company, item.companyName);
       if (entry.location && item.location) await set('location', entry.location, item.location);
@@ -632,8 +670,24 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
         const named = again && Object.values(again).find((box) => box?.id && box.kind !== 'checkbox' && /other|name|specify/i.test(box.label || '') && box.id !== entry.school.id && !box.value);
         if (named) await fill(named, item.institution);
       }
-      const degree = entry.degree ? entryChoice('degree', entry.degree, item.degree) : null;
-      if (degree?.value) await set('degree', entry.degree, degree.value, item.degree);
+      const degree = entry.degree ? entryChoice('degree', entry.degree, item.degree, item.fieldOfStudy) : null;
+      // A list whose choices show only once opened (Workday's Degree, 2026-12-06: "Bachelor's Degree" was not
+      // in it): its other wordings in the same opening, then the degree by its level among what it showed.
+      const helpers = self.__qtsApplyAnswers;
+      if (degree?.value && !(entry.degree.options || []).length && !entrySays('degree', entry.degree.value, item.degree)
+        && typeof helpers?.degreeOption === 'function') {
+        const field = { id: entry.degree.id, label: entry.degree.label, kind: entry.degree.kind, required: entry.degree.required, options: [], managerEditBaseline, entryBox: true };
+        const first = await fillAndCheck(tabId, field, { value: degree.value, source: 'profile', alternatives: helpers.degreeWordings(item.degree) }, null, seen).catch(() => ({ ok: false }));
+        let ok = Boolean(first.ok || first.preserved);
+        const level = !ok && first.choices?.length ? helpers.degreeOption(item.degree, first.choices, item.fieldOfStudy) : null;
+        if (!ok) diag('degree-level', { choices: first.choices?.length || 0, sample: (first.choices || []).slice(0, 4).map((text) => String(text).slice(0, 30)), study: Boolean(item.fieldOfStudy), level: level || '' });
+        if (level) {
+          const again = await fillAndCheck(tabId, { ...field, options: first.choices }, { value: level, source: 'profile', intended: item.degree }, null, seen).catch(() => ({ ok: false }));
+          ok = Boolean(again.ok || again.preserved);
+        }
+        if (ok) changed.push(`degree "${String(entry.degree.value || '—').slice(0, 40)}" → "${String(level || degree.value).slice(0, 40)}"`);
+        else problem(`${label(kind)} ${number}: set degree to "${String(item.degree).slice(0, 60)}" yourself.`, { id: entry.degree.id });
+      } else if (degree?.value) await set('degree', entry.degree, degree.value, item.degree);
       const field = entry.field ? entryChoice('field', entry.field, item.fieldOfStudy) : null;
       if (field?.value) await set('field of study', entry.field, field.value, item.fieldOfStudy);
       await setDate('start date', entry.start, item.startDate);
@@ -1064,7 +1118,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // A cover letter that could not be attached is typed instead where the site offers it.
       const typed = !outcome.manualUpload && answer.file === 'coverLetter' && application.job.coverLetterText
         && await inForm(tabId, (id) => globalThis.__qtsApplyForm.enterManually(id), [field.id]).catch(() => false);
-      if (!typed && (field.required || outcome.manualUpload)) problem(outcome.manualUpload ? outcome.error : `The ${name} upload failed: add it by hand ("${field.label}") from the folder above.`, field, 'upload');
+      // (A résumé not attached is always told, also where the site leaves it optional: HiBob's "Add file",
+      // 2026-12-06, showed "Nothing needs you" with no résumé sent.)
+      if (!typed && (field.required || outcome.manualUpload || answer.file === 'resume')) problem(outcome.manualUpload ? outcome.error : `The ${name} upload failed: add it by hand ("${field.label}") from the folder above.`, field, 'upload');
     }
     if (uploaded) await settle(400, 4000);
     timings.upload += Date.now() - uploadStarted;
@@ -1435,6 +1491,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     for (const field of fields) {
       // (A card form's box is the entry step's; one it left that is required and still empty, Oracle's
       // "Degree*" in an opened Education card, is filled like any question, 2026-11-27.)
+      // (Never a place: a past job's "Location" is where that job was, from its own profile entry, never the
+      // candidate's own city, 2026-12-06.)
+      if (field.cardForm && /\b(location|city|town|country|address|state|province|region)\b/i.test(field.label || '')) continue;
       if (field.cardForm && !(field.required && await inForm(tabId, (entry) => globalThis.__qtsApplyForm.isUnanswered(entry), [field]).catch(() => false))) continue;
       if (field.hidden || field.disabled || field.unrelated || field.account || (field.managerChanged && !options.again && !options.onlyEmpty) || field.trackingValue || reviewed.has(field.id) || metEarlier(field) || seen.has(field.id)) continue;
       if (!options.onlyEmpty && await stillAnswered(field)) {
@@ -1605,7 +1664,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // A box the site filled with something else than the profile's personal fact (above, 2026-11-29): the
       // profile's own value, never the AI's.
       if (field.replacesSite) {
-        if (entry.check) answers[field.id] = { ...entry.check };
+        // (Also when the AI fills everything, 2026-12-06: a value the SITE put in a personal-fact box — its résumé
+        // reading's wrong city — is corrected to the profile's; the AI is asked only about empty boxes.)
+        const fix = entry.check || entry.verifyWith;
+        if (fix) answers[field.id] = { ...fix };
         continue;
       }
       const named = HAS_WORDS.test(field.label || '');
@@ -1634,7 +1696,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       }
       // The short extra round after the request beside the fill (options.askOnly, 2026-11-29): only the
       // questions not asked yet; one the AI already had stays as that request left it.
-      if (options.askOnly && !options.askOnly.includes(field.id)) {
+      // (Not one that appeared after this round's AI answers were filled, 2026-12-06: Acronis' "What country are
+      // you applying to?" after "Work Eligibility": that one is "appeared after the AI was asked", for the next.)
+      if (options.askOnly && !options.askOnly.includes(field.id) && !aiAsked) {
         if (entry.check) answers[field.id] = { ...entry.check };
         else leave(field, 'the AI was already asked about it: click Ask AI again, or fill it yourself');
         continue;
@@ -1771,8 +1835,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     const squashOption = (text) => String(text ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '');
     const fillOne = async (field, given, entry) => {
       const { alternatives = [], ...first } = forField(field, given);
+      // The profile's own value for a profile fact (check; verifyWith when the AI fills everything, 2026-12-06).
+      const own = entry?.check || entry?.verifyWith;
       // (A place question keeps its one try whoever answered it, the AI included, 2026-11-30.)
-      if (!first.place && entry?.check?.place) first.place = entry.check.place;
+      if (!first.place && own?.place) first.place = own.place;
       if (first.place) placeTried.add(field.id);
       let chosen = first;
       // A list gets the answer's other wordings with it, looked for in the same single opening
@@ -1780,11 +1846,29 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       let outcome = await fillAndCheck(tabId, field, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
       // An address, city, location or country: that one try is all (2026-11-30, the Manager's rule).
       if (first.place) return { outcome, chosen };
+      // Not taken, with no reason and nothing shown (Flowable's Workday "How Did You Hear About Us?", 2026-12-06:
+      // "0 items selected" once, taken at once in the next run): the same answer once more after a moment.
+      if (!outcome.ok && !outcome.gone && !outcome.preserved && !outcome.error && !(outcome.choices || []).length) {
+        await sleep(800);
+        const tried = await fillAndCheck(tabId, field, first, null, seen);
+        diag('fill-again', { question: String(field.label || '').slice(0, 80), ok: Boolean(tried.ok) });
+        outcome = tried;
+        if (outcome.ok || outcome.gone || outcome.preserved) return { outcome, chosen };
+      }
       // A list or search box (2026-11-29, the Manager's rule): one search with the answer, then a pick
       // from what the list shows. Not taken: at most ONE more pick, and only of a choice the list SHOWED
       // (another wording of the answer, the profile's value, the same fact in the list's words, or the
       // answer decided again with those choices); never typed again with other words or letters.
       if (!outcome.ok && !outcome.gone && !outcome.preserved && !Array.isArray(first.value) && listLike(field, outcome)) {
+        // A list that showed no choices at all when opened (Workday's first list of a page still loading,
+        // Centific 2026-12-06: "the list has no "Yes"", then left empty): opened once more after a moment.
+        if (!(outcome.choices || []).length && /the list has no\b/.test(String(outcome.error || ''))) {
+          await sleep(1500);
+          const tried = await fillAndCheck(tabId, field, first, null, seen);
+          diag('list-reopened', { question: String(field.label || '').slice(0, 80), ok: Boolean(tried.ok), choices: tried.choices?.length || 0 });
+          if (tried.ok || tried.gone || tried.preserved) return { outcome: tried, chosen };
+          outcome = tried;
+        }
         const shown = [...new Set((outcome.choices || []).map((option) => String(option)).filter(Boolean))];
         const inShown = (value) => {
           if (value == null || Array.isArray(value)) return null;
@@ -1793,9 +1877,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         };
         let pick = null;
         for (const value of alternatives) { pick = inShown(value); if (pick) break; }
-        if (!pick && entry?.check && first.source === 'ai') pick = inShown(entry.check.value);
-        const fact = first.fact || entry?.check?.fact;
-        const meant = first.intended ?? entry?.check?.intended ?? entry?.check?.value;
+        if (!pick && own && first.source === 'ai') pick = inShown(own.value);
+        const fact = first.fact || own?.fact;
+        const meant = first.intended ?? own?.intended ?? own?.value;
         if (!pick && fact && meant && shown.length) pick = inShown(helpers.sameFactOption(fact, String(meant), shown));
         if (!pick && shown.length && first.source !== 'ai') {
           const known = { ...field, ...choicesSeen(field, shown), options: shown };
@@ -1818,15 +1902,15 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (tried.ok || tried.gone || tried.preserved) chosen = next;
         outcome = tried.ok || tried.gone || tried.preserved || tried.choices?.length ? tried : { ...tried, choices: outcome.choices };
       }
-      if (!outcome.ok && !outcome.gone && !outcome.preserved && entry?.check && first.source === 'ai') {
-        const fallback = forField(field, { ...entry.check });
+      if (!outcome.ok && !outcome.gone && !outcome.preserved && own && first.source === 'ai') {
+        const fallback = forField(field, { ...own });
         const tried = await fillAndCheck(tabId, field, fallback, null, seen);
         if (tried.ok || tried.gone || tried.preserved) chosen = fallback;
         outcome = tried.ok || tried.gone || tried.preserved || tried.choices?.length ? tried : { ...tried, choices: outcome.choices };
       }
       // The profile's fact in the words of the choices the field showed ("Rumunia" for "Romania").
-      const fact = chosen.fact || entry?.check?.fact;
-      const meant = chosen.intended ?? entry?.check?.intended ?? entry?.check?.value;
+      const fact = chosen.fact || own?.fact;
+      const meant = chosen.intended ?? own?.intended ?? own?.value;
       if (!outcome.ok && !outcome.gone && !outcome.preserved && fact && meant && outcome.choices?.length) {
         const same = helpers.sameFactOption(fact, String(meant), outcome.choices);
         if (same) {
@@ -2121,7 +2205,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const api = globalThis.__qtsApplyForm;
       const squash = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
       const digits = (text) => String(text ?? '').replace(/\D/g, '');
-      return items.map(({ id, kind, text, bool, place }) => {
+      return items.map(({ id, kind, text, bool, place, alternatives }) => {
         try {
           if (!api.findField?.(id)) return 'gone';
           // A place picked from the site's own list shows the site's words ("Cluj-Napoca, Cluj, ROU" for
@@ -2147,6 +2231,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
           if (!wanted) return 'ok';
           if (!now) return 'changed';
           if (now === wanted || now.endsWith(wanted) || wanted.endsWith(now) && now.length >= Math.min(6, wanted.length)) return 'ok';
+          // One of the answer's own other wordings ("Bachelors" for "Bachelor's Degree", Workday 2026-12-06).
+          if ((alternatives || []).some((other) => squash(other) && squash(other) === now)) return 'ok';
           // The same number in the site's own format (a phone with or without its code, "0264…").
           const [a, b] = [digits(shown), digits(text)];
           if (a.length >= 7 && b.length >= 7 && a.slice(-7) === b.slice(-7)) return 'ok';
@@ -2166,6 +2252,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       id: answer.fieldId,
       kind: metFields.get(answer.fieldId)?.kind || '',
       text: answerText(answer.value),
+      ...(Array.isArray(answer.alternatives) && answer.alternatives.length ? { alternatives: answer.alternatives.map(String) } : {}),
       ...(typeof answer.value === 'boolean' ? { bool: answer.value } : {}),
       ...(answer.place ? { place: true } : {}),
     }))]).catch(() => null);

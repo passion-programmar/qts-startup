@@ -221,7 +221,9 @@ function recordCounts(records) {
 
 /** The questions left for the AI on a step: empty, and left as "not asked yet" by the fill. */
 function recordAiQuestions(record) {
-  return (record?.questions || []).filter((entry) => entry.status === 'empty' && /^not asked yet/.test(entry.reason || ''))
+  // (Also one that appeared only after the AI's answers were filled, 2026-12-06: Acronis' "Work Eligibility"
+  // came with the AI's "location you are applying to"; it goes in the step's short extra round.)
+  return (record?.questions || []).filter((entry) => entry.status === 'empty' && /^(not asked yet|appeared after the AI was asked)/.test(entry.reason || ''))
     .map((entry) => ({ id: entry.id, label: entry.label, required: Boolean(entry.required), reason: entry.reason }));
 }
 
@@ -420,9 +422,15 @@ function createChecklist(saved = []) {
         // (The site's own error on a question needs the Manager, required or not: siteError, 2026-11-29.)
         Object.assign(entry, { category: 'failed', issue: `The site shows: ${field.issue}` });
       } else if (!field.answered) {
+        // (A résumé QTS meant to attach but the page does not hold needs the Manager also where the site leaves
+        // it optional: HiBob's "Add file", 2026-12-06, ended as "Nothing needs you" with no résumé.)
+        // (Known by the file QTS meant, or by an earlier "upload failed" on a CV / résumé box: a failed upload
+        // has no intended file.)
+        const resumeMissing = field.kind === 'file' && (entry.intended === 'resume'
+          || (['needs_input', 'failed'].includes(entry.category) && /\b(cv|resume|résumé|lebenslauf)\b/i.test(String(entry.label || '')) && !/cover|letter|motivation/i.test(String(entry.label || ''))));
         Object.assign(entry, entry.category === 'verified'
           ? { category: 'failed', issue: 'The page no longer shows the answer QTS filled.' }
-          : field.required ? { category: 'needs_input', issue: entry.issue || 'Required and still empty.' } : { category: 'optional_empty', issue: '' });
+          : field.required || resumeMissing ? { category: 'needs_input', issue: entry.issue || (resumeMissing ? 'The résumé is not attached: attach it yourself from the job’s folder.' : 'Required and still empty.') } : { category: 'optional_empty', issue: '' });
       } else if (entry.category === 'verified' && entry.intended && field.kind !== 'file' && field.value && !sameValue(entry.intended, field.value)) {
         // (Answered, but its value cannot be read: it stays verified.)
         Object.assign(entry, { category: 'unknown', issue: `The page shows "${String(field.value).slice(0, 60)}", not what QTS filled: check it.` });

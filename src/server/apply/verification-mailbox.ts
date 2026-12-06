@@ -187,7 +187,9 @@ export async function waitForVerificationMail(
   }
 }
 
-export type VerificationWaiter = { key: string; candidateEmail: string; tokens: string[]; since: Date; exclude: string[]; platform: string };
+// linkSince (before since): an activation link from the job site that came this far back is used too, never a code
+// (2026-12-06, Workday mails it when the account is made and asks for it only at a later sign-in).
+export type VerificationWaiter = { key: string; candidateEmail: string; tokens: string[]; since: Date; linkSince?: Date; exclude: string[]; platform: string };
 
 /**
  * ONE quick look at the mailbox for every application waiting for a code in a Chrome (2026-11-29, the
@@ -205,7 +207,8 @@ export async function checkVerificationMailsOnce(
   if (!waiters.length) return results;
   const imap = makeClient(login);
   imap.on("error", () => {});
-  const earliest = new Date(Math.min(...waiters.map((waiter) => waiter.since.getTime())));
+  const codeEarliest = new Date(Math.min(...waiters.map((waiter) => waiter.since.getTime())));
+  const earliest = new Date(Math.min(...waiters.map((waiter) => (waiter.linkSince ?? waiter.since).getTime())));
   const mails: (VerificationMail & { folder: string; mailboxUid: number })[] = [];
   try {
     await imap.connect();
@@ -217,10 +220,15 @@ export async function checkVerificationMailsOnce(
         const uids = await imap.search({ since: new Date(earliest.getTime() - 24 * 60 * 60 * 1000) }, { uid: true });
         const recent = (uids || []).slice(-40);
         if (!recent.length) continue;
-        const heads = await imap.fetchAll(recent.join(","), { uid: true, internalDate: true, size: true }, { uid: true });
+        const heads = await imap.fetchAll(recent.join(","), { uid: true, internalDate: true, size: true, envelope: true }, { uid: true });
         for (const head of heads) {
           const receivedAt = head.internalDate ? new Date(head.internalDate) : null;
           if (!receivedAt || receivedAt < earliest || (head.size ?? 0) > MAX_MAIL_BYTES) continue;
+          // Older than every code wait: downloaded only when its sender or subject names a site waiting for a link.
+          if (receivedAt < codeEarliest) {
+            const said = [head.envelope?.subject, ...(head.envelope?.from || []).flatMap((entry) => [entry.name, entry.address])].filter(Boolean).join(" ").toLowerCase();
+            if (!waiters.some((waiter) => waiter.linkSince && receivedAt >= waiter.linkSince && waiter.tokens.some((token) => said.includes(token)))) continue;
+          }
           const full = await imap.fetchOne(String(head.uid), { uid: true, source: true }, { uid: true });
           if (full && full.source) mails.push({ ...(await readMail(mails.length + 1, full.source, receivedAt)), folder: path, mailboxUid: head.uid });
         }
@@ -236,7 +244,13 @@ export async function checkVerificationMailsOnce(
       if (busy.has(group)) { results[waiter.key] = { status: "not_yet" }; continue; }
       busy.add(group);
       const open = mails.filter((mail) => !usedUids.has(mail.uid) && mail.receivedAt >= waiter.since);
-      const found = pickVerification(open, { candidateEmail: waiter.candidateEmail, tokens: waiter.tokens, exclude: waiter.exclude });
+      let found = pickVerification(open, { candidateEmail: waiter.candidateEmail, tokens: waiter.tokens, exclude: waiter.exclude });
+      if (!found && waiter.linkSince) {
+        const since = waiter.linkSince;
+        const older = mails.filter((mail) => !usedUids.has(mail.uid) && mail.receivedAt >= since && mail.receivedAt < waiter.since);
+        const link = pickVerification(older, { candidateEmail: waiter.candidateEmail, tokens: waiter.tokens, exclude: waiter.exclude });
+        if (link?.fromSite && link.link) found = { ...link, code: null };
+      }
       if (!found) { results[waiter.key] = { status: "not_yet" }; continue; }
       usedUids.add(found.uid);
       const used = mails.find((entry) => entry.uid === found.uid);

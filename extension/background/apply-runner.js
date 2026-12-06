@@ -235,6 +235,9 @@ async function directFormShows(tabId, maxMs = 8000) {
     const page = await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
     if (['application_form', 'partial_application_form', 'application_navigation', 'email_first_application', 'authentication_required',
       'registration_required', 'verification_required', 'captcha_required'].includes(page?.type)) return true;
+    // A page saying the job is gone ("The page you are looking for doesn't exist", 2026-12-06: Workday waited
+    // its full 15 s): no form here; the job page is looked at, where the closed job is ended.
+    if (page?.type === 'application_closed') return false;
     const waited = Date.now() - started;
     if (waited >= 3000 && await inForm(tabId, () => globalThis.__qtsApplyForm.pageSettledWithText()).catch(() => false)) {
       // Finished drawing with no form: one last look for a start button (classified as something else).
@@ -506,6 +509,37 @@ async function waitForAccountChange(tabId, before) {
 }
 
 /**
+ * An emailed verification (code or link) done from the Manager's verification mailbox. The mail is looked for
+ * from the account's creation in this application (the site sent it then); an account made before, or nothing
+ * found: the page's "Resend ... verification" is clicked once per site and the mail looked for from that click
+ * (2026-12-06, Workday: "Verify your account before you sign in or request a verification email.").
+ */
+async function verifyByMail(tabId, application, tries) {
+  const mail = self.__qtsVerificationMail;
+  // (Off: no "Resend" either, the Manager does the whole verification, 2026-12-06.)
+  if (!mail?.complete || mail.enabled === false) return false;
+  const resend = async () => {
+    if (tries.resentAt) return false;
+    const sent = await inForm(tabId, () => globalThis.__qtsApplyForm.clickResendVerification()).catch(() => null);
+    if (!sent?.ok) return false;
+    tries.resentAt = Date.now();
+    diag('verification-resend', { text: String(sent.text || '').slice(0, 60) });
+    await sleep(1500);
+    return true;
+  };
+  // Before any resend (which may end the older link): an activation link already in the mailbox counts too, up to a
+  // day back (an account made in an earlier application, 2026-12-06: its 13:30 link was never looked at). With a
+  // resend way and no account made now, that is one quick look, then a fresh mail is asked for.
+  const canResend = !tries.resentAt && Boolean((await inForm(tabId, () => globalThis.__qtsApplyForm.clickResendVerification({ dryRun: true })).catch(() => null))?.ok);
+  if (!tries.resentAt) {
+    const options = { ...(tries.createdAt ? { since: tries.createdAt } : {}), linkSince: Date.now() - 24 * 60 * 60_000, ...(!tries.createdAt && canResend ? { checks: 1 } : {}) };
+    if (await mail.complete(tabId, application, options)) return true;
+  }
+  if (canResend && await resend()) return mail.complete(tabId, application, { since: tries.resentAt });
+  return false;
+}
+
+/**
  * Auto Apply on an account page: Create account first (the candidate may never have signed up here),
  * then signs in the natural way. "Sign up", "Register" and "Create account" are one step; "Sign in",
  * "Log in" and "Login" are the other. QTS types the candidate's email and the saved password, ticks
@@ -522,15 +556,46 @@ async function autoAccountSteps(tabId, application) {
   application.accountTries.set(site, tries);
   const verifyMessage = (said) => `${said ? `The site says: "${said}". ` : ''}Do the verification yourself (the code or the link sent to ${application.candidate.email || 'the candidate\'s email'}). QTS goes on to the form when the page moves on.`;
   const yourself = (text) => `${text} Finish this account step yourself with ${application.candidate.email || 'this candidate\'s email'} (never another candidate's account); QTS goes on to the form when the page moves on.`;
+  // After QTS's Sign in, before saying it did not go through: up to 15 s for the form or the site's message, once
+  // per site (2026-12-06, Palo Alto and Cloudera: Workday's apply page showed its Create Account box a few seconds
+  // before the form, and QTS had already given the step to the Manager).
+  const settled = async () => {
+    if (!tries.signedIn || tries.settled) return false;
+    tries.settled = true;
+    for (let waited = 0; waited < 15000; waited += 1000) {
+      await sleep(1000);
+      const look = await inForm(tabId, () => globalThis.__qtsApplyForm.accountLook()).catch(() => null);
+      if (['application_form', 'partial_application_form', 'application_navigation'].includes(look?.type) || (look?.alerts || []).length) {
+        diag('account-settled', { type: look.type, waited: waited + 1000, alerts: (look.alerts || []).length });
+        return true;
+      }
+    }
+    return false;
+  };
   for (let round = 0; round < 8; round += 1) {
     const page = await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
     const type = page?.type || '';
     if (['application_form', 'partial_application_form', 'application_navigation'].includes(type)) return { reached: true };
+    // A human check that clears by itself (MDLZ's Workday right after Create Account, 2026-12-06: the Manager was
+    // called, then the page moved on alone): up to 10 s, once per site, before it is the Manager's.
+    if (type === 'captcha_required' && !tries.captchaWaited) {
+      tries.captchaWaited = true;
+      for (let waited = 0; waited < 10000; waited += 1000) {
+        await sleep(1000);
+        const look = await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
+        if (look?.type && look.type !== 'captcha_required') {
+          diag('captcha-cleared', { waited: waited + 1000, type: look.type });
+          break;
+        }
+      }
+      continue;
+    }
     // A way without an account (also on a Sign in or Create account page) always comes first.
     if (!tries.guestTexts) tries.guestTexts = [];
     const guestBefore = { url: (await getTab(tabId))?.url || '', type, alerts: [] };
     const guestClick = noteTabClick(tabId, 'start');
-    const guest = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickGuestWay(skip), [tries.guestTexts]).catch(() => null);
+    // (A sign-in window with its own password box is this step's form: filled, never closed, 2026-12-06.)
+    const guest = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickGuestWay(skip, { keepAccountWindows: true }), [tries.guestTexts]).catch(() => null);
     if (!guest?.ok) forgetTabClick(tabId, guestClick);
     if (guest?.ok) {
       tries.guestTexts.push(guest.text);
@@ -538,15 +603,35 @@ async function autoAccountSteps(tabId, application) {
       await waitForAccountChange(tabId, guestBefore);
       continue;
     }
-    const seen = await inForm(tabId, () => globalThis.__qtsApplyForm.accountMessage()).catch(() => null);
+    let seen = await inForm(tabId, () => globalThis.__qtsApplyForm.accountMessage()).catch(() => null);
+    // The site's answer to a Create account / Sign in click can come a few seconds after the page changed
+    // (2026-12-06, Workday: "Verify your account before you sign in or request a verification email." ~3 s after
+    // its sign-in page drew; QTS had already said "Creating the account did not go through"). Once per click.
+    const clicks = Number(tries.created) + Number(tries.signedIn) + (tries.verifiedLinks || 0);
+    if (clicks > (tries.awaitedClicks || 0) && !(seen?.alerts || []).length) {
+      tries.awaitedClicks = clicks;
+      for (let waited = 0; waited < 4000 && !(seen?.alerts || []).length; waited += 500) {
+        await sleep(500);
+        const look = await inForm(tabId, () => globalThis.__qtsApplyForm.accountLook()).catch(() => null);
+        if (['application_form', 'partial_application_form', 'application_navigation'].includes(look?.type)) return { reached: true };
+        if (look) seen = look;
+      }
+    }
+    // The site's refusal, kept for the panel (its alert can be gone when QTS looks again).
+    const refusedAlert = (seen?.alerts || []).find((text) => ACCOUNT_REFUSED.test(text));
+    if (refusedAlert) tries.said = String(refusedAlert).trim().slice(0, 240);
     if (['verification_required', 'captcha_required'].includes(type)) {
       // A code or a link sent by email: read from the Manager's verification mailbox when there is one
       // (only where that feature is in the extension).
-      if (type === 'verification_required' && await self.__qtsVerificationMail?.complete?.(tabId, application)) continue;
+      if (type === 'verification_required' && await verifyByMail(tabId, application, tries)) continue;
       return { manager: type === 'captcha_required' ? yourself('The site shows a human check (CAPTCHA).') : verifyMessage(accountSaid(seen, ACCOUNT_VERIFY)) };
     }
     if (ACCOUNT_VERIFY.test([...(seen?.alerts || []), seen?.text || ''].join(' ')) && (tries.created || tries.signedIn)) {
-      if (await self.__qtsVerificationMail?.complete?.(tabId, application)) continue;
+      if (await verifyByMail(tabId, application, tries)) {
+        // Verified by the emailed link: the sign-in that was refused for it is tried once more (once per site).
+        if (!tries.verifiedLinks) { tries.verifiedLinks = 1; tries.signedIn = false; }
+        continue;
+      }
       return { manager: verifyMessage(accountSaid(seen, ACCOUNT_VERIFY)) };
     }
     let kind = type === 'registration_required' ? 'create' : ['authentication_required', 'email_first_application'].includes(type) ? 'sign_in' : '';
@@ -598,12 +683,69 @@ async function autoAccountSteps(tabId, application) {
         await waitForAccountChange(tabId, before);
         continue;
       }
-      const said = accountSaid(seen, ACCOUNT_REFUSED) || accountSaid(seen, ACCOUNT_EXISTS);
+    }
+    // Already on the sign-in page, read as a sign-up (2026-12-06, Cloudera: Workday's sign-in page also says "Create
+    // Account", and no "Sign in" switch was left to click): its own Sign In button is used.
+    if (kind === 'create' && (tries.created || tries.exists) && !tries.signedIn
+      && (await inForm(tabId, () => globalThis.__qtsApplyForm.clickAccountAction('authentication_required', { dryRun: true })).catch(() => null))?.ok) {
+      kind = 'sign_in';
+    }
+    if (kind === 'create' && (tries.created || tries.exists)) {
+      if (await settled()) continue;
+      const said = accountSaid(seen, ACCOUNT_REFUSED) || accountSaid(seen, ACCOUNT_EXISTS) || tries.said || '';
+      // (QTS signed in and the site said no, its sign-in box read as a Create Account page, NVIDIA 2026-12-06.)
+      if (tries.signedIn) return { manager: yourself(said ? `Signing in did not go through. The site says: "${said}". QTS does not try the password again.` : 'Signing in did not go through, and QTS does not try the password again.') };
       return { manager: yourself(said ? `The site says: "${said}".` : 'Creating the account did not go through.') };
     }
     if (kind === 'sign_in' && tries.signedIn) {
-      const said = accountSaid(seen, ACCOUNT_REFUSED);
+      if (!(seen?.alerts || []).length && await settled()) continue;
+      const said = accountSaid(seen, ACCOUNT_REFUSED) || tries.said || '';
       return { manager: yourself(said ? `Signing in did not go through. The site says: "${said}". QTS does not try the password again.` : 'Signing in did not go through, and QTS does not try the password again.') };
+    }
+    // A sign-in or sign-up page drawn without its boxes (2026-12-06, Workday after Create Account on an account that
+    // exists: argenx, i2 Group, Cloudera, Quickbase showed only the header and footer; the same address opened again
+    // draws them in 4 s): up to 8 s, then its email way once, then opened again once.
+    const boxesNow = () => inForm(tabId, () => [...document.querySelectorAll('input')].some((input) => !['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(input.type)
+      && input.checkVisibility?.() && !/beecatcher/i.test(input.getAttribute('data-automation-id') || ''))).catch(() => true);
+    if (!(await boxesNow())) {
+      // Its email way, when the page shows one, at once: its boxes come only after it (Palo Alto's Workday
+      // 2026-12-06 waited 8 s for boxes first, every time after Create Account).
+      if (!tries.emailTexts) tries.emailTexts = [];
+      const emailWay = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickEmailSignIn(skip), [tries.emailTexts]).catch(() => null);
+      if (emailWay?.ok) { tries.emailTexts.push(emailWay.text); await sleep(1500); continue; }
+      let shown = false;
+      const blankFrom = Date.now();
+      for (let waited = 0; waited < 8000 && !shown; waited += 1000) { await sleep(1000); shown = await boxesNow(); }
+      diag('account-blank', { kind, shown, waited: Date.now() - blankFrom });
+      if (!shown) {
+        if (!tries.emailTexts) tries.emailTexts = [];
+        const opened = await inForm(tabId, (skip) => globalThis.__qtsApplyForm.clickEmailSignIn(skip), [tries.emailTexts]).catch(() => null);
+        if (opened?.ok) { tries.emailTexts.push(opened.text); await sleep(1500); continue; }
+        if (!tries.reopenedBlank) {
+          tries.reopenedBlank = true;
+          diag('account-blank-reload', { kind });
+          await chrome.tabs.reload(tabId).catch(() => {});
+          await waitForTabUsable(tabId, 20 * 1000).catch(() => {});
+          // Until its boxes (or a form) are drawn, at most 15 s: a page still drawing was read as "no account
+          // step" and taken for the form (MDLZ 2026-12-06: 88 s lost before it was looked at again).
+          for (let waited = 0; waited < 15000; waited += 1000) {
+            await sleep(1000);
+            if (await boxesNow()) break;
+            const look = await inForm(tabId, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
+            if (['application_form', 'partial_application_form', 'application_navigation', 'captcha_required'].includes(look?.type)) break;
+          }
+          continue;
+        }
+        // Still no boxes after opening it again: the site's own words when it shows an error (Relativity's Workday
+        // 2026-12-06: "Something went wrong. Please refresh the page and then try again.", also with its data
+        // cleared), not "no recognized email field".
+        const broken = await inForm(tabId, () => {
+          const text = String(document.body?.innerText || '');
+          const match = text.match(/[^\n]*\b(something went wrong|please refresh the page|try again later|temporarily unavailable|an error (has )?occurred)\b[^\n]*(\n[^\n]{0,80})?/i);
+          return match ? match[0].replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+        }).catch(() => '');
+        if (broken) return { manager: yourself(`The site's ${kind === 'create' ? 'sign-up' : 'sign-in'} did not load; it says: "${broken}". Try again later, or open it yourself.`) };
+      }
     }
     const filled = await fillAccountDetails(tabId, application);
     diag('account-step', { kind, ok: filled.ok, agreed: filled.agreed.length, notTicked: filled.notTicked.length });
@@ -613,24 +755,36 @@ async function autoAccountSteps(tabId, application) {
     }
     const before = { url: (await getTab(tabId))?.url || '', type, alerts: seen?.alerts || [] };
     noteTabClick(tabId, 'start');
-    const action = await inForm(tabId, (pageType) => globalThis.__qtsApplyForm.clickAccountAction(pageType), [filled.pageType || type]).catch(() => null);
+    // The step's own kind decides the button when the box's look says the other one (2026-12-06, Workday: its Sign
+    // In box also says "Don't have an account yet? Create Account" and was read as a sign-up, so no Create
+    // account button was found in it; a sign-up box says "Already have an account? Sign In").
+    const looked = filled.pageType || type;
+    const actionType = kind === 'sign_in' && looked === 'registration_required' ? 'authentication_required'
+      : kind === 'create' && looked === 'authentication_required' ? 'registration_required' : looked;
+    const action = await inForm(tabId, (pageType) => globalThis.__qtsApplyForm.clickAccountAction(pageType), [actionType]).catch(() => null);
     if (!action?.ok) {
+      diag('account-action', { kind, type: filled.pageType || type, candidates: action?.candidates || [], controls: action?.controls ?? null });
       return { manager: `QTS typed ${application.candidate.email || 'the email'} and the saved password${filled.agreed.length ? ` and ticked ${filled.agreed.map((label) => `"${label}"`).join(', ')}` : ''}, but found no single ${kind === 'create' ? 'Create account' : 'Sign in'} button. Click it yourself; QTS goes on to the form when the page moves on.` };
     }
     // (Its email way may be needed once more to sign in after creating, Workday's Sign In pop-up, 2026-12-01.)
-    if (kind === 'create') { tries.created = true; tries.emailTexts = []; }
+    if (kind === 'create') { tries.created = true; tries.createdAt = Date.now(); tries.emailTexts = []; }
     else tries.signedIn = true;
     // Signed up or in by QTS with this candidate's email: this site's account is theirs.
     application.verifiedSites?.add(site);
     const after = await waitForAccountChange(tabId, before);
     if (!after) return { manager: yourself('The page closed.') };
     const words = [...(after.seen?.alerts || []), after.seen?.text || ''].join(' ');
+    // (What the site answered, for the development log: the page's kind, its address path and alerts, emails hidden.)
+    diag('account-after', { kind, type: after.page?.type || '', path: (() => { try { return new URL(after.seen?.url || '').pathname.slice(0, 80); } catch { return ''; } })(), alerts: (after.seen?.alerts || []).map((text) => String(text).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>').slice(0, 160)) });
     if (kind === 'create' && ACCOUNT_EXISTS.test(words)) {
       tries.exists = true;
       continue;
     }
     if (ACCOUNT_VERIFY.test(words) && !['application_form', 'partial_application_form'].includes(after.page?.type)) {
-      if (await self.__qtsVerificationMail?.complete?.(tabId, application)) continue;
+      if (await verifyByMail(tabId, application, tries)) {
+        if (kind === 'sign_in' && !tries.verifiedLinks) { tries.verifiedLinks = 1; tries.signedIn = false; }
+        continue;
+      }
       return { manager: verifyMessage(accountSaid(after.seen, ACCOUNT_VERIFY)) };
     }
     if (ACCOUNT_REFUSED.test((after.seen?.alerts || []).join(' ')) && after.page?.type === type) {
@@ -713,6 +867,8 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   const guestFirst = application.apiFlow === true;
   const seeksGuestWay = !handleAccountSteps || guestFirst;
   const tick = guestFirst ? 300 : 1000;
+  // A site error page ("Something went wrong…") is opened again once per application.
+  let siteErrorReloaded = false;
   // Auto Apply: a page is looked at once usable (waitForTabUsable); Normal Apply waits for the full load.
   const waitReady = (id, ms, from = '') => (guestFirst ? waitForTabUsable(id, ms, { from }) : waitForTabComplete(id, ms));
   const clicked = [];
@@ -738,6 +894,9 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   const visited = new Set();
   // Pop-ups closed on the way to the form (closeBlockingPopup), at most 3.
   let popupsClosed = 0;
+  // The address an account step QTS finished was on, opened again once when the site then shows no way on.
+  let reopenAfterAccount = '';
+  let reopenedAfterAccount = false;
   let bounces = 0;
   // Before QTS signs in or creates an account on a page (2026-11-29, the Manager: "apply as guest, not
   // login or register, if possible"): one more look at that page once it has finished drawing, for an
@@ -787,8 +946,15 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     let page = null;
     let startSeen = 0;
     let closedCheckedAt = 0;
+    let typeSeen = '';
+    let captchaSince = null;
+    let reloadedThisLook = false;
     for (let waited = 0; waited < 20000; waited += tick) {
       page = await inForm(tab.id, () => globalThis.__qtsApplyForm.classifyPage()).catch(() => null);
+      if ((page?.type || 'none') !== typeSeen) {
+        typeSeen = page?.type || 'none';
+        diag('find-look', { step, waited, type: typeSeen, reason: String(page?.reason || '').slice(0, 80) });
+      }
       if (['application_form', 'partial_application_form'].includes(page?.type)) return reached(tab);
       // The saved route's next button is on the page: clicked at once (no waiting for the page to settle).
       if (routeNext() && ['application_navigation', 'unsupported_page'].includes(page?.type)) {
@@ -799,14 +965,61 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
       // given back at once (2026-11-30: was only after the whole search, ~90 s on a dead Workday link).
       // (Only a page with no Apply and no form, 2026-12-01: a job page that can still be applied to is never
       // ended as closed by words in its description.)
-      if (page?.type === 'unsupported_page' && waited >= 900 && Date.now() - closedCheckedAt >= 900) {
-        closedCheckedAt = Date.now();
+      // (A page the engine already reads as closed: ended at once, 2026-12-06, was after a 6 s wait.)
+      if (page?.type === 'application_closed') {
         const closedNow = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
         if (closedNow) throw new ApplyStop(`The job is closed on the site ("${closedNow}").`);
       }
+      if (page?.type === 'unsupported_page' && waited >= 900 && Date.now() - closedCheckedAt >= 900) {
+        closedCheckedAt = Date.now();
+        const look = await inForm(tab.id, () => {
+          // The site's own error instead of the page ("Something went wrong. Please refresh the page and then try
+          // again. Error Code: VPS|…", Centific's Workday 2026-12-06, on an application saved earlier).
+          const text = String(document.body?.innerText || '');
+          const error = text.match(/[^\n]*\b(something went wrong|please refresh the page|an error (has )?occurred)\b[^\n]*(\n[^\n]{0,80})?/i)?.[0] || '';
+          // (Or nothing but its header and footer: Workday's apply page drawn empty, the same day.)
+          const blank = text.replace(/\s+/g, ' ').trim().length < 250 && ![...document.querySelectorAll('input, textarea, select')].some((box) => box.type !== 'hidden' && box.checkVisibility?.());
+          return { closed: globalThis.__qtsApplyForm.jobClosed(), applied: globalThis.__qtsApplyForm.appliedBefore?.() || '', error: error.replace(/\s+/g, ' ').trim().slice(0, 160), blank };
+        }).catch(() => null);
+        if (look?.closed) throw new ApplyStop(`The job is closed on the site ("${look.closed}").`);
+        if (look?.blank && !look.error && waited >= 8000 && !siteErrorReloaded) {
+          siteErrorReloaded = true;
+          diag('blank-page-reload', { step });
+          reloadedThisLook = true;
+          await chrome.tabs.reload(tab.id).catch(() => {});
+          await waitForTabUsable(tab.id, 20 * 1000).catch(() => {});
+          waited = 0;
+          continue;
+        }
+        if (look?.error && waited >= 3000) {
+          // Opened again once; the same error then is the Manager's, in the site's words.
+          if (!siteErrorReloaded) {
+            siteErrorReloaded = true;
+            diag('site-error-reload', { error: look.error.slice(0, 80) });
+            reloadedThisLook = true;
+            await chrome.tabs.reload(tab.id).catch(() => {});
+            await waitForTabUsable(tab.id, 20 * 1000).catch(() => {});
+            waited = 0;
+            continue;
+          }
+          throw new ApplyStop(`The site shows an error: "${look.error}". Try again later, or open the application yourself.`, { skip: false, keepTab: true });
+        }
+        // (2026-12-06, Lyten's Workday: "You applied for this job on December 4, 2026." after signing in.)
+        if (look?.applied) {
+          throw new ApplyStop(`The site says this candidate already applied for this job ("${String(look.applied).slice(0, 90)}"). If that is this bid, click Submitted; otherwise Skip.`, { skip: false, keepTab: true, pageType: 'already_applied' });
+        }
+      }
+      // A security check that may clear by itself (Workday's job page while loading: Genesys, FICO, Flowable
+      // 2026-12-06 called the Manager, then moved on alone): up to 10 s before it is the Manager's.
+      if (page?.type === 'captcha_required') {
+        captchaSince ??= waited;
+        if (waited - captchaSince >= 10000) break;
+        await pause(tick);
+        continue;
+      }
       if (['email_first_application', 'authentication_required', 'registration_required',
-        'verification_required', 'captcha_required'].includes(page?.type)) break;
-      startSeen = page?.type === 'application_navigation' ? startSeen + 1 : 0;
+        'verification_required'].includes(page?.type)) break;
+      startSeen =page?.type === 'application_navigation' ? startSeen + 1 : 0;
       // Steady: seen twice in a row, and the page quiet for 0.4 s (still drawing: an embedded form
       // may be on its way, so the usual wait applies).
       if (steadyClicks && startSeen >= 1
@@ -816,7 +1029,8 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         const found = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickStart(skip, { assistant: true, probe: true, apiFlow: true }), [await clickedHere()]).catch(() => null);
         if (found?.ok) break;
         // Finished drawing, and no way on: no reason to wait out the full time.
-        if (waited >= 3000 && await inForm(tab.id, () => globalThis.__qtsApplyForm.pageSettledWithText()).catch(() => false)) break;
+        // (Not right after QTS opened the page again: Workday draws a saved application slowly, Centific 2026-12-06.)
+        if (waited >= 3000 && !reloadedThisLook && await inForm(tab.id, () => globalThis.__qtsApplyForm.pageSettledWithText()).catch(() => false)) break;
       }
       if (waited >= 6000 && page && page.type !== 'unsupported_page') break;
       await pause(tick);
@@ -844,7 +1058,9 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
       halt();
       const guestClick = noteTabClick(tab.id, 'start');
       const [guestTab, guestFrom] = [tab.id, (await getTab(tab.id))?.url || ''];
-      const guest = await inForm(tab.id, (skip) => globalThis.__qtsApplyForm.clickGuestWay(skip), [await clickedHere()]).catch(() => null);
+      // (On an account page a sign-in window holding its password box is the account form, never closed.)
+      const keepAccountWindows = ['email_first_application', 'authentication_required', 'registration_required'].includes(page?.type);
+      const guest = await inForm(tab.id, (skip, keep) => globalThis.__qtsApplyForm.clickGuestWay(skip, { keepAccountWindows: keep }), [await clickedHere(), keepAccountWindows]).catch(() => null);
       if (!guest?.ok) forgetTabClick(tab.id, guestClick);
       if (guest?.ok) {
         noteClicked(guestFrom, guest.text);
@@ -885,8 +1101,12 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         if (await lookAgainFirst()) { step -= 1; continue; }
         // Create account first, then Sign in, the natural way; the Manager takes over for a code or an error.
         halt();
+        const accountFrom = (await getTab(tab.id))?.url || '';
         const done = await autoAccountSteps(tab.id, application);
-        if (done.reached) continue;
+        if (done.reached) {
+          if (!reopenedAfterAccount) reopenAfterAccount = accountFrom;
+          continue;
+        }
         throw new ApplyStop(done.manager, { skip: false, keepTab: true, pageType: 'account_needs_you' });
       }
     }
@@ -989,6 +1209,18 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
         step -= 1;
         continue;
       }
+      // Signed in, then sent to the site's own home ("Candidate Home", Workday 2026-12-06, Lyten): the address
+      // the sign-in was on is opened again, once, as a person goes back to the job's Apply.
+      const here = String((await getTab(tab.id))?.url || '').split('#')[0];
+      if (guestFirst && reopenAfterAccount && !reopenedAfterAccount && here && here !== reopenAfterAccount.split('#')[0]) {
+        reopenedAfterAccount = true;
+        diag('reopen-after-account', { host: siteHost(reopenAfterAccount) });
+        await chrome.tabs.update(tab.id, { url: reopenAfterAccount });
+        await pause(300);
+        await waitReady(tab.id, 45 * 1000, here);
+        step -= 1;
+        continue;
+      }
       break;
     }
     if (start.frameUrl) {
@@ -1076,7 +1308,7 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
   const closed = await inForm(tab.id, () => globalThis.__qtsApplyForm.jobClosed()).catch(() => '');
   if (closed) throw new ApplyStop(`The job is closed on the site ("${closed}").`);
   const blockers = await inForm(tab.id, () => globalThis.__qtsApplyForm.detectBlockers()).catch(() => []);
-  if (blockers?.includes('captcha')) throw new ApplyStop('The site shows a security check (CAPTCHA) before the job page; open it in the Apply window and apply by hand.');
+  if (blockers?.includes('captcha')) throw new ApplyStop('The site shows a security check (CAPTCHA) before the job page; open it in the Apply window and apply by hand.', { pageType: 'captcha_required' });
   // A whole page that is a human check, or a sign-in wall: said as it is (never gone around).
   const gate = await inForm(tab.id, () => globalThis.__qtsApplyForm.pageGate()).catch(() => null);
   if (gate?.kind === 'bot_check') throw new ApplyStop(`The site asked for a human check ("${String(gate.text).slice(0, 60)}"); QTS does not get around it. Open the job and apply by hand.`, { pageType: 'captcha_required' });
@@ -1175,6 +1407,12 @@ async function realOpen(tabId, field, typed = '') {
   // A list an earlier attempt left open would count as "already showing" and be ignored: close it first.
   await realEscape(tabId);
   await sleep(100);
+  // Still open (Workday's Degree ignores Escape, 2026-12-06: left open by the in-page try, the click below
+  // closed it and no choice was read): closed with a click first, so the click below opens it.
+  if (await inForm(tabId, (id) => globalThis.__qtsApplyForm.listOpen?.(id) || false, [field.id]).catch(() => false)) {
+    await realClick(tabId, box);
+    await sleep(250);
+  }
   await inForm(tabId, () => globalThis.__qtsApplyForm.markShownChoices()).catch(() => false);
   await realClick(tabId, box);
   // Goes on as soon as THIS list shows its own choices (2026-11-29: was a fixed 0.5 s); at most 0.5 s.
@@ -1244,7 +1482,7 @@ function inPageWorth(key) {
 function noteInPage(key, kind, result) {
   diag('in-page', { kind, ok: Boolean(result?.ok), reason: result?.reason || (result ? '' : 'no answer from the page') });
   // (A box that was not there, or a search that answered "nothing found": no sign either way.)
-  if (!result || /^(not shown|no answer|nothing found)$/.test(result.reason || '')) return;
+  if (!result || /^(not shown|no answer|nothing found|real input only)$/.test(result.reason || '')) return;
   const seen = inPageTries.get(key) || { taken: 0, missed: 0 };
   if (result.ok) seen.taken += 1;
   else seen.missed += 1;
@@ -1584,6 +1822,13 @@ async function realSuggestionOne(tabId, field, wanted) {
   // pasted whole, Enter at once, the dropdown's match clicked if one shows. No in-page try before it, no
   // second round after it.
   if (field.oneTry) return realSuggestionOnce(tabId, { ...field, enterAtOnce: true }, wanted);
+  // A chosen chip already holding the answer (Workday's Country Phone Code shows "Romania (+40)" for "+40",
+  // set by the site from the Country, 2026-12-06): nothing typed or searched (was 1-3 s per form).
+  const pills = await inForm(tabId, (id) => globalThis.__qtsApplyForm.pillsOf?.(id) ?? null, [field.id]).catch(() => null);
+  // (A skills box: only a chip that is this skill, "Magento Go" is not "Go", 2026-12-06; noted as QTS's.)
+  if (Array.isArray(pills) && field.multiple === true) {
+    if (await inForm(tabId, (id, value) => globalThis.__qtsApplyForm.noteOwnChips?.(id, [value]) ?? 0, [field.id, wanted]).catch(() => 0)) return { ok: true };
+  } else if (Array.isArray(pills) && pills.some((pill) => showsAnswer(pill, wanted))) return { ok: true };
   // Inside the page first (2026-11-30): the text set, its suggestion clicked (or Enter) by events in the
   // page; taken = done. Not taken: the box was emptied again and real input goes on as before.
   const key = await inPageKey(tabId, 'search');
@@ -1678,7 +1923,10 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     // fill, press Enter quickly"). Any other search box gets Enter as soon as its list says it found
     // nothing ("No Items.") or shows nothing at all. Never a second Enter; never a form sent by it
     // (guardImplicitSubmit); only when the cursor is in this box.
-    const enterFirst = !choice && (field.enterAtOnce === true || await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.enterHint?.(fieldId) || false, [id]).catch(() => false));
+    const hint = choice ? false : await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.enterHint?.(fieldId) || false, [id]).catch(() => false);
+    const enterFirst = !choice && (field.enterAtOnce === true || Boolean(hint));
+    // (Workday's prompt boxes, 'now': Enter at once, the list is not waited for, 2026-12-06.)
+    const enterNow = hint === 'now';
     let enterAt = -1;
     const pressEnter = async (at) => {
       if (enterAt >= 0) return false;
@@ -1689,11 +1937,20 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       trace({ text, enter: true });
       return true;
     };
-    if (!choice) await realPasteText(tabId, text);
+    if (!choice) {
+      // Text left in the box (Workday keeps the last search after a pick, 2026-12-06: "Terraform" + "Ansible"
+      // searched "TerraformAnsible"): removed first. Only text: the box shows the answer was checked above.
+      const left = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId) ?? '', [id]).catch(() => '');
+      if (left) {
+        await realKey(tabId, REAL_KEYS.selectAll).catch(() => {});
+        await realKey(tabId, REAL_KEYS.backspace).catch(() => {});
+      }
+      await realPasteText(tabId, text);
+    }
     // (2026-12-01, Lever's location) Enter while the list still says "Loading" empties the box: the
     // list is waited for first (at most 3 s), and a match it shows by then is clicked instead of Enter.
     // Still one try: the text is typed once.
-    if (enterFirst && !choice) {
+    if (enterFirst && !choice && !enterNow) {
       for (let waited = 0; waited < 3000; waited += 250) {
         const look = await inForm(tabId, (fieldId, value) => ({
           choice: globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value) || null,
@@ -1716,11 +1973,12 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     let sameFor = 0;
     for (let waited = 0; waited < 6000 && !choice && Date.now() < deadline; waited += 300) {
       await sleep(300);
+      // A tag box that took the text itself on Enter (the box emptied, a chip with it shown): done. Looked at
+      // before the list (2026-12-06: Workday picks its only result itself on Enter; clicking it again undoes it).
+      if (enterAt >= 0 && await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.enterTook?.(fieldId, value) || false, [id, text]).catch(() => false)) return { ok: true };
       choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value)
         || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
       if (choice) break;
-      // A tag box that took the text itself on Enter (the box emptied, a chip with it shown): done.
-      if (enterAt >= 0 && await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.enterTook?.(fieldId, value) || false, [id, text]).catch(() => false)) return { ok: true };
       const look = await inForm(tabId, (fieldId) => ({ nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false, shown: globalThis.__qtsApplyForm.suggestionTexts(fieldId).join('|') }), [id]).catch(() => null);
       // Nothing found for the typed text, or nothing shown yet after about 0.6 s: Enter, once.
       if (enterAt < 0 && (look?.nothing || (!look?.shown && waited >= 300))) { await pressEnter(waited); continue; }
@@ -1754,14 +2012,20 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     if (held && (held.includes(picked) || (held.length >= 2 && picked.includes(held)))) return { ok: true };
     if (await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.choiceShown(fieldId, value), [id, choice.text]).catch(() => false)) return { ok: true };
     // The box's own text, without the words around it: Oracle's phone code holds "+40" for
-    // "+40 (Romania)" and shows "+40 Country code".
-    const own = squash(await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId), [id]).catch(() => ''));
+    // "+40 (Romania)" and shows "+40 Country code". (Never a chips box, 2026-12-06: Workday keeps the search
+    // text "Python" after a click that missed, no chip was added, and it counted as picked.)
+    const chipsBox = await inForm(tabId, (fieldId) => Array.isArray(globalThis.__qtsApplyForm.pillsOf?.(fieldId)), [id]).catch(() => false);
+    const own = chipsBox ? '' : squash(await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId), [id]).catch(() => ''));
     if (own.length >= 2 && (own === picked || picked.startsWith(own))) return { ok: true };
   }
   // No suggestion: clear only the automation's text, never a newer manual edit.
   if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
-  await realKey(tabId, REAL_KEYS.selectAll).catch(() => {});
-  await realKey(tabId, REAL_KEYS.backspace).catch(() => {});
+  // (Only text in the box: Backspace in an empty Workday box removes its last chip, an earlier skill.)
+  const leftText = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId) ?? null, [id]).catch(() => null);
+  if (leftText !== '') {
+    await realKey(tabId, REAL_KEYS.selectAll).catch(() => {});
+    await realKey(tabId, REAL_KEYS.backspace).catch(() => {});
+  }
   await realEscape(tabId);
   await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.clearField(fieldId), [id]).catch(() => false);
   return { ok: false, error: `no suggestion for "${String(wanted).slice(0, 80)}": pick it yourself`, pickYourself: true, choices: seen.slice(0, 300), listAnswered };
@@ -1772,10 +2036,48 @@ async function realSuggestionFill(tabId, field, value) {
   const values = [].concat(value).map((entry) => String(entry ?? '').trim()).filter(Boolean);
   if (!values.length) return { ok: false, error: 'no answer' };
   try {
-    for (const wanted of values) {
-      const result = await realSuggestionOne(tabId, field, wanted);
-      if (!result.ok) return result;
+    // A box taking several (skills, 2026-12-06): one the site's list does not have is left out and the
+    // others still added; it fails only when none took.
+    const several = field.multiple === true && values.length > 1;
+    let firstMiss = null;
+    let took = 0;
+    let box = field;
+    // Workday's skills box (2026-12-06): the chips its own reading of the résumé added ("Magento Go" for "Go")
+    // that are none of the candidate's skills are removed first; never in a box the Manager changed.
+    if (several && !field.managerChanged) {
+      for (let removed = 0; removed < 12; removed += 1) {
+        const charm = await inForm(tabId, (fieldId, list) => globalThis.__qtsApplyForm.strangeChipDelete?.(fieldId, list) ?? null, [field.id, values]).catch(() => null);
+        if (Array.isArray(self.__qtsListDebug)) self.__qtsListDebug.push({ label: String(field.label || '').slice(0, 30), removeChip: charm?.text || 'none' });
+        if (!charm) break;
+        await realClick(tabId, charm);
+        await sleep(400);
+      }
     }
+    for (const wanted of values) {
+      const result = await realSuggestionOne(tabId, box, wanted);
+      if (Array.isArray(self.__qtsListDebug)) self.__qtsListDebug.push({ label: String(field.label || '').slice(0, 30), wanted, result: result.ok ? 'ok' : result.preserved ? 'preserved' : String(result.error || 'failed').slice(0, 80) });
+      if (result.preserved || (!result.ok && !several)) return result;
+      if (result.ok) took += 1;
+      else firstMiss ||= result;
+      // (Noted as QTS's own: a chip Workday added is no answer, see isUnanswered.)
+      if (result.ok) await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.noteOwnChips?.(fieldId, [value]) ?? 0, [field.id, wanted]).catch(() => 0);
+      // (A Workday box keeps its last search, and the focus in its open list, 2026-12-06: "AWS" then "Azure"
+      // searched "AWSAzure"; Escape does not close it and the list can cover the page around it. Tab, as a
+      // person moves on, closes the list and empties the search before the next skill.)
+      if (several && await inForm(tabId, (fieldId) => Boolean(globalThis.__qtsApplyForm.pillsOf?.(fieldId)), [box.id]).catch(() => false)) {
+        await realKey(tabId, REAL_KEYS.tab).catch(() => {});
+        await sleep(250);
+        if (Array.isArray(self.__qtsListDebug)) {
+          const left = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.boxValue?.(fieldId) ?? '', [box.id]).catch(() => '?');
+          self.__qtsListDebug.push({ label: String(field.label || '').slice(0, 30), wanted, cleared: 'tab', left });
+        }
+      }
+      // (QTS's own pick moves the focus, and the browser's late "change" from that reads as the Manager's edit,
+      // 2026-12-06: Workday's skills stopped after the first. The next ones only add chips, never remove one:
+      // no edit check between them.)
+      if (several) box = { ...box, managerEditBaseline: undefined };
+    }
+    if (several && !took && firstMiss) return firstMiss;
     return { ok: true };
   } catch (error) {
     return { ok: false, error: `real input failed (${error instanceof Error ? error.message : error}): pick it yourself`, pickYourself: true };
@@ -2018,12 +2320,22 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
   }
 }
 
+/**
+ * The AI fills every box of the form (2026-12-06, the Manager's decision: "use ai for all filling, not without ai
+ * filling … only pdf upload using qts itself"): Auto Apply with its AI on, unless the aiFillsAll feature is off.
+ */
+function aiFillsAll(application) {
+  return application?.apiFlow === true && application.autoAi !== false && self.__qtsRuntimeConfig?.isFeatureEnabled?.('aiFillsAll') === true;
+}
+
 /** The answer prompt for a page's open questions: Super Admin's prompt for the AI mode, or the default. */
 function answerPromptFor(application, fields) {
   // ChatGPT (2026-11-29, the Manager's choice): the prompt, the job description, the résumé and the
   // questions, the whole of it on every step; no cover letter and no contact details (QTS fills those).
   // AI APIs (Gemini / Groq, the Manager's choice the same day): the prompt, the job description, the
   // résumé and the profile (with the questions); no cover letter either.
+  // (The AI fills everything, 2026-12-06: it gets the whole profile, contact details included.)
+  const everything = aiFillsAll(application);
   const chatGpt = application.aiMode === 'chatgpt' && application.apiFlow === true;
   const noLetter = application.apiFlow === true;
   return self.__qtsApplyAnswers.buildAnswerPrompt({
@@ -2031,7 +2343,9 @@ function answerPromptFor(application, fields) {
     minimal: application.minimalPrompt === true,
     autoApply: application.minimalPrompt === true,
     apiFlow: application.apiFlow === true,
-    noContact: chatGpt,
+    noContact: chatGpt && !everything,
+    everything,
+    profileDetails: application.profileDetails || null,
     template: application.answerPrompt?.template,
     job: application.job,
     candidate: application.candidate,
@@ -2040,7 +2354,10 @@ function answerPromptFor(application, fields) {
     fields,
     exchangeRates: application.exchangeRates,
     today: new Date(),
-    savedAnswers: application.savedAnswers,
+    // The AI fills everything (2026-12-06, the Manager: "for ai calling, not use saved answers"): the prompt
+    // alone says how to answer; no saved answer reaches the AI, in the list or in the salary, notice and
+    // sponsorship facts.
+    savedAnswers: everything ? [] : application.savedAnswers,
   });
 }
 
@@ -2685,7 +3002,7 @@ async function fillAndCheck(tabId, field, answer, file, seen) {
     verified: Boolean(outcome.ok),
     ...(outcome.react ? { react: true } : {}),
     ...(outcome.gone ? { gone: true } : {}),
-    ...(outcome.error ? { error: String(outcome.error).slice(0, 160) } : {}),
+    ...(outcome.error ? { error: String(outcome.error).slice(0, 160), choices: outcome.choices?.length || 0, shown: (outcome.choices || []).slice(0, 5).map((text) => String(text).slice(0, 24)) } : {}),
   });
   return outcome;
 }
@@ -3194,7 +3511,8 @@ const realTypeFirst = (tabId) => realInputFirst(tabId, 'text');
 const realStartFirst = (tabId) => realInputFirst(tabId, 'start');
 // Uploads given through Chrome's own file picker first (2026-12-01): Greenhouse's uploader breaks on a simulated
 // upload ("reading 'uploadFile'") and then refuses the real one too; also any site where that was learned.
-const realUploadFirst = async (tabId) => /(^|\.)greenhouse\.io$/i.test(await siteOfTab(tabId)) || realInputFirst(tabId, 'upload');
+// (Workday too, 2026-12-06: its box took the in-page file AND the real one after it, so the résumé showed twice.)
+const realUploadFirst = async (tabId) => /(^|\.)(greenhouse\.io|myworkdayjobs\.com|myworkday\.com)$/i.test(await siteOfTab(tabId)) || realInputFirst(tabId, 'upload');
 
 // ---- Answers the site lost (2026-12-01, the Manager: "it shows the answer, but Submit says required") ----
 // A site may show QTS's answer while its own store never took it (lists picked in one go, a box that counts
@@ -3299,6 +3617,17 @@ async function realFileUpload(tabId, fieldId, file) {
   // swaps its file box for a new one on taking it (SoftServe, 2026-12-04).
   const namedOnPage = () => inForm(tabId, (name) => String(document.body?.innerText || '').includes(name), [file.filename]).catch(() => false);
   const namedBefore = file.filename ? await namedOnPage() : true;
+  // Greenhouse's uploader needs its upload setup ("presigned_fields") from the server first: a file given
+  // before it arrives breaks the box ("reading 'uploadFile'", Nebius 2026-12-06), so up to 10 s are waited.
+  if (/(^|\.)greenhouse\.io$/i.test(await siteOfTab(tabId))) {
+    for (let waited = 0; waited < 10000; waited += 300) {
+      const ready = await debuggerSend(tabId, 'Runtime.evaluate', {
+        expression: `performance.getEntriesByType('resource').some((entry) => /presigned_fields/.test(entry.name))`, returnByValue: true,
+      }).catch(() => null);
+      if (ready?.result?.value !== false) break;
+      await sleep(300);
+    }
+  }
   if (objectId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
   else {
     // An upload that is only a button making its file box when clicked (HiBob's "Add file", 2026-12-01): the
@@ -3443,6 +3772,22 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // set from inside the page): typed for real, as a person types it.
   if (!file && field.kind === 'tel' && !result?.ok && !result?.preserved && typeof answer.value === 'string' && answer.value.trim()
     && !(await managerEditedDuringFill(tabId, field))) {
+    // The intl-tel-input phone widget (Teamtailor: Spyrosoft, Bluprintx, 2026-12-06) erases every key until its
+    // number library loads, which it starts only on the page's "load" event; a page still loading a stuck file
+    // never fires it (Bluprintx: over 45 s). Waited for up to 3 s, then that event is given to the page so the
+    // widget loads its library, and the number is typed.
+    const widget = await inForm(tabId, (id) => Boolean(document.querySelector(`[data-qts-apply-field="${CSS.escape(id)}"]`)?.closest('.iti')), [fieldId]).catch(() => false);
+    if (widget) {
+      let loaded = false;
+      for (let waited = 0; waited < 3000 && !loaded; waited += 500) {
+        loaded = await inForm(tabId, () => document.readyState === 'complete').catch(() => true);
+        if (!loaded) await sleep(500);
+      }
+      if (!loaded) {
+        await debuggerSend(tabId, 'Runtime.evaluate', { expression: `window.dispatchEvent(new Event('load'))` }).catch(() => {});
+        await sleep(2000);
+      }
+    }
     const typed = await realTypeBox(tabId, fieldId, answer.value).catch(() => null);
     diag('phone-real-type', { field: fieldId, ok: Boolean(typed?.ok) });
     if (typed?.ok) { result = typed; inspected = null; }
@@ -3550,6 +3895,16 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // A file the box seemed to take but the site then flagged (Greenhouse's embedded form: "Resume/CV*" and
   // "reading 'uploadFile'", 2026-12-01): set once more as Chrome's file chooser sets it.
   if (issue && file?.localPath) {
+    // A file the page already shows (still loading: Workday reads "<name> loading", then "Successfully
+    // Uploaded!") is waited for, never given twice (2026-12-06: Workday got the résumé two times).
+    if (file.filename && await inForm(tabId, (name) => String(document.body?.innerText || '').includes(name), [file.filename]).catch(() => false)) {
+      for (let waited = 0; waited < 8000; waited += 500) {
+        await sleep(500);
+        const still = await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [fieldId]).catch(() => '');
+        if (!still || REQUIRED_MESSAGE.test(still)) return { ok: true };
+      }
+      return { ok: false, error: issue };
+    }
     const real = await realFileUpload(tabId, fieldId, file).catch(() => null);
     if (real?.ok && !(await inForm(tabId, (id) => globalThis.__qtsApplyForm.fieldIssue(id), [fieldId]).catch(() => ''))) return real;
   }
@@ -4001,7 +4356,10 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
         // "Romania", "RO"): filled without the AI.
         const meant = answer.intended ?? answerText(answer.saved ?? answer.value);
         // (Not for an address, city, location or country: one try, 2026-11-30.)
-        const same = !answer.place && answer.fact && outcome.choices?.length ? helpers.sameFactOption(answer.fact, meant, outcome.choices) : null;
+        const same = (!answer.place && answer.fact && outcome.choices?.length ? helpers.sameFactOption(answer.fact, meant, outcome.choices) : null)
+          // A degree by its level among the choices the list showed once opened ("BS" for "Bachelor's Degree",
+          // Workday's Online Payments Group 2026-12-06; the education entries do the same).
+          ?? (answer.levelOf && outcome.choices?.length ? helpers.degreeOption?.(answer.levelOf.degree, outcome.choices, answer.levelOf.study) ?? null : null);
         if (same) {
           if (options.stop && await options.stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
           const converted = { ...answer, value: same, intended: meant };
@@ -4009,6 +4367,20 @@ async function fillFormPageBody(tabId, application, keepAlive, step, options, st
           if (again.gone) continue;
           if (again.ok) {
             used[usedKey(used, field)] = { ...converted, step, fieldId: field.id, ...fieldFacts(field) };
+            noteFilled(field);
+            continue;
+          }
+        }
+        // A list that showed no choices at all when opened (Workday's first list of a page still loading,
+        // Centific 2026-12-06: "the list has no "No"", then left empty): opened once more after a moment.
+        if (!same && !answer.place && !outcome.choices?.length && /the list has no\b/.test(String(outcome.error || ''))) {
+          if (options.stop && await options.stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
+          await sleep(1500);
+          const again = await fillAndCheck(tabId, field, answer, null, seen);
+          if (again.gone) continue;
+          diag('list-reopened', { question: String(field.label || '').slice(0, 80), ok: Boolean(again.ok), choices: again.choices?.length || 0 });
+          if (again.ok) {
+            used[usedKey(used, field)] = { ...answer, step, fieldId: field.id, ...fieldFacts(field) };
             noteFilled(field);
             continue;
           }
@@ -5539,8 +5911,38 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           }
           await closeMovedFromTabs(review);
           const stoppedByYou = error.pageType === 'manager_stopped' || findStopRequested;
-          const decision = await manualAccountStep(stepNumber, stoppedByYou ? MANAGER_STOPPED_FINDING : error.message || 'QTS could not get past this page.',
-            stoppedByYou ? 'Stopped (Alt+S). Alt+F goes on.' : 'QTS needs you on this page.');
+          // "QTS goes on to the form when the page moves on" (2026-12-06, Palo Alto: Workday drew its form a few
+          // seconds after QTS gave up the account step, and QTS kept waiting): another address or a form on the
+          // page brings QTS back to look. Never after the Manager's Alt+S.
+          // (Only a form counts: an address that only changed its query, or the same sign-in page drawn again,
+          // brought QTS back every 2 s, NVIDIA 2026-12-06. Anything else waits for the Manager's Continue.)
+          let watching = !stoppedByYou && tab?.id != null;
+          if (watching) (async () => {
+            const watchedTab = tab.id;
+            let lastSeen = null;
+            while (watching) {
+              await sleep(2000);
+              if (!watching || findStopRequested) return;
+              const now = await getTab(watchedTab);
+              if (!now || now.status !== 'complete') continue;
+              const type = await inForm(watchedTab, () => globalThis.__qtsApplyForm.classifyPage()?.type || '').catch(() => '');
+              if (type !== lastSeen) {
+                lastSeen = type;
+                diag('page-watch', { stopped: error.pageType || null, type });
+              }
+              // (Also a job that turns out closed, and a security check that cleared by itself: FICO 2026-12-06 showed
+              // one while loading, then "The page you are looking for doesn't exist", seen only 2 min later.)
+              if (['application_form', 'partial_application_form', 'application_navigation', 'application_closed'].includes(type)
+                || (error.pageType === 'captcha_required' && type && type !== 'captcha_required')) {
+                if (answerManager(application.attemptId, { action: 'page_look' })) return;
+              }
+            }
+          })();
+          let decision;
+          try {
+            decision = await manualAccountStep(stepNumber, stoppedByYou ? MANAGER_STOPPED_FINDING : error.message || 'QTS could not get past this page.',
+              stoppedByYou ? 'Stopped (Alt+S). Alt+F goes on.' : 'QTS needs you on this page.');
+          } finally { watching = false; }
           if (['submitted', 'skip', 'later', 'cancel', 'closed', 'lost', 'stopped', 'remove'].includes(decision.action)) return decision.action;
           afterFindStop(decision);
           continue;
@@ -6042,6 +6444,14 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         const otherStep = earlier && earlier.step != null && answer?.step != null && earlier.step !== answer.step && earlier.fieldId !== answer.fieldId;
         answersUsed[otherStep ? `${question} (step ${answer.step})` : question] = answer;
       }
+      // The site's "required" mark already under a box QTS just filled (Kake, 2026-12-06: "Field is required"
+      // under Full Name, Email and LinkedIn right after the fill): the site lost that answer, so it is set again
+      // at once with real input (each box once per step), not only after the Manager's Submit.
+      if (auto && application.apiFlow && !filled.stoppedByManager && !filled.pageGone) {
+        application.healedBoxes ||= new Set();
+        const filledHere = Object.values(filled.used || {}).filter((answer) => answer?.step === step && answer.fieldId && !answer.file);
+        await healLostAnswers(tab.id, step, filledHere, application.healedBoxes).catch(() => null);
+      }
       // F green: the step is filled; this page and step are known for a quick Ask AI.
       if (auto && review.signals && !filled.stoppedByManager && !filled.waitingForKey) review.signals.fill = 'done';
       if (auto && !filled.waitingForKey) application.lastFill = { step, tabId: tab.id, url: (await getTab(tab.id))?.url || '' };
@@ -6160,9 +6570,13 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // still empty and were left as "not asked yet", by their box as it is now (a redrawn box's new id).
       const forAiNow = Array.isArray(filled.recordEntries) && self.__qtsStepRecords
         ? self.__qtsStepRecords.aiQuestions({ questions: filled.recordEntries })
-        : (filled.unresolved || []).filter((entry) => /^not asked yet/.test(entry.reason || ''));
-      if (auto && application.apiFlow === true && application.autoAi !== false && !aiNow
-        && !filled.waitingForKey && !filled.pageGone && !autoAskedSteps.has(step) && autoRounds < AUTO_AI_ROUNDS_PER_STEP
+        : (filled.unresolved || []).filter((entry) => /^(not asked yet|appeared after the AI was asked)/.test(entry.reason || ''));
+      // Only questions that appeared after the AI's answers were filled (2026-12-06, Acronis: "Work Eligibility"
+      // came with the AI's location): the step's short extra round asks them alone, right after that pass.
+      const appearedLater = forAiNow.length > 0 && forAiNow.every((entry) => /^appeared after the AI was asked/.test(entry.reason || ''));
+      if (auto && application.apiFlow === true && application.autoAi !== false && (!aiNow || appearedLater)
+        // (A chain of them, Acronis: location → Work Eligibility → country: up to two such rounds more.)
+        && !filled.waitingForKey && !filled.pageGone && (!autoAskedSteps.has(step) || appearedLater) && autoRounds < AUTO_AI_ROUNDS_PER_STEP + (appearedLater ? 2 : 0)
         // (Only when the fill left questions for the AI: not when the empty ones are the Manager's, a
         // diversity question without a profile answer, or a newsletter box.)
         && forAiNow.length
@@ -6170,7 +6584,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         autoAskedSteps.add(step);
         autoAiRounds.set(step, autoRounds + 1);
         const forAi = forAiNow;
-        autoAskOnly = autoRounds > 0 ? forAi.map((entry) => entry.id).filter(Boolean) : null;
+        autoAskOnly = autoRounds > 0 || appearedLater ? forAi.map((entry) => entry.id).filter(Boolean) : null;
         diag('auto-ask', { attempt: String(application.attemptId).slice(0, 8), step, questions: forAi.length, optional: forAi.filter((entry) => !entry.required).length, extra: autoRounds > 0 });
         checkBaselines.delete(step);
         askAi = true;

@@ -1533,8 +1533,11 @@
       // Menus count only inside the form (a "Share page" menu is not a question). Workday's form has
       // no <form>: each question sits in its own "formField-…" box (Country, Phone Device Type, Degree).
       // (And anywhere in the application that is no page tool, 2026-11-29: see menuQuestion.)
-      if (isMenuButton(control) && !control.closest(DATE_WRAPPER) && menuChoices(control) && menuMayAsk(control) && menuQuestion(control, labelFor(control))) {
-        const label = labelFor(control);
+      // (A dropdown button read while its list is open, 2026-12-06: its question by menuLabel as when closed,
+      // never its aria-label, Workday's " Select One Required" beside the legend "Work Eligibility".)
+      if (isMenuButton(control) && !control.closest(DATE_WRAPPER) && menuChoices(control) && menuMayAsk(control)
+        && menuQuestion(control, control.tagName === 'BUTTON' ? menuLabel(control) || labelFor(control) : labelFor(control))) {
+        const label = control.tagName === 'BUTTON' ? menuLabel(control) || labelFor(control) : labelFor(control);
         mark(control, MENU_ATTRIBUTE, '1');
         fields.push({
           id: fieldId(control),
@@ -1742,6 +1745,9 @@
         || Boolean(control.closest('[role="listbox"], [class*="dropdown" i], [class*="popover" i], [class*="popup" i], [class*="select2" i], [class*="chosen" i], .bs-searchbox')));
       if (tag === 'INPUT' && (['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type) || siteSearch) && !isCombobox) continue;
       if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) && !isCombobox) continue;
+      // Workday's Skills box (2026-12-06, the Manager: "do not fill skills section, skip it"): never a question,
+      // so nothing is typed, removed or asked of the AI there; its chips stay as they are.
+      if (workdaySkillsBox(control)) continue;
       // No text names this box for sure: its name attribute is only a hint ("first_name"), and the
       // question is marked unresolved, so it is never answered as if it were another question.
       // A dropdown with no label of its own whose choices are dialing codes is a phone's country code.
@@ -1899,6 +1905,9 @@
         ...(helpText(control) ? { note: helpText(control) } : {}),
         // "Select all that apply": a list that takes several choices.
         ...(isCombobox && isMultiple(control, fieldLabel) ? { multiple: true } : {}),
+        // Workday's "Type to Add Skills": one chip per skill (2026-12-06: the AI's whole list was searched as one
+        // text and an unrelated skill picked).
+        ...(tag === 'INPUT' && !isCombobox && workdaySkillsBox(control) ? { multiple: true } : {}),
         // Text already in the box (a site may remember the previous applicant).
         // A phone box holding only the dialling code its country picker put there ("+49") is empty.
         ...(['TEXTAREA', 'INPUT'].includes(tag) && !['file', 'checkbox', 'radio', 'range'].includes(type) && control.value && !onlyDialCode(control, fieldLabel) ? { filled: true } : {}),
@@ -1945,6 +1954,11 @@
       let block = button.parentElement;
       for (let depth = 0; block && depth < 4 && !/[a-z]{3}/i.test(cleanText(block.innerText || '').replace(textOf(button), '')); depth += 1) block = block.parentElement;
       if (!block || deepQuery(block, 'input[type="file"]').length || fields.some((field) => field.kind === 'file' && findField(field.id) && block.contains(findField(field.id)))) continue;
+      // A file box right beside the block is this button's own (Workday: "Drop files here or [Select files]"
+      // with its file box next to the drop area, 2026-12-06: one upload listed twice, "Required" on the second).
+      let around = block.parentElement;
+      for (let depth = 0; around && depth < 2 && !around.querySelector('input[type="file"]'); depth += 1) around = around.parentElement;
+      if (around && around.querySelectorAll('input[type="file"]').length === 1) continue;
       const lines = String(block.innerText || '').split(/\n+/).map((line) => cleanText(line)).filter((line) => line && line !== textOf(button).trim());
       const question = lines[0] || 'Attachment';
       fields.push({
@@ -2002,7 +2016,9 @@
   }
 
   // A site's own required or error message is not help text.
-  const NOT_HELP = /required|mandatory|invalid|error|must be|please (enter|fill|select)|cannot be (empty|blank)/i;
+  // (Nor a chips box's count of what is in it, Workday's "1 item selected, Magento Go": sent as the skills
+  // question's note, the AI gave back "Magento Go", 2026-12-06.)
+  const NOT_HELP = /required|mandatory|invalid|error|must be|please (enter|fill|select)|cannot be (empty|blank)|^\s*\d+ items? selected\b/i;
 
   /** The help text a field points to (aria-describedby), without the site's error messages. */
   function helpText(control) {
@@ -2614,7 +2630,14 @@
     // found nothing. A free-text Company or City box beside a page-wide "no results" message is no search box.)
     const ownListBox = Boolean(element.getAttribute('aria-autocomplete') || element.getAttribute('role') === 'combobox'
       || element.getAttribute('aria-controls') || element.getAttribute('aria-owns') || element.hasAttribute('list'));
-    if (!suggestion && mayList && (suggestionElements(id).length || (ownListBox && listSaysNothing(id)))) {
+    // A box with no list of its own: only suggestions shown right at it count (2026-12-06: Workday's City
+    // box was taken for a search box when another box's list redrew further down the form, and emptied).
+    const atBox = (entry) => {
+      if (ownListBox) return true;
+      const [box, item] = [element.getBoundingClientRect(), entry.getBoundingClientRect()];
+      return item.top < box.bottom + 400 && item.bottom > box.top - 400 && item.left < box.right && item.right > box.left;
+    };
+    if (!suggestion && mayList && (suggestionElements(id).some(atBox) || (ownListBox && listSaysNothing(id)))) {
       element.setAttribute(SEARCH_BOX_ATTRIBUTE, '1');
       setNativeValue(element, '');
       return { ok: false, suggest: true, error: 'a search box: searched and picked with real input' };
@@ -3277,6 +3300,9 @@
   function enterHint(id) {
     const element = findField(id);
     if (!element || element.tagName !== 'INPUT') return false;
+    // Workday's prompt boxes search only on Enter and keep showing their categories meanwhile
+    // ("Career Site", "Paid Job Board"): Enter at once, no wait for a list ('now', 2026-12-06).
+    if (element.getAttribute('data-uxi-widget-type') === 'selectinput' || element.closest('[data-automation-id="multiselectInputContainer"]')) return 'now';
     const words = cleanText(`${element.placeholder || ''} ${element.getAttribute('aria-label') || ''} ${labelFor(element) || ''} ${element.getAttribute('aria-description') || ''}`);
     return ENTER_HINT.test(words) || SEARCH_AUTOMATION.test(element.getAttribute('data-automation-id') || '');
   }
@@ -3291,6 +3317,9 @@
     if (element.hasAttribute(SEARCH_BOX_ATTRIBUTE)) return true;
     const words = cleanText(`${element.placeholder || ''} ${element.getAttribute('aria-label') || ''} ${labelFor(element) || ''} ${element.getAttribute('aria-description') || ''}`);
     if (ENTER_HINT.test(words) || SEARCH_AUTOMATION.test(element.getAttribute('data-automation-id') || '')) return true;
+    // Workday's prompt boxes ("How Did You Hear About Us?", "Country Phone Code"): the input has no
+    // automation id of its own, only its container does (2026-12-06: typed as plain text, the site took nothing).
+    if (element.getAttribute('data-uxi-widget-type') === 'selectinput' || element.closest('[data-automation-id="multiselectInputContainer"]')) return true;
     if (isTypedList(element) || element.hasAttribute('list')) return true;
     const hints = [element.className, element.id, element.name, element.getAttribute('data-role'), element.getAttribute('data-type'), element.parentElement?.className]
       .map((value) => String(value || '')).join(' ');
@@ -3344,6 +3373,7 @@
       // Workday's search results (after Enter): <div data-automation-id="promptOption">.
       || entry.getAttribute('data-automation-id') === 'promptOption'
     )).filter((entry) => (ownList ? ownList.contains(entry) : !entry.hasAttribute(SEEN_ATTRIBUTE)))
+      .filter((entry) => !entry.closest('[data-automation-id="selectedItemList"]'))
       .filter((entry) => answerable(itemText(entry)));
   }
   /**
@@ -3426,12 +3456,146 @@
     const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const entries = suggestionElements(id);
     if (exact) return entries.find((entry) => squash(itemText(entry)) === squash(value)) || null;
+    // A skill (Workday's skills box): the same skill, or one holding its every word with at most two more
+    // ("Python (Programming Language)"); never a related one ("AWS Elastic Kubernetes Service" for "AWS").
+    if (workdaySkillsBox(findField(id))) {
+      return entries.find((entry) => squash(itemText(entry)) === squash(value)) || closeSkillChoice(entries, value);
+    }
     const first = String(value).split(',')[0].trim();
     return entries.find((entry) => squash(itemText(entry)) === squash(value))
-      || entries.find((entry) => closeChoice(itemText(entry), value))
-      || entries.find((entry) => wordsOf(first).trim() && wordsOf(itemText(entry)).startsWith(wordsOf(first)))
-      || entries.find((entry) => closeChoice(itemText(entry), first))
+      || selfAppliedChoice(entries.filter((entry) => closeChoice(itemText(entry), value)))
+      || selfAppliedChoice(entries.filter((entry) => wordsOf(first).trim() && wordsOf(itemText(entry)).startsWith(wordsOf(first))))
+      || selfAppliedChoice(entries.filter((entry) => closeChoice(itemText(entry), first)))
+      || oneTypoChoice(entries, value, squash)
+      || allWordsChoice(entries, value)
       || null;
+  }
+  // Several of the site's choices fit the answer ("LinkedIn - Contacted" and "LinkedIn - Job Posting", MDLZ's Workday
+  // 2026-12-06: the first was taken): never one saying someone else contacted or referred the candidate when another
+  // fits, and a job ad's first.
+  const OTHERS_DID = /\b(contacted|recruiter|reached out|referr\w*|in-?mail|sourced|headhunt\w*|approached)\b/i;
+  const JOB_AD = /\bjob\s*(post\w*|ad\w*|board|listing|site)|\bposting\b|\badvert\w*|\bcareers? (site|page|website)\b/i;
+  function selfAppliedChoice(found) {
+    if (found.length < 2) return found[0] || null;
+    const own = found.filter((entry) => !OTHERS_DID.test(itemText(entry)));
+    const pool = own.length ? own : found;
+    return pool.find((entry) => JOB_AD.test(itemText(entry))) || pool[0];
+  }
+  // The answer's every word in a choice of the site's own wording (Workday's Field of Study: "Computer and
+  // Information Science" for "Computer Science", 2026-12-06): an answer of two words or more, the choice with
+  // the fewest words, only when no other is as short.
+  const MINOR_WORDS = new Set(['and', 'of', 'the', 'in', 'for', 'with', 'to', 'a', 'an', 'or', '&']);
+  /** Workday's skills box (its question block "formField-skills"). */
+  function workdaySkillsBox(element) {
+    return Boolean(element?.closest?.('[data-automation-id="formField-skills"]'));
+  }
+  // The skills chips QTS added on this page (squashed), kept while the page lives: Workday's own chips (from
+  // its reading of the résumé) are not the candidate's answer.
+  const ownSkillChips = new Set();
+  /** The chips now in a Workday skills box that say one of QTS's skills, noted as QTS's. Returns how many. */
+  function noteOwnChips(id, values = []) {
+    const element = findField(id);
+    const pills = element?.tagName === 'INPUT' && workdaySkillsBox(element) ? workdayPills(element) : null;
+    if (!pills) return 0;
+    let noted = 0;
+    for (const value of [].concat(values)) {
+      const at = pills.findIndex((pill) => squashAnswer(pill) === squashAnswer(value));
+      const index = at >= 0 ? at : closeSkillIndex(pills, value);
+      if (index >= 0) { ownSkillChips.add(squashAnswer(pills[index])); noted += 1; }
+    }
+    return noted;
+  }
+  /**
+   * Where to click to remove one chip of a Workday skills box that QTS did not add and that is none of
+   * QTS's skills (Workday's "Magento Go"): its ✕, or null when none is left. (Never called for a box the
+   * Manager changed: see realSuggestionFill.)
+   */
+  function strangeChipDelete(id, values = []) {
+    const element = findField(id);
+    const container = element?.closest?.('[data-automation-id="multiSelectContainer"]');
+    if (!container || !workdaySkillsBox(element)) return null;
+    const chipText = (chip) => cleanText(chip.querySelector('[data-automation-id="promptOption"]')?.textContent || chip.getAttribute('aria-label') || '');
+    for (const chip of container.querySelectorAll('[data-automation-id="selectedItem"]')) {
+      const text = chipText(chip);
+      if (!text || ownSkillChips.has(squashAnswer(text))) continue;
+      if ([].concat(values).some((value) => squashAnswer(value) === squashAnswer(text) || closeSkillIndex([text], value) === 0)) continue;
+      // (Its ✕ is marked aria-hidden, as decoration, so isShown never takes it, 2026-12-06: by what the screen
+      // shows instead; scrolled to the middle, the page's fixed header covers the top edge; the spot must be it.)
+      const charm = chip.querySelector('[data-automation-id="DELETE_charm"]');
+      if (!charm?.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const point = centreOf(charm);
+      const hit = point ? document.elementFromPoint(point.x, point.y) : null;
+      if (hit && (hit === charm || charm.contains(hit))) return { ...point, text };
+    }
+    return null;
+  }
+  /** The shortest shown skill holding the answer's every word, with at most two words more (one more for "Go"). */
+  function closeSkillChoice(entries, value) {
+    const at = closeSkillIndex(entries.map((entry) => itemText(entry)), value);
+    return at >= 0 ? entries[at] : null;
+  }
+  // (2026-12-06: "AWS VPN" was taken for "AWS". Only the same skill in other words: its name with its own words
+  // in brackets, "Python (Programming Language)", "Amazon Web Services (AWS)", or a maker's name in front,
+  // "Microsoft Azure", "Apache Kafka".)
+  const SKILL_MAKERS = /^(microsoft|amazon|aws|google|apache|hashicorp|oracle|ibm|red hat|atlassian|adobe|salesforce|sap)\s+/i;
+  function closeSkillIndex(texts, value) {
+    const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const wanted = squash(value);
+    if (!wanted) return -1;
+    const fits = (text) => {
+      const whole = String(text).trim();
+      if (squash(whole) === wanted) return true;
+      const bracket = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(whole);
+      if (bracket && (squash(bracket[1]) === wanted || squash(bracket[2]) === wanted)) return true;
+      const plainName = bracket ? bracket[1] : whole;
+      return SKILL_MAKERS.test(plainName) && squash(plainName.replace(SKILL_MAKERS, '')) === wanted;
+    };
+    const hits = texts.map((text, index) => ({ index, text: String(text) })).filter(({ text }) => fits(text));
+    return hits.sort((one, other) => one.text.length - other.text.length)[0]?.index ?? -1;
+  }
+  function allWordsChoice(entries, value) {
+    const at = allWordsIndex(entries.map((entry) => itemText(entry)), value);
+    return at >= 0 ? entries[at] : null;
+  }
+  /** allWordsChoice on texts: the index of the text holding every word of the answer, or -1. */
+  function allWordsIndex(texts, value) {
+    const split = (text) => wordsOf(text).trim().split(/\s+/).filter(Boolean);
+    const wanted = split(value).filter((word) => word.length >= 3 && !MINOR_WORDS.has(word));
+    if (wanted.length < 2) return -1;
+    const holding = texts.map((text, index) => ({ index, words: split(text) }))
+      .filter(({ words }) => wanted.every((word) => words.includes(word)))
+      .sort((one, other) => one.words.length - other.words.length);
+    if (!holding.length || (holding[1] && holding[1].words.length === holding[0].words.length)) return -1;
+    return holding[0].index;
+  }
+  // A site's own misspelling of the answer (Palo Alto's Workday lists "Linkedln", a small L for the I,
+  // 2026-12-06): one letter more, less or different, in an answer of 6 letters or more, and only when
+  // exactly one shown choice is that close.
+  function oneTypoChoice(entries, value, squash) {
+    const wanted = squash(value);
+    if (wanted.length < 6) return null;
+    const close = entries.filter((entry) => oneEditApart(squash(itemText(entry)), wanted));
+    return close.length === 1 ? close[0] : null;
+  }
+  /** Whether two squashed texts differ by at most one letter (more, less or different). */
+  function oneEditApart(a, b) {
+    if (a === b || Math.abs(a.length - b.length) > 1) return a === b;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i += 1;
+    if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+    return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  /**
+   * The choices a Workday prompt box holds (its pills: "Linkedln", "Romania (+40)"), or null for any other
+   * box. Its pills are its value, never suggestions to click (2026-12-06: a pill was clicked as a choice).
+   */
+  function workdayPills(element) {
+    const container = element?.closest?.('[data-automation-id="multiSelectContainer"]');
+    if (!container) return null;
+    return [...container.querySelectorAll('[data-automation-id="selectedItem"]')]
+      .map((pill) => cleanText(pill.querySelector('[data-automation-id="promptOption"]')?.textContent
+        || String(pill.getAttribute('aria-label') || '').replace(/,\s*press delete to clear value\.?$/i, '')))
+      .filter(Boolean);
   }
   /** The suggestion matching an answer, with where to click it: the same one, else the closest. */
   function suggestionChoiceBox(id, value, exact = false) {
@@ -3639,8 +3803,11 @@
     if (!element) return '';
     const block = element.matches('input[type="file"], [' + DROP_ATTRIBUTE + ']') ? uploadScope(element) : blockQuestion(element).block;
     // Inside page components too: a component shows its own field's error in its shadow root.
+    // (Never a success notice in an alert region: Workday's "Andrei Sava.pdf successfully uploaded" was read as
+    // the skills box's and the résumé's error, 2026-12-06.)
     const message = deepQuery(block, '[role="alert"], [class*="error" i], [class*="invalid" i]')
-      .filter((node) => errorMarked(node) && isShown(node) && !node.contains(element) && textOf(node) && textOf(node).length < 300)
+      .filter((node) => errorMarked(node) && isShown(node) && !node.contains(element) && textOf(node) && textOf(node).length < 300
+        && !SUCCESS_NOTICE.test(textOf(node)))
       .map(textOf)[0];
     if (message) return message;
     // The marks CSS-in-JS sites use (2026-11-29: Workday's data-automation-id="errorMessage" with
@@ -3665,6 +3832,11 @@
     return invalid ? 'The site marks this answer as invalid.' : '';
   }
 
+  // A notice that something went right ("Andrei Sava.pdf successfully uploaded"), never one saying it failed.
+  const SUCCESS_NOTICE = {
+    test: (text) => /\b(success(fully)?|uploaded|upload complete|saved)\b/i.test(text)
+      && !/\b(fail\w*|error|not|unable|invalid|cannot|couldn['’]?t|could not)\b/i.test(text),
+  };
   // An error a box's own description says (2026-11-29); help that only asks or explains ("Please enter
   // your name", "Must be a valid email") is none, since it is shown all the time.
   const DESCRIBED_ERROR = /\b(is required|is mandatory|cannot be (empty|blank)|is (not valid|invalid)|invalid (format|value|email|phone|date|number))\b/i;
@@ -3759,8 +3931,12 @@
   function cursorInField(id) {
     const element = findField(id);
     if (!element) return false;
+    // (A Workday chips box: only its input itself. Its chip list sits over the input once it holds chips, a
+    // click there focuses the list, and typing went nowhere, 2026-12-06.)
+    const chipsBox = element.tagName === 'INPUT' && Boolean(workdayPills(element));
     const inField = () => {
       const active = focusedElement();
+      if (chipsBox) return active === element;
       return Boolean(active) && (active === element || element.contains(active) || Boolean(ownBox(element)?.contains(active)));
     };
     if (!inField()) element.focus?.();
@@ -4041,6 +4217,13 @@
         || wordings.slice(1).map((text) => choiceElement(text, id, true)).find(Boolean) || null;
       if (!option) await pause(50);
     }
+    // A list slower than 0.7 s to show its choices (Workday's Degree, 2026-12-06: ~1 s): up to 0.6 s more for
+    // them, looked at once more, and then closed (left open, the real click after would close it instead).
+    for (let waited = 0; !option && waited < 600 && !freshChoiceCount(id); waited += 100) await pause(100);
+    if (!option) {
+      option = choiceElement(wordings[0], id, exact) || answerOptionElement(id, wordings[0])
+        || wordings.slice(1).map((text) => choiceElement(text, id, true)).find(Boolean) || null;
+    }
     if (!option) {
       await closeListInPage(id, element, target);
       return { ok: false, reason: 'no option showed', host };
@@ -4079,6 +4262,9 @@
     if (!text) return { ok: false, reason: 'no answer', host };
     const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     if (squash(shownValue(id)) === squash(text) && !listOpen(id)) return { ok: true, text, host };
+    // A Workday box: real keys only (2026-12-06, Genesys: text set from the page is not its search, so the Enter
+    // sent after it picked the list's highlighted item, "African-American Studies" for "Computer Science").
+    if (workdayPills(element)) return { ok: false, reason: 'real input only', host };
     const target = isTypedList(element) ? ownBox(element) || element : element;
     markShownChoices();
     markAnswerTargets(text);
@@ -4243,6 +4429,13 @@
       const shown = shownValue(field.id).replace(/[×✕]/g, '').trim();
       return placeholderLike(shown);
     }
+    // A Workday prompt box: answered by its pills, its own input stays empty (2026-12-06).
+    const pills = element.tagName === 'INPUT' ? workdayPills(element) : null;
+    // (Its skills box: answered only when every chip is one QTS added (or the Manager changed it). Workday's own
+    // reading of the résumé put "Magento Go" there for "Go", 2026-12-06, also ~10 s after the upload, once
+    // QTS had filled it: such a chip makes it unanswered, and the next round puts it right with the same answer.)
+    if (pills && workdaySkillsBox(element) && !managerChanged(element, field || {})) return !pills.length || pills.some((pill) => !ownSkillChips.has(squashAnswer(pill)));
+    if (pills) return !pills.length;
     // (Only an input mask is no answer either, 2026-11-29: "__/__/____", "(___) ___-____", nor the box's
     // own format written into it, "DD/MM/YYYY".)
     const value = String(element.value || '').trim();
@@ -4704,6 +4897,11 @@
       // Uploads have their own check (a failed upload is marked for the Manager): a block with a file
       // input or a drop box is left to it. A password is the Manager's to type (the panel's password row).
       if (deepQuery(block, `input[type="file"], input[type="password"], [${DROP_ATTRIBUTE}]`).length) continue;
+      // Workday's Skills, skipped by the Manager's rule (2026-12-06): never listed as a question QTS could not read.
+      // (Only when the block asks nothing else: its every control is inside the Skills box.)
+      const skillsBox = heading.closest('[data-automation-id="formField-skills"]')
+        || (block.matches?.('[data-automation-id="formField-skills"]') ? block : block.querySelector?.('[data-automation-id="formField-skills"]'));
+      if (skillsBox && !deepQuery(block, AUDIT_CONTROLS).some((control) => !skillsBox.contains(control) && isShown(control))) continue;
       // An employment entry's "To Date" while its "I currently work here" is ticked (Dropbox): not needed.
       const entryEnd = block.querySelector('[name^="work_enddate_"]');
       if (entryEnd && document.querySelector(`[name="work_current_${/_(\d+)$/.exec(entryEnd.name)?.[1]}"]`)?.checked) continue;
@@ -4797,6 +4995,12 @@
     const squash = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const wanted = squash(text);
     if (!element || !wanted || squash(element.value || '')) return false;
+    const pills = workdayPills(element);
+    // (A skill Workday picked itself as its only result, "Python (Programming Language)" for "Python".)
+    // (Or Workday's own pick of its only result holding every word, "Computer and Information Science".)
+    if (pills) return pills.some((pill) => squash(pill) === wanted || (wanted.length >= 6 && oneEditApart(squash(pill), wanted)))
+      || (workdaySkillsBox(element) && closeSkillIndex(pills, text) >= 0)
+      || (pills.length === 1 && allWordsIndex(pills, text) === 0);
     const { block } = blockQuestion(element.getRootNode()?.host || element);
     return deepQuery(block, '*').some((node) => node !== element && isShown(node) && squash(itemText(node)) === wanted
       && !node.closest('[role="listbox"], [role="option"], [role="menu"], [role="menuitem"], [data-automation-id="promptOption"]'));
@@ -4813,7 +5017,18 @@
     // The box's own value, never its placeholder; a short answer only as a whole word (2026-11-29:
     // "Select an option" held "No", "Select One" held "One").
     const shown = shownValue(id);
+    // (A Workday pill in the site's own spelling of the answer, "Linkedln" for "LinkedIn", 2026-12-06.)
+    if (wanted.length >= 6 && (workdayPills(element) || []).some((pill) => oneEditApart(squash(pill), wanted))) return true;
+    // (Or the site's own wording holding every word of it, "Computer and Information Science", 2026-12-06.)
+    const pillsHere = workdayPills(element) || [];
+    if (pillsHere.length === 1 && allWordsIndex(pillsHere, text) === 0) return true;
+    // A Workday box holds only its chips: text left in its search box is no answer (2026-12-06, Genesys: "Computer
+    // Science" still typed there read as chosen while the chip said "African-American Studies").
     const words = (value) => ` ${String(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+    if (workdayPills(element)) {
+      return pillsHere.some((pill) => (wanted.length >= 5 ? squash(pill).includes(wanted) : words(pill).includes(words(text))))
+        || (workdaySkillsBox(element) && closeSkillIndex(pillsHere, text) >= 0);
+    }
     if (!placeholderLike(shown) && (wanted.length >= 5 ? squash(shown).includes(wanted) : words(shown).includes(words(text)))) return true;
     const { block } = blockQuestion(element.getRootNode()?.host || element);
     // (Never a radio's or tick box's own option, 2026-11-29: an unanswered "Please confirm" group shows
@@ -4846,6 +5061,9 @@
     // A Selectize list: its chosen items only, never its search text or the choices kept in its box.
     const selectize = element.tagName === 'INPUT' && element.closest('.selectize-control');
     if (selectize) return cleanText([...selectize.querySelectorAll('.selectize-input > .item')].map((item) => textOf(item)).join(', '));
+    const pills = element.tagName === 'INPUT' ? workdayPills(element) : null;
+    // (Its chips only: the text in its search box is no value, 2026-12-06.)
+    if (pills) return cleanText(pills.join(', '));
     if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName)) {
       let text = textOf(element);
       for (const node of element.querySelectorAll(NOT_VALUE)) {
@@ -5234,9 +5452,25 @@
       .trim();
   }
 
+  /**
+   * The sign-in or sign-up window open over the page (2026-12-06, Workday's Tealium: a "Sign In" window over its
+   * Create Account page, both with Email and Password boxes): the account step happens in it, the page behind is
+   * not reachable. The innermost shown dialog holding a shown password or email box; null when none.
+   */
+  function accountWindow() {
+    const layers = allElements().filter((element) => !insideQtsUi(element)
+      && (['dialog', 'alertdialog'].includes(element.getAttribute('role') || '') || element.tagName === 'DIALOG' || element.getAttribute('aria-modal') === 'true')
+      && isShown(element));
+    return layers.reverse().find((layer) => deepQuery(layer, 'input').some((box) => isShown(box) && !box.disabled
+      && (box.type === 'password' || box.type === 'email' || /e-?mail/i.test(`${box.getAttribute('data-automation-id') || ''} ${box.name || ''} ${box.id || ''} ${box.autocomplete || ''}`)))) || null;
+  }
+
   function accountControls(pageType) {
+    // (Only the open account window's boxes, when one is open.)
+    const inWindow = accountWindow();
     const visible = allElements().filter((element) => {
       if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) || !isShown(element) || element.disabled) return false;
+      if (inWindow && !inWindow.contains(element)) return false;
       const type = (element.getAttribute('type') || '').toLowerCase();
       return !['hidden', 'submit', 'button', 'image', 'reset'].includes(type) && !unrelatedBox(element);
     });
@@ -5263,8 +5497,11 @@
   const boxTicked = (element) => (tickBox(element) ? element.checked : element.getAttribute('aria-checked') === 'true');
   /** The account page's agreement boxes still unticked (in the account form, else on the page): [{ element, label }]. */
   function accountAgreements(form) {
+    // (Only the open account window's, when one is open: never the page's behind it, 2026-12-06.)
+    const inWindow = accountWindow();
     return allElements().filter((element) => ((element.tagName === 'INPUT' && element.type === 'checkbox') || element.getAttribute('role') === 'checkbox')
-      && !element.disabled && !insideQtsUi(element) && (form ? formOf(element) === form || !formOf(element) : !element.closest(PAGE_FRAME)))
+      && !element.disabled && !insideQtsUi(element) && (!inWindow || inWindow.contains(element))
+      && (form ? formOf(element) === form || !formOf(element) : !element.closest(PAGE_FRAME)))
       .map((element) => {
         const label = element.closest('label') || (element.id && element.getRootNode().querySelector?.(`label[for="${CSS.escape(element.id)}"]`)) || null;
         const text = cleanText([labelFor(element), element.getAttribute('aria-label'), label ? textOf(label) : '', textOf(element.parentElement || element)].filter(Boolean).join(' ')).slice(0, 400);
@@ -5471,7 +5708,9 @@
       && !['hidden', 'submit', 'button', 'image', 'reset', 'checkbox', 'radio'].includes((box.type || 'text').toLowerCase()));
     return !boxes.length || boxes.some((box) => box.type === 'password');
   }
-  function guestWayControl(skip = []) {
+  // keepAccountWindows: on an account step a sign-in window holding its own password box is the account form,
+  // never closed as a "Not now" (2026-12-06, Tealium: QTS closed Workday's Sign In window, then could not sign in).
+  function guestWayControl(skip = [], { keepAccountWindows = false } = {}) {
     // (A guest way already taken once and still shown is not taken again: no loop on a page that does not change.)
     const tried = new Set(skip);
     // (A control's words are read only once it is a shown button or link: reading every element's text was slow.)
@@ -5492,6 +5731,7 @@
         || (LAYER_NAME.test(`${element.id || ''} ${typeof element.className === 'string' ? element.className : ''}`) && getComputedStyle(element).position === 'fixed')));
     for (const layer of layers) {
       if (!signInPrompt(layer)) continue;
+      if (keepAccountWindows && deepQuery(layer, 'input[type="password"]').some(isShown)) continue;
       const notNow = deepQuery(layer, 'button, a, [role="button"]').find((element) => isShown(element) && !tried.has(startText(element))
         && (NOT_NOW.test(startText(element)) || /^[×✕✖✗]$/.test(startText(element))
           || (/^[xX]$/.test(startText(element)) && CLOSE_NAME.test(cleanText(element.getAttribute('aria-label') || element.getAttribute('title') || '')))));
@@ -5499,12 +5739,12 @@
     }
     return null;
   }
-  function hasGuestWay(skip = []) {
-    return Boolean(guestWayControl(skip));
+  function hasGuestWay(skip = [], options = {}) {
+    return Boolean(guestWayControl(skip, options));
   }
   /** Takes the guest way: clicks it, or picks the guest choice and then the page's Continue / Next. { ok, text }. */
-  function clickGuestWay(skip = []) {
-    const found = guestWayControl(skip);
+  function clickGuestWay(skip = [], options = {}) {
+    const found = guestWayControl(skip, options);
     if (!found) return { ok: false };
     const text = startText(found.element) || cleanText(labelFor(found.element));
     if (found.kind === 'button') {
@@ -5564,6 +5804,21 @@
     control.click();
     return { ok: true, text: startText(control) };
   }
+  /**
+   * Auto Apply: the page's "send the verification email again" (2026-12-06, Workday's sign-in with an account
+   * not verified yet: "Resend Account Verification"), so a fresh link comes to the mailbox. Never Submit.
+   */
+  const RESEND_VERIFICATION = /^((re-?send|send( me)?( (a|an|the))?( new)?|request( (a|an|the))?( new)?)( (account|e-?mail|verification|activation))+( (e-?mail|link|code))?|re-?send( it)?|send (it )?again)\b/i;
+  function clickResendVerification({ dryRun = false } = {}) {
+    const control = allElements().find((element) => isShown(element) && clickable(element) && !insideQtsUi(element)
+      && (['A', 'BUTTON'].includes(element.tagName) || /^(button|link)$/i.test(element.getAttribute('role') || ''))
+      && RESEND_VERIFICATION.test(startText(element)) && !/submit|apply/i.test(startText(element)));
+    if (!control) return { ok: false };
+    if (dryRun) return { ok: true, text: startText(control) };
+    control.scrollIntoView({ block: 'center' });
+    control.click();
+    return { ok: true, text: startText(control) };
+  }
   /** What the page says now (its alerts and errors first, then its text), for the account step's outcome. */
   function accountMessage() {
     const alerts = allElements().filter((element) => isShown(element) && !insideQtsUi(element)
@@ -5601,7 +5856,7 @@
     return a.width > 0 && Math.abs(a.left - b.left) < 4 && Math.abs(a.top - b.top) < 4 && Math.abs(a.width - b.width) < 8 ? cover : null;
   }
 
-  function clickAccountAction(pageType) {
+  function clickAccountAction(pageType, { dryRun = false } = {}) {
     const patterns = {
       email_first_application: /^(continue|next|next step|proceed)$/i,
       // "Sign in", "Log in" and "Login" are one; "Sign up", "Register" and "Create account" are one.
@@ -5612,9 +5867,12 @@
     if (!pattern) return { ok: false, error: 'This account step cannot be continued automatically.' };
     const controls = accountControls(pageType);
     const form = controls.map(formOf).find(Boolean) || null;
+    // (The open account window's own button only: never the page header's "Sign In" behind it.)
+    const inWindow = accountWindow();
     let buttons = allElements().filter((element) => (clickable(element) || (!element.disabled && Boolean(clickCover(element))))
       && (element.tagName === 'A' || element.tagName === 'BUTTON' || element.tagName === 'INPUT' || element.getAttribute('role') === 'button')
       && pattern.test(startText(element))
+      && (!inWindow || inWindow.contains(element))
       && (form ? formOf(element) === form : !element.closest(PAGE_FRAME)));
     // Several with the same words and no <form> around the boxes (2026-11-30, Workday: the page header's
     // "Sign In" and the sign-in box's own): the one nearest the typed boxes, then the box's submit button.
@@ -5633,12 +5891,17 @@
       const submits = buttons.filter((button) => (button.getAttribute('type') || '').toLowerCase() === 'submit');
       if (submits.length === 1) buttons = submits;
     }
-    if (buttons.length !== 1) return { ok: false, error: 'No single safe account Continue, Sign in, or Create account button was found.' };
+    // (What competed, for the log: "BUTTON signInSubmitButton: Sign In", 2026-12-06.)
+    const named = (button) => `${button.tagName} ${button.getAttribute('data-automation-id') || button.id || ''}: ${startText(button).slice(0, 24)}`.trim();
+    if (buttons.length !== 1) return { ok: false, error: 'No single safe account Continue, Sign in, or Create account button was found.', candidates: buttons.slice(0, 6).map(named), controls: controls.length };
     const button = buttons[0];
-    const target = clickable(button) ? button : clickCover(button) || button;
+    if (dryRun) return { ok: true, dryRun: true, text: startText(button), button: named(button) };
+    // (Workday's click layer over the button takes the click: in its sign-in window the button under it ignores
+    // a click of its own, Centific 2026-12-06, so nothing happened for 21 s.)
+    const target = clickCover(button) || button;
     target.scrollIntoView({ block: 'center' });
     target.click();
-    return { ok: true, text: startText(button) };
+    return { ok: true, text: startText(button), ...(target !== button ? { cover: true } : {}) };
   }
 
   // A control's words starting an application in some language ("Apply …", "Bewerben …", "Postuler …"):
@@ -5928,6 +6191,15 @@
   const SUBMITTED_SIGN = /thank(s| you) for (applying|your application|submitting( your application)?)|(your )?application (has been |was )?(successfully )?(received|submitted|sent)|we['’]?ve received your application|we have received your application|successfully (applied|submitted)|you have (successfully )?(submitted|applied)|your application (is|was|has been) (complete|submitted|received)|application (submitted|complete)\b/i;
   const ALREADY_APPLIED = /already (applied|submitted)|application has already been submitted/i;
   const SUBMITTED_PATH = /\/(confirmation|thank-?you|thanks|application-?submitted|submitted|success)(\/|$|\?)/i;
+  // A job page telling a signed-in candidate they applied before (Workday: "You applied for this job on December 4,
+  // 2026.", 2026-12-06). Never "Already applied? Log in to see your status", which job pages show to anyone.
+  const APPLIED_BEFORE = /\byou (have )?(already )?applied (for|to) this (job|position|role|vacancy)(,? on [a-z0-9 ,./-]{4,30}\d)?|\byou have already applied\b(?! \?)|\byou['’]ve already applied\b/i;
+  /** The words of a page saying this candidate already applied for the job, or ''. Read only. */
+  function appliedBefore() {
+    const text = cleanText(document.body?.innerText || '').slice(0, 20000);
+    const match = text.match(APPLIED_BEFORE);
+    return match ? match[0].trim() : '';
+  }
 
   /**
    * Whether this page is the site's confirmation of a submitted application: its address or a strong
@@ -6543,12 +6815,22 @@
    */
   function answersForCheck() {
     const values = new Map(currentAnswers().map((entry) => [entry.id, entry.value]));
-    return scanForAssist()
-      .filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account && field.kind !== 'file')
-      .map((field) => {
-        const value = ['combobox', 'menu'].includes(field.kind) ? shownValue(field.id).replace(/[×✕]/g, '').trim() || values.get(field.id) : values.get(field.id);
-        return { ...field, value: Array.isArray(value) ? value.join(', ') : value ?? '', answered: !isUnanswered(field) };
-      });
+    const fields = scanForAssist()
+      .filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account && field.kind !== 'file');
+    // A past job's or school's own boxes (its "Location": where that job was) are no personal fact of the
+    // candidate's (2026-12-06: Workday's work entry "Location: London, UK" was flagged against the profile).
+    const inEntry = new Set();
+    for (const kind of ['experience', 'education']) {
+      try {
+        for (const block of entryBlocks(kind, fields)) {
+          for (const field of fields) if (block.node.contains(findField(field.id))) inEntry.add(field.id);
+        }
+      } catch { /* entries unread: none marked */ }
+    }
+    return fields.map((field) => {
+      const value = ['combobox', 'menu'].includes(field.kind) ? shownValue(field.id).replace(/[×✕]/g, '').trim() || values.get(field.id) : values.get(field.id);
+      return { ...field, value: Array.isArray(value) ? value.join(', ') : value ?? '', answered: !isUnanswered(field), ...(inEntry.has(field.id) ? { inEntry: true } : {}) };
+    });
   }
 
   /** Uploads holding a file that is not one of these names: { id, label, name }. Read only. */
@@ -6802,6 +7084,9 @@
   function inRepeatedEntry(element) {
     const entryName = (node) => /^(work|education)_[a-z]+_\d+$/.test(node?.getAttribute?.('name') || '');
     if (entryName(element)) return true;
+    // Workday's work and education entries ("workExperience-196--location", 2026-12-06: the questions filled
+    // the first job's Location with the candidate's own city after Workday drew that entry anew).
+    if (/^(workExperience|education)-\d+--/.test(element.id || '')) return true;
     if (element.getAttribute?.('role') !== 'combobox') return false;
     // The search box over an entry's list: the nearest block holding a list is that entry's.
     let block = element.parentElement;
@@ -7384,6 +7669,7 @@
     siteAccount,
     settled,
     pageSettledWithText,
+    appliedBefore,
     pageIdentity,
     applyControlsSeen,
     embeddedApplicationUrl,
@@ -7438,6 +7724,9 @@
     pickListInPage,
     suggestInPage,
     shownValue,
+    pillsOf: (id) => { const element = findField(id); return element?.tagName === 'INPUT' ? workdayPills(element) : null; },
+    noteOwnChips,
+    strangeChipDelete,
     choiceShown,
     optionBox,
     optionChecked,
@@ -7469,6 +7758,7 @@
     tickAccountAgreements,
     hasAccountSwitch,
     clickAccountSwitch,
+    clickResendVerification,
     accountMessage,
     pageLook,
     accountLook,
@@ -7518,7 +7808,9 @@
       // A date in parts: the whole date once every part shows a number ("09/2016"), else none.
       value = dateComplete(element) ? dateText(element) : '';
     } else {
-      value = isEditorHost(element) ? textOf(element) : String(element.value || '');
+      // (A Workday prompt box: its pills, 2026-12-06.)
+      const pills = element.tagName === 'INPUT' ? workdayPills(element) : null;
+      value = pills ? pills.join(', ') : isEditorHost(element) ? textOf(element) : String(element.value || '');
     }
     return cleanText(value).slice(0, 2000);
   }
@@ -7837,7 +8129,13 @@
     const text = cleanText(document.body?.innerText || '').slice(0, 20000);
     const isEmail = (field) => field.kind === 'email' || /e-?mail/i.test(field.label);
     const actions = actionElements();
-    const passwords = allElements().filter((element) => element.tagName === 'INPUT' && element.type === 'password' && isShown(element));
+    // An account window open over the page (Workday's Sign In over its Create Account page, 2026-12-06): its
+    // own boxes and words decide sign-in or sign-up, never the page's behind it (three passwords read as a sign-up).
+    const inWindow = accountWindow();
+    const passwords = allElements().filter((element) => element.tagName === 'INPUT' && element.type === 'password' && isShown(element)
+      && (!inWindow || inWindow.contains(element)));
+    const accountText = inWindow ? textOf(inWindow) : text;
+    const accountActions = inWindow ? actions.filter((action) => inWindow.contains(action.element)) : actions;
     const codeBox = allElements().some((element) => element.tagName === 'INPUT' && isShown(element) && codeInput(element));
     // A start the page shows for the job: never in the header or menus, nor inside a sign-in form.
     const isStartAction = (action) => (action.type === 'start' || isStartText(action.text)) && !notStart(action.text);
@@ -7860,7 +8158,7 @@
     const applicationShown = asked.length >= 3 || (asked.length >= 2 && asked.some((field) => isEmail(field) || ['file', 'textarea', 'tel'].includes(field.kind)));
     const loginAside = passwords.length > 0 && passwords.every((box) => closestAcross(box, LOGIN_ASIDE));
     const besideApplication = passwords.length > 0 && (applicationShown || (loginAside && mainStarts().length > 0));
-    if (!besideApplication && (passwords.length >= 2 || (passwords.length && REGISTRATION_TEXT.test(text) && !/\bsign ?in\b|\blog ?in\b/i.test(actions.map((action) => action.text).join(' '))))) {
+    if (!besideApplication && (passwords.length >= 2 || (passwords.length && REGISTRATION_TEXT.test(accountText) && !/\bsign ?in\b|\blog ?in\b/i.test(accountActions.map((action) => action.text).join(' '))))) {
       return { type: 'registration_required', reason: 'The page asks to create an account.' };
     }
     if (!besideApplication && passwords.length) return { type: 'authentication_required', reason: 'The page asks to sign in.' };

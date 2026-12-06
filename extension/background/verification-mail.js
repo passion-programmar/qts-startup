@@ -6,10 +6,10 @@
 // Both Normal Apply and Auto Apply call complete() where they meet such a page.
 
 (function initializeQtsVerificationMail(global) {
-  // On again 2026-11-29 (the first candidate mailbox forwards to the QTS Gmail). Off, nothing is
+  // Off 2026-12-06 (the Manager: "still not work well, later complete this"); was on since 2026-11-29. Off, nothing is
   // checked, asked or shown: complete() answers "not done" at once (the page stays for the Manager,
   // as with no mailbox) and the watcher does nothing.
-  const ENABLED = true;
+  const ENABLED = false;
   // When the mailbox is looked at, counted from the moment a page asks for a code (2026-11-29, the
   // Manager's choice): 0:30, 1:00, 2:00 and 3:00; after the last, the page is the Manager's.
   const CHECK_AT_MS = [30_000, 60_000, 120_000, 180_000];
@@ -18,6 +18,9 @@
   const TRIES_PER_APPLICATION = 4;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Development diagnostics (apply-runner.js's diag: off unless qtsApplyDebug), never the code or link itself.
+  const note = (event, data) => { try { global.diag?.(event, data); } catch { /* diagnostics only */ } };
+  const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
 
   async function onPage(tabId, func, args = []) {
     await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content/verification-code.js'] });
@@ -91,7 +94,7 @@
 
   /** This waiter's next answer from the mailbox, or null after its last check (or when stopped). */
   function nextCheck(waiter) {
-    if (waiter.checksDone >= CHECK_AT_MS.length) return Promise.resolve(null);
+    if (waiter.checksDone >= (waiter.maxChecks || CHECK_AT_MS.length)) return Promise.resolve(null);
     return new Promise((resolve) => {
       waiter.resolve = resolve;
       waiters.set(waiter.attemptId, waiter);
@@ -102,7 +105,9 @@
     if (checking || !waiters.size) return;
     const now = Date.now();
     for (const waiter of [...waiters.values()]) {
-      if (waiter.stop && await waiter.stop().catch(() => false)) { waiters.delete(waiter.attemptId); waiter.resolve(null); }
+      // (Its tab closed: no wait any more, 2026-12-06; an old wait held the next application up to 1.5 min.)
+      const gone = !(await chrome.tabs.get(waiter.tabId).catch(() => null));
+      if (gone || (waiter.stop && await waiter.stop().catch(() => false))) { waiters.delete(waiter.attemptId); waiter.resolve(null); }
     }
     const all = [...waiters.values()];
     const due = all.filter((waiter) => now - waiter.since >= CHECK_AT_MS[waiter.checksDone]);
@@ -110,7 +115,7 @@
     checking = true;
     try {
       const reply = await workerApiRequest('POST', '/api/extension/apply/verification', {
-        checks: all.map((waiter) => ({ attemptId: waiter.attemptId, since: waiter.since, pageUrl: waiter.pageUrl, exclude: waiter.exclude })),
+        checks: all.map((waiter) => ({ attemptId: waiter.attemptId, since: waiter.mailSince || waiter.since, ...(waiter.linkSince ? { linkSince: waiter.linkSince } : {}), pageUrl: waiter.pageUrl, exclude: waiter.exclude })),
       }, { timeoutMs: 55_000 });
       for (const waiter of all) {
         const answer = reply?.success ? reply.results?.[waiter.attemptId] : { status: 'request_error', message: reply?.message };
@@ -119,7 +124,7 @@
         if (!isDue && (!answer || answer.status === 'not_yet')) continue;
         if (isDue) waiter.checksDone += 1;
         waiters.delete(waiter.attemptId);
-        waiter.resolve({ ...(answer || { status: 'not_yet' }), lastCheck: waiter.checksDone >= CHECK_AT_MS.length });
+        waiter.resolve({ ...(answer || { status: 'not_yet' }), lastCheck: waiter.checksDone >= (waiter.maxChecks || CHECK_AT_MS.length) });
       }
     } finally {
       checking = false;
@@ -127,18 +132,27 @@
   }
   setInterval(() => { if (ENABLED) checkDue().catch(() => {}); }, 1000);
 
-  async function search(tabId, attemptId, { stop = null } = {}) {
+  // since: mail from then on (the account's creation, at most 10 minutes back); linkSince: an activation link from
+  // the job site up to a day back too (never a code; the server decides); checks: fewer looks than the four.
+  async function search(tabId, attemptId, { stop = null, since = null, linkSince = null, checks = CHECK_AT_MS.length } = {}) {
     const application = perApplication.get(attemptId) || { attemptId, verificationTries: 0, verificationUsed: [] };
     perApplication.set(attemptId, application);
     application.verificationTries += 1;
     if (application.verificationTries > TRIES_PER_APPLICATION) return false;
     const pageUrl = (await chrome.tabs.get(tabId).catch(() => null))?.url || '';
-    const waiter = { attemptId, tabId, since: Date.now(), pageUrl, exclude: application.verificationUsed, checksDone: 0, stop, resolve: () => {} };
-    await say(tabId, 'QTS: waiting for the code in the verification mailbox (checks at 0:30, 1:00, 2:00 and 3:00)…', 'info', 35_000);
+    // (From the account's creation when the caller knows it, at most 10 minutes back: Workday sends its link
+    // then and asks for it only at the sign-in after, 2026-12-06.)
+    const from = Number.isFinite(since) && since < Date.now() ? Math.max(since, Date.now() - 10 * 60_000) : Date.now();
+    // (The mail sent a while ago: the first look after 5 s instead of 30 s, the rest 30 s earlier too.)
+    const early = Date.now() - from > 20_000 || Number.isFinite(linkSince) ? 25_000 : 0;
+    const waiter = { attemptId, tabId, since: Date.now() - early, mailSince: from, ...(Number.isFinite(linkSince) ? { linkSince } : {}), maxChecks: Math.max(1, Math.min(checks, CHECK_AT_MS.length)), pageUrl, exclude: application.verificationUsed, checksDone: 0, stop, resolve: () => {} };
+    note('verification-wait', { host: hostOf(pageUrl), try: application.verificationTries });
+    await say(tabId, waiter.maxChecks < CHECK_AT_MS.length ? 'QTS: looking for the link already in the verification mailbox…' : 'QTS: waiting for the code in the verification mailbox (checks at 0:30, 1:00, 2:00 and 3:00)…', 'info', 35_000);
 
     for (;;) {
       const answer = await nextCheck(waiter);
       if (!answer) break;
+      note('verification-check', { status: answer.status, check: waiter.checksDone, code: Boolean(answer.code), link: Boolean(answer.link), seconds: Math.round((Date.now() - waiter.since) / 1000) });
       if (answer.status === 'request_error' || answer.status === 'not_held') {
         await say(tabId, `QTS could not read the verification mailbox${answer.message ? `: ${answer.message}` : ''}. Do the verification yourself.`, 'warn');
         return false;
@@ -168,14 +182,18 @@
           return false;
         }
         await say(tabId, 'QTS: code found in email and typed.', 'success');
-        if (await pageMovedOn(tabId, before)) return true;
+        const moved = await pageMovedOn(tabId, before);
+        note('verification-code-typed', { movedOn: moved });
+        if (moved) return true;
         // A wrong or old code: the next one, if any.
         continue;
       }
       if (answer.link) {
         application.verificationUsed.push(answer.link);
         await say(tabId, 'QTS: verification link found in email, opening it…', 'success');
-        return openLink(tabId, answer.link);
+        const opened = await openLink(tabId, answer.link);
+        note('verification-link-opened', { host: hostOf(answer.link), opened });
+        return opened;
       }
       if (answer.code) {
         // No box for it here (yet): the Manager sees it.
@@ -183,6 +201,9 @@
         return false;
       }
     }
+    note('verification-none', { checks: waiter.checksDone });
+    // (One quick look: the caller asks the site for a fresh mail next.)
+    if (waiter.maxChecks < CHECK_AT_MS.length) return false;
     await say(tabId, 'No code or link came to the verification mailbox. Do the verification yourself.', 'warn');
     return false;
   }
@@ -218,5 +239,5 @@
     watch().catch(() => {}).finally(() => { watching = false; });
   }, WATCH_EVERY_MS);
 
-  global.__qtsVerificationMail = { complete };
+  global.__qtsVerificationMail = { complete, enabled: ENABLED };
 })(self);
