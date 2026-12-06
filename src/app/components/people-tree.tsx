@@ -4,6 +4,7 @@
 // their candidates (closed until clicked). Used by the Super Admin / Admin Overview and People pages.
 import { useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
+import { UserAvatar } from "@/app/components/user-avatar";
 import { Badge } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
 
@@ -17,6 +18,8 @@ export type PeopleTreeUser = {
   category: string | null;
   blocked: boolean;
   deleted?: boolean;
+  // Staff only: when their My profile photo was saved (ms), or null for the initials.
+  avatarVersion?: number | null;
 };
 
 const byName = (a: PeopleTreeUser, b: PeopleTreeUser) => a.name.localeCompare(b.name);
@@ -26,17 +29,17 @@ function initials(name: string): string {
   return ((words[0]?.[0] ?? "") + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase() || "?";
 }
 
-function Avatar({ name, tone }: { name: string; tone: "admin" | "manager" }) {
+// An Admin's or Manager's photo from My profile, else their initials.
+function Avatar({ user, tone }: { user: PeopleTreeUser; tone: "admin" | "manager" }) {
   return (
-    <span
-      aria-hidden="true"
+    <UserAvatar
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full font-semibold",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold",
         tone === "admin" ? "size-9 bg-primary text-xs text-white" : "size-8 bg-primary-soft text-[11px] text-primary-text",
       )}
-    >
-      {initials(name)}
-    </span>
+      initials={initials(user.name)}
+      user={{ id: user.id, displayName: user.name, avatarVersion: user.avatarVersion }}
+    />
   );
 }
 
@@ -101,6 +104,7 @@ export function PeopleTree({
         return (
           <Group
             action={actions[admin.id]}
+            avatar={<Avatar tone="admin" user={admin} />}
             header={<StaffName user={admin} />}
             key={admin.id}
             meta={`${plural(managers.length, "manager")} · ${plural(candidateCount, "candidate")}`}
@@ -127,6 +131,7 @@ export function PeopleTree({
 
 // An Admin (or a group without one) with what sits under it; open at first.
 function Group({
+  avatar,
   header,
   title,
   name,
@@ -135,6 +140,7 @@ function Group({
   action,
   children,
 }: {
+  avatar?: ReactNode;
   header?: ReactNode;
   title?: string;
   name?: string;
@@ -156,7 +162,7 @@ function Group({
         >
           {open ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
         </button>
-        {header && name ? <Avatar name={name} tone="admin" /> : null}
+        {avatar ?? null}
         <div className="min-w-0 flex-1">
           {header ?? <span className="text-sm font-semibold text-fg-soft">{title}</span>}
         </div>
@@ -187,7 +193,7 @@ function ManagerRow({
   return (
     <li className="rounded-xl transition-colors hover:bg-subtle">
       <div className="flex flex-wrap items-center gap-3 px-2 py-2">
-        <Avatar name={manager.name} tone="manager" />
+        <Avatar tone="manager" user={manager} />
         <div className="min-w-0 flex-1">
           <StaffName user={manager} />
         </div>

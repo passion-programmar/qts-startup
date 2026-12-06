@@ -22,6 +22,7 @@ type WorkspaceUserRow = {
   login_name: string | null;
   blocked_at: Date | null;
   created_at: Date | string;
+  avatar_updated_at: Date | string | null;
   first_name: string | null;
   last_name: string | null;
   candidate_email: string | null;
@@ -82,21 +83,21 @@ export default async function Home({
   const [visibleResult, categoryResult, loginResult] = await Promise.all([
     db.execute<WorkspaceUserRow>(sql`
       with recursive visible_users as (
-        select id, role, parent_user_id, display_name, login_name, blocked_at, created_at
+        select id, role, parent_user_id, display_name, login_name, blocked_at, created_at, avatar_updated_at
         from users
         where id = ${currentUser.id}
 
         union all
 
         select child.id, child.role, child.parent_user_id, child.display_name,
-          child.login_name, child.blocked_at, child.created_at
+          child.login_name, child.blocked_at, child.created_at, child.avatar_updated_at
         from users as child
         inner join visible_users as parent on child.parent_user_id = parent.id
         where ${canViewBlocked} or child.blocked_at is null
       )
       select
         visible_users.id, visible_users.role, visible_users.parent_user_id, visible_users.display_name, visible_users.login_name,
-        visible_users.blocked_at, visible_users.created_at,
+        visible_users.blocked_at, visible_users.created_at, visible_users.avatar_updated_at,
         profiles.first_name, profiles.last_name, profiles.candidate_email,
         categories.name as category_name
       from visible_users
@@ -142,6 +143,7 @@ export default async function Home({
       email: user.candidate_email,
       category: user.category_name,
       blocked: Boolean(user.blocked_at),
+      avatarVersion: user.avatar_updated_at ? asDate(user.avatar_updated_at).getTime() : null,
     }));
 
   return (

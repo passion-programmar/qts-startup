@@ -28,6 +28,7 @@ type UserRow = {
   login_name: string | null;
   blocked_at: Date | string | null;
   deleted_at: Date | string | null;
+  avatar_updated_at: Date | string | null;
   first_name: string | null;
   last_name: string | null;
   candidate_email: string | null;
@@ -61,14 +62,14 @@ export default async function UsersPage({
   const includeBlocked = actor.role === "super_admin";
   const result = await db.execute<UserRow>(sql`
     with recursive visible_users as (
-      select id, role, parent_user_id, display_name, login_name, blocked_at, deleted_at
+      select id, role, parent_user_id, display_name, login_name, blocked_at, deleted_at, avatar_updated_at
       from users
       where id = ${actor.id}
 
       union all
 
       select child.id, child.role, child.parent_user_id, child.display_name,
-        child.login_name, child.blocked_at, child.deleted_at
+        child.login_name, child.blocked_at, child.deleted_at, child.avatar_updated_at
       from users as child
       inner join visible_users as parent on child.parent_user_id = parent.id
       -- Inactive and deleted candidate accounts stay visible to their Manager.
@@ -76,7 +77,7 @@ export default async function UsersPage({
     )
     select
       visible_users.id, visible_users.role, visible_users.parent_user_id, visible_users.display_name,
-      visible_users.login_name, visible_users.blocked_at, visible_users.deleted_at,
+      visible_users.login_name, visible_users.blocked_at, visible_users.deleted_at, visible_users.avatar_updated_at,
       profiles.first_name, profiles.last_name, profiles.candidate_email, profiles.phone, profiles.country,
       profiles.linkedin_status, profiles.linkedin_status_changed_at, profiles.linkedin_profile_checks,
       profiles.category_id, profiles.manager_category, profiles.manager_category_color,
@@ -177,6 +178,7 @@ function StaffList({ rows, actorId, actorRole }: { rows: UserRow[]; actorId: str
       category: user.category_name,
       blocked: Boolean(user.blocked_at),
       deleted: Boolean(user.deleted_at),
+      avatarVersion: user.avatar_updated_at ? new Date(user.avatar_updated_at).getTime() : null,
     }));
 
   const actions: Record<string, ReactNode> = {};
