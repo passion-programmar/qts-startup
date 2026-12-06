@@ -94,6 +94,11 @@ export const users = pgTable(
     displayName: text("display_name"),
     loginName: text("login_name"),
     passwordHash: text("password_hash"),
+    // The staff member's own photo from My profile: a small square image the browser cut and shrank
+    // to 256 px, kept as a data URL and served by /api/avatar/[userId]. avatar_updated_at is null when
+    // there is no photo; otherwise it versions the image address so a browser caches each photo once.
+    avatarImage: text("avatar_image"),
+    avatarUpdatedAt: timestamp("avatar_updated_at", { withTimezone: true, mode: "date" }),
     canManageTextHighlights: boolean("can_manage_text_highlights")
       .default(false)
       .notNull(),

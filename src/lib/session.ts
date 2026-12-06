@@ -18,6 +18,9 @@ export type StaffSession = {
   displayName: string;
   loginName: string;
   authVersion: number;
+  // When the photo from My profile was saved (ms), or null without one. Read with the user on each
+  // request (no extra database trip); not kept in the sign-in cookie.
+  avatarVersion?: number | null;
 };
 
 function isStaffRole(role: unknown): role is StaffSession["role"] {
@@ -96,6 +99,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Sta
         displayName: users.displayName,
         loginName: users.loginName,
         authVersion: users.authVersion,
+        avatarUpdatedAt: users.avatarUpdatedAt,
       })
       .from(users)
       .where(
@@ -117,6 +121,7 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Sta
     displayName: user.displayName,
     loginName: user.loginName,
     authVersion: user.authVersion,
+    avatarVersion: user.avatarUpdatedAt ? user.avatarUpdatedAt.getTime() : null,
   };
 });
 

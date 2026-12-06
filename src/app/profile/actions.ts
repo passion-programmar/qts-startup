@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { users } from "@/db/schema";
+import { AVATAR_MAX_BYTES } from "@/lib/avatar";
 import { db } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
@@ -23,6 +24,7 @@ import {
   isValidImapHost,
   sealMailboxPassword,
 } from "@/server/apply/verification-mailbox";
+import { toAvatarDataUrl } from "@/server/users/avatar";
 
 export type ProfileState = {
   error: string | null;
@@ -144,6 +146,40 @@ export async function saveSiteAccountPasswordAction(
   }
   revalidatePath("/profile");
   return { error: null, success: remove ? "The site account password was removed." : "The site account password was saved." };
+}
+
+/**
+ * The photo shown in place of the initials (top bar, account menu, sidebar, My profile). The browser
+ * has already cut it to a small square; here only real PNG, JPEG or WebP images under the size cap
+ * are kept. Remove brings the initials back.
+ */
+export async function saveAvatarAction(
+  _previousState: ProfileState,
+  formData: FormData,
+): Promise<ProfileState> {
+  const actor = await requireUser();
+  const remove = formData.get("intent") === "remove";
+  let avatarImage: string | null = null;
+  if (!remove) {
+    const file = formData.get("avatar");
+    if (!(file instanceof File) || file.size === 0) return { error: "Choose a photo.", success: null };
+    if (file.size > AVATAR_MAX_BYTES) return { error: "That photo is too large. Choose a smaller one.", success: null };
+    avatarImage = toAvatarDataUrl(new Uint8Array(await file.arrayBuffer()));
+    if (!avatarImage) return { error: "Use a JPG, PNG or WebP photo.", success: null };
+  }
+  const now = new Date();
+  try {
+    await db
+      .update(users)
+      .set({ avatarImage, avatarUpdatedAt: remove ? null : now, updatedAt: now })
+      .where(eq(users.id, actor.id));
+  } catch (error) {
+    logCredentialFailure("saving the profile photo", error);
+    return { error: "The photo could not be saved. Please try again.", success: null };
+  }
+  // The photo shows in the shell on every page, so every page draws it fresh.
+  revalidatePath("/", "layout");
+  return { error: null, success: remove ? "Photo removed." : "Photo saved." };
 }
 
 function readText(formData: FormData, name: string, maxLength: number): string {

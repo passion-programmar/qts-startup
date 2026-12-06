@@ -33,6 +33,7 @@ import { useFormStatus } from "react-dom";
 import { logoutAction } from "@/app/login/actions";
 import { LoadingIcon } from "@/app/components/loading-icon";
 import { ThemeSwitch } from "@/app/components/theme-switch";
+import { UserAvatar } from "@/app/components/user-avatar";
 import { WorkspaceClocks } from "@/app/components/workspace-clocks";
 import type { StaffSession } from "@/lib/session";
 
@@ -146,7 +147,6 @@ export function WorkspaceShellClient({
     .map((item) => item.href)
     .filter((href) => pathname === href || (href !== "/" && pathname.startsWith(`${href}/`)))
     .sort((a, b) => b.length - a.length)[0] ?? "";
-  const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "Q";
   // Managers and admins see two time-zone clocks; Super Admins have their own clock on Gemini usage.
   const showClocks = user.role !== "super_admin";
 
@@ -180,12 +180,12 @@ export function WorkspaceShellClient({
           <span className="workspace-status"><span aria-hidden="true" />Connected</span>
           <details className="workspace-account">
             <summary className="workspace-account__trigger">
-              <span className="workspace-avatar" aria-hidden="true">{initials}</span>
+              <UserAvatar className="workspace-avatar" user={user} />
               <span className="workspace-account__identity"><strong>{user.displayName}</strong><span>{roleLabels[user.role]}</span></span>
               <ChevronDown size={15} className="workspace-account__chevron" aria-hidden="true" />
             </summary>
             <div className="workspace-account__menu">
-              <div className="workspace-account__heading"><span className="workspace-avatar" aria-hidden="true">{initials}</span><div><strong>{user.displayName}</strong><span>{roleLabels[user.role]} · @{user.loginName}</span></div></div>
+              <div className="workspace-account__heading"><UserAvatar className="workspace-avatar" user={user} /><div><strong>{user.displayName}</strong><span>{roleLabels[user.role]} · @{user.loginName}</span></div></div>
               <Link href="/profile"><UserRound size={16} aria-hidden="true" />My profile</Link>
               <form action={logoutAction}><LogoutButton /></form>
             </div>
@@ -237,7 +237,7 @@ export function WorkspaceShellClient({
         </nav>
         <ThemeSwitch />
         <Link className="workspace-sidebar__footer" href="/profile" onClick={() => { setMobileNavigationOpen(false); closePeek(); }}>
-          <span className="workspace-avatar" aria-hidden="true">{initials}</span>
+          <UserAvatar className="workspace-avatar" user={user} />
           <div><strong>{user.displayName}</strong><span>{roleLabels[user.role]}</span></div>
         </Link>
       </aside>

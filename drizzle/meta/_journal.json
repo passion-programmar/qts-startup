@@ -785,6 +785,13 @@
       "when": 1796489501185,
       "tag": "0111_linkedin_profile_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796555493575,
+      "tag": "0112_staff_avatar",
+      "breakpoints": true
     }
   ]
 }

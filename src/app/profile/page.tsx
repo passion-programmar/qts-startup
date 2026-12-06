@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { KeyRound, LockKeyhole, MailCheck } from "lucide-react";
 import { redirect } from "next/navigation";
+import { AvatarForm } from "@/app/profile/avatar-form";
 import { ProfileForm } from "@/app/profile/profile-form";
 import { SiteAccountPasswordForm } from "@/app/profile/site-account-password-form";
 import { VerificationMailboxForm } from "@/app/profile/verification-mailbox-form";
@@ -27,20 +28,13 @@ export default async function ProfilePage() {
   const [siteAccount] = user.role === "manager"
     ? await db.select({ password: users.siteAccountPassword, mailAddress: users.verificationMailAddress, mailHost: users.verificationMailHost }).from(users).where(eq(users.id, user.id)).limit(1)
     : [];
-  const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "Q";
 
   return (
     <main className="space-y-5 py-1">
       <PageHeader title="My profile" />
 
       <Card className="flex items-center gap-4">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-violet-500 text-lg font-bold text-white shadow-md shadow-indigo-500/25">
-          {initials}
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-fg">{user.displayName}</p>
-          <p className="mt-0.5 truncate text-sm text-fg-muted">@{user.loginName}</p>
-        </div>
+        <AvatarForm avatarVersion={user.avatarVersion ?? null} displayName={user.displayName} loginName={user.loginName} userId={user.id} />
         <Badge className="ml-auto" tone="primary">{roleLabels[user.role]}</Badge>
       </Card>
 
