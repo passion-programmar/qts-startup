@@ -1194,99 +1194,39 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   const laterPass = Boolean(options.newOnly || options.onlyEmpty);
   if (!quick && !laterPass) await inForm(tabId, () => globalThis.__qtsApplyForm.revealLazySections()).catch(() => null);
   phase('page');
-  // Résumé first (the Manager, 2026-11-27): a site's "Import resume from ▾" menu gets the résumé once
-  // per application, the site fills the form from it, and QTS then fills everything as usual.
-  if (!quick && !application.resumeImportTried) {
-    let readError = '';
-    const ready = await needDocuments().catch((error) => { readError = String(error?.message || error).slice(0, 300); return null; });
-    // (2026-12-01: a PDF that could not be read was left out without a word; the panel only said the
-    // upload was missing. The reason is shown now.)
-    if (readError) problem(`The résumé and cover letter were not uploaded: ${readError}`, null, 'upload');
-    // (Not when the résumé already went up in this application, 2026-11-30: each PDF once.)
-    if (ready?.resume?.base64 && !pdfUploadedOnce(application, ready.resume)) {
-      const imported = await inForm(tabId, (file) => globalThis.__qtsApplyForm.importResume(file), [{ ...ready.resume, mimeType: 'application/pdf' }]).catch(() => null);
-      // No such menu: the site's own "Autofill from resume" upload box (Ashby), when shown and empty.
-      if (!imported?.found) {
-        const boxes = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForm()).catch(() => []);
-        const box = (boxes || []).find((field) => !field.hidden && helpers.isAutofillUpload(field));
-        if (box) {
-          application.resumeImportTried = true;
-          const outcome = await fillAndCheck(tabId, box, { file: 'resume', source: 'documents' }, { ...ready.resume, mimeType: 'application/pdf' }, seen).catch(() => null);
-          // Sent, and the site still reading it ("Autofill from resume" on Ashby, 2026-12-01: QTS looked too
-          // soon, took it for not attached and uploaded the résumé a second time into "Resume"): the site is
-          // given up to 15 s to finish; either way it went up, so it counts as the one upload.
-          const pending = outcome?.manualUpload && outcome.uploadState === 'pending';
-          if (pending) {
-            await say('The site is reading the résumé…');
-            for (let waited = 0; waited < 15000; waited += 500) {
-              await sleep(500);
-              if (!(await inForm(tabId, () => globalThis.__qtsApplyForm.pageUploadBusy()).catch(() => false))) break;
-            }
-          }
-          // The site's own import is the résumé's one upload in this application.
-          if (outcome?.ok || outcome?.preserved || pending) notePdfUploaded(application, ready.resume);
-          if (outcome?.ok || outcome?.preserved || pending) {
-            await say('The site is reading the résumé…');
-            await sleep(1500);
-            await settle(800, 6000);
-          }
-        }
-      }
-      if (imported?.found) {
-        application.resumeImportTried = true;
-        if (imported.ok) notePdfUploaded(application, ready.resume);
-        if (imported.ok) {
-          await say('The site is reading the résumé…');
-          await sleep(1500);
-          await settle(800, 6000);
-          await waitForFormFields(tabId, { minFields: 3, pollMs: 300, steadyPolls: 2 }).catch(() => null);
-        } else if (imported.error) problem(imported.error, null, 'upload');
-      }
-    }
-  }
-  phase('import');
 
   // Boxes met on an earlier pass are the Manager's now: never emptied or filled again (only their
   // own Fill again or Ask AI again goes back over them).
   const metBefore = new Set(application.cleanedBoxes);
+  // The old attachments' clean-up (after the résumé import, below): null until it has run.
+  let cleaned = null;
+  // The lists' choices read for the step's one AI request (by box id), and the lists that showed none when
+  // opened (a search) or were not opened (a place): the rounds below take them as read, never opening them again.
+  const listChoicesRead = new Map();
+  const listChoicesNone = new Set();
 
-  // Replace ordinary answers directly; only stale attachments are removed up front.
-  await throwIfStopped();
-  application.uploadedFileNames ||= new Set();
-  const cleanStarted = Date.now();
-  const cleaned = quick ? { keys: [], boxKeys: [], stuck: [], emptied: [] } : await inForm(tabId, (given) => globalThis.__qtsApplyForm.emptyOldAnswers(given), [{
-    known: [...application.cleanedBoxes],
-    seedOnly: application.seedCleanOnce === true,
-    values: false,
-    keepValues: [application.job?.title, application.job?.company].filter(Boolean),
-    uploads: true,
-    keepFiles: [...application.uploadedFileNames],
-    // (The step goes into every box's key, 2026-12-01: see emptyOldAnswers.)
-    stepKey: step,
-  }]).catch(() => null);
-  application.seedCleanOnce = false;
-  timings.clean = Date.now() - cleanStarted;
-  if (!cleaned) {
-    problem('QTS could not inspect the existing attachments. Choose Fill again to retry.', null, 'field', true);
-    canAskAgain = true;
-    return finish({ checks: false });
-  }
-  for (const key of cleaned.keys || []) application.cleanedBoxes.add(key);
-
-  // ---- The AI beside the fill (2026-11-29, the Manager's choice) ----
-  // The step's questions only the AI can answer are sent at once, right after the step is read, and the
-  // AI answers while QTS attaches the documents, waits for the site and fills what the profile and the
-  // rules answer. Only the request runs beside it: every click and key press in the tab stays one after
-  // another. Lists whose choices show only when opened are not opened for it (that would click in the
-  // tab during the upload): they go as "choicesUnknown", and the AI gives the likely wordings. Never
-  // sent: what the profile states (a personal fact), a box holding a value, links other than LinkedIn or
-  // GitHub, and nothing at all when nothing needs the AI. Its answers, when it replies, are checked as
-  // every answer is and filled only into boxes still empty (what the Manager typed meanwhile stays).
+  // ---- The AI beside the fill (2026-11-29, the Manager's choice; ONE request per step since 2026-12-07) ----
+  // Every question of the step goes to the AI in ONE request (2026-12-07, the Manager: "must send all questions
+  // to ai at a once per page or per step", "make sure no missing questions"), sent right after the step is read
+  // and BEFORE the résumé import and the uploads (the Manager: "before uploading pdf, should send questions so
+  // that can make autofilling more faster"): the AI answers while the site reads the résumé, QTS attaches the
+  // documents and waits for the site. Only the request runs beside it: every click and key press in the tab
+  // stays one after another.
+  // Lists go WITH their choices (the Manager's rule: every option goes to the AI): the page's own list data
+  // (React Select), the choices the job site publishes (Greenhouse), this site's same list read before, else
+  // one look at the list (opened and closed again; nothing uploads yet, so clicking is safe). Never a search
+  // typed letter by letter (2026-12-07, the Manager: "do not typing one by one letter, instead, full filling"):
+  // a list that shows nothing until typed into (a city search) goes as "choicesUnknown" and its answer is pasted
+  // whole when filled; a place (city, location, address, country) is not opened at all (its one try fills it).
+  // Never sent: a box holding a value, links other than LinkedIn or GitHub, the cover letter (QTS types the
+  // generated one), uploads, and nothing at all when nothing needs the AI. Its answers, when it replies, are
+  // checked as every answer is (the profile's facts win) and filled; what the Manager typed meanwhile stays.
   // options.aiParallel: the runner's say (the fill on arrival, the AI on, no password box on the form).
   const startParallelAi = async (read) => {
     if (!options.aiParallel || quick || options.onlyEmpty || options.newOnly || options.again || parallelAi) return;
-    // Boxes met on an earlier pass are the Manager's (as "reviewed" below).
-    const met = new Set((cleaned.boxKeys || []).filter(([, key]) => metBefore.has(key)).map(([id]) => id));
+    // Boxes met on an earlier pass are the Manager's (as "reviewed" below). (Known once the clean-up has run;
+    // before it, the step record below keeps them out.)
+    const met = new Set((cleaned?.boxKeys || []).filter(([, key]) => metBefore.has(key)).map(([id]) => id));
     // (And as the step record has it, 2026-11-29: never a box filled, changed by the Manager, or already
     // waiting for the AI.)
     const open = read.filter((field) => !field.hidden && !field.disabled && !field.unrelated && !field.account && !field.managerChanged
@@ -1296,15 +1236,33 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     if (!open.length) return;
     const empty = await onlyEmptyFields(tabId, open, new Set());
     if (!empty.length) return;
-    // Choices the page already holds (React Select's own data): nothing is opened.
+    const discoveryStarted = Date.now();
+    // Choices the page already holds (React Select's own data) and those the job site publishes: nothing opened.
     await reactListOptions(tabId, empty).catch(() => 0);
-    const plan = helpers.planApiFields(empty, application.candidate, application.savedAnswers, answerContext(application));
+    await addSiteChoices(tabId, empty).catch(() => 0);
+    let plan = helpers.planApiFields(empty, application.candidate, application.savedAnswers, answerContext(application));
+    const forAi = new Set(plan.ai.map((entry) => entry.field.id));
+    const places = new Set(plan.ai.filter((entry) => entry.verifyWith?.place || entry.check?.place).map((entry) => entry.field.id));
+    // The other lists the AI answers whose choices are not read yet: looked at once each.
+    // (And a Workday prompt list, 2026-12-07: its groups opened in turn, "Job Boards" → "Job Boards - LinkedIn".)
+    const lists = empty.filter((field) => (['combobox', 'menu'].includes(field.kind) || (field.kind === 'text' && field.workdayPrompt === true))
+      && !(field.options?.length) && forAi.has(field.id) && !places.has(field.id));
+    if (lists.length) {
+      await say('Reading the questions…');
+      const changedByLooking = await readComboboxOptions(tabId, lists, options.stop, application.candidate);
+      for (const field of changedByLooking) problem(`Check "${field.label}": looking at its choices changed it; set it as it should be.`, field);
+      // Decided again: the choices are known now.
+      plan = helpers.planApiFields(empty, application.candidate, application.savedAnswers, answerContext(application));
+    }
+    for (const field of empty) {
+      if (field.options?.length) {
+        listChoicesRead.set(field.id, { options: field.options, ...(field.optionsSource ? { optionsSource: field.optionsSource } : {}), ...(field.optionsPartial ? { optionsPartial: true } : {}),
+          ...(field.promptGroups ? { promptGroups: field.promptGroups } : {}) });
+      } else if (lists.includes(field) || places.has(field.id)) listChoicesNone.add(field.id);
+    }
+    timings.discovery += Date.now() - discoveryStarted;
     const named = (field) => HAS_WORDS.test(field.label || '');
-    // A list whose choices are not read yet (one that shows them only when opened, Traffit's, 2026-12-01: the
-    // AI guessed "Cloud & DevOps" for a list without it) is never asked here: the step's own AI round opens it
-    // first and sends the question WITH all its choices (the Manager's rule: every option goes to the AI).
-    const choicesUnread = (field) => ['combobox', 'menu', 'select', 'radio', 'checkbox-group'].includes(field.kind) && !(field.options?.length);
-    const entries = plan.ai.filter((entry) => !entry.check && !entry.field.otherLink && !choicesUnread(entry.field)
+    const entries = plan.ai.filter((entry) => !entry.check && !entry.field.otherLink
       && !(named(entry.field) && application.aiRefused?.get(entry.field.label)));
     // As before, the automatic request comes only for a question nothing else answers ("not asked yet");
     // one whose own answer failed the answer check goes with it.
@@ -1321,7 +1279,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     application.aiReview = [];
     application.aiUnanswered = [];
     application.onAi?.({ state: 'asking', provider: 'AI', focused: false });
-    diag('ai-parallel', { step, questions: fields.length });
+    diag('ai-parallel', { step, questions: fields.length, lists: lists.length, unknownChoices: fields.filter((field) => ['combobox', 'menu'].includes(field.kind) && !field.options?.length).length });
     const started = Date.now();
     const promise = (async () => {
       let ok = false;
@@ -1355,6 +1313,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // The step's first read (2026-11-29: in every pass, not only with the AI beside the fill): the step
   // record is built from it, the AI request (when any) starts from it, the uploads below use it, and the
   // first round reuses it when the page's watcher saw nothing change since (no second whole-page read).
+  // (Before the résumé import since 2026-12-07: the one AI request goes out first.)
   let startRead = null;
   let startWatched = false;
   if (!quick) {
@@ -1373,6 +1332,93 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       });
     }
   }
+  phase('ask');
+
+  // Résumé first (the Manager, 2026-11-27): a site's "Import resume from ▾" menu gets the résumé once
+  // per application, the site fills the form from it, and QTS then fills everything as usual.
+  // (After the step's one AI request is sent since 2026-12-07: the AI answers while the site reads the résumé.)
+  // importDone: the site took the résumé in, so the page read above may have changed since.
+  let importDone = false;
+  if (!quick && !application.resumeImportTried) {
+    let readError = '';
+    const ready = await needDocuments().catch((error) => { readError = String(error?.message || error).slice(0, 300); return null; });
+    // (2026-12-01: a PDF that could not be read was left out without a word; the panel only said the
+    // upload was missing. The reason is shown now.)
+    if (readError) problem(`The résumé and cover letter were not uploaded: ${readError}`, null, 'upload');
+    // (Not when the résumé already went up in this application, 2026-11-30: each PDF once.)
+    if (ready?.resume?.base64 && !pdfUploadedOnce(application, ready.resume)) {
+      const imported = await inForm(tabId, (file) => globalThis.__qtsApplyForm.importResume(file), [{ ...ready.resume, mimeType: 'application/pdf' }]).catch(() => null);
+      // No such menu: the site's own "Autofill from resume" upload box (Ashby), when shown and empty.
+      if (!imported?.found) {
+        const boxes = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForm()).catch(() => []);
+        const box = (boxes || []).find((field) => !field.hidden && helpers.isAutofillUpload(field));
+        if (box) {
+          application.resumeImportTried = true;
+          const outcome = await fillAndCheck(tabId, box, { file: 'resume', source: 'documents' }, { ...ready.resume, mimeType: 'application/pdf' }, seen).catch(() => null);
+          // Sent, and the site still reading it ("Autofill from resume" on Ashby, 2026-12-01: QTS looked too
+          // soon, took it for not attached and uploaded the résumé a second time into "Resume"): the site is
+          // given up to 15 s to finish; either way it went up, so it counts as the one upload.
+          const pending = outcome?.manualUpload && outcome.uploadState === 'pending';
+          if (pending) {
+            await say('The site is reading the résumé…');
+            for (let waited = 0; waited < 15000; waited += 500) {
+              await sleep(500);
+              if (!(await inForm(tabId, () => globalThis.__qtsApplyForm.pageUploadBusy()).catch(() => false))) break;
+            }
+          }
+          // The site's own import is the résumé's one upload in this application.
+          if (outcome?.ok || outcome?.preserved || pending) notePdfUploaded(application, ready.resume);
+          if (outcome?.ok || outcome?.preserved || pending) {
+            importDone = true;
+            await say('The site is reading the résumé…');
+            await sleep(1500);
+            // (Also when the box showed the file at once, 2026-12-07: the AI's answers now come back while the
+            // site still reads the résumé, and filling then lost them when the site redrew its form; before, the
+            // AI request after the import made that wait. While the page says it is busy, at most 15 s.)
+            for (let waited = 0; waited < 15000 && await inForm(tabId, () => globalThis.__qtsApplyForm.pageUploadBusy()).catch(() => false); waited += 500) await sleep(500);
+            await settle(800, 6000);
+          }
+        }
+      }
+      if (imported?.found) {
+        application.resumeImportTried = true;
+        if (imported.ok) notePdfUploaded(application, ready.resume);
+        if (imported.ok) {
+          importDone = true;
+          await say('The site is reading the résumé…');
+          await sleep(1500);
+          // (While the page says it is busy reading it, at most 15 s, 2026-12-07: see the upload box above.)
+          for (let waited = 0; waited < 15000 && await inForm(tabId, () => globalThis.__qtsApplyForm.pageUploadBusy()).catch(() => false); waited += 500) await sleep(500);
+          await settle(800, 6000);
+          await waitForFormFields(tabId, { minFields: 3, pollMs: 300, steadyPolls: 2 }).catch(() => null);
+        } else if (imported.error) problem(imported.error, null, 'upload');
+      }
+    }
+  }
+  phase('import');
+
+  // Replace ordinary answers directly; only stale attachments are removed up front.
+  await throwIfStopped();
+  application.uploadedFileNames ||= new Set();
+  const cleanStarted = Date.now();
+  cleaned = quick ? { keys: [], boxKeys: [], stuck: [], emptied: [] } : await inForm(tabId, (given) => globalThis.__qtsApplyForm.emptyOldAnswers(given), [{
+    known: [...application.cleanedBoxes],
+    seedOnly: application.seedCleanOnce === true,
+    values: false,
+    keepValues: [application.job?.title, application.job?.company].filter(Boolean),
+    uploads: true,
+    keepFiles: [...application.uploadedFileNames],
+    // (The step goes into every box's key, 2026-12-01: see emptyOldAnswers.)
+    stepKey: step,
+  }]).catch(() => null);
+  application.seedCleanOnce = false;
+  timings.clean = Date.now() - cleanStarted;
+  if (!cleaned) {
+    problem('QTS could not inspect the existing attachments. Choose Fill again to retry.', null, 'field', true);
+    canAskAgain = true;
+    return finish({ checks: false });
+  }
+  for (const key of cleaned.keys || []) application.cleanedBoxes.add(key);
 
   // Attach this job's documents before replacing ordinary answers.
   let uploadedFirst = false;
@@ -1381,8 +1427,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Look again after an attachment in case the site reveals another upload box.
     for (let pass = 0; pass < 3; pass += 1) {
       await throwIfStopped();
-      // (The first look is the step's first read when there is one, 2026-11-29: not read twice.)
-      const shown = (pass === 0 && startRead) || (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => [])) || [];
+      // (The first look is the step's first read when there is one, 2026-11-29: not read twice. Not after the
+      // site took the résumé in, 2026-12-07: that read came before it, and the site may have redrawn its form.)
+      const shown = (pass === 0 && !importDone && startRead) || (await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist({ fullNotes: true })).catch(() => [])) || [];
       const files = shown.filter((field) => field.kind === 'file' && !field.hidden && !field.disabled && !field.cardForm).map(field => ({ ...field, managerEditBaseline }));
       if (!files.length) break;
       const filePlan = helpers.planApiFields(files, application.candidate, application.savedAnswers, answerContext(application));
@@ -1450,9 +1497,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // 2026-11-30/12-01): the extra round for required boxes still empty never fills them again.
   const placeTried = new Set();
   // The first round reuses the step's first read when the page's watcher saw no box appear or go since,
-  // and no document went up (2026-11-29: one whole-page read at a step's start, not two).
+  // and no document went up (2026-11-29: one whole-page read at a step's start, not two). (Nor the site took the
+  // résumé in after that read, 2026-12-07: its values may have changed with no box added or gone.)
   let reuseRead = null;
-  if (startRead && startWatched && !uploadedFirst) {
+  if (startRead && startWatched && !uploadedFirst && !importDone) {
     const since = await inForm(tabId, () => globalThis.__qtsApplyForm.formChanges?.({ quietMs: 0, maxMs: 0 }) ?? null).catch(() => null);
     if (since && !since.added && !since.removed && !since.addressChanged) reuseRead = startRead;
   }
@@ -1560,6 +1608,22 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     // Lists the AI must choose from are opened; a list the profile answers is not.
     await say('Reading the questions…');
     const discoveryStarted = Date.now();
+    // The lists already read for the step's one AI request (2026-12-07): their choices as read then, never
+    // opened again; a list that showed none (a search) or was not opened (a place) is not looked at again.
+    if (listChoicesRead.size || listChoicesNone.size) {
+      const sigs = parallelAi ? questionSignatures(fields) : null;
+      for (const field of fresh) {
+        if (field.options?.length) continue;
+        let readId = listChoicesRead.has(field.id) || listChoicesNone.has(field.id) ? field.id : null;
+        // (The box the site drew anew for that question since: by its signature, as the AI's answers are.)
+        if (!readId && sigs) {
+          const sig = sigs.get(field.id);
+          readId = parallelAi.bySignature.get(sig?.signature) || parallelAi.byLoose.get(sig?.loose) || null;
+        }
+        if (readId && listChoicesRead.has(readId)) Object.assign(field, listChoicesRead.get(readId));
+        else if (readId && listChoicesNone.has(readId)) field.choicesLooked = true;
+      }
+    }
     // React Select lists (Greenhouse…): every choice from the page's own list data at once, none opened
     // (2026-11-29), so the plan already takes each list's own wording. First: a list read here needs no
     // download below (Greenhouse's choices download took ~8 s on an EU board).
@@ -1582,17 +1646,19 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     })();
     // (Ask AI: the lists of the plan's AI questions, 2026-11-29; was every list on the page. Not a site's
     // value the profile's personal fact replaces: the AI is not asked about it, and its pick finds the fact.)
-    const unread = options.onlyEmpty && !options.noAi
+    // (Never a list already looked at for the step's one AI request, 2026-12-07.)
+    const unread = (options.onlyEmpty && !options.noAi
       ? plan.ai.map((entry) => fresh.find((field) => field.id === entry.field.id)).filter((field) => field && !field.replacesSite)
       : plan.ai.filter((entry) => !entry.check).map((entry) => fresh.find((field) => field.id === entry.field.id)).filter(Boolean)
-        .filter((field) => !options.noAi || answerableWithChoices(field));
+        .filter((field) => !options.noAi || answerableWithChoices(field)))
+      .filter((field) => !field.choicesLooked);
     // A phone's country-code list is looked up too: one search for the candidate's country, then the
     // profile picks the number's own code from what it shows.
     // Not when the plan already has its answer (Oracle's "+40 (Romania)"): looking opens and searches
     // the list, which leaves some lists (Oracle's) unable to take the real pick after.
     for (const field of fresh) {
       if (field.kind === 'combobox' && /^((phone|telephone|mobile) )?country (phone |calling |dial(l)?ing )?code$|^(phone |telephone )?(dial(l)?ing|calling) code$/i.test(String(field.label || '').trim()) && !field.options?.length && !unread.includes(field)
-        && !plan.code.some((entry) => entry.field.id === field.id)) unread.push(field);
+        && !field.choicesLooked && !plan.code.some((entry) => entry.field.id === field.id)) unread.push(field);
     }
     const changedByLooking = await readComboboxOptions(tabId, unread, options.stop, application.candidate);
     for (const field of changedByLooking) problem(`Check "${field.label}": looking at its choices changed it; set it as it should be.`, field);
@@ -1841,16 +1907,29 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       if (!first.place && own?.place) first.place = own.place;
       if (first.place) placeTried.add(field.id);
       let chosen = first;
+      // A search box the AI gave several wordings for (its choices unknown until searched; Workday's "How Did You
+      // Hear About Us?", 2026-12-07: "LinkedIn - Job Posting" found nothing and the step stayed blocked): its ONE
+      // search, pasted whole, uses the shortest wording the best one contains ("LinkedIn"), so the list shows every
+      // choice with it; the pick still looks for the best wording first. Never a place (its one try).
+      const bestSquashed = typeof first.value === 'string' ? squashOption(first.value) : '';
+      const searchText = field.suggest && field.kind === 'text' && !field.multiple && !first.place && first.source === 'ai' && bestSquashed
+        ? alternatives.map(String).filter((wording) => {
+          const squashed = squashOption(wording);
+          return squashed.length >= 3 && squashed.length < bestSquashed.length && bestSquashed.includes(squashed);
+        }).sort((a, b) => squashOption(a).length - squashOption(b).length)[0] || null
+        : null;
+      const box = searchText ? { ...field, searchText } : field;
+      if (searchText) diag('search-text', { question: String(field.label || '').slice(0, 80), searched: searchText.slice(0, 40) });
       // A list gets the answer's other wordings with it, looked for in the same single opening
       // ("Mobile", else "Cell" / "Mobile Phone"): picked at once, no second round (2026-11-29).
-      let outcome = await fillAndCheck(tabId, field, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
+      let outcome = await fillAndCheck(tabId, box, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
       // An address, city, location or country: that one try is all (2026-11-30, the Manager's rule).
       if (first.place) return { outcome, chosen };
       // Not taken, with no reason and nothing shown (Flowable's Workday "How Did You Hear About Us?", 2026-12-06:
       // "0 items selected" once, taken at once in the next run): the same answer once more after a moment.
       if (!outcome.ok && !outcome.gone && !outcome.preserved && !outcome.error && !(outcome.choices || []).length) {
         await sleep(800);
-        const tried = await fillAndCheck(tabId, field, first, null, seen);
+        const tried = await fillAndCheck(tabId, box, first, null, seen);
         diag('fill-again', { question: String(field.label || '').slice(0, 80), ok: Boolean(tried.ok) });
         outcome = tried;
         if (outcome.ok || outcome.gone || outcome.preserved) return { outcome, chosen };
@@ -2081,9 +2160,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
           else if (field.required) problem(`Fill by hand: "${field.label}" — the AI gave no answer (${note}).`, field);
         }
         checkGiven(toFill);
-        const stillEmpty = await onlyEmptyFields(tabId, toFill.filter((field) => answers[field.id]), seen);
-        if (stillEmpty.length) await say('Filling the AI’s answers…');
-        await fillInOrder(stillEmpty);
+        // Every box the AI was asked about gets its answer (2026-12-07): each was empty when the request went out
+        // (before the résumé import and the uploads), so a value in it now is the site's own reading of the
+        // résumé, not the Manager's; what the Manager typed or chose meanwhile stays (the fill's edit guard).
+        // (Was only the boxes still empty: a city or phone the site read wrongly from the résumé stayed.)
+        const answered = toFill.filter((field) => answers[field.id]);
+        if (answered.length) await say('Filling the AI’s answers…');
+        await fillInOrder(answered);
       }
     }
     if (later.length) await settle(800, 5000);

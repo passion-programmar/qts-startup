@@ -1889,6 +1889,8 @@
         // A text box that searches a list (a city box with map suggestions): its answer is chosen from
         // the list, so a city is searched with its country ("Cluj-Napoca, Romania", 2026-11-29).
         ...(tag === 'INPUT' && !isCombobox && suggestsFromList(control) ? { suggest: true } : {}),
+        // Workday's prompt box (2026-12-07): its list may open on groups ("Job Boards") holding the choices.
+        ...(tag === 'INPUT' && control.getAttribute('data-uxi-widget-type') === 'selectinput' && !workdaySkillsBox(control) ? { workdayPrompt: true } : {}),
         ...(labelUnresolved ? { labelUnresolved: true } : {}),
         // Named only by its placeholder ("Your city"): usable, but the question text is less sure.
         ...(named && type !== 'file' && cleanText(control.placeholder) === named ? { labelConfidence: 'low' } : {}),
@@ -3376,6 +3378,111 @@
       .filter((entry) => !entry.closest('[data-automation-id="selectedItemList"]'))
       .filter((entry) => answerable(itemText(entry)));
   }
+  // ---- Workday's grouped prompt lists (2026-12-07) ----
+  // A Workday prompt box opens a list that may hold groups ("Job Boards", "Website", each with an arrow at its side)
+  // whose own choices ("Job Boards - LinkedIn") show when the group is clicked, under a back arrow and the group's
+  // title. Clicking a group picks nothing. The Manager (Flowable's "How Did You Hear About Us?"): "job boards, then
+  // linkedin". The list draws only the rows in its view, so it is scrolled to read or reach the others.
+  function workdayPromptPopup(element) {
+    const widget = element?.getAttribute?.('data-uxi-multiselect-id');
+    if (!widget || element.getAttribute('data-uxi-widget-type') !== 'selectinput') return null;
+    return document.querySelector(`[data-automation-id="responsiveMonikerPrompt"][data-associated-widget="${CSS.escape(widget)}"]`);
+  }
+  // (Open while its popup shows: its list itself is about 1 px tall for a moment as it opens or changes group.)
+  function workdayPromptList(id) {
+    const popup = workdayPromptPopup(findField(id));
+    const list = popup?.querySelector('[data-automation-id="activeListContainer"]');
+    return list && (isShown(popup) || isShown(list)) ? { popup, list } : null;
+  }
+  /**
+   * The open list once it stops changing size (Workday animates it open and from group to group, 2026-12-07: read or
+   * clicked meanwhile, it showed no rows): { popup, list }, or null when it is not open.
+   */
+  async function workdayPromptStill(id) {
+    let last = -1;
+    for (let waited = 0; waited <= 1500; waited += 100) {
+      const open = workdayPromptList(id);
+      if (!open) return null;
+      const height = Math.round(open.list.getBoundingClientRect().height);
+      if (height >= 24 && height === last) return open;
+      last = height;
+      await pause(100);
+    }
+    return workdayPromptList(id);
+  }
+  /** The open list's group title ('' at its top level), or null when this box's Workday list is not open. */
+  function workdayPromptTitle(id) {
+    const open = workdayPromptList(id);
+    if (!open) return null;
+    return open.popup.querySelector('[data-automation-id="backButton"]')
+      ? cleanText(open.popup.querySelector('[data-automation-id="promptTitle"]')?.textContent || '') : '';
+  }
+  const workdayRowText = (option) => cleanText(option?.getAttribute('data-automation-label') || option?.textContent || '');
+  /**
+   * Every row of the open list, scrolled through: { title, total, items: [{ text, group }], partial }. A list of more
+   * than `limit` rows is not scrolled (partial).
+   */
+  async function workdayPromptRead(id, limit = 60) {
+    const open = await workdayPromptStill(id);
+    if (!open) return null;
+    const { list } = open;
+    const total = Number(list.querySelector('[aria-setsize]')?.getAttribute('aria-setsize')) || 0;
+    const seen = new Map();
+    const collect = () => {
+      for (const row of list.querySelectorAll('[data-automation-id="menuItem"]')) {
+        const text = workdayRowText(row.querySelector('[data-automation-id="promptOption"]'));
+        const node = row.querySelector('[data-uxi-widget-type="multiselectlistitem"]');
+        if (text && !seen.has(text)) seen.set(text, { text, group: node?.getAttribute('data-uxi-multiselectlistitem-hassidecharm') === 'true' });
+      }
+    };
+    collect();
+    if (total <= limit) {
+      const start = list.scrollTop;
+      for (let step = 0; step < 20 && seen.size < total; step += 1) {
+        const before = list.scrollTop;
+        list.scrollTop = before + Math.max(32, list.clientHeight - 32);
+        if (list.scrollTop === before) break;
+        await pause(120);
+        collect();
+      }
+      if (list.scrollTop !== start) {
+        list.scrollTop = start;
+        await pause(80);
+      }
+    }
+    return { title: workdayPromptTitle(id) ?? '', total, items: [...seen.values()], partial: total > seen.size };
+  }
+  /** Where to click the open list's row with this exact text, or its back arrow ('back'); null when not reachable. */
+  async function workdayPromptPoint(id, text) {
+    const open = await workdayPromptStill(id);
+    if (!open) return null;
+    const reachable = (element, inside = element) => {
+      const centre = element && centreOf(element, 'nearest');
+      if (!centre) return null;
+      if (element.ownerDocument !== document) return centre;
+      const hit = deepElementFromPoint(centre.x, centre.y);
+      return hit && inside.contains(hit) ? centre : null;
+    };
+    if (text === 'back') return reachable(open.popup.querySelector('[data-automation-id="backButton"]'));
+    const { list } = open;
+    const find = () => [...list.querySelectorAll('[data-automation-id="promptOption"]')].find((option) => workdayRowText(option) === text) || null;
+    let option = find();
+    // Not drawn: the list scrolled from its top until it shows (at most 20 views).
+    if (!option && list.scrollTop > 0) {
+      list.scrollTop = 0;
+      await pause(120);
+      option = find();
+    }
+    for (let step = 0; !option && step < 20; step += 1) {
+      const before = list.scrollTop;
+      list.scrollTop = before + Math.max(32, list.clientHeight - 32);
+      if (list.scrollTop === before) break;
+      await pause(120);
+      option = find();
+    }
+    return option ? reachable(option, option.closest('[data-automation-id="menuItem"]') || option) : null;
+  }
+
   /**
    * Whether this box's list says its search found nothing ("No options" in React Select, "No results",
    * "0 matches found" read aloud by Oracle): the search is answered, no need to wait for more.
@@ -7717,6 +7824,9 @@
     listLoading,
     findFieldChecked,
     suggestionChoiceBox,
+    workdayPromptTitle,
+    workdayPromptRead,
+    workdayPromptPoint,
     markShownChoices,
     shownChoiceTexts,
     choiceBox,

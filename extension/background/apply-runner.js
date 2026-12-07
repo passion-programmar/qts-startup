@@ -1808,6 +1808,182 @@ async function fillDateParts(tabId, field, date) {
   return { ok: true, value };
 }
 
+// ---- Workday's grouped prompt lists (2026-12-07, the Manager on Flowable: "job boards, then linkedin") ----
+// The list opens on groups ("Job Boards", "Website"…) whose own choices ("Job Boards - LinkedIn") show when the group
+// is clicked; clicking a group picks nothing. Read: each group opened in turn and its choices noted with it, then the
+// list closed (Tab: Workday ignores Escape), so the AI gets the real choices. Fill: the box clicked, the choice's
+// group, then the choice: real clicks only, nothing typed.
+const workdayPromptTitleOf = (tabId, field) => inForm(tabId, (id) => globalThis.__qtsApplyForm.workdayPromptTitle?.(id) ?? null, [field.id]).catch(() => null);
+const workdayPromptRows = (tabId, field) => inForm(tabId, (id) => globalThis.__qtsApplyForm.workdayPromptRead?.(id) ?? null, [field.id]).catch(() => null);
+const workdayPromptPointOf = (tabId, field, text) => inForm(tabId, (id, row) => globalThis.__qtsApplyForm.workdayPromptPoint?.(id, row) ?? null, [field.id, text]).catch(() => null);
+const squashWords = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** The box's Workday list open at its top level (opened with a click, a group left with its back arrow). */
+async function workdayPromptOpenTop(tabId, field) {
+  let title = await workdayPromptTitleOf(tabId, field);
+  if (title === null) {
+    const box = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxOf(id), [field.id]).catch(() => null);
+    if (!box) return false;
+    await realClick(tabId, box);
+    for (let waited = 0; waited < 2000 && title === null; waited += 150) {
+      await sleep(150);
+      title = await workdayPromptTitleOf(tabId, field);
+    }
+  }
+  for (let steps = 0; title && steps < 3; steps += 1) {
+    const back = await workdayPromptPointOf(tabId, field, 'back');
+    if (!back) return false;
+    await realClick(tabId, back);
+    const from = title;
+    for (let waited = 0; waited < 1500 && title === from; waited += 150) {
+      await sleep(150);
+      title = await workdayPromptTitleOf(tabId, field);
+    }
+  }
+  return title === '';
+}
+
+/** One group of the open list opened (its title shown above its choices); false when it did not open. */
+async function workdayPromptEnter(tabId, field, group) {
+  const point = await workdayPromptPointOf(tabId, field, group);
+  if (!point) return false;
+  await realClick(tabId, point);
+  for (let waited = 0; waited < 2000; waited += 150) {
+    await sleep(150);
+    const title = await workdayPromptTitleOf(tabId, field);
+    if (title && squashWords(title) === squashWords(group)) return true;
+  }
+  return false;
+}
+
+/**
+ * The list closed as a person moves on: Tab from its search box (2026-12-07: Workday ignores Escape, and Tab closes
+ * it only from the box, so the cursor is put there first with a click on the box; the list stays open meanwhile).
+ */
+async function workdayPromptClose(tabId, field) {
+  if ((await workdayPromptTitleOf(tabId, field)) === null) return;
+  const cursorIn = () => inForm(tabId, (id) => globalThis.__qtsApplyForm.cursorInField(id), [field.id]).catch(() => false);
+  if (!(await cursorIn())) {
+    const box = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxOf(id), [field.id]).catch(() => null);
+    if (box) {
+      await realClick(tabId, box);
+      for (let waited = 0; waited < 500 && !(await cursorIn()); waited += 100) await sleep(100);
+    }
+  }
+  if (await cursorIn()) await realKey(tabId, REAL_KEYS.tab).catch(() => {});
+  for (let waited = 0; waited < 600; waited += 150) {
+    await sleep(150);
+    if ((await workdayPromptTitleOf(tabId, field)) === null) return;
+  }
+  await realEscape(tabId);
+}
+
+/**
+ * Every choice of a Workday prompt list, its groups opened in turn: { options, groups: { choice: its group } }, or
+ * null (not a Workday list, a list too long to read: a search list such as a school or a phone code).
+ */
+async function readWorkdayPrompt(tabId, field, stop = null) {
+  try {
+    if (!(await workdayPromptOpenTop(tabId, field))) return null;
+    const top = await workdayPromptRows(tabId, field);
+    if (!top?.items?.length || top.partial) return null;
+    const options = top.items.filter((item) => !item.group).map((item) => item.text);
+    const groups = {};
+    const allGroups = top.items.filter((item) => item.group);
+    // Every group opened and read whole, or the read is partial (2026-12-07: one group of six read was remembered as
+    // the whole list, and the AI got only "Contacted by Recruiter" choices).
+    let complete = allGroups.length <= 12;
+    for (const group of allGroups.slice(0, 12)) {
+      if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
+      if (!(await workdayPromptEnter(tabId, field, group.text))) { complete = false; continue; }
+      const inside = await workdayPromptRows(tabId, field);
+      if (!inside?.items?.length || inside.partial) complete = false;
+      // (A group inside a group is not read: none seen yet.)
+      for (const choice of inside?.items || []) {
+        if (choice.group) { complete = false; continue; }
+        if (options.includes(choice.text)) continue;
+        options.push(choice.text);
+        groups[choice.text] = group.text;
+      }
+      if (!(await workdayPromptOpenTop(tabId, field))) { complete = false; break; }
+    }
+    diag('workday-prompt-read', { question: String(field.label || '').slice(0, 80), groups: Object.keys(groups).length ? new Set(Object.values(groups)).size : 0, options: options.length, complete });
+    return options.length ? { options, groups, partial: !complete } : null;
+  } finally {
+    await workdayPromptClose(tabId, field);
+  }
+}
+
+/**
+ * One choice picked in a Workday prompt list with real clicks: at the top level, or inside its group (the group the
+ * read noted, else the group whose name starts it: "Job Boards" for "Job Boards - LinkedIn"). { ok } | { preserved }
+ * | { ok: false, choices } (then the search goes on as before).
+ */
+// A choice saying someone else brought the candidate ("Contacted by Recruiter", "Referral"), and one naming a job ad.
+const WORKDAY_OTHERS_DID = /\b(contacted|recruiter|reached out|referr\w*|in-?mail|sourced|headhunt\w*|approached|agency|staffing|employee)\b/i;
+const WORKDAY_JOB_AD = /\bjob\s*(post\w*|ad\w*|boards?|listing|sites?)|\bposting\b|\badvert\w*/i;
+// Groups looked in first for an answer that is no choice's exact text (2026-12-07, the Manager: "job boards, then
+// linkedin"): job boards and job sites, then online and social media, then websites and career pages, then the rest.
+const workdayGroupRank = (name) => (/\bjob\s*(boards?|sites?|portals?)\b/i.test(name) ? 0 : /\b(online|internet|social)\b/i.test(name) ? 1
+  : /\b(web\s*site|career)/i.test(name) ? 2 : WORKDAY_OTHERS_DID.test(name) ? 4 : 3);
+
+async function pickWorkdayPrompt(tabId, field, wanted) {
+  const text = String(wanted ?? '').trim();
+  if (!text) return { ok: false };
+  if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+  let shown = [];
+  // The row for the answer: its exact text, else (an answer such as "LinkedIn") the one choice holding it, a job ad's
+  // before one saying someone else brought the candidate ("LinkedIn - Job Posting" before "LinkedIn - Contacted").
+  const wantedWords = squashWords(text);
+  const rowFor = (items) => {
+    const leaves = (items || []).filter((item) => !item.group);
+    const same = leaves.find((item) => squashWords(item.text) === wantedWords);
+    if (same || wantedWords.length < 3) return same || null;
+    const holding = leaves.filter((item) => squashWords(item.text).includes(wantedWords));
+    const own = holding.filter((item) => !WORKDAY_OTHERS_DID.test(item.text));
+    const pool = own.length ? own : holding;
+    return pool.find((item) => WORKDAY_JOB_AD.test(item.text)) || pool[0] || null;
+  };
+  try {
+    if (!(await workdayPromptOpenTop(tabId, field))) return { ok: false };
+    const top = await workdayPromptRows(tabId, field);
+    let target = rowFor(top?.items);
+    shown = (top?.items || []).filter((item) => !item.group).map((item) => item.text);
+    if (!target) {
+      // The group the read noted for this choice, else the group whose name starts it ("Job Boards" for "Job Boards -
+      // LinkedIn"), else the groups in the order above: each opened until one holds the answer (at most 8).
+      const groupsShown = (top?.items || []).filter((item) => item.group).map((item) => item.text);
+      const noted = field.promptGroups && field.promptGroups[text];
+      const named = groupsShown.filter((name) => wantedWords.startsWith(squashWords(name))).sort((a, b) => b.length - a.length)[0];
+      const order = noted || named ? [noted || named] : [...groupsShown].sort((a, b) => workdayGroupRank(a) - workdayGroupRank(b));
+      for (const group of order.slice(0, 8)) {
+        if (!(await workdayPromptEnter(tabId, field, group))) continue;
+        const inside = await workdayPromptRows(tabId, field);
+        target = rowFor(inside?.items);
+        if (target) break;
+        shown = [...shown, ...(inside?.items || []).filter((item) => !item.group).map((item) => item.text)];
+        if (!(await workdayPromptOpenTop(tabId, field))) break;
+      }
+      if (!target) return { ok: false, choices: shown };
+    }
+    if (await managerEditedDuringFill(tabId, field)) return { preserved: true };
+    const point = await workdayPromptPointOf(tabId, field, target.text);
+    if (!point) return { ok: false, choices: shown };
+    await realClick(tabId, point);
+    for (let waited = 0; waited < 2000; waited += 150) {
+      await sleep(150);
+      if (await inForm(tabId, (id, value) => globalThis.__qtsApplyForm.choiceShown(id, value), [field.id, target.text]).catch(() => false)) {
+        diag('workday-prompt-pick', { question: String(field.label || '').slice(0, 80), ok: true });
+        return { ok: true };
+      }
+    }
+    diag('workday-prompt-pick', { question: String(field.label || '').slice(0, 80), ok: false });
+    return { ok: false, choices: shown };
+  } finally {
+    await workdayPromptClose(tabId, field);
+  }
+}
+
 /**
  * One answer into a suggestion box: { ok } or { ok: false, error, pickYourself, choices }. A box
  * whose list closed under QTS (the site redrew that part of the form meanwhile: Oracle reloads its
@@ -1829,6 +2005,12 @@ async function realSuggestionOne(tabId, field, wanted) {
   if (Array.isArray(pills) && field.multiple === true) {
     if (await inForm(tabId, (id, value) => globalThis.__qtsApplyForm.noteOwnChips?.(id, [value]) ?? 0, [field.id, wanted]).catch(() => 0)) return { ok: true };
   } else if (Array.isArray(pills) && pills.some((pill) => showsAnswer(pill, wanted))) return { ok: true };
+  // A Workday prompt list (2026-12-07, the Manager: "job boards, then linkedin"): its choice clicked, inside its group
+  // when it has one; nothing typed. Not found there: the search below, as before.
+  if (field.workdayPrompt && field.multiple !== true) {
+    const picked = await pickWorkdayPrompt(tabId, field, wanted);
+    if (picked.ok || picked.preserved) return picked;
+  }
   // Inside the page first (2026-11-30): the text set, its suggestion clicked (or Enter) by events in the
   // page; taken = done. Not taken: the box was emptied again and real input goes on as before.
   const key = await inPageKey(tabId, 'search');
@@ -1855,12 +2037,16 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
   const squash = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   // Already holding this answer: left as it is.
   const before = await inForm(tabId, (fieldId) => globalThis.__qtsApplyForm.shownValue(fieldId), [id]).catch(() => '');
-  if (before && squash(before) === squash(wanted)) return { ok: true };
+  // (field.searchText, 2026-12-07: the shortest of the AI's wordings that the best one contains, "LinkedIn" for
+  // "LinkedIn - Job Posting": the ONE search uses it, and the pick looks for the best wording first, then for it.)
+  const search = field.searchText && squash(field.searchText) !== squash(wanted) ? String(field.searchText) : null;
+  if (before && (squash(before) === squash(wanted) || (search && squash(before) === squash(search)))) return { ok: true };
   if (await inForm(tabId, (fieldId, text) => globalThis.__qtsApplyForm.choiceShown(fieldId, text), [id, wanted]).catch(() => false)) return { ok: true };
+  if (search && await inForm(tabId, (fieldId, text) => globalThis.__qtsApplyForm.choiceShown(fieldId, text), [id, search]).catch(() => false)) return { ok: true };
   // One search with the answer, then the pick from what the box shows (2026-11-29, the Manager's rule:
   // no second search with its first word). A phone code list, searched only by country name, keeps a
   // search by its longest word: "+40 (Romania)" from "Romania" (Oracle).
-  const tries = [wanted];
+  const tries = [search || wanted];
   const longest = String(wanted).split(/[\s,;/()[\]+]+/).filter((word) => /\p{L}{4,}/u.test(word)).sort((a, b) => b.length - a.length)[0];
   if (!field.oneTry && isPhoneCodeList(field) && longest && !tries.some((text) => squash(text) === squash(longest))) tries.push(longest);
   let seen = [];
@@ -1905,8 +2091,9 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       for (let waited = 0; waited <= 2000; waited += 250) {
         // (Also an option the site marks as nothing at all: the element that newly shows exactly the
         // answer's text, 2026-11-29: "Immediately available" in a plain list under a search box.)
-        choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value, true)
-          || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
+        choice = await inForm(tabId, (fieldId, value, other) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value, true)
+          || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value)
+          || (other ? globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, other, true) : null) || null, [id, wanted, search]).catch(() => null);
         if (choice) break;
         const look = await inForm(tabId, (fieldId) => ({ showing: globalThis.__qtsApplyForm.suggestionTexts(fieldId).length, open: globalThis.__qtsApplyForm.listOpen?.(fieldId) || false }), [id]).catch(() => null);
         if (look?.showing) break;
@@ -1952,11 +2139,11 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
     // Still one try: the text is typed once.
     if (enterFirst && !choice && !enterNow) {
       for (let waited = 0; waited < 3000; waited += 250) {
-        const look = await inForm(tabId, (fieldId, value) => ({
-          choice: globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value) || null,
+        const look = await inForm(tabId, (fieldId, value, other) => ({
+          choice: globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value) || (other ? globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, other) : null) || null,
           loading: globalThis.__qtsApplyForm.listLoading?.(fieldId) || false,
           nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false,
-        }), [id, wanted]).catch(() => null);
+        }), [id, wanted, search]).catch(() => null);
         if (look?.choice) { choice = look.choice; break; }
         if (look?.nothing) break;
         // (A list that starts loading only after a pause, Lever ~0.4 s and slower while it reads a
@@ -1976,8 +2163,9 @@ async function realSuggestionOnce(tabId, field, wanted, deadline = Date.now() + 
       // A tag box that took the text itself on Enter (the box emptied, a chip with it shown): done. Looked at
       // before the list (2026-12-06: Workday picks its only result itself on Enter; clicking it again undoes it).
       if (enterAt >= 0 && await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.enterTook?.(fieldId, value) || false, [id, text]).catch(() => false)) return { ok: true };
-      choice = await inForm(tabId, (fieldId, value) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value)
-        || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value) || null, [id, wanted]).catch(() => null);
+      choice = await inForm(tabId, (fieldId, value, other) => globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, value)
+        || globalThis.__qtsApplyForm.answerOptionBox?.(fieldId, value)
+        || (other ? globalThis.__qtsApplyForm.suggestionChoiceBox(fieldId, other) : null) || null, [id, wanted, search]).catch(() => null);
       if (choice) break;
       const look = await inForm(tabId, (fieldId) => ({ nothing: globalThis.__qtsApplyForm.listSaysNothing?.(fieldId) || false, shown: globalThis.__qtsApplyForm.suggestionTexts(fieldId).join('|') }), [id]).catch(() => null);
       // Nothing found for the typed text, or nothing shown yet after about 0.6 s: Enter, once.
@@ -2260,13 +2448,18 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
     if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
     if (field.hidden || field.disabled || field.options?.length) continue;
     // (Never a list that follows another answer: a State or City list changes with the Country chosen.)
-    const isList = (field.kind === 'combobox' || (field.kind === 'menu' && field.lazy))
+    const isList = (field.kind === 'combobox' || (field.kind === 'menu' && field.lazy) || (field.kind === 'text' && field.workdayPrompt === true))
       && !/\b(state|province|region|county|city|town|district|municipality|prefecture|department|area|location)\b/i.test(String(field.label || ''));
     const known = site && isList && !isPhoneCodeList(field) ? memory[listChoiceKey(site, field.label)] : null;
-    if (known?.at > recent && known.options?.length && keepChoices(field, { options: known.options, partial: Boolean(known.more) }, 'memory')) continue;
+    if (known?.at > recent && known.options?.length && keepChoices(field, { options: known.options, partial: Boolean(known.more) }, 'memory')) {
+      // (A Workday list's groups, 2026-12-07: which group holds each choice.)
+      if (known.groups && typeof known.groups === 'object') field.promptGroups = known.groups;
+      continue;
+    }
     const remember = () => {
       if (site && isList && !isPhoneCodeList(field) && field.optionsSource === 'click' && field.options?.length && !field.optionsPartial) {
-        learned.push({ key: listChoiceKey(site, field.label), options: field.options.slice(0, LIST_CHOICES_SHOWN), more: field.options.length > LIST_CHOICES_SHOWN, ...(field.multiple ? { multiple: true } : {}) });
+        learned.push({ key: listChoiceKey(site, field.label), options: field.options.slice(0, LIST_CHOICES_SHOWN), more: field.options.length > LIST_CHOICES_SHOWN, ...(field.multiple ? { multiple: true } : {}),
+          ...(field.promptGroups && Object.keys(field.promptGroups).length ? { groups: field.promptGroups } : {}) });
       }
     };
     await readOneList(field);
@@ -2297,14 +2490,30 @@ async function readComboboxOptions(tabId, fields, stop = null, candidate = null)
       if (fits(read) && keepChoices(field, read, 'search')) return;
       if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
     }
+    // A Workday prompt list (2026-12-07): its groups opened in turn, their choices read (clicks only, nothing picked).
+    if (field.kind === 'text' && field.workdayPrompt === true) {
+      const read = await readWorkdayPrompt(tabId, field, stop);
+      if (read && keepChoices(field, { options: read.options, partial: read.partial }, 'click')) {
+        if (Object.keys(read.groups).length) field.promptGroups = read.groups;
+      } else {
+        // Too long to read (a school, a phone code): its answer is searched when filled, as before.
+        field.options = [];
+        field.choicesLooked = true;
+      }
+      return;
+    }
     if (field.kind === 'combobox') {
       // (Skipped on a site whose lists ignore simulated clicks: straight to the real click, 2026-11-29.)
       if (!(await realPickFirst(tabId)) && keepChoices(field, await inForm(tabId, (id) => globalThis.__qtsApplyForm.discoverComboboxChoices(id), [field.id]).catch(() => null), 'click')) return;
       if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
       // A list that ignores simulated events (React Select) opens for a real click.
       if (keepChoices(field, await readChoicesWithRealClick(tabId, field), 'click')) return;
-      if (stop && await stop()) throw new ApplyStop('Stopped.', { skip: false, keepTab: false });
-      if (!keepChoices(field, await inForm(tabId, (id) => globalThis.__qtsApplyForm.searchComboboxChoices(id), [field.id]).catch(() => null), 'search')) field.options = [];
+      // Nothing shown when opened: a list that searches as it is typed into (a city, a school, a skill). It is
+      // never searched with sample letters typed one by one (2026-12-07, the Manager: "do not typing one by one
+      // letter, instead, full filling"): it goes to the AI as "choices unknown", and its answer is pasted whole
+      // into it when filled, then picked from what it shows.
+      field.options = [];
+      field.choicesLooked = true;
     } else if (field.kind === 'menu' && field.lazy) {
       field.options = await inForm(tabId, (id) => globalThis.__qtsApplyForm.readMenuOptions(id), [field.id]).catch(() => []);
       if (field.options?.length) field.optionsSource = 'click';

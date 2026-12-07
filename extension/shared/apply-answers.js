@@ -1140,6 +1140,10 @@
   // again with other words, never picked again. place: the rule's name, read by the fill.
   const PLACE_FACTS = new Set(['city', 'location', 'address', 'country']);
   const placeMark = (rule) => (PLACE_FACTS.has(rule?.name) ? { place: rule.name } : {});
+  // "How did you hear about us?" in any wording (the label as labelOf gives it).
+  const HOW_HEARD_QUESTION = /how did you (first |initially |originally )?(hear|find|learn|come across)|where did you (first )?(hear|find|see|come across)|where you (heard|found|learned)|where (have|did) you appl(y|ied) from|referral source|^source$/;
+  // A Workday site (its job pages and application forms).
+  const WORKDAY_HOST = /(^|\.)(myworkdayjobs|myworkdaysite|myworkday)\.com$/i;
 
   function resolveField(field, candidate, savedAnswers, context = {}) {
     const label = labelOf(field);
@@ -1890,7 +1894,7 @@
     if (fromProfile) return fromProfile;
     if (offer) return { offer };
     // Auto Apply only: Normal Apply never fills an answer written in code; it uses the Manager's saved answer.
-    if (context.normalApply !== true && /how did you (first |initially |originally )?(hear|find|learn|come across)|where did you (first )?(hear|find|see|come across)|where you (heard|found|learned)|where (have|did) you appl(y|ied) from|referral source|^source$/.test(label)) {
+    if (context.normalApply !== true && HOW_HEARD_QUESTION.test(label)) {
       // LinkedIn; where the list has none, the company's own website (2026-11-26), then a job board.
       const option = pickOption(field, /linkedin/i)
         ?? pickOption(field, /compan(y|y's|ies) (web ?site|career(s)? (site|page))|career(s)? (site|page|website)|our (web ?site|career)|corporate (web ?site|career)|^(company )?web ?site$/i)
@@ -3129,7 +3133,8 @@
       ...(hasOptions(field) ? { options: field.options, ...(field.optionsPartial ? { optionsPartial: true } : {}) }
         // A list whose choices could not be read yet (some show them only while typing): the answer
         // is matched to them when filled, and the choices it shows come back if none fits.
-        : CHOICE_KINDS.has(field.kind) ? { choicesUnknown: true } : {}),
+        // (And a search box whose choices show only once searched, marked searchList by the plan, 2026-12-07.)
+        : CHOICE_KINDS.has(field.kind) || field.searchList === true ? { choicesUnknown: true } : {}),
       ...(field.multiple ? { multiple: true } : {}),
       ...(field.labelConfidence === 'low' ? { labelUncertain: true } : {}),
       ...(field.note ? { note: field.note } : {}),
@@ -3878,6 +3883,8 @@
     // site's form of it) that is not what the question asks is never filled: the next way to answer it is
     // tried, else the AI is asked, told why; until then the box stays empty and is listed with the reason.
     const misfit = (field, answer) => (answer && answer.value !== undefined && !answer.file ? answerProblem(field, answer.value, { candidate: profile }) : '');
+    // A Workday site: some of its boxes QTS fills itself even when the AI fills everything (2026-12-07).
+    const onWorkday = WORKDAY_HOST.test(String(context.siteKey || '').split('/')[0]);
     for (const field of shown) {
       const label = labelOf(field);
       const answer = resolved.answers[field.id];
@@ -3902,6 +3909,20 @@
       // in a number box, a date's format). Boxes QTS never fills stay empty as before (other links, marketing
       // opt-ins, a company email, a phone extension…).
       if (context.aiAll === true) {
+        // Workday's "How Did You Hear About Us?" (2026-12-07, the Manager: "on myworkdayjobs, qts can autofill directly
+        // without ai calling as built in"): QTS fills it itself, never the AI: the saved answer, else LinkedIn (its
+        // list's job-board group opened, then LinkedIn: "job boards, then linkedin").
+        if ((field.workdayPrompt === true || onWorkday) && HOW_HEARD_QUESTION.test(label)
+          && answer?.value !== undefined && ['rule', 'reusable'].includes(answer.source)) {
+          plan.code.push({ field, answer });
+          continue;
+        }
+        // Workday's terms box ("I understand and acknowledge the terms of use for <company>", its Voluntary Disclosures
+        // step, 2026-12-07, the Manager: "in this step, also qts can do this directly without ai calling"): ticked by QTS.
+        if (onWorkday && answer?.source === 'consent' && answer.value !== undefined) {
+          plan.code.push({ field, answer });
+          continue;
+        }
         // The cover letter (2026-12-07, the Manager: "cover letter must be filled on qts level without ai calling"):
         // Generation already wrote it with ChatGPT, so QTS types it itself, cut to the box's length; never the AI.
         if (answer?.source === 'documents' && typeof answer.value === 'string') {
@@ -3922,7 +3943,13 @@
         }
         const { hint: _hint, intended: _intended, fact: _fact, typeProblem: _typeProblem, ...question } = asked || field;
         const own = isProfileFact(field) && answer?.source === 'profile' && answer.value !== undefined && !answer.checkedNote ? answer : null;
-        const sent = sensitive ? { ...question, hint: FAVORABLE_DECLARATION_HINT } : question;
+        // A search box whose choices show only once searched (Workday's "How Did You Hear About Us?", 2026-12-07: the
+        // AI's "LinkedIn - Job Posting" found nothing and the step stayed blocked): sent as a list with unknown choices,
+        // so the AI gives the wordings such a list uses and the fill searches once with the one they share. Never a
+        // place (city, location, address, country): its one try keeps "City, Country".
+        const searchList = field.suggest === true && field.kind === 'text' && !hasOptions(field) && !field.multiple
+          && !answer?.place && !PLACE_FACTS.has(lacking.get(field.id));
+        const sent = { ...(sensitive ? { ...question, hint: FAVORABLE_DECLARATION_HINT } : question), ...(searchList ? { searchList: true } : {}) };
         plan.ai.push({ field: sent, ...(own ? { verifyWith: own } : {}),
           // (A platform's standard box, which the language check of the form leaves out: formLanguageStop.)
           ...(answer && ['profile', 'documents', 'consent'].includes(answer.source) ? { standard: true } : {}),
