@@ -8433,6 +8433,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 const AUTO_APPLY_ENABLED_KEY = 'qtsAutoApplyEnabled';
 
+// Signed out for real: work and Get JD stop, and the last Manager's reviews go.
+function endSignedInWork() {
+  disarmJobPageActivity();
+  chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: null, [GET_JD_ON_KEY]: false }).catch(() => {});
+  // Reviews contain the previous Manager's candidates and must not survive a session change.
+  chrome.storage.session.remove(GET_JD_RESULTS_KEY).catch(() => {});
+  chrome.storage.local.remove(GET_JD_NOTIFICATION_STATE_KEY).catch(() => {});
+  getJdInFlightTabs.clear();
+  getJdLastPageByTab.clear();
+}
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (
     area === 'local'
@@ -8457,13 +8468,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (area === 'local' && changes.authExpiresAt) {
     if (!changes.authExpiresAt.newValue) {
-      disarmJobPageActivity();
-      chrome.storage.local.set({ [EXTENSION_STATUS_KEY]: null, [GET_JD_ON_KEY]: false }).catch(() => {});
-      // Reviews contain the previous Manager's candidates and must not survive a session change.
-      chrome.storage.session.remove(GET_JD_RESULTS_KEY).catch(() => {});
-      chrome.storage.local.remove(GET_JD_NOTIFICATION_STATE_KEY).catch(() => {});
-      getJdInFlightTabs.clear();
-      getJdLastPageByTab.clear();
+      // (2026-12-09) A real sign-out removes the saved pass first; the mark alone going means it was
+      // lost, and a still-valid pass puts it back: the Manager stays signed in, work goes on.
+      self.__qtsAccountAuth?.restoreSignedInMark?.().then((restored) => {
+        if (!restored) endSignedInWork();
+      }, () => endSignedInWork());
     }
     return;
   }
@@ -8970,6 +8979,8 @@ async function recoverWorkWhenReady(source) {
 self.chrome?.runtime?.onStartup?.addListener(() => {
   recoverWorkWhenReady('Startup');
 });
+// (2026-12-09) Each time the worker starts: a valid saved pass whose "signed in" mark was lost is kept.
+self.__qtsAccountAuth?.restoreSignedInMark?.().catch(() => {});
 
 self.chrome?.alarms?.onAlarm?.addListener((alarm) => {
   if (alarm.name === self.__qtsApplyRunner?.APPLY_QUEUE_ALARM) {

@@ -7,6 +7,7 @@
   const DB_NAME = 'qts-auth';
   const STORE_NAME = 'secrets';
   const TOKEN_KEY = 'authToken';
+  const USER_KEY = 'sessionUser';
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -41,7 +42,19 @@
       await runRequest('readwrite', (store) => store.put(String(token || ''), TOKEN_KEY));
     },
     async clear() {
-      await runRequest('readwrite', (store) => store.delete(TOKEN_KEY));
+      await runRequest('readwrite', (store) => {
+        store.delete(USER_KEY);
+        return store.delete(TOKEN_KEY);
+      });
+    },
+    // (2026-12-09) A copy of who signed in, next to the pass, so a lost "signed in" mark in
+    // chrome.storage.local can be put back while the pass is still valid.
+    async readUser() {
+      const user = await runRequest('readonly', (store) => store.get(USER_KEY));
+      return user && typeof user === 'object' ? user : null;
+    },
+    async writeUser(user) {
+      await runRequest('readwrite', (store) => store.put(user ? { ...user } : null, USER_KEY));
     },
   };
 })(typeof self !== 'undefined' ? self : globalThis);

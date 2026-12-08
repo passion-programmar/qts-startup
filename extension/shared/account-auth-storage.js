@@ -126,6 +126,7 @@
   async function writePersistedAuth(token, user, expiresAt) {
     // Store the token before publishing the expiry that content scripts treat as signed in.
     await tokenStore().write(token || '');
+    if (user && tokenStore().writeUser) await tokenStore().writeUser(user).catch(() => {});
     await writeLocalArea({
       [AUTH_EXPIRES_KEY]: expiresAt,
       ...(user ? { [SESSION_USER_KEY]: user } : {}),
@@ -237,16 +238,44 @@
     }
     const stored = await readPersistedAuth();
     const token = stored[AUTH_TOKEN_KEY] || '';
-    const expiresAt = stored[AUTH_EXPIRES_KEY];
+    // (2026-12-09, the Manager: "once signed in, just keep it") The pass's own expiry decides, not the
+    // "signed in" mark beside it: a lost mark is put back while the pass is valid, never a sign-out.
+    const expiresAt = parseTokenExpiryMs(token, stored[AUTH_EXPIRES_KEY]);
     if (!token || isExpired(expiresAt)) {
-      if (token || stored[SESSION_USER_KEY] || expiresAt != null) {
+      if (token || stored[SESSION_USER_KEY] || stored[AUTH_EXPIRES_KEY] != null) {
         await clearPersistedAuth();
       }
       resetPopupLoginState();
       return '';
     }
-    applyAuthToMemory(token, stored[SESSION_USER_KEY] || null, expiresAt);
+    let user = stored[SESSION_USER_KEY] || null;
+    if (!user || stored[AUTH_EXPIRES_KEY] !== expiresAt) {
+      user = user || (await tokenStore().readUser?.().catch(() => null)) || null;
+      await writePersistedAuth(token, user, expiresAt);
+    }
+    applyAuthToMemory(token, user, expiresAt);
     return token;
+  }
+
+  // The "signed in" mark went missing while a valid pass is still saved (only Sign Out, a sign-in or
+  // the server ending the session remove the pass): put the mark back, so the panel stays signed in.
+  async function restoreSignedInMark() {
+    const stored = await readLocalArea(AUTH_KEYS);
+    if (stored[AUTH_EXPIRES_KEY] != null && stored[SESSION_USER_KEY]) {
+      // Signed in before this copy existed: keep one now, so a later lost mark can come back.
+      if (!(await tokenStore().readUser?.().catch(() => null)) && (await tokenStore().read())) {
+        await tokenStore().writeUser?.(stored[SESSION_USER_KEY]).catch(() => {});
+      }
+      return false;
+    }
+    const token = await tokenStore().read();
+    const expiresAt = parseTokenExpiryMs(token);
+    if (!token || isExpired(expiresAt)) return false;
+    const user = stored[SESSION_USER_KEY] || (await tokenStore().readUser?.().catch(() => null)) || null;
+    if (!user) return false;
+    await writePersistedAuth(token, user, expiresAt);
+    applyAuthToMemory(token, user, expiresAt);
+    return true;
   }
 
   function getPopupExpiresAt() {
@@ -301,5 +330,6 @@
     readWorkerSessionUser,
     clearAuth,
     handleAuthExpired,
+    restoreSignedInMark,
   };
 })(typeof self !== 'undefined' ? self : globalThis);
