@@ -539,11 +539,7 @@ async function initializeQtsPageLauncher() {
   pickTitle.append(pickLine, pickWho);
   pickHead.append(pickBack, pickTitle);
   pickView.append(pickHead);
-  pickView.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    event.stopPropagation();
-    closePickView();
-  });
+  // (2026-12-09, the Manager) Esc does nothing in the QTS panel: the back arrow leaves the job list.
   pickBack.addEventListener('click', () => closePickView());
   menu.append(menuBrand, menuList, pickView, menuFoot);
 
@@ -1963,10 +1959,34 @@ async function initializeQtsPageLauncher() {
     );
   }
 
+  // (2026-12-09, the Manager) Opened in a tab, the panel stays open there (next pages in the tab,
+  // coming back to the tab) until the Manager closes it: the QTS button, Alt+Q or its ✕. The worker
+  // keeps the choice per tab; nothing else closes it for good.
+  let keptOpen = false;
+  function rememberOpen(open) {
+    keptOpen = open;
+    chrome.runtime.sendMessage({ type: 'QTS_LAUNCHER_KEEP_OPEN', open }).catch(() => {});
+  }
+  async function restoreKeptOpen() {
+    const reply = await chrome.runtime.sendMessage({ type: 'QTS_LAUNCHER_KEEP_OPEN_GET' }).catch(() => null);
+    keptOpen = reply?.open === true;
+    if (!keptOpen || !active || launcher.classList.contains('open')) return;
+    if (!(await syncSessionAction())) return;
+    if (workPanelShown()) return;
+    await catchUpPanel().catch(() => {});
+    setOpen(true);
+    loadAllWorkAccounts();
+  }
+
+  // (2026-12-09, the Manager) While Get JD's or Auto Apply's panel shows, only that panel shows: the
+  // actions panel steps aside, and comes back after it when the Manager keeps it open.
+  const workPanelShown = () => ['data-qts-get-jd-docked', 'data-qts-apply-docked']
+    .some((name) => document.documentElement?.getAttribute(name) === 'true');
   function syncGetJdDocking() {
     const docked = document.documentElement?.getAttribute('data-qts-get-jd-docked') === 'true';
-    // The Get JD panel docks where the actions panel does: it takes the place.
-    if (docked && launcher.classList.contains('open')) setOpen(false);
+    const workPanel = workPanelShown();
+    if (workPanel && launcher.classList.contains('open')) setOpen(false);
+    if (!workPanel && keptOpen && !launcher.classList.contains('open') && launcher.classList.contains('signed-in')) setOpen(true);
     launcher.classList.toggle('get-jd-active', docked);
     outcomeCard.classList.toggle('get-jd-active', docked);
   }
@@ -1974,7 +1994,7 @@ async function initializeQtsPageLauncher() {
   const getJdDockObserver = new MutationObserver(syncGetJdDocking);
   getJdDockObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['data-qts-get-jd-docked'],
+    attributeFilter: ['data-qts-get-jd-docked', 'data-qts-apply-docked'],
   });
   syncGetJdDocking();
 
@@ -2032,6 +2052,7 @@ async function initializeQtsPageLauncher() {
       // Up to date before it shows, so a click never acts on an old row.
       if (opening) await catchUpPanel();
       setOpen(opening);
+      rememberOpen(opening);
       if (launcher.classList.contains('open')) loadAllWorkAccounts();
       main.focus();
       return;
@@ -2807,7 +2828,6 @@ async function initializeQtsPageLauncher() {
     // The panel stays open: the row itself shows what the click changed.
     const row = ['get_jd', 'generation', 'apply', 'auto_apply'].includes(action) ? action : null;
     if (row) rowNotes.delete(row);
-    else setOpen(false);
     button.disabled = true;
     try {
       const resolvedAction = action === 'session'
@@ -2937,6 +2957,7 @@ async function initializeQtsPageLauncher() {
     // Up to date before it shows, so a click never acts on an old row.
     if (opening) await catchUpPanel();
     setOpen(opening);
+    rememberOpen(opening);
     // Opening QTS ends any idle back-off: this Chrome checks for work right away.
     if (opening) chrome.runtime.sendMessage({ type: 'QTS_ACTIVITY' }).catch(() => {});
     if (opening) loadAllWorkAccounts();
@@ -2955,7 +2976,7 @@ async function initializeQtsPageLauncher() {
   // Signed out, closing the panel also discards what was typed into the sign-in form.
   menuHide.addEventListener('click', () => {
     if (!signInForm.hidden) hideSignInForm();
-    else setOpen(false);
+    else { setOpen(false); rememberOpen(false); }
   });
   close.addEventListener('click', () => { preview.hidden = true; });
   // Page-wide listeners belong to this launcher instance and are removed by disable().
@@ -3016,23 +3037,16 @@ async function initializeQtsPageLauncher() {
       refreshModeActions();
     }
   };
-  const onKeydown = (event) => {
-    if (event.key === 'Escape') {
-      setOpen(false);
-      preview.hidden = true;
-      hideSignInForm();
-    }
-  };
+  // (2026-12-09, the Manager) Esc does nothing: the panel, its preview and the Sign In card close only
+  // with their own buttons or the QTS toggle.
   function attachListeners() {
     chrome.storage.onChanged.addListener(onStorageChanged);
     chrome.runtime.onMessage.addListener(onRuntimeMessage);
-    document.addEventListener('keydown', onKeydown);
     window.addEventListener('message', onWindowMessage);
   }
   function detachListeners() {
     chrome.storage.onChanged.removeListener(onStorageChanged);
     chrome.runtime.onMessage.removeListener(onRuntimeMessage);
-    document.removeEventListener('keydown', onKeydown);
     window.removeEventListener('message', onWindowMessage);
   }
   attachListeners();
@@ -3046,6 +3060,7 @@ async function initializeQtsPageLauncher() {
   syncTextHighlightAction().catch((error) => {
     console.warn('[QTS text highlights] Could not verify Manager access:', error);
   });
+  restoreKeptOpen().catch(() => {});
   globalThis.__qtsPageLauncher = {
     excluded: false,
     setOpen,
@@ -3078,7 +3093,7 @@ async function initializeQtsPageLauncher() {
         document.documentElement.appendChild(host);
         attachListeners();
         getJdDockObserver.observe(document.documentElement, {
-          attributes: true, attributeFilter: ['data-qts-get-jd-docked'],
+          attributes: true, attributeFilter: ['data-qts-get-jd-docked', 'data-qts-apply-docked'],
         });
         syncGetJdDocking();
         syncSessionAction().catch((error) => {
@@ -3090,6 +3105,7 @@ async function initializeQtsPageLauncher() {
         });
         const outcome = globalThis.__qtsPendingLauncherOutcome;
         if (outcome) showOutcome(outcome).catch(() => {});
+        restoreKeptOpen().catch(() => {});
       }
     },
     disable() {

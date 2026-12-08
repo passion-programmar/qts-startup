@@ -106,10 +106,7 @@ for (const type of ['keydown', 'keyup']) {
   });
 }
 passwordInput.addEventListener('blur', () => { capsNote.hidden = true; });
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  chrome.runtime.sendMessage({ type: 'QTS_CLOSE_SIGN_IN_FRAME' }).catch(() => {});
-});
+// (2026-12-09, the Manager) Esc does nothing here: the card closes with the panel's own button.
 // The launcher focuses this frame when it opens; move focus to the first empty field.
 window.addEventListener('focus', () => {
   if (document.activeElement === userInput || document.activeElement === passwordInput) return;

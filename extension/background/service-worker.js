@@ -205,6 +205,7 @@ const GENERATION_QUEUE_ALARM = 'qts-generation-queue';
 let lastSourceTabId = null;
 const lastAutoDetectKeyByTab = new Map();
 const CAPTURE_PANEL_FILE = 'content/capture-panel.js';
+const LAUNCHER_OPEN_TABS_KEY = 'qtsLauncherOpenTabs';
 const detectGenerationByTab = new Map();
 // The settings copies below are refreshed when the heartbeat's settings version changes (an add, edit
 // or delete anywhere: settingsVersionChanged), and an edit made in this Chrome updates its copy at
@@ -7977,6 +7978,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // (2026-12-09) The QTS panel kept open per tab (session storage: gone when Chrome closes).
+  if (msg.type === 'QTS_LAUNCHER_KEEP_OPEN' || msg.type === 'QTS_LAUNCHER_KEEP_OPEN_GET') {
+    const tabId = sender.tab?.id;
+    if (tabId == null) { sendResponse({ ok: false }); return false; }
+    (async () => {
+      const stored = (await chrome.storage.session.get(LAUNCHER_OPEN_TABS_KEY))[LAUNCHER_OPEN_TABS_KEY] || {};
+      if (msg.type === 'QTS_LAUNCHER_KEEP_OPEN_GET') return { ok: true, open: stored[tabId] === true };
+      if (msg.open === true) stored[tabId] = true;
+      else delete stored[tabId];
+      await chrome.storage.session.set({ [LAUNCHER_OPEN_TABS_KEY]: stored });
+      return { ok: true };
+    })().then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
+
   if (msg.type === 'QTS_ACTIVITY') {
     checkForWorkNow().catch((error) => console.warn('[QTS] Could not check for work:', error));
     sendResponse({ ok: true });
@@ -9356,6 +9372,12 @@ chrome.windows.onRemoved.addListener((windowId) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabOwnership.releaseTab(tabId).catch(() => {});
+  chrome.storage.session.get(LAUNCHER_OPEN_TABS_KEY).then((stored) => {
+    const tabs = stored[LAUNCHER_OPEN_TABS_KEY];
+    if (!tabs?.[tabId]) return;
+    delete tabs[tabId];
+    return chrome.storage.session.set({ [LAUNCHER_OPEN_TABS_KEY]: tabs });
+  }).catch(() => {});
   updateTabSource(tabId, () => null);
   lastAutoDetectKeyByTab.delete(tabId);
   capturePanelOpenPromisesByTab.delete(tabId);
