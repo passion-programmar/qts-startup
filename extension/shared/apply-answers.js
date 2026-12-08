@@ -592,14 +592,14 @@
         : c.city),
       alternatives: (value, c = {}) => [c.city], name: 'city', personal: true, orOther: true },
     // autoTest (Auto Apply and Normal Apply): also as a whole question, "What is your location?" (Lever, a list of countries).
-    { test: /^(current )?location$|^(current )?(city|town)\s*(,|\/|and|&)\s*country$|^country\s*(,|\/|and|&)\s*(city|town)$|where are you (currently )?(located|based|living)|where you are (currently )?(located|based|living)\b|which (geography|location|place|city and country|country and city) are you (currently )?(based|located|living) in|^(city|town)\s*,\s*(state|region|province)(\s*\/\s*(state|region|province))*$|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c, context, label) => (/\bcountry\b/i.test(String(label || '')) && !/\bcity\b/i.test(String(label || '')) && c.country
+    { test: /^(your )?(current )?location$|^(your )?(current )?(place of )?residence$|^based in$|^(current )?(city|town)\s*(,|\/|and|&)\s*country$|^country\s*(,|\/|and|&)\s*(city|town)$|where are you (currently )?(located|based|living)|where you are (currently )?(located|based|living)\b|which (geography|location|place|city and country|country and city) are you (currently )?(based|located|living) in|^(city|town)\s*,\s*(state|region|province)(\s*\/\s*(state|region|province))*$|where do you (currently )?(live|reside)\b(?! in)|current location|^location of residence|^(city|place) of residence$/, autoTest: /^(what is|what's) your (current )?location\??(\s|$)|^(what is|what's) your (current )?(city and country|country and city)\??$|^(what|which|in which) (country and city|city and country)( do you| are you)? (currently )?(reside|live|based|located|living)( in)?\??$/, fact: (c, context, label) => (/\bcountry\b/i.test(String(label || '')) && !/\bcity\b/i.test(String(label || '')) && c.country
       // (A location question that asks for the country itself: "Where are you based? Please specify your country.")
       ? c.country : [...new Set([c.city, c.province, c.country].map((part) => String(part || '').trim()).filter(Boolean))].join(', ') || null), name: 'location', personal: true, orOther: true },
     // "Country", "Country/Region" (SmartRecruiters), "Country / Territory", "Region/Country"; autoTest
     // (Auto Apply and Normal Apply) also as a question: "What is your current country of residence?"
     // (Greenhouse), "What country are you based in?" (Ashby), "What country do you currently live
     // in?", "Please choose the country in which you are located." (a yes/no question is never this rule's).
-    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(the )?country (you|where you) (currently )?(live|reside)( in)?$|^(your )?country of (tax residence|tax residency)$|^tax (residence|residency)( country)?$|^(what is )?your (country of )?tax (residence|residency)( country)?\??$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /\bcountry (where|in which) you are (a )?(legal |tax |permanent )?(resident|residing|based|located)\b|\bcountry where you (legally )?(reside|live) and pay taxes\b|\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\bfrom (which|what) country (will|do|would|are) you (be )?work(ing)?\b|\b(which|what) country (will|would) you (be )?work(ing)? from\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\b(which|what) country (would|will) be your (primary|main) work(ing)? (location|country)\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
+    { test: /^(your |current )?country(\s*(\/|or|and|&)\s*(region|territory|area))?( of (current )?residence)?$|^(region|territory)\s*(\/|or)\s*country$|^residence country$|^(the )?country (you|where you) (currently )?(live|reside)( in)?$|^(your )?country of (tax residence|tax residency)$|^tax (residence|residency)( country)?$|^(what is )?your (country of )?tax (residence|residency)( country)?\??$|^(land|wohnland|pays( de r[ée]sidence)?|pa[ií]s( de residencia)?|kraj( zamieszkania)?|paese)$/, autoTest: /^(your )?home country$|^location\s*\(\s*country\s*\)$|^country (you are|you're) (currently )?(based|located|living) in$|\bcountry (where|in which) you are (a )?(legal |tax |permanent )?(resident|residing|based|located)\b|\bcountry where you (legally )?(reside|live) and pay taxes\b|\bpreferred (work(ing)? )?(locations?|countr(y|ies))\b|\bfrom (which|what) country (will|do|would|are) you (be )?work(ing)?\b|\b(which|what) country (will|would) you (be )?work(ing)? from\b|\b(which|what) country (do|are) you (currently )?work(ing)?\b|\b(which|what) country (do|will|would) you (intend|plan|want|expect) to work( from| in)?\b|\b(which|what) country (would|will) be your (primary|main) work(ing)? (location|country)\b|\bcountry (you will|you would|you'll) (be )?work(ing)? from\b|\bcountry (in which|where) you (currently )?work\b|\bcountry of (current |permanent )?residence\b|\b(which|what) country (are|do) you (currently )?(live|living|reside|residing|based|located|in)\b|\bcountry (in which|where) you (are |currently |are currently )?(live|living|reside|residing|located|based)\b/, fact: (c, context, label, field) => (c.city && !hasOptions(field || {}) && /\bcity\b/i.test(`${label} ${field?.note || ''}`) ? `${c.city}, ${c.country}` : c.country), name: 'country', personal: true, orOther: true },
     // (Not "Address (Number & Street, Apartment or Box No.)": that is the first line.)
     { test: /second line of (your )?address|address line 2|^(?!.*\b(street|number)\b).*\b(apartment|suite)\b/, fact: () => null, name: 'address line 2', optionalIfMissing: true },
     // The whole address in one box ("Complete Address"): street, postal code and city, province, country.
@@ -1660,7 +1660,8 @@
         if (agreed) return { ...agreed, source: 'consent', fact: 'answer', note: 'statement acknowledged' };
       }
       // "What is your time zone?": the profile country's (Romania → UTC+2), in the list's own words.
-      if (/^(what is |what's |please select |select )?(your )?(current )?time ?zone\??$|^(in )?which time ?zone (are you|do you (live|work))/.test(label)) {
+      // (Also "What time zone are you located in?", Dotmatics 2026-12-08.)
+      if (/^(what is |what's |please select |select )?(your )?(current )?time ?zone\??$|^(in )?(which|what) time ?zone (are you|do you (live|work))/.test(label)) {
         const OFFSETS = { 0: ['GB', 'IE', 'PT', 'IS'], 1: ['PL', 'DE', 'FR', 'ES', 'IT', 'NL', 'BE', 'AT', 'CZ', 'SK', 'HU', 'HR', 'SI', 'RS', 'SE', 'NO', 'DK', 'CH', 'LU', 'BA', 'ME', 'MK', 'AL', 'MT'], 2: ['RO', 'BG', 'GR', 'FI', 'EE', 'LV', 'LT', 'UA', 'MD', 'CY', 'IL', 'EG', 'ZA'], 3: ['TR', 'BY', 'RU', 'SA', 'KE'], 4: ['AE', 'GE', 'AM', 'AZ'], 5: ['PK', 'UZ'], 5.5: ['IN', 'LK'] };
         const code = countryCode(candidate.country || '');
         const hours = Object.entries(OFFSETS).find(([, codes]) => codes.includes(code))?.[0];
@@ -2063,6 +2064,13 @@
         if (same) return { value: same, source: 'profile', intended: String(fact), ...placeMark(rule) };
         // Only a sample of a search list's choices is known (Screenloop's "City, Country", 2026-12-01): the
         // profile's own words, which the fill searches for.
+        // (A phone's country-code list: "+40", then the country's name, never the whole number: Twilio's first 40 codes
+        // had no Romania, and "+40 745 210 384" was searched for and filled over the AI's "Romania (+40)", 2026-12-08.)
+        if (field.optionsPartial && rule.callingCode) {
+          const code = representations?.callingCodeOf?.(String(fact));
+          const country = String(candidate?.country || '').trim();
+          if (code) return { value: `+${String(code).replace(/^\+/, '')}`, source: 'profile', intended: String(fact), ...(country ? { alternatives: [country] } : {}) };
+        }
         if (field.optionsPartial && !rule.years && !rule.count) return { value: String(fact), source: 'profile', ...placeMark(rule) };
         // Years as choices ("No experience", "1+ year", "5-7 years"): the highest one the candidate reaches.
         if (rule.years) {
@@ -3045,7 +3053,13 @@
     ...REPLY_FORMAT.slice(4),
   ].join('\n');
   // Auto Apply with APIs: only the shape of the reply. What to answer is Super Admin's prompt.
-  const API_REPLY_FORMAT = REPLY_FORMAT.slice(0, 8).join('\n');
+  // (Not REPLY_FORMAT's "review … never guess a fact" line: it beat the prompt's own fallback, "a
+  // language not listed: the lowest level", on Traffit's Polish question, 2026-12-07.)
+  const API_REPLY_FORMAT = [
+    REPLY_FORMAT[0],
+    'Answer every question by the instructions above. An answer their rules or fallbacks give (for example "the lowest level", "No") is "ready". status "review" with value null and a short "reason" only when they give no way to answer it.',
+    ...REPLY_FORMAT.slice(2, 8),
+  ].join('\n');
   const answerReplyFormat = (autoApply, apiFlow = false) => apiFlow ? API_REPLY_FORMAT : autoApply ? AUTO_APPLY_REPLY_FORMAT : REPLY_FORMAT.join('\n');
 
   // Facts the AI never needs for open questions (the profile answers contact and diversity questions
@@ -3422,6 +3436,20 @@
    * The AI's answers matched to the open fields: { answers, invalid } where invalid lists each
    * unusable answer with its reason, for the one fix-up request.
    */
+  // Free text typed as a person types it (the human-style rule): straight quotes, no long dashes,
+  // bullets or "…" (an AI answer on Ashby had a curly quote, 2026-12-07).
+  function personPunctuation(text) {
+    return String(text)
+      .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+      .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+      .replace(/(\d)\s*[\u2012\u2013\u2014\u2015]\s*(\d)/g, '$1-$2')
+      .replace(/\s*[\u2014\u2015]\s*|\s+\u2013\s+/g, ', ')
+      .replace(/[\u2010\u2011\u2012\u2013]/g, '-')
+      .replace(/\u2026/g, '...')
+      .replace(/^[ \t]*[\u2022\u25CF\u25AA\u2023\u2043][ \t]*/gm, '')
+      .replace(/\u00A0/g, ' ');
+  }
+
   function parseAnswerReply(text, fields, { autoApply = false } = {}) {
     const source = String(text || '');
     let parsed = null;
@@ -3473,7 +3501,8 @@
         }
         continue;
       }
-      const checked = checkAnswer(field, Array.isArray(reply) ? reply.join(' | ') : reply);
+      const joined = Array.isArray(reply) ? reply.join(' | ') : reply;
+      const checked = checkAnswer(field, typeof joined === 'string' && !hasOptions(field) && !CHOICE_KINDS.has(field.kind) ? personPunctuation(joined) : joined);
       if (checked.ok) answers[field.id] = { value: checked.value, source: 'ai' };
       else invalid.push({ id: field.id, label: field.label, reason: checked.reason, ...(checked.typeProblem ? { typeProblem: true } : {}) });
     }
@@ -3819,7 +3848,8 @@
 
   /** A saved answer's forms: the variants as saved (a confirmed variation is wrapped). */
   const formsOf = (row) => (Array.isArray(row.variants) ? row.variants : []).map((entry) => entry?.normalVariation || entry).filter(Boolean);
-  const plainWords = (text) => String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  // (Accents aside, 2026-12-07: a site writes "Braşov" with ş for the profile's "Brașov" with ș.)
+  const plainWords = (text) => String(text ?? '').normalize('NFKD').replace(/\p{M}+/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const numberBox = (field) => field.kind === 'number' || /^(\[0-9\]|\\d)[+*]?$|^\[0-9\]\{|\\d\{/.test(String(field.pattern || ''));
 
   /**
@@ -3864,7 +3894,9 @@
     // (A follow-up, "If yes to the above question, which languages are you fluent in?", is a question: the AI
     // answers it beside the one it follows.)
     if (!label || asksYesOrNo(field.label) || /^\W*if\b/.test(label)) return false;
-    const rule = RULES.find((entry) => entry.test.test(label));
+    // (Also a whole question, autoTest, as profileAnswer finds it in Auto Apply, 2026-12-07: "Which country are
+    // you based in?" took the AI's "United Kingdom" unchecked.)
+    const rule = RULES.find((entry) => entry.test.test(label) || entry.autoTest?.test(label));
     return Boolean(rule && PROFILE_FACT_RULES.has(rule.name));
   }
 
@@ -3893,6 +3925,15 @@
         if (isAutofillUpload(field)) plan.autofillUpload ||= field;
         else if (answer?.file) plan.uploads.push({ field, answer });
         else if (byHand.has(field.id)) askManager(field, byHand.get(field.id));
+        continue;
+      }
+      // The résumé's own attachment menu (Jobvite's "Add Resume*" → [Select ▾], 2026-12-08): QTS's résumé import fills
+      // it; never sent to the AI as a question (it was, and then listed as "Required and still empty").
+      if (field.resumeMenu) continue;
+      // A code sent to the candidate's email or phone (Greenhouse's 8 "Security code" boxes after Submit,
+      // 2026-12-07): never sent to the AI as questions; the Manager types it, asked once for all its boxes.
+      if (field.verificationCode || /\b(verification|security|confirmation|one[- ]time|sms|2fa|authentication) code\b|\botp\b|\bpasscode\b/i.test(label)) {
+        if (!plan.manager.some((entry) => entry.verificationCode)) plan.manager.push({ field, message: 'Type the code the site sent to the candidate\'s email or phone.', verificationCode: true });
         continue;
       }
       if (field.otherLink) {
@@ -3950,7 +3991,10 @@
         const searchList = field.suggest === true && field.kind === 'text' && !hasOptions(field) && !field.multiple
           && !answer?.place && !PLACE_FACTS.has(lacking.get(field.id));
         const sent = { ...(sensitive ? { ...question, hint: FAVORABLE_DECLARATION_HINT } : question), ...(searchList ? { searchList: true } : {}) };
-        plan.ai.push({ field: sent, ...(own ? { verifyWith: own } : {}),
+        // (An answer QTS works out from the profile that is not one of its facts, Romania's time zone: filled only when the
+        // AI gives none or fails, never over the AI's own answer. Dotmatics 2026-12-08: the box stayed empty.)
+        const fallback = !own && answer?.source === 'profile' && answer.value !== undefined && !answer.checkedNote && !answer.file ? answer : null;
+        plan.ai.push({ field: sent, ...(own ? { verifyWith: own } : {}), ...(fallback ? { fallback } : {}),
           // (A platform's standard box, which the language check of the form leaves out: formLanguageStop.)
           ...(answer && ['profile', 'documents', 'consent'].includes(answer.source) ? { standard: true } : {}),
           // (A profile fact the profile lacks: the AI's answer must come from the prompt or the résumé, never made up.)
@@ -4059,6 +4103,12 @@
       return sameCountry && (!city || said.includes(city));
     }
     if (['phone', 'country', 'nationality', 'birthday'].includes(check.fact)) return keepsMeaning({ fact: check.fact, intended }, value);
+    // The same web address however it is written (2026-12-07, Workable's résumé import wrote
+    // "https://linkedin.com/in/…" for the profile's "https://www.linkedin.com/in/…"): without "https://", "www."
+    // (or LinkedIn's country part, "ro.") and a closing "/".
+    const bareUrl = (text) => String(text ?? '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^(www|[a-z]{2})\.(?=[\w-]+\.[a-z])/, '').replace(/[/?#]+$/, '');
+    const meantUrl = answerWords(check.value).trim();
+    if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+\/\S/i.test(meantUrl) && bareUrl(meantUrl) === bareUrl(answerWords(value))) return true;
     return loose && Boolean(meant && said) && (meant.includes(said) || said.includes(meant));
   }
 
@@ -4111,13 +4161,24 @@
       // +40", 2026-12-01): right when it is the code of the candidate's own phone number.
       const shownCode = String(field.value ?? '').replace(/\s+/g, '').match(/^\+?(\d{1,4})$/)?.[1];
       if (answer.fact === 'country' && shownCode && representations?.callingCodeOf?.(String(profile?.phone || '')) === `+${shownCode}`) continue;
+      // An address box the site filled with the candidate's own city ("Cluj-Napoca, Romania" from
+      // Workable's résumé import, 2026-12-07) is right, only shorter: not a wrong value.
+      if (['address', 'full address'].includes(answer.fact) && profile?.city
+        && plainWords(field.value).includes(plainWords(profile.city))) continue;
+      // A list without the candidate's place (Storyblok's "we hire in a limited number of countries", 2026-12-07): its
+      // "Other" is the right answer, not a wrong value. (When its choices are known: only if none of them is the profile's.)
+      if (['country', 'nationality', 'passport country', 'location', 'city'].includes(answer.fact)
+        && /^(other|others|other (country|countries|location|city)|another (country|location)|none of the above|not listed|rest of the world|elsewhere)\b/i.test(String(field.value ?? '').trim())
+        && !(field.options || []).some((option) => sameAsProfile(answer, String(option?.label ?? option?.text ?? option ?? ''), { loose: true }))) continue;
       if (!sameAsProfile(answer, field.value, { loose: true })) wrong.push({ id: field.id, label: field.label, shown: String(field.value), profile: answerWords(answer.value), fact: answer.fact });
     }
     return wrong;
   }
 
   // Personal facts that win over a value the site put in their box itself (2026-11-29, the Manager's rule).
-  const SITE_VALUE_FACTS = new Set(['name', 'first name', 'last name', 'email', 'phone', 'city', 'location', 'country', 'postal code', 'nationality', 'passport country']);
+  // (address: 2026-12-07, Workable's résumé import put a past job's city in "Address"; one showing the
+  // candidate's own city is no mismatch, see personalMismatches.)
+  const SITE_VALUE_FACTS = new Set(['name', 'first name', 'last name', 'email', 'phone', 'city', 'location', 'country', 'postal code', 'nationality', 'passport country', 'address', 'full address']);
 
   /**
    * Boxes that hold a value the site put there which is not the candidate's personal fact (a country taken

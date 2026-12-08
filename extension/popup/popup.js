@@ -3650,8 +3650,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const el = document.getElementById('dev-capture-raw');
     if (el?.value) copyTextToClipboard(el.value);
   });
-  document.getElementById('cand-filter').addEventListener('input', () => filterCandidates());
-  document.getElementById('cand-stack-filter').addEventListener('change', () => filterCandidates());
+  // (Gone from the page since the 2026-12-03 redesign: unguarded, the error stopped every handler below, the
+  // session-expired and ChatGPT-finished messages included. Found in the 2026-12-08 test round.)
+  document.getElementById('cand-filter')?.addEventListener('input', () => filterCandidates());
+  document.getElementById('cand-stack-filter')?.addEventListener('change', () => filterCandidates());
   document.getElementById('cand-list').addEventListener('change', onCandidateStatusChange);
   document.getElementById('cand-list').addEventListener('click', onCandidateCardClick);
   ['f-title', 'f-company', 'f-url'].forEach(id => {

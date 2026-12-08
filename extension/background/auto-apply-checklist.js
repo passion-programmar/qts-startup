@@ -393,6 +393,17 @@ function createChecklist(saved = []) {
           rekey(entry, field.id);
         }
       }
+      // The résumé's own attachment menu (Jobvite's "Add Resume ▾", 2026-12-08: answered by the résumé import, then
+      // hidden behind "Matei Rusu.pdf · remove" and taken for an answer the page lost): attached when the page shows a
+      // résumé file.
+      if (entry.category === 'verified' && (field ? field.resumeMenu : entry.kind === 'menu' && /(^|[^\p{L}])(cv|resume|résumé)([^\p{L}]|$)/iu.test(entry.label || ''))) {
+        const named = (look.fileNames || []).find((name) => /cv|resume|résumé|lebenslauf/i.test(name))
+          || (look.fileNames || []).find((name) => /\.pdf$/i.test(name) && !/cover|letter|motivation/i.test(name));
+        if (named) {
+          Object.assign(entry, { category: 'verified', issue: `The site shows "${named}" attached.` });
+          continue;
+        }
+      }
       // An upload whose box the site removed after taking the file: attached when the page shows
       // a file of that kind (a CV or résumé, a cover letter).
       if (!field && entry.kind === 'file' && entry.category === 'verified') {
@@ -426,8 +437,11 @@ function createChecklist(saved = []) {
         // it optional: HiBob's "Add file", 2026-12-06, ended as "Nothing needs you" with no résumé.)
         // (Known by the file QTS meant, or by an earlier "upload failed" on a CV / résumé box: a failed upload
         // has no intended file.)
+        // (By the problem's own words too, 2026-12-07: Kake's box reads "Click or drag file to this area to upload",
+        // and its "The résumé upload failed" turned into "optional, left empty" on the next look.)
+        const fileText = `${entry.label || ''} ${entry.issue || ''}`;
         const resumeMissing = field.kind === 'file' && (entry.intended === 'resume'
-          || (['needs_input', 'failed'].includes(entry.category) && /\b(cv|resume|résumé|lebenslauf)\b/i.test(String(entry.label || '')) && !/cover|letter|motivation/i.test(String(entry.label || ''))));
+          || (['needs_input', 'failed'].includes(entry.category) && /(^|[^\p{L}])(cv|resume|résumé|lebenslauf)([^\p{L}]|$)/iu.test(fileText) && !/cover|letter|motivation/i.test(fileText)));
         Object.assign(entry, entry.category === 'verified'
           ? { category: 'failed', issue: 'The page no longer shows the answer QTS filled.' }
           : field.required || resumeMissing ? { category: 'needs_input', issue: entry.issue || (resumeMissing ? 'The résumé is not attached: attach it yourself from the job’s folder.' : 'Required and still empty.') } : { category: 'optional_empty', issue: '' });

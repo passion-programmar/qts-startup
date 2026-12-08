@@ -701,9 +701,21 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
     if (!layout?.[kind]?.found) continue;
     const items = profile[kind];
     if (!items.length) continue;
-    await say(`${label(kind)}: checking the entries against the profile…`);
     let entries = layout[kind].entries || [];
     entries.forEach(ownAll);
+    // Only when the site requires them (2026-12-07, the Manager: "if not required, as upload resume, skip this unless
+    // require to fill experience and education"; Workday's My Experience step). Required: the section says so (its
+    // heading's "*" or "required", or the site's "at least one" message), or an entry on the page has a required box
+    // still empty (the site checks it). Otherwise nothing is added or changed: the uploaded résumé carries them, and
+    // the entries the site filled stay as they are. (Their boxes stay this step's: never sent to the AI.)
+    const emptyRequired = (entry) => Object.values(entry || {}).some((part) => [part, part?.whole, part?.month, part?.year]
+      .some((box) => box?.id && box.required && box.kind !== 'checkbox' && !String(box.value || '').trim()));
+    const openOnly = layout[kind].required !== true;
+    if (openOnly && !entries.some(emptyRequired)) {
+      diag('entries-skipped', { kind, entries: entries.length });
+      continue;
+    }
+    await say(`${label(kind)}: checking the entries against the profile…`);
     // 1. Each entry on the page with the profile's job or school that fits it best (each used once).
     const pairs = [];
     const free = new Set(items.map((_, index) => index));
@@ -717,6 +729,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
     // 2. Matched entries: corrected where they say otherwise.
     for (const { at, index } of pairs.sort((a, b) => a.at - b.at)) {
       await throwIfStopped();
+      if (openOnly && !emptyRequired(entries[at])) continue;
       const changed = await correct(kind, entries[at], items[index], at + 1);
       if (changed.length) notes.push(`${label(kind)} ${at + 1}: ${changed.join('; ')}.`);
     }
@@ -728,6 +741,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
     const missing = [...free].sort((a, b) => a - b);
     for (const [at, entry] of entries.entries()) {
       if (!missing.length || pairs.some((pair) => pair.at === at) || !isEmpty(entry)) continue;
+      if (openOnly && !emptyRequired(entry)) continue;
       const index = missing.shift();
       await correct(kind, entry, items[index], at + 1);
       notes.push(`${label(kind)} ${at + 1}: filled with ${name(kind, items[index])}.`);
@@ -735,6 +749,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
     // 4. Entries matching nothing in the profile: never deleted, listed for the Manager.
     for (const [at, entry] of entries.entries()) {
       if (pairs.some((pair) => pair.at === at) || isEmpty(entry)) continue;
+      if (openOnly && !emptyRequired(entry)) continue;
       const said = kind === 'experience' ? `${entry.title?.value || '?'} · ${entry.company?.value || '?'}` : `${entry.school?.value || '?'}`;
       problem(`${label(kind)} ${at + 1} ("${said.slice(0, 60)}") matches nothing in the profile: check it, remove it if it is wrong.`, entry.title || entry.school || null);
     }
@@ -747,7 +762,8 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
     const why = new Map();
     // A section whose entries have no job-title or school box (YLD's Greenhouse: "Education" = a Degree
     // list only) takes no more entries: one is enough and a new one cannot be told apart (2026-11-27).
-    let canAdd = !(entries.length && entries.every((entry) => !anchorOf(entry)));
+    // (Not required: nothing added.)
+    let canAdd = !openOnly && !(entries.length && entries.every((entry) => !anchorOf(entry)));
     // (No entry read, but the form already shows a lone "Degree" / "School" box: that box is the section.)
     if (canAdd && !entries.length && kind === 'education') {
       const plain = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForAssist()
@@ -811,6 +827,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
       const required = (entry) => Object.values(entry).some((part) => [part, part?.whole, part?.month, part?.year].some((box) => box?.required));
       for (const [at, entry] of entries.entries()) {
         if (!isEmpty(entry)) continue;
+        if (openOnly && !emptyRequired(entry)) continue;
         const index = waiting.shift();
         if (index === undefined) {
           if (required(entry)) problem(`${label(kind)} ${at + 1} is empty: fill it, or delete it with its Delete button.`, entry.title || entry.school || null);
@@ -820,7 +837,7 @@ async function checkProfileEntries(tabId, application, { seen, problem, say, not
         await correct(kind, entry, items[index], at + 1);
         notes.push(`${label(kind)} ${at + 1}: filled with ${name(kind, items[index])}.`);
       }
-      for (const index of waiting) problem(`${label(kind)}: add ${name(kind, items[index])} yourself (${why.get(index) || 'QTS could not add it'}).`);
+      if (!openOnly) for (const index of waiting) problem(`${label(kind)}: add ${name(kind, items[index])} yourself (${why.get(index) || 'QTS could not add it'}).`);
     }
   }
   diag('profile-entries', { ms: Date.now() - started, owned: owned.size });
@@ -977,6 +994,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // The record, from this passive final check (2026-11-29): a box QTS filled that the page shows empty
       // now is empty again, and the questions QTS could not read are its unread entries (the safety net).
       for (const entry of seen.stillEmpty || []) {
+        // (A résumé menu the import answered keeps showing "Select": its file is listed beside it.)
+        if (application.importedMenus?.has(entry.id)) continue;
         if (entryOf(entry)?.status === 'filled') note(entry, 'empty', { reason: 'the site emptied it after QTS filled it', left: true });
       }
       records.syncUnread(stepRecord, seen.unread || []);
@@ -1385,6 +1404,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (imported.ok) notePdfUploaded(application, ready.resume);
         if (imported.ok) {
           importDone = true;
+          // (The résumé's own attachment menu, Jobvite's "Add Resume*": answered by this upload, 2026-12-08.)
+          if (imported.menuId) {
+            const menu = (startRead || []).find((field) => field.id === imported.menuId) || { id: imported.menuId, label: 'Resume', kind: 'menu', required: true };
+            note(menu, 'filled', { answer: ready.resume.filename || 'résumé', source: 'documents' });
+            application.importedMenus ||= new Set();
+            application.importedMenus.add(imported.menuId);
+          }
           await say('The site is reading the résumé…');
           await sleep(1500);
           // (While the page says it is busy reading it, at most 15 s, 2026-12-07: see the upload box above.)
@@ -1714,6 +1740,9 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       const { field } = entry;
       if (verdict.refused) {
         application.aiRefused?.set(field.label, verdict.refused);
+        // The AI found nothing, and the profile says it (Romania's time zone, Dotmatics 2026-12-08): the profile's.
+        const own = entry.check || entry.verifyWith || entry.fallback;
+        if (own) return { ...own };
         leave(field, verdict.refused);
         if (field.required) problem(`Fill by hand: "${field.label}" — ${verdict.refused}.`, field);
         return null;
@@ -1746,6 +1775,10 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         continue;
       }
       const refused = named && application.aiRefused?.get(field.label);
+      if (refused && (entry.check || entry.verifyWith || entry.fallback)) {
+        answers[field.id] = { ...(entry.check || entry.verifyWith || entry.fallback) };
+        continue;
+      }
       if (refused) {
         leave(field, refused);
         if (field.required) problem(`Review "${field.label}": the AI's answer was not filled because ${refused}.`, field);
@@ -1786,8 +1819,11 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
     if (requestFields.length && (options.noAi || aiAsked)) {
       // The AI is asked only when the Manager clicks Ask AI, and once per click. Until then a question
       // the profile states takes the profile's value; the rest stay empty, listed for the Manager.
-      for (const { field, check, typeProblem } of toAsk) {
-        if (check) answers[field.id] = { ...check };
+      // (verifyWith too, 2026-12-07: when the AI fills everything a profile fact carries only that; BambooHR's
+      // Country showed the site's "United States", was kept out of the step's one AI request as not empty, and
+      // stayed so with "Romania" in the profile.)
+      for (const { field, check, verifyWith, fallback, typeProblem } of toAsk) {
+        if (check || verifyWith || fallback) answers[field.id] = { ...(check || verifyWith || fallback) };
         else if (typeProblem) {
           // QTS's own answer is not what the question asks (the answer check, 2026-11-29): left empty, with why.
           leave(field, `${typeProblem}: click Ask AI, or fill it yourself`);
@@ -1823,7 +1859,8 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         canAskAgain = true;
         problem(`The AI did not answer (${failure}). QTS filled what the profile and saved answers give; click Ask AI again for the rest, or fill them yourself.`, null, 'field', true);
         for (const entry of toAsk) {
-          if (entry.check) answers[entry.field.id] = { ...entry.check };
+          // (A profile fact the AI was to fill, verifyWith, 2026-12-07: the profile's value, as the message says.)
+          if (entry.check || entry.verifyWith || entry.fallback) answers[entry.field.id] = { ...(entry.check || entry.verifyWith || entry.fallback) };
           else leave(entry.field, failure);
         }
       }
@@ -1981,6 +2018,54 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         if (tried.ok || tried.gone || tried.preserved) chosen = next;
         outcome = tried.ok || tried.gone || tried.preserved || tried.choices?.length ? tried : { ...tried, choices: outcome.choices };
       }
+      // A phone number the site refuses for its form. Too short once its country code is in a list of its own
+      // ("Minimum 10 digits", TEKsystems 2026-12-08: "745 210 384" refused with "Romania (+40)" picked): the number
+      // as written at home, with its leading 0, for countries whose numbers are written so; then the same in digits
+      // only (TEKsystems refused "0745 210 384" too). Characters it does not allow ("Only use digits (0-9), dashes
+      // (-) or parentheses ()", Twilio 2026-12-08: "+40 745 210 384" refused, its code in a list beside it): the
+      // national number in digits only, then with its leading 0. Each form once; never one already tried.
+      const phoneForms = (() => {
+        if (outcome.ok || outcome.gone || outcome.preserved || !['text', 'tel'].includes(field.kind) || !/\b(phone|mobile|cell|telephone)\b/i.test(String(field.label || ''))) return [];
+        const error = String(outcome.error || '');
+        const tooShort = /\b(min(imum)?|at least|must (be|have|contain))\b[^.]{0,20}\b\d{1,2}\b[^.]{0,10}\bdigits?\b|\bdigits?\b[^.]{0,20}\b(min(imum)?|at least)\b/i.test(error);
+        const badCharacters = /\bonly\b[^.]{0,20}\b(digits?|numbers?|numeric|numerals?)\b|\b(digits?|numbers?)\b[^.]{0,10}\bonly\b|\binvalid characters?\b|\bcharacters?\b[^.]{0,20}\bnot (allowed|permitted)\b/i.test(error);
+        if (!tooShort && !badCharacters) return [];
+        const number = String(application.candidate?.phone || '').trim();
+        const code = self.__qtsAnswerRepresentations?.callingCodeOf?.(number);
+        if (!code) return [];
+        const TRUNK_ZERO = new Set(['+20', '+27', '+31', '+32', '+33', '+40', '+41', '+43', '+44', '+46', '+49', '+60', '+61', '+62', '+63', '+64', '+66', '+81', '+82', '+84', '+86', '+90', '+91', '+92', '+234', '+254', '+353', '+358', '+359', '+373', '+380', '+381', '+385', '+386', '+387', '+389', '+421']);
+        const rest = number.replace(/^\+\s*/, '').slice(code.length - 1).replace(/^[\s.()-]+/, '');
+        const digits = rest.replace(/\D/g, '');
+        if (!digits) return [];
+        const trunk = TRUNK_ZERO.has(code) && !digits.startsWith('0');
+        const forms = tooShort ? (trunk ? [`0${rest}`, `0${digits}`] : []) : [digits, ...(trunk ? [`0${digits}`] : [])];
+        const tried = new Set([first.value, ...alternatives].map((value) => String(value ?? '').trim()));
+        return [...new Set(forms)].filter((form) => !tried.has(form));
+      })();
+      for (const form of phoneForms) {
+        const next = { ...first, value: form, intended: String(application.candidate.phone) };
+        const tried = await fillAndCheck(tabId, field, next, null, seen);
+        diag('phone-local-form', { ok: Boolean(tried.ok || tried.preserved), digitsOnly: !/\D/.test(form) });
+        if (tried.ok || tried.gone || tried.preserved) { chosen = next; outcome = tried; break; }
+      }
+      // A box the site wants as a plain number ("Please enter a number less than 999,999,999,999.99", TEKsystems' Desired
+      // Salary 2026-12-08: a salary written with its currency and period was refused): the answer's own first number,
+      // in digits only ("60,000" or "60.000" → 60000, "60k" → 60000). Once; never a phone.
+      const plainNumber = (() => {
+        if (outcome.ok || outcome.gone || outcome.preserved || !['text', 'number'].includes(field.kind) || /\b(phone|mobile|cell|telephone)\b/i.test(String(field.label || ''))) return '';
+        if (!/\b(enter|must be|should be|only|use|requires?)\b[^.]{0,20}\b(a |an )?(valid |whole )?(number|numbers|numeric|digits?|integer)\b|\bnot a (valid )?number\b/i.test(String(outcome.error || ''))) return '';
+        const text = answerText(first.value).trim();
+        const match = text.match(/(\d{1,3}(?:[,.\s]\d{3})+|\d+)(?:[.,]\d{1,2})?\s*(k\b)?/i);
+        if (!match) return '';
+        const number = Number(match[1].replace(/[,.\s]/g, '')) * (match[2] ? 1000 : 1);
+        return Number.isFinite(number) && String(number) !== text ? String(number) : '';
+      })();
+      if (plainNumber) {
+        const next = { ...first, value: plainNumber };
+        const tried = await fillAndCheck(tabId, field, next, null, seen);
+        diag('plain-number', { ok: Boolean(tried.ok || tried.preserved) });
+        if (tried.ok || tried.gone || tried.preserved) { chosen = next; outcome = tried; }
+      }
       if (!outcome.ok && !outcome.gone && !outcome.preserved && own && first.source === 'ai') {
         const fallback = forField(field, { ...own });
         const tried = await fillAndCheck(tabId, field, fallback, null, seen);
@@ -2104,7 +2189,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         }
       }
     };
-    const fillInOrder = async (list) => {
+    // A country box first (2026-12-07): a state, province or city list under it is drawn from the country, and a
+    // country set after it empties it (Ericsson's State/Province above Country of Residence). Else the page's order.
+    const countryBox = (field) => ['select', 'menu', 'combobox', 'text'].includes(field.kind)
+      && /\bcountry\b|^(land|wohnland|pays|pa[ií]s|kraj|paese)\b/i.test(String(field.label || ''))
+      && !/\b(phone|dial|calling|code)\b/i.test(String(field.label || ''));
+    const fillInOrder = async (given) => {
+      const list = [...given.filter(countryBox), ...given.filter((field) => !countryBox(field))];
       for (const field of list) {
         await throwIfStopped();
         const given = answers[field.id] || fromCode.get(field.id);
@@ -2139,7 +2230,14 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
         // Nothing of it is filled: its questions stay empty for "Ask AI again" or the Manager.
         canAskAgain = true;
         problem(`The AI did not answer (${failure}), so its questions were left empty. Click Ask AI again, or fill them yourself.`, null, 'field', true);
-        for (const { entry } of pendingAi) leave(entry.field, failure);
+        // (Except what the profile gives, 2026-12-08: its value, as when the AI is asked after the fill.)
+        const ownFilled = [];
+        for (const { entry } of pendingAi) {
+          const own = entry.check || entry.verifyWith || entry.fallback;
+          if (own) { answers[entry.field.id] = { ...own }; ownFilled.push(fresh.find((item) => item.id === entry.field.id) || entry.field); }
+          else leave(entry.field, failure);
+        }
+        if (ownFilled.length) await fillInOrder(ownFilled);
       } else {
         const toFill = [];
         for (const { entry, sentId } of pendingAi) {
@@ -2151,6 +2249,13 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
               answers[field.id] = kept;
               toFill.push(fresh.find((item) => item.id === field.id) || field);
             }
+            continue;
+          }
+          // No answer from the AI, and the profile gives one (Romania's time zone, Dotmatics 2026-12-08): the profile's.
+          const own = entry.check || entry.verifyWith || entry.fallback;
+          if (own) {
+            answers[field.id] = { ...own };
+            toFill.push(fresh.find((item) => item.id === field.id) || field);
             continue;
           }
           const note = reply.reviewed.find((item) => item.id === sentId)?.reason || reply.unanswered.find((item) => item.id === sentId)?.reason || 'nothing given supports an answer';
