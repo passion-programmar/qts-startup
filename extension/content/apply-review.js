@@ -1971,6 +1971,22 @@
     if (!control || host.contains(control)) return;
     send('page_click', { kind: clickKind(control, submitLike) });
   }
+  // (2026-12-09, the Manager: "after click submit button, should not call AI whenever, and also not
+  // autofilling") Auto Apply: the Manager's click on the site's own Submit (any submit button on the last
+  // step, or one that says Submit / Send application on any step) ends QTS's work on the form: from then on
+  // it fills nothing and asks no AI for this application; the panel waits for Submitted or Cancel.
+  const SITE_SUBMIT_TEXT = /\bsubmit\b|\bsend (my |your |the )?application\b|\b(complete|finish) (my |your |the )?application\b/i;
+  let siteSubmitSentAt = 0;
+  function noticeSiteSubmit(target, submitLike, trusted) {
+    if (!state?.auto || !submitLike || !trusted) return;
+    const control = target?.closest?.('button, a, [role="button"], input[type="submit"], input[type="button"]');
+    if (control && host.contains(control)) return;
+    const text = control ? String(control.innerText || control.value || control.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim() : '';
+    if (!state.final && !SITE_SUBMIT_TEXT.test(text)) return;
+    if (Date.now() - siteSubmitSentAt < 2000) return;
+    siteSubmitSentAt = Date.now();
+    send('site_submit');
+  }
   const onAuxClick = (event) => {
     if (!contextAvailable()) { dispose(); return; }
     if (event.button === 1) noticePageClick(event, false);
@@ -1979,6 +1995,7 @@
     if (!contextAvailable()) { dispose(); return; }
     const submitLike = global.__qtsApplyForm?.isSubmitControl?.(event.target);
     noticePageClick(event, submitLike);
+    noticeSiteSubmit(event.target, submitLike, event.isTrusted);
     // Before the last step a submit-type button is the site's Next.
     if (!submitLike || !state?.final) noticeStepButton(event.target);
     if (!submitLike) return;
@@ -1986,6 +2003,8 @@
   };
   const onDocumentSubmit = (event) => {
     if (!contextAvailable()) { dispose(); return; }
+    // (A form sent with Enter on the last step counts as the site's Submit too.)
+    noticeSiteSubmit(event.submitter || event.target, Boolean(state?.final), event.isTrusted);
     noticeSubmit();
   };
   document.addEventListener('click', onDocumentClick, true);

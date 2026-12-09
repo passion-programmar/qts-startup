@@ -2317,6 +2317,23 @@ test('jobs at once 2, three jobs, two worker restarts while pages load: one tab 
   } finally { await browser.close(); }
 });
 
+test("after the Manager clicks the site's Submit, QTS fills nothing more and asks no AI (Ask AI, Fill again)", { skip, timeout: 150000 }, async () => {
+  const { browser, first } = await startOn(241, 'form');
+  try {
+    const before = mock.answers;
+    await first.click('#submit');
+    await until(() => mock.pageSubmitted >= 1, 10000, "the site's Submit");
+    await until(() => globalThis.__worker().evaluate(() => [...activeReviews.values()].some((review) => review.siteSubmitted === true)), 10000, "QTS to note the site's Submit");
+    await emptyBox(first, 'mot');
+    await globalThis.__askAi().catch(() => null);
+    await pressPanel(first, 'Fill again').catch(() => null);
+    await sleep(6000);
+    assert.equal(mock.answers, before, 'no AI request after the Submit');
+    assert.equal(await valueOf(first, 'mot'), '', 'nothing filled after the Submit');
+    await until_panel(first, /site's Submit/, 20000);
+  } finally { await browser.close(); }
+});
+
 test('after a move, Later gives the job back unchanged and leaves side tabs open', { skip, timeout: 150000 }, async () => {
   const { browser, storage, first } = await startOn(115, 'tab-step1');
   try {

@@ -2742,7 +2742,10 @@ function followUpAllowed(application, needed, fields) {
   }
 }
 
+const SITE_SUBMIT_NOTICE = "You clicked the site's Submit: QTS fills nothing more and asks no AI here. Click Submitted when it went through, or Cancel.";
+
 async function askAiForAnswers(application, fields, keepAlive) {
+  if (application.siteSubmitClicked) throw new Error('The site\'s Submit was clicked: no AI for this application.');
   if (application.normalApplyAnswers === true) throw new Error('Normal Apply requires manual completion; AI answers are disabled.');
   spendAiRequest(application);
   diag('ai-request', { questions: fields.length, mode: application.aiMode });
@@ -2752,6 +2755,7 @@ async function askAiForAnswers(application, fields, keepAlive) {
 }
 
 async function askAiToFix(application, problems, fields, keepAlive) {
+  if (application.siteSubmitClicked) throw new Error('The site\'s Submit was clicked: no AI for this application.');
   if (application.normalApplyAnswers === true) throw new Error('Normal Apply requires manual correction; AI repair is disabled.');
   spendAiRequest(application);
   return withAutoApplyAiQueue(application, () => {
@@ -5244,6 +5248,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!held?.auto || held.tabId !== sender.tab?.id) return { ok: false };
       return { ok: held.onStopFill?.() === true };
     }
+    // The Manager clicked the site's own Submit: no more fills or AI for this application (2026-12-09).
+    if (msg.action === 'site_submit') {
+      const review = activeReviews.get(msg.attemptId);
+      if (!review?.auto || review.tabId !== sender.tab?.id) return { ok: false };
+      review.onSiteSubmit?.();
+      return { ok: true };
+    }
     if (msg.action === 'page_click') {
       const review = activeReviews.get(msg.attemptId);
       if (review?.auto && sender.tab?.id === review.tabId && ['start', 'unclear', 'side'].includes(msg.kind)) noteTabClick(sender.tab.id, msg.kind, 'manager');
@@ -5919,6 +5930,19 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       signalStop('Submitted by the Manager.');
     } } : {}),
   };
+  // (2026-12-09) The site's Submit clicked by the Manager: whatever QTS fills or asks the AI stops now, and
+  // nothing more is filled or asked for this application (Fill again and Ask AI included).
+  review.onSiteSubmit = () => {
+    if (application.siteSubmitClicked) return;
+    application.siteSubmitClicked = true;
+    review.siteSubmitted = true;
+    if (review.panel && review.tabId != null) showReviewPanel(review.tabId, review.panel).catch(() => {});
+    diag('auto-apply-site-submit', { attempt: String(application.attemptId).slice(0, 8) });
+    stopFillRequested = true;
+    aiAbortController?.abort();
+    review.stepAbort?.abort();
+    review.onFillStop?.();
+  };
   review.onTab = (opened) => {
     tab = opened;
     review.tabId = opened.id;
@@ -6030,7 +6054,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       return { ok: false, message: saved.message || 'QTS could not save the bid. Click Submitted again.' };
     }
     submitted = true;
-    endReason = decision.detected
+    endReason = decision.siteSubmit
+      ? `Submitted: the Manager clicked the site's Submit, then QTS stopped (${String(decision.siteSubmit).slice(0, 160)}); the bid was saved, the job is not offered again.`
+      : decision.detected
       ? `Submitted: QTS saw the site's confirmation ("${String(decision.detected).slice(0, 120)}") and saved the bid.`
       : 'Submitted: the bid was saved.';
     await onProgress({ step: currentStep, phase: 'submitted' });
@@ -6653,6 +6679,15 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         revisitStep = false;
         filled = { used: {}, unresolved: [], problems: [], provisional: [] };
       }
+      // After the Manager clicked the site's Submit (2026-12-09): nothing is filled and no AI asked, on this
+      // page or any page after it; the panel waits for Submitted (or Cancel).
+      if (auto && application.siteSubmitClicked && !filled) {
+        revisitStep = false;
+        checkResumedPage = false;
+        askAi = false;
+        filled = { used: {}, unresolved: [], provisional: [], problems: [{ fieldId: null,
+          message: SITE_SUBMIT_NOTICE }] };
+      }
       if (revisitStep) {
         revisitStep = false;
         // A step met again (the Manager's Back or Next to a step seen before): only its boxes never met
@@ -6675,7 +6710,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       }
       // Auto Apply asks the AI only when the Manager clicks Ask AI, and then only about the boxes
       // still empty on this step (optional ones too); every other fill uses no AI.
-      const aiNow = askAi && application.autoAi !== false;
+      const aiNow = askAi && application.autoAi !== false && !application.siteSubmitClicked;
       // Auto Apply: not filled until the Manager presses Alt+F (or Fill again); Alt+A asks the AI.
       // No hint box for it in the panel (the Manager asked for none).
       if (auto && application.apiFlow && application.fillOnKey && !filled && !fillAgain && !aiNow && !keyPressed) {
@@ -6717,13 +6752,13 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
           // Only the Manager's own Fill again touches questions already reviewed.
           again: fillAgain && !aiNow,
           newOnly: newOnlyPass && !aiNow && !fillAgain,
-          stop: async () => lostClaim || submitRequest != null || review.moveRequested === true || review.orphaned === true || stopFillRequested || !(await isApplyOn()),
+          stop: async () => lostClaim || submitRequest != null || application.siteSubmitClicked === true || review.moveRequested === true || review.orphaned === true || stopFillRequested || !(await isApplyOn()),
           onPhase: async (workingText) => {
             review.panel = reviewState('working', { step, workingText });
             await showReviewPanel(tab.id, review.panel).catch(() => {});
           },
         })) : interruptible(fillFormPage(tab.id, application, keepAlive, step, auto
-          ? { sources: ASSIST_SOURCES, noAi: !aiNow, onlyEmpty: aiNow, listUnresolved: true, stop: async () => lostClaim || submitRequest != null || review.moveRequested === true || review.orphaned === true || stopFillRequested || !(await isApplyOn()) }
+          ? { sources: ASSIST_SOURCES, noAi: !aiNow, onlyEmpty: aiNow, listUnresolved: true, stop: async () => lostClaim || submitRequest != null || application.siteSubmitClicked === true || review.moveRequested === true || review.orphaned === true || stopFillRequested || !(await isApplyOn()) }
           : undefined));
         filling?.catch(() => {});
         if (filling) filled = movedAway ? await Promise.race([filling, movedAway, stoppedByManager]) : await filling;
@@ -7226,6 +7261,20 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply: the Manager's Remove while QTS worked: the job row is deleted (or the reason shown).
     if (auto && removeRequested) return await finishRemoved();
     if (auto) endReason = stop.message;
+    // (2026-12-09, the Manager: "after submit, sometimes the same job opened again") After the Manager clicked
+    // the site's Submit, the page that follows (a thank-you page read as "closed", the form gone, an error) used
+    // to stop QTS, which gave the job back, so it was claimed and opened again. Now any stop QTS makes by
+    // itself after that click saves the bid (as the panel's Submitted); only the Manager's own Cancel, Skip,
+    // Later, Give back or Remove gives the job back.
+    // (Closing the tab after the site's Submit counts as done too: the Manager saw the thank-you page.)
+    if (auto && application.siteSubmitClicked && !submitted && !cancelRequested && !removeRequested) {
+      const saved = await finishSubmitted({ action: 'submitted', siteSubmit: stop.message });
+      if (saved.ok) return;
+      await notifyApply(`${application.job.company}: you clicked the site's Submit, but QTS could not save the bid (${saved.message}). Click Submitted in its tab.`).catch(() => {});
+      endReason = `${stop.message} (after the site's Submit; bid not saved: ${saved.message})`;
+      await leaveStopped(endReason);
+      return;
+    }
     // A form not in English (2026-12-05, the Manager's rule): the job is removed as the panel's Remove does (its
     // PDFs deleted when on this PC) and its tabs close. Not removed (no server): stopped as any other stop, with why.
     if (auto && stop.notEnglish) {
@@ -7354,6 +7403,14 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       const saved = await finishSubmitted(submitRequest || {});
       if (saved.ok) return;
       await notifyApply(`${application.job.company}: ${saved.message}`);
+    }
+    // (2026-12-09) After the Manager clicked the site's Submit, an end that is not their own Cancel, Skip,
+    // Later or Remove (the tab closed, the hold lost, Auto Apply switched off) saves the bid: the job is
+    // never given back and opened again.
+    if (auto && application.siteSubmitClicked && !submitted && !['skip', 'later', 'cancel', 'remove'].includes(action)) {
+      const saved = await finishSubmitted({ action: 'submitted', siteSubmit: action === 'closed' ? 'the tab was closed' : action });
+      if (saved.ok) return;
+      await notifyApply(`${application.job.company}: you clicked the site's Submit, but QTS could not save the bid (${saved.message}).`).catch(() => {});
     }
     // Auto Apply: the Manager's Remove deletes the job row (release "remove", never "drop").
     if (auto && action === 'remove') return finishRemoved();
@@ -7818,7 +7875,8 @@ function refreshAutoPanel(review) {
 function autoPanelExtras(state) {
   const review = state?.auto ? activeReviews.get(state.attemptId) : null;
   if (!review) return state;
-  const notice = review.tabNotice && review.tabNotice.until > Date.now() ? review.tabNotice.text : '';
+  // (After the Manager clicked the site's Submit, its notice stays on the panel, 2026-12-09.)
+  const notice = review.siteSubmitted ? SITE_SUBMIT_NOTICE : review.tabNotice && review.tabNotice.until > Date.now() ? review.tabNotice.text : '';
   return { ...state, tabNotice: notice, askTabs: [...(review.askTabs?.values() || [])], ui: review.panelUi || null, revealAt: review.revealAt || 0, signals: { ...(review.signals || {}) } };
 }
 
