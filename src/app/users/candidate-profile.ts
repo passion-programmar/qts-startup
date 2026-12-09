@@ -16,6 +16,7 @@ type CandidateRow = {
   candidate_email: string | null;
   phone: string | null;
   headline: string | null;
+  jd_matching: string | null;
   linkedin_url: string | null;
   country: string | null;
   city: string | null;
@@ -74,7 +75,7 @@ export async function loadManagerCandidateProfile(
     select
       users.id, users.deleted_at,
       profiles.first_name, profiles.last_name, profiles.birthday, profiles.pdf_template,
-      profiles.candidate_email, profiles.phone, profiles.headline, profiles.linkedin_url,
+      profiles.candidate_email, profiles.phone, profiles.headline, profiles.jd_matching, profiles.linkedin_url,
       profiles.country, profiles.city, profiles.province, profiles.address_line_1, profiles.postal_code,
       profiles.category_id, categories.name as category_name,
       profiles.manager_category, profiles.manager_category_color, profiles.linkedin_status, profiles.linkedin_profile_checks, profiles.djinni_status,
@@ -122,6 +123,7 @@ export async function loadManagerCandidateProfile(
       candidateEmail: row.candidate_email,
       phone: row.phone,
       headline: row.headline,
+      matchingKeywords: row.jd_matching,
       linkedinUrl: row.linkedin_url,
       country: row.country,
       city: row.city,

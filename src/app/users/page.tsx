@@ -47,6 +47,7 @@ type UserRow = {
   manager_category_color: string | null;
   category_name: string | null;
   category_color: string | null;
+  career_titles: string[] | null;
 };
 
 function userName(user: UserRow): string {
@@ -91,7 +92,12 @@ export default async function UsersPage({
       profiles.linkedin_status, profiles.linkedin_status_changed_at, profiles.linkedin_profile_checks,
       profiles.djinni_status, profiles.djinni_status_changed_at,
       profiles.category_id, profiles.manager_category, profiles.manager_category_color,
-      categories.name as category_name, categories.color as category_color
+      categories.name as category_name, categories.color as category_color,
+      -- Career titles, current job first then newest (People › Copy career titles, 2026-12-09).
+      case when visible_users.role = 'account' then (
+        select json_agg(btrim(e.job_title) order by e.is_current desc, e.end_date desc nulls first, e.start_date desc nulls last, e.sort_order asc)
+          from experiences e where e.profile_user_id = visible_users.id and btrim(e.job_title) <> ''
+      ) end as career_titles
     from visible_users
     left join profiles on profiles.user_id = visible_users.id
     left join categories on categories.id = profiles.category_id
@@ -149,6 +155,7 @@ async function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; req
       deleted: Boolean(candidate.deleted_at),
       deletedAt: candidate.deleted_at ? new Date(candidate.deleted_at).toISOString() : null,
       bidCount: candidate.deleted_at ? bidCounts.get(candidate.id) ?? 0 : null,
+      careerTitles: Array.isArray(candidate.career_titles) ? candidate.career_titles : [],
     }));
 
   return (

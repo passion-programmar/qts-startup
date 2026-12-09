@@ -28,7 +28,8 @@ import {
 } from "@/server/jobs/get-jd-jobs";
 import { getGetJdMatchingMode } from "@/server/jobs/get-jd-mode";
 import { getGetJdFailureMessage } from "@/server/gemini/get-jd-failure-message";
-import { computeTitleCompanyKey, normalizeCompanyName } from "@/server/jobs/job-key";
+import { computeTitleCompanyKey } from "@/server/jobs/job-key";
+import { candidateEmployersSql, employerMatchingCompany } from "@/server/jobs/candidate-employers";
 import { getPrecheckTickets } from "@/server/get-jd/precheck-ticket";
 import { type GetJdIdentity, globalJobPrecheckQuery } from "@/server/get-jd/global-precheck";
 import type { GetJdDuplicate } from "@/server/jobs/get-jd-account-states";
@@ -55,16 +56,17 @@ type CandidateProfileForEvaluation = {
   // The profile's experience, current job first: title, company and months (see careerTimelineSql).
   // The candidate's country from the profile (null when not filled in), for remote eligibility.
   country: string | null;
+  // The Manager's Matching Keywords (profiles.jd_matching), null when empty.
+  matchingKeywords: string | null;
   // Education is not sent: matching is on work experience only.
   employmentTimeline: CareerTimelineEntry[];
-  // The company of the candidate's most recent experience; a job there is never saved for them.
-  currentEmployer: string | null;
+  // Every company in the candidate's career (current and previous); a job there is never saved for them.
+  employers: string[];
 };
 
-/** Whether the candidate's most recent employer is the job's company. */
-function worksAtCompany(candidate: CandidateProfileForEvaluation, company: string): boolean {
-  const employer = normalizeCompanyName(candidate.currentEmployer ?? "");
-  return Boolean(employer) && employer === normalizeCompanyName(company);
+/** The candidate's employer (current or previous) that is the job's company, else null. */
+function worksAtCompany(candidate: CandidateProfileForEvaluation, company: string): string | null {
+  return employerMatchingCompany(candidate.employers, company);
 }
 
 type GetJdClassification = {
@@ -228,6 +230,7 @@ async function evaluateGetJdPage(
     const candidateContext = candidatesForEvaluation.map((candidate, index) => ({
       candidateIndex: index,
       country: candidate.country,
+      ...(candidate.matchingKeywords ? { matchingKeywords: candidate.matchingKeywords } : {}),
       employmentTimeline: candidate.employmentTimeline,
     }));
     // Gemini gets the JD and the candidates only; the URL stays on the server.
@@ -344,7 +347,8 @@ async function evaluateGetJdPage(
       const duplicate = duplicateDetails.get(candidate.id) ?? null;
       const autoSaved = autoSavedProfileIds.has(candidate.id);
       // A candidate working at this company now is shown greyed out and can't be ticked.
-      const worksHere = !autoSaved && duplicate === null && worksAtCompany(candidate, classification.job.company);
+      const employerHere = worksAtCompany(candidate, classification.job.company);
+      const worksHere = !autoSaved && duplicate === null && employerHere !== null;
       return {
         id: candidate.id,
         name: candidate.name,
@@ -356,7 +360,7 @@ async function evaluateGetJdPage(
         // An account that has the job (saved earlier or just auto-saved) is not "available" to add again.
         available: !autoSaved && duplicate === null && !worksHere,
         state: autoSaved ? "has_job" : worksHere ? "works_here" : getJdAccountState(duplicate),
-        worksAt: worksHere ? candidate.currentEmployer : null,
+        worksAt: worksHere ? employerHere : null,
         rowId: autoSavedJobs.get(candidate.id) ?? duplicate?.rowId ?? null,
         duplicateKind: duplicate?.kind ?? null,
         jobStatus: duplicate?.jobStatus ?? null,
@@ -437,15 +441,11 @@ async function loadManagerCandidateProfiles(
       lastName: profiles.lastName,
       category: profiles.managerCategory,
       country: sql<string | null>`nullif(btrim(${profiles.country}), '')`,
+      matchingKeywords: sql<string | null>`nullif(btrim(${profiles.jdMatching}), '')`,
       // Title, company and months only: matching compares job titles.
       employmentTimeline: careerTimelineSql(profiles.userId),
-      // The current job first, else the one that ended last.
-      currentEmployer: sql<string | null>`(
-        select e.company_name from experiences e
-         where e.profile_user_id = ${profiles.userId}
-         order by e.is_current desc, e.end_date desc nulls first, e.start_date desc nulls last
-         limit 1
-      )`,
+      // Every company in the candidate's career, current and previous.
+      employers: candidateEmployersSql(profiles.userId),
     })
     .from(users)
     .innerJoin(profiles, eq(profiles.userId, users.id))
@@ -479,8 +479,9 @@ async function loadManagerCandidateProfiles(
         .slice(0, 300),
       category: row.category || null,
       country: row.country,
+      matchingKeywords: row.matchingKeywords ? row.matchingKeywords.slice(0, 2000) : null,
       employmentTimeline: row.employmentTimeline,
-      currentEmployer: row.currentEmployer,
+      employers: Array.isArray(row.employers) ? row.employers.filter((name): name is string => typeof name === "string") : [],
     })),
   };
 }

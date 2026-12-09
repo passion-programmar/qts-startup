@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { profiles, users } from "@/db/schema";
 import { getExtensionManager } from "@/lib/extension-auth";
@@ -11,7 +11,7 @@ import {
 import { readExtensionSavedJob } from "@/server/jobs/get-jd-save-values";
 import { isGetJdEvaluationAccepted } from "@/server/gemini/job-evaluation-config";
 import { getGetJdMatchingMode } from "@/server/jobs/get-jd-mode";
-import { normalizeCompanyName } from "@/server/jobs/job-key";
+import { candidateEmployersSql, employerMatchingCompany } from "@/server/jobs/candidate-employers";
 import { sourceSiteUrl } from "@/server/jobs/source-site";
 import { isDjinniJobUrl } from "@/server/work/work-eligibility";
 
@@ -84,13 +84,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         lastName: profiles.lastName,
         category: profiles.managerCategory,
         djinniStatus: profiles.djinniStatus,
-        // The company of the candidate's most recent experience: a job there is never saved for them.
-        currentEmployer: sql<string | null>`(
-          select e.company_name from experiences e
-           where e.profile_user_id = ${profiles.userId}
-           order by e.is_current desc, e.end_date desc nulls first, e.start_date desc nulls last
-           limit 1
-        )`,
+        // Every company in the candidate's career (current and previous): a job there is never saved for them.
+        employers: candidateEmployersSql(profiles.userId),
       })
       .from(users)
       .innerJoin(profiles, eq(profiles.userId, users.id))
@@ -152,9 +147,9 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     // Additions, one by one: the first account creates the job's relation_id, later ones reuse it.
     for (const candidate of candidates.filter((entry) => profileIds.includes(entry.id))) {
-      const employer = normalizeCompanyName(candidate.currentEmployer ?? "");
-      if (employer && employer === normalizeCompanyName(job.company)) {
-        results.push({ ...describe(candidate), status: "locked", message: `Not saved: works at ${candidate.currentEmployer} now.` });
+      const employer = employerMatchingCompany(candidate.employers, job.company);
+      if (employer) {
+        results.push({ ...describe(candidate), status: "locked", message: `Not saved: has worked at ${employer}.` });
         continue;
       }
       try {

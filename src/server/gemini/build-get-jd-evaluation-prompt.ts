@@ -7,6 +7,9 @@ import type { CareerTimelineEntry } from "@/server/gemini/candidates-with-career
 type GetJdCandidatePromptData = {
   candidateIndex: number;
   country: string | null;
+  // The Manager's Matching Keywords (2026-12-09): the roles to match, and an optional "Not:" line
+  // of roles that are not for this candidate. Left out when empty.
+  matchingKeywords?: string;
   employmentTimeline: CareerTimelineEntry[];
 };
 

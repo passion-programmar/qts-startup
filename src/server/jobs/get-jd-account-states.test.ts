@@ -27,7 +27,7 @@ test("the summary counts each state and says when nothing is left to add", () =>
   assert.equal(summarizeAccountStates([]).text, "No active candidates.");
 });
 
-test("a candidate who works at the company now is counted apart", () => {
-  assert.equal(summarizeAccountStates(["works_here", "available"]).text, "1 candidate works there now · 1 can be added.");
-  assert.equal(summarizeAccountStates(["has_job", "works_here"]).text, "1 already has this job · 1 candidate works there now.");
+test("a candidate who has worked at the company is counted apart", () => {
+  assert.equal(summarizeAccountStates(["works_here", "available"]).text, "1 candidate has worked there · 1 can be added.");
+  assert.equal(summarizeAccountStates(["has_job", "works_here"]).text, "1 already has this job · 1 candidate has worked there.");
 });

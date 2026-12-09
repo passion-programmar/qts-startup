@@ -6523,7 +6523,7 @@ async function matchEasyApplyJob(raw, sender) {
         ? (job.candidateId ? `${profiles[0]?.name || 'This candidate'} already has this job. Nothing new was saved.`
           : 'Every matching Applying candidate already has this job. Nothing new was saved.')
         : job.candidateId
-          ? (profiles[0]?.state === 'works_here' ? `${profiles[0].name} works at this company now. Nothing was saved.`
+          ? (profiles[0]?.state === 'works_here' ? `${profiles[0].name} has worked at this company. Nothing was saved.`
             : `${profiles[0]?.name || 'This candidate'} does not match this job.`)
           : 'No Applying candidate matches this job.';
   // The cards (this job's new ones too), and Generation started for them in this Chrome.

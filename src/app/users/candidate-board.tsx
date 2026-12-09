@@ -5,8 +5,8 @@
 // browser; only the category is kept in the address, so a refresh keeps it.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Mail, Phone, Search, Trash2, UserPlus, X } from "lucide-react";
-import { LinkButton } from "@/app/ui/button";
+import { Check, Copy, Mail, Phone, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Button, LinkButton } from "@/app/ui/button";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { Badge, Count } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
@@ -55,7 +55,20 @@ export type CandidateRowData = {
   deletedAt: string | null;
   /** The deleted candidate's bids (null for a current candidate: not read). */
   bidCount: number | null;
+  /** The profile's job titles, current job first then newest (for Copy career titles). */
+  careerTitles: string[];
 };
+
+/** The tab's candidates as "Name: title, title, …", one per line, under a category heading. */
+function careerTitlesText(candidates: CandidateRowData[]): string {
+  const blocks: string[] = [];
+  for (const candidate of candidates) {
+    const heading = `${candidate.categoryName} candidates: career titles`;
+    if (blocks[blocks.length - 1]?.split("\n")[0] !== heading) blocks.push(heading);
+    blocks[blocks.length - 1] += `\n${candidate.name}: ${candidate.careerTitles.join(", ") || "(no experience)"}`;
+  }
+  return blocks.join("\n\n");
+}
 
 /** The Removed tab's key in the category row and in the address (?category=removed). */
 const REMOVED = "removed";
@@ -223,6 +236,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
   const [djinni, setDjinni] = useState<DjinniStatus | "all">("all");
   const [query, setQuery] = useState("");
   const [removedCategory, setRemovedCategory] = useState("all");
+  const [titlesCopied, setTitlesCopied] = useState(false);
   const router = useRouter();
   // 2026-12-05: deleted candidates are only on the Removed tab; every other tab and count is current ones.
   const live = useMemo(() => candidates.filter((candidate) => !candidate.deleted), [candidates]);
@@ -346,6 +360,28 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               ? `${inCategory.length} removed · read-only`
               : `${inCategory.length} ${inCategory.length === 1 ? "candidate" : "candidates"} · ${inactiveNote}`}
           </span>
+          {/* (2026-12-09) Each candidate's career titles in this tab, for writing a new candidate's
+              career and Matching Keywords with ChatGPT. */}
+          {!onRemoved && inCategory.length ? (
+            <Button
+              className="ml-3 shrink-0"
+              icon={titlesCopied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(careerTitlesText(inCategory));
+                  setTitlesCopied(true);
+                  window.setTimeout(() => setTitlesCopied(false), 2000);
+                } catch {
+                  setTitlesCopied(false);
+                }
+              }}
+              size="sm"
+              title="Copy every candidate's career titles in this tab"
+              variant="secondary"
+            >
+              {titlesCopied ? "Copied" : "Copy career titles"}
+            </Button>
+          ) : null}
           <LinkButton
             className="ml-3 shrink-0"
             href="/users/new"

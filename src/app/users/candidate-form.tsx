@@ -63,6 +63,8 @@ export type CandidateProfileValues = {
   candidateEmail: string | null;
   phone: string | null;
   headline: string | null;
+  /** Get JD's Matching Keywords (profiles.jd_matching). */
+  matchingKeywords?: string | null;
   linkedinUrl: string | null;
   country: string | null;
   city: string | null;
@@ -353,6 +355,16 @@ function CandidateFormBody({
             <div className="sm:col-span-2 xl:col-span-3">
               <TextField autoComplete="organization-title" defaultValue={candidate?.headline ?? ""} id={fieldId("headline")} label="Professional headline" maxLength={256} name="headline" />
             </div>
+            {/* Get JD matches jobs to the candidate by these (2026-12-09); stored in profiles.jd_matching. */}
+            <TextAreaField
+              className="sm:col-span-2 xl:col-span-3"
+              defaultValue={candidate?.matchingKeywords ?? ""}
+              id={fieldId("matchingKeywords")}
+              label="Matching Keywords"
+              maxLength={2000}
+              name="matchingKeywords"
+              placeholder={"DevOps Engineer, SRE, Platform Engineer, Cloud Infrastructure, Kubernetes\nNot: Data Engineer, ML Engineer, Full Stack"}
+            />
           </div>
         </FormSection>
 
@@ -1015,6 +1027,7 @@ function TextAreaField({
   maxLength,
   className,
   defaultValue,
+  placeholder,
 }: {
   id: string;
   label: string;
@@ -1022,6 +1035,7 @@ function TextAreaField({
   maxLength: number;
   className?: string;
   defaultValue?: string;
+  placeholder?: string;
 }) {
   return (
     <div className={className}>
@@ -1037,6 +1051,7 @@ function TextAreaField({
         defaultValue={defaultValue}
         maxLength={maxLength}
         name={name}
+        placeholder={placeholder}
         rows={3}
       />
     </div>

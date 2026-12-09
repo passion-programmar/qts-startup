@@ -11,7 +11,7 @@ export type GetJdDuplicate = {
   generationStatus: string | null;
 };
 
-// "works_here": the candidate's most recent employer is this job's company, so it is never saved for them.
+// "works_here": the candidate works or has worked at this job's company (any experience), so it is never saved for them.
 export type GetJdAccountState = "applied" | "generation_running" | "has_job" | "works_here" | "available";
 
 export function getJdAccountState(duplicate: GetJdDuplicate | null | undefined): GetJdAccountState {
@@ -42,7 +42,7 @@ export function summarizeAccountStates(states: GetJdAccountState[]): GetJdAccoun
   const parts = [
     applied ? `Applied by ${candidates(applied)}` : "",
     hasJob ? `${hasJob} already ${hasJob === 1 ? "has" : "have"} this job` : "",
-    worksHere ? `${candidates(worksHere)} ${worksHere === 1 ? "works" : "work"} there now` : "",
+    worksHere ? `${candidates(worksHere)} ${worksHere === 1 ? "has" : "have"} worked there` : "",
     available ? `${available} can be added` : "",
   ].filter(Boolean);
   return { applied, hasJob, available, text: parts.length ? `${parts.join(" · ")}.` : "No active candidates." };

@@ -1254,7 +1254,7 @@ async function initializeGetJdReviewOnce() {
     return state === 'applied' || state === 'generation_running';
   }
 
-  // A candidate who works at this company now stays unchecked and cannot be ticked.
+  // A candidate who works or has worked at this company stays unchecked and cannot be ticked.
   function worksHere(profile) {
     return profileState(profile) === 'works_here';
   }
@@ -1268,7 +1268,7 @@ async function initializeGetJdReviewOnce() {
     applied: 'Applied (in Bids)',
     generation_running: 'Generation running',
     has_job: 'Has this job · uncheck to remove',
-    works_here: 'Works at this company now · not saved',
+    works_here: 'Has worked at this company · not saved',
     available: '',
   };
 
@@ -1483,7 +1483,7 @@ async function initializeGetJdReviewOnce() {
         profile.autoSaved === true ? 'Saved automatically' : '',
         profile.autoSaveFailed === true ? 'Auto-save failed · select Save to retry' : '',
         saveResult?.message
-          || (worksHere(profile) && profile.worksAt ? `Works at ${profile.worksAt} now · not saved` : '')
+          || (worksHere(profile) && profile.worksAt ? `Has worked at ${profile.worksAt} · not saved` : '')
           || PROFILE_STATE_LABELS[profileState(profile)] || '',
       ].filter(Boolean).join(' · ');
       if (saveResult?.status === 'saved') category.classList.add('saved');

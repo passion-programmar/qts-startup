@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { resumeFolderOf, workTypeOf } from "@/server/apply/apply-values";
 import { generationHeldSql } from "@/server/generation/generation-hold";
 import { insertGetJdJob } from "@/server/jobs/get-jd-jobs";
+import { candidateEmployersSql, employerMatchingCompany } from "@/server/jobs/candidate-employers";
 import { localResumeFiles } from "@/server/jobs/delete-jobs";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { templateLabel } from "@/server/apply/apply-attempts";
@@ -56,9 +57,12 @@ export function readCustomJob(raw: unknown): CustomJobInput | string {
 
 /** Saves the pasted job for one candidate, pinned to this Chrome. A duplicate says where the job already is. */
 export async function createCustomJob(managerId: string, browserId: string, input: CustomJobInput) {
-  const [owned] = await db.select({ id: users.id }).from(users)
+  const [owned] = await db.select({ id: users.id, employers: candidateEmployersSql(users.id) }).from(users)
     .where(and(eq(users.id, input.candidateId), eq(users.parentUserId, managerId), eq(users.role, "account"))).limit(1);
   if (!owned) return { ok: false as const, reason: "This candidate is not one of your accounts." };
+  // Never a job at a company in the candidate's career, current or previous (the user's rule, 2026-12-09).
+  const employer = employerMatchingCompany(owned.employers, input.company);
+  if (employer) return { ok: false as const, reason: `Not saved: this candidate has worked at ${employer}.` };
   const saved = await insertGetJdJob({
     jobUrl: input.kind === "recruiter" ? `${RECRUITER_URL}${crypto.randomUUID()}` : input.url,
     jobTitle: input.title,
