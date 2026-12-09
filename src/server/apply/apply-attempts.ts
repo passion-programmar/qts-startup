@@ -34,7 +34,6 @@ import {
 import { type ExchangeRates, loadExchangeRates } from "./exchange-rates";
 import { type RememberedChoice, recordLearnedAnswers, rememberedChoices } from "./question-memory";
 import { type LearnedAnswer } from "./question-memory-values";
-import { loadApplicationAnswers } from "./manager-answers";
 import { decryptSiteAccountPassword } from "./site-account-password";
 import type { WorkSelection } from "@/server/work/work-selection";
 import { hasEligibleExperienceCount, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
@@ -83,8 +82,9 @@ export type ClaimedApplication = {
   candidate: Record<string, string | number | boolean | null>;
   // The candidate's experience and education, for the panel on the job page (copied by the Manager).
   profileDetails: { experiences: ProfileExperience[]; educations: ProfileEducation[] };
-  // Super Admin's reusable answers, the same for every candidate.
-  savedAnswers: Awaited<ReturnType<typeof loadApplicationAnswers>>;
+  // Always empty: the Managers' saved answers were removed (2026-12-10). Kept so every extension
+  // version reads the same shape.
+  savedAnswers: never[];
   // For salary questions in another currency; null when the ECB is unreachable.
   exchangeRates: ExchangeRates | null;
   // Which option a value that did not fit became on a known choice list: filled without AI.
@@ -313,7 +313,7 @@ async function loadApplication(attemptId: string, autoApplyCustomUrlGemini = fal
     resumeLocalPath, resumeSavedOn, promptName, pdfTemplate, savedResumeText, savedCoverLetterText,
     deliveredResume, deliveredCoverLetter, aiMode, autoApplyApi, autoSubmit, reviewMode, siteAccountPassword, applyStopVersion, ...candidate
   } = row;
-  const savedAnswers = await loadApplicationAnswers(managerId, candidate.candidateId, jobId);
+  const savedAnswers: never[] = [];
   const answerPrompts = await defaultAnswerPrompts();
   const effectiveAiMode = autoApplyCustomUrlGemini ? "gemini" : aiMode === "gemini" ? "gemini" : "chatgpt";
   return {

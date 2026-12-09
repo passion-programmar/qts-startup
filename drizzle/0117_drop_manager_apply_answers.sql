@@ -1,0 +1,1 @@
+DROP TABLE "manager_apply_answers" CASCADE;

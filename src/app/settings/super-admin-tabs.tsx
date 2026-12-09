@@ -15,11 +15,10 @@ import {
   ManagerSettingMeanings,
 } from "@/app/settings/manager-settings-meanings";
 import { groupVersions } from "@/app/prompts/prompt-groups";
-import { generationRuns, managerApplyAnswers, prompts, settings, users } from "@/db/schema";
+import { generationRuns, prompts, settings, users } from "@/db/schema";
 import { PdfTemplateGrid } from "@/app/settings/pdf-template-grid";
 import { pdfTemplateLabels, pdfTemplateValues } from "@/server/pdf/pdf-templates";
 import { pdfTemplateRotationSettingKey, readPdfTemplatesOff } from "@/server/pdf/template-rotation";
-import { PublishManagerAnswers } from "./publish-manager-answers";
 import { db } from "@/lib/db";
 import { displayReusableAnswer } from "@/lib/checkbox-answer";
 import { PaginatedTable } from "@/app/components/paginated-table";
@@ -480,13 +479,11 @@ export async function GeneralTab() {
 }
 
 export async function OldTab() {
-  const [managerRows, libraryRows, questionSuggestions, answerVersions, managerAnswerRows] = await Promise.all([
+  const [managerRows, libraryRows, questionSuggestions, answerVersions] = await Promise.all([
     loadManagers(),
     listLibrary(),
     listQuestionSuggestions(),
     listVersions(),
-    db.select({ id: managerApplyAnswers.id, questionText: managerApplyAnswers.questionText, answer: managerApplyAnswers.answer, manager: users.displayName })
-      .from(managerApplyAnswers).innerJoin(users, eq(users.id, managerApplyAnswers.managerId)).where(eq(managerApplyAnswers.scope, "manager")),
   ]);
   // Approved answers were what Apply used; drafts wait for review; rejected ones are kept so learning
   // does not propose them again. Each answer lists what it repeats or contradicts, and its earlier
@@ -559,7 +556,6 @@ export async function OldTab() {
           </SettingsCard>
         </div>
 
-        <PublishManagerAnswers rows={managerAnswerRows} />
         <h3 className="mb-1 mt-6 text-xs font-semibold text-slate-700">Drafts waiting for review ({draftRows.length})</h3>
         <p className="mb-3 text-xs leading-5 text-slate-500">
           Answers learned from confirmed applications and Managers&apos; proposals. Apply never uses a draft. Edit it if needed, then Approve to use it for every candidate, or Reject it. Approving a draft for a question that already has an approved answer replaces that answer; the replaced answer is kept under its Previous versions.

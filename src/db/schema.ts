@@ -902,25 +902,6 @@ export const managerUnansweredQuestions = pgTable("manager_unanswered_questions"
   uniqueIndex("manager_unanswered_questions_unique").on(table.managerId, table.questionKey),
 ]);
 
-export const managerApplyAnswers = pgTable("manager_apply_answers", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  managerId: uuid("manager_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  candidateId: uuid("candidate_id").references(() => profiles.userId, { onDelete: "cascade" }),
-  jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
-  scope: text("scope").notNull(),
-  contextKey: text("context_key").notNull(),
-  questionKey: text("question_key").notNull(),
-  questionText: text("question_text").notNull(),
-  answer: text("answer").notNull(),
-  // A wording linked with [Use] in the Normal Apply panel carries questionText (the site's question).
-  variants: jsonb("variants").$type<{ kind: string; options: string[]; answer: string; questionText?: string }[]>().default([]).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-}, (table) => [
-  uniqueIndex("manager_apply_answers_context_unique").on(table.managerId, table.contextKey, table.questionKey),
-  check("manager_apply_answers_scope_check", sql`${table.scope} in ('manager', 'candidate', 'application')`),
-  check("manager_apply_answers_owner_scope_check", sql`(${table.scope} = 'manager' and ${table.candidateId} is null and ${table.jobId} is null) or (${table.scope} = 'candidate' and ${table.candidateId} is not null and ${table.jobId} is null) or (${table.scope} = 'application' and ${table.candidateId} is not null and ${table.jobId} is not null)`),
-]);
-
 export const reusableAnswers = pgTable(
   "reusable_answers",
   {

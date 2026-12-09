@@ -2452,7 +2452,6 @@ async function checkWithRealClick(tabId, field, value) {
 // searches once for the candidate's country instead of reading the whole list (sample letters with
 // waits, then scrolling ~240 countries took many seconds a phone number).
 // A saved answer's forms as saved (a confirmed variation is wrapped in normalVariation).
-const formsOfRow = (row) => (Array.isArray(row?.variants) ? row.variants : []).map((entry) => entry?.normalVariation || entry).filter(Boolean);
 
 const isPhoneCodeList = (field) => field?.kind === 'combobox' && /^phone country code$/i.test(String(field.label || '').trim());
 
@@ -5297,19 +5296,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (!held?.auto || held.tabId !== sender.tab?.id || !held.fillRow) return { ok: false, error: 'This page does not own the application review.' };
       return held.fillRow(String(msg.fieldId || ''));
     }
-    // Auto Apply: "Save for this site": the boxes the Manager filled or changed become this site's forms.
-    if (msg.action === 'site_forms') {
-      const held = activeReviews.get(msg.attemptId);
-      if (!held?.auto || held.tabId !== sender.tab?.id || !held.saveSiteForms) return { ok: false, error: 'This page does not own the application review.' };
-      return held.saveSiteForms({ explicit: true });
-    }
-    // Auto Apply: the panel's Saved list (see review.savedAnswersAction).
-    if (msg.action === 'saved_answers') {
-      const held = activeReviews.get(msg.attemptId);
-      if (!held?.auto || held.tabId !== sender.tab?.id || !held.savedAnswersAction) return { ok: false, error: 'This page does not own the application review.' };
-      return held.savedAnswersAction({ op: String(msg.op || ''), input: msg.input });
-    }
-    if (['recheck', 'reuse_answer', 'ask_ai'].includes(msg.action)) {
+    if (['recheck', 'ask_ai'].includes(msg.action)) {
       const held = activeReviews.get(msg.attemptId);
       if (!held || held.tabId !== sender.tab?.id) return { ok: false, error: 'This page does not own the application review.' };
     }
@@ -5637,7 +5624,6 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // 2026-11-22, replacing "only on Alt+F" of 2026-11-17); Alt+F stays as Fill again. The setting
   // qtsAutoApplyFillOnKey = true waits for Alt+F (or Fill again) as before.
   if (auto) application.fillOnKey = (await chrome.storage.local.get('qtsAutoApplyFillOnKey').catch(() => ({}))).qtsAutoApplyFillOnKey === true;
-  let savedChanges = resume?.savedChanges || [];
   application.answerCache = new Map(resume?.cache || []);
   // Auto Apply: questions whose AI answer was refused (or that the AI could not answer), with why.
   if (auto) application.aiRefused = new Map(resume?.refused || []);
@@ -5676,7 +5662,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   const checklist = auto && self.__qtsAutoApplyChecklist ? self.__qtsAutoApplyChecklist.create(resume?.checklist || []) : null;
   // What a restarted worker needs to go on: kept by the Auto Apply controller at every step's end.
   const memory = () => ({
-    checkBaselines: [...checkBaselines], savedChanges,
+    checkBaselines: [...checkBaselines],
     tabId: tab?.id ?? null, used: answersUsed, cache: [...application.answerCache], unresolved: unresolvedList(),
     closedAnswers: activeReviews.get(application.attemptId)?.closedAnswers || resume?.closedAnswers || [],
     // (Every mode, 2026-11-30: the PDFs already uploaded and whether the site's résumé import was used.)
@@ -6062,9 +6048,6 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     await onProgress({ step: currentStep, phase: 'submitted' });
     await onProgress({ step: currentStep, phase: 'ended', reason: 'yes' });
     await clearManagerNotice(application.attemptId).catch(() => {});
-    // Learning: the boxes the Manager changed by hand become this site's forms of their saved answers
-    // (only questions that already have one). In the background: the bid is already saved.
-    if (auto && application.apiFlow) review.saveSiteForms?.({ answers: current }).catch(() => {});
     if (tab?.id != null) await chrome.tabs.remove(tab.id).catch(() => {});
     return { ok: true };
   })());
@@ -6095,125 +6078,6 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     if (!row || tab?.id == null) return { ok: false, error: 'QTS has no answer for this question.' };
     const outcome = await fillAndCheck(tab.id, row.field, row.answer, null, new Set()).catch((error) => ({ ok: false, error: error?.message }));
     return outcome.ok ? { ok: true } : { ok: false, error: outcome.error || 'The site did not take it. Fill it by hand.' };
-  };
-  /**
-   * Auto Apply: "Save for this site" (explicit) and Submitted (learning): every box the Manager filled
-   * or changed by hand is kept as THIS job site's form of its saved answer, used at once by every
-   * open application in this Chrome and on every later job of the site. Explicit, a choice or short
-   * answer with no saved answer yet becomes one (this candidate). Profile facts and secrets never.
-   * answers: the boxes as read before the page left (Submitted); else they are read now.
-   */
-  review.saveSiteForms = async ({ explicit = false, answers = null } = {}) => {
-    if (!auto || !application.apiFlow || tab?.id == null) return { ok: false, error: 'Save for this site works in Auto Apply.' };
-    const helpers = self.__qtsApplyAnswers;
-    const siteKey = application.siteKey || helpers.siteKeyOf((await getTab(tab.id))?.url);
-    if (!siteKey) return { ok: false, error: 'This page has no job site address.' };
-    const boxes = answers?.length ? answers : await inForm(tab.id, () => globalThis.__qtsApplyForm.currentAnswers()).catch(() => []);
-    const plain = (value) => String(Array.isArray(value) ? value.join(' | ') : value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
-    const filledBy = new Map(Object.values(answersUsed).filter((entry) => entry?.fieldId).map((entry) => [entry.fieldId, plain(entry.value)]));
-    const send = async (answer) => workerApiRequest('POST', '/api/extension/apply/answer-library', { attemptId: application.attemptId, action: 'save', answer });
-    const rowFor = (label) => {
-      const key = helpers.correctionKey(label);
-      for (const scope of ['candidate', 'application', 'manager']) {
-        const row = (application.savedAnswers || []).find((entry) => entry.scope === scope && entry.id && helpers.correctionKey(entry.questionText) === key);
-        if (row) return row;
-      }
-      return null;
-    };
-    let saved = 0, created = 0;
-    const failed = [];
-    for (const box of boxes || []) {
-      const value = plain(box.value);
-      if (!value || value.length > 500 || ['file', 'password'].includes(box.kind)) continue;
-      // A box that shows no answer (its placeholder, "Select One") is never learned as this site's form
-      // of an answer (2026-11-29).
-      if (box.answered === false && box.kind !== 'checkbox') continue;
-      if (/password|passcode|captcha|verification code|one.time code|\bOTP\b/i.test(box.label || '')) continue;
-      // Who the candidate is stays the profile's (name, email, phone, city, LinkedIn…).
-      if (self.__qtsSemanticFields?.recognize(box.label)?.definition?.profileField) continue;
-      // What QTS filled and the Manager left as it was is already known.
-      if (filledBy.has(box.id) && filledBy.get(box.id).toLowerCase() === value.toLowerCase()) continue;
-      let row = rowFor(box.label);
-      if (row && formsOfRow(row).some((form) => form.site === siteKey && plain(form.answer).toLowerCase() === value.toLowerCase())) continue;
-      if (!row) {
-        // Learning on Submitted never invents saved answers; only the Manager's own click does.
-        if (!explicit || (!box.options?.length && value.length > 120)) continue;
-        const made = await send({ question: box.label, answer: value, kind: box.kind, options: box.options || [], level: 'candidate' });
-        if (!made.success) { failed.push(`"${box.label}": ${made.message || 'not saved'}`); continue; }
-        application.savedAnswers = made.savedAnswers || application.savedAnswers;
-        created += 1;
-        row = rowFor(box.label);
-        if (!row) continue;
-      }
-      const result = await send({ id: row.id, version: row.version, question: row.questionText, fieldQuestion: box.label,
-        answer: value, kind: box.kind, options: box.options || [], confirmVariation: true, site: siteKey });
-      if (!result.success) { failed.push(`"${box.label}": ${result.message || 'not saved'}`); continue; }
-      application.savedAnswers = result.savedAnswers || application.savedAnswers;
-      saved += 1;
-    }
-    // At once for every open Auto Apply application in this Chrome: the same candidate's answers,
-    // and the answers for all candidates.
-    if (saved || created) {
-      const shared = (application.savedAnswers || []).filter((row) => row.scope === 'manager');
-      const own = (application.savedAnswers || []).filter((row) => row.scope === 'candidate');
-      for (const other of activeReviews.values()) {
-        if (other === review || !other.auto || !other.application?.apiFlow) continue;
-        const sameCandidate = application.candidate?.candidateId && other.application.candidate?.candidateId === application.candidate.candidateId;
-        other.application.savedAnswers = [...(other.application.savedAnswers || []).filter((row) => row.scope !== 'manager' && !(sameCandidate && row.scope === 'candidate')),
-          ...(sameCandidate ? own : []), ...shared];
-      }
-    }
-    diag('site-forms', { site: siteKey, saved, created, failed: failed.length, explicit });
-    if (!saved && !created) return failed.length ? { ok: false, error: failed.join('; ') } : { ok: true, message: 'Nothing new to save for this site: no box was filled or changed by hand.' };
-    return { ok: true, message: `Saved for ${siteKey}: ${saved} answer${saved === 1 ? '' : 's'}${created ? ` (${created} new)` : ''}.${failed.length ? ` Not saved: ${failed.join('; ')}` : ''}` };
-  };
-  /**
-   * Auto Apply: the panel's Saved list. load, add, edit and delete saved answers, their other forms
-   * and this job site's form; each change is used at once by every open Auto Apply application in
-   * this Chrome (the same candidate's answers, and the answers for all candidates).
-   */
-  const shareSavedAnswers = () => {
-    const shared = (application.savedAnswers || []).filter((row) => row.scope === 'manager');
-    const own = (application.savedAnswers || []).filter((row) => row.scope === 'candidate');
-    for (const other of activeReviews.values()) {
-      if (other === review || !other.auto || !other.application?.apiFlow) continue;
-      const sameCandidate = application.candidate?.candidateId && other.application.candidate?.candidateId === application.candidate.candidateId;
-      other.application.savedAnswers = [...(other.application.savedAnswers || []).filter((row) => row.scope !== 'manager' && !(sameCandidate && row.scope === 'candidate')),
-        ...(sameCandidate ? own : []), ...shared];
-    }
-  };
-  review.savedAnswersAction = async (msg) => {
-    if (!auto || !application.apiFlow) return { ok: false, error: 'The Saved list works in Auto Apply.' };
-    const siteKey = application.siteKey || self.__qtsApplyAnswers.siteKeyOf((await getTab(tab?.id))?.url) || '';
-    const call = (action, extra) => workerApiRequest('POST', '/api/extension/apply/answer-library', { attemptId: application.attemptId, action, ...extra });
-    const input = msg.input && typeof msg.input === 'object' ? msg.input : {};
-    const text = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
-    let result;
-    if (msg.op === 'load') result = await call('load', {});
-    else if (msg.op === 'add') result = await call('save', { answer: { question: text(input.question), answer: text(input.answer), kind: 'text', options: [], level: input.level === 'manager' ? 'manager' : 'candidate' } });
-    else if (msg.op === 'edit') result = await call('save', { answer: { id: input.id, version: input.version, question: input.question, answer: text(input.answer), kind: 'text', options: [], level: input.scope } });
-    else if (msg.op === 'delete') result = await call('delete', { answer: { id: input.id, version: input.version } });
-    else if (msg.op === 'alternative-add') result = await call('save', { answer: { id: input.id, version: input.version, question: input.question, answer: text(input.text), alternative: true } });
-    else if (msg.op === 'site-set' && input.siteKind) result = await call('forms', { form: { id: input.id, version: input.version, op: 'site-edit', site: siteKey, kind: input.siteKind, text: text(input.text) } });
-    else if (msg.op === 'site-set') result = await call('save', { answer: { id: input.id, version: input.version, question: input.question, fieldQuestion: input.question, answer: text(input.text), kind: 'any', options: [], confirmVariation: true, site: siteKey } });
-    else if (['alternative-remove', 'site-delete'].includes(msg.op)) result = await call('forms', { form: { id: input.id, version: input.version, op: msg.op, site: siteKey, kind: input.siteKind || 'any', text: text(input.text) } });
-    else return { ok: false, error: 'Unknown change.' };
-    if (!result?.success) return { ok: false, error: result?.message || 'Not saved. Try again.' };
-    // forms answers without the list: the list is read again.
-    if (!Array.isArray(result.savedAnswers)) result = await call('load', {});
-    if (Array.isArray(result?.savedAnswers)) {
-      application.savedAnswers = result.savedAnswers;
-      shareSavedAnswers();
-    }
-    const rows = (application.savedAnswers || []).filter((row) => row.id && row.scope !== 'application')
-      .map((row) => {
-        const forms = formsOfRow(row);
-        const siteForm = forms.find((form) => siteKey && form.site === siteKey);
-        return { id: row.id, version: row.version, scope: row.scope, question: row.questionText, answer: row.answer,
-          alternatives: forms.filter((form) => form.kind === 'alternative' && !form.site).map((form) => form.answer),
-          siteForm: siteForm ? { kind: siteForm.kind, answer: siteForm.answer } : null };
-      });
-    return { ok: true, rows, site: siteKey };
   };
   const manualAccountStep = async (stepNumber, message, notice) => {
     return askManager(review, reviewState('review', {
@@ -7019,7 +6883,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         decision = await askManager(
           review,
           reviewState('review', {
-            step, final, problems, problemFieldIds, reviewAll: reviewBeforeSubmit(), notice, savedChanges,
+            step, final, problems, problemFieldIds, reviewAll: reviewBeforeSubmit(), notice,
             ...(auto ? { requiredRows: required } : {}),
             canAskAgain: (!auto || application.autoAi !== false) && filled.canAskAgain, aiOn: auto && application.autoAi !== false,
             ...(listed ? { checklist: listed } : {}),
@@ -7049,37 +6913,6 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
         }
         // Auto Apply: "Check again" reads the page again (nothing filled) after the Manager's changes.
         if (auto && decision.action === 'recheck') {
-          if (decision.manualCheck && !application.apiFlow) {
-            try {
-              const current = decision.answers || await inFormOnceMore(tab.id, () => globalThis.__qtsApplyForm.currentAnswers(), [], []);
-              const items = self.__qtsApplyAnswers.changedCorrections(checkBaselines.get(step), current);
-              if (items.length) {
-                const result = await workerApiRequest('POST', '/api/extension/apply/check-answers', { attemptId: application.attemptId, items });
-                if (!result.success) throw new Error(result.message || 'Could not save corrections. Click Check to retry.');
-                if (!application.apiFlow) application.savedAnswers = result.savedAnswers || application.savedAnswers;
-                const baseline = new Map((checkBaselines.get(step) || []).map((entry) => [entry.id, entry]));
-                let saved = 0;
-                for (const [index, item] of items.entries()) {
-                  const outcome = result.results?.[index];
-                  if (!outcome?.ok) continue;
-                  saved += 1;
-                  baseline.set(item.fieldId, current.find((entry) => entry.id === item.fieldId));
-                  savedChanges = [...savedChanges.filter((entry) => entry.id !== outcome.id), outcome];
-                  if (outcome.profileField) {
-                    const key = outcome.profileField === 'candidateEmail' ? 'email' : outcome.profileField;
-                    application.candidate[key] = outcome.answer;
-                  }
-                }
-                checkBaselines.set(step, [...baseline.values()]);
-                const failed = (result.results || []).filter((entry) => !entry.ok);
-                notice = `${saved} change${saved === 1 ? '' : 's'} saved. ${failed.length ? `Not saved: ${failed.map((entry) => entry.reason).join('; ')}. Click Check to retry.` : 'Available for future matching autofill; no approval needed.'}`;
-              } else notice = 'No changed or newly answered fields to save.';
-            } catch (error) {
-              const message = String(error instanceof Error ? error.message : error).trim();
-              const retry = /click Check to retry/i.test(message) ? '' : '. Click Check to retry.';
-              notice = `Not saved: ${message.replace(/[.\s]+$/, '')}${retry}`;
-            }
-          }
           // The site's "required" marks under boxes QTS filled (seen after the Manager's Submit / Next): those
           // answers were lost by the site; each is set again once with real input, and the site remembered.
           if (application.apiFlow && !decision.manualCheck) {
@@ -7110,17 +6943,6 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
               break;
             }
           }
-          await onProgress({ step, phase: final ? 'final' : 'needs_you', quiet: true, memory: memory() });
-          continue;
-        }
-        if (auto && decision.action === 'reuse_answer') {
-          try {
-            const result = await workerApiRequest('POST', '/api/extension/apply/check-answers', { attemptId: application.attemptId, items: [], reuseAnswerId: decision.answerId });
-            if (!result.success) throw new Error(result.message);
-            if (!application.apiFlow) application.savedAnswers = result.savedAnswers || application.savedAnswers;
-            savedChanges = savedChanges.map((entry) => entry.id === decision.answerId ? { ...entry, scope: 'manager', canReuse: false } : entry);
-            notice = 'Saved to your reusable answers. No approval needed.';
-          } catch (error) { notice = `Not saved: ${error.message || error}`; }
           await onProgress({ step, phase: final ? 'final' : 'needs_you', quiet: true, memory: memory() });
           continue;
         }

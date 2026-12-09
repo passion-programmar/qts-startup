@@ -21,7 +21,7 @@ const APPLY_PATH: FlowStep[] = [
   { tone: "ext", title: "Take a job", text: "A job that finished Generation is claimed for this Chrome. Several at once, up to the Manager's limit, each in its own tab.", where: "Extension + website" },
   { tone: "ext", title: "Reach the form", text: "Apply is clicked before Sign in or Register. If an account is needed: Sign in with email and the stored password, never Google or LinkedIn.", where: "Extension" },
   { tone: "mail", title: "Email codes", text: "A code or link the site emails is forwarded to the Manager's QTS Gmail. The server reads it there, the extension types the code or opens the link.", where: "Gmail + website" },
-  { tone: "ext", title: "Fill the form", text: "Old values emptied, the résumé and cover letter attached, then every box filled from the profile and saved answers, in one pass.", where: "Extension" },
+  { tone: "ext", title: "Fill the form", text: "Old values emptied, the résumé and cover letter attached, then every box filled from the profile and the AI, in one pass.", where: "Extension" },
   { tone: "ai", title: "AI answers the rest", text: "Only the questions nothing else answers, required and optional. It is asked by itself after each step; Alt+A asks again.", where: "ChatGPT or Gemini · Groq" },
   { tone: "ext", title: "The Manager checks", text: "QTS never clicks Submit. The Manager checks the answers and clicks Next and Submit on the site.", where: "Extension panel" },
   { tone: "web", title: "Submitted or Give back", text: "Submitted on the panel saves the bid. Give back returns the job unchanged, to be taken again later.", where: "Extension + website" },
@@ -36,7 +36,7 @@ const APPLY_CHOICES: { title: string; tone: "pc" | "ai" | "web"; lines: string[]
 const ROLES: { title: string; tone: "git" | "web" | "ext" | "pc"; who: string; sees: string }[] = [
   { title: "Super Admin", tone: "git", who: "Runs the whole system (this account).", sees: "Overview, People, Categories, AI settings, Gemini usage, Database usage, System guide" },
   { title: "Admin", tone: "web", who: "Has Managers under them and keeps the Callers list.", sees: "Overview, People, Callers" },
-  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Bids, Interviews, Resume, People, Answers, AI prompts, Useful prompts, Auto Apply settings" },
+  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Bids, Interviews, Resume, People, AI prompts, Useful prompts, Auto Apply settings" },
   { title: "Account", tone: "pc", who: "A candidate profile: experience, education, LinkedIn status. It never signs in.", sees: "Every job, bid and interview belongs to one account and never moves to another." },
 ];
 

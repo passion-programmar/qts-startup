@@ -139,21 +139,6 @@
     .career-line { display: flex; flex-wrap: wrap; gap: 4px; }
     .career-line + .career-line { margin-top: 4px; }
     .chip .chip-label { margin-right: 5px; color: #94a3b8; font-size: 10px; font-weight: 700; }
-    .saved-item { display: flex; flex-direction: column; gap: 5px; margin: 0 0 8px; padding: 8px; border: 1px solid #243047; border-left: 3px solid #f59e0b; border-radius: 9px; background: #101a2e; }
-    .saved-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .saved-question { color: #f1f5f9; font: 700 12px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; }
-    .saved-scope { flex: none; padding: 2px 6px; border: 1px solid #34425a; border-radius: 999px; color: #94a3b8; font-size: 10px; font-weight: 700; }
-    .saved-line, .saved-forms { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-    .saved-label { color: #7d8ba3; font-size: 10.5px; font-weight: 700; }
-    .saved-input { flex: 1 1 120px; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid #2c3a55; border-radius: 7px; background: #0b1322; color: #e2e8f0; font: 500 12px Inter, ui-sans-serif, system-ui, sans-serif; color-scheme: dark; }
-    .saved-button { height: 28px; padding: 0 9px; border: 1px solid #34425a; border-radius: 7px; background: #111a2e; color: #cbd5e1; font: 650 11.5px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
-    .saved-button:hover:not(:disabled) { border-color: #818cf8; color: #f8fafc; }
-    .saved-button.danger { color: #fda4af; }
-    .saved-button:disabled { opacity: .5; cursor: default; }
-    .saved-chip { display: inline-flex; align-items: center; gap: 3px; padding: 1px 2px 1px 7px; border: 1px solid #34425a; border-radius: 999px; color: #cbd5e1; font-size: 11px; }
-    .saved-button.chip-x { height: 20px; padding: 0 5px; border: 0; background: none; color: #94a3b8; }
-    .saved-error { margin: 0 0 6px; color: #fca5a5; font-size: 11.5px; }
-    .saved-add { border-left-color: #6366f1; }
     .profile-label { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
     .profile-icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in srgb, var(--tint, #94a3b8) 14%, transparent); }
     .profile-icon svg { display: block; }
@@ -675,130 +660,6 @@
     node.addEventListener('click', () => copy(label, text));
     return node;
   }
-  // ---- Saved: the saved answers this application uses, managed here (Auto Apply) ----
-  // Each answer: its main answer, its other forms ("30 days" for "1 month") and this job site's own
-  // form; add, edit and delete them. A change is used at once by every open Auto Apply job.
-  let saved = { rows: null, site: '', loading: false, error: '' };
-  const savedDrafts = new Map();
-  const draft = (key, fallback = '') => (savedDrafts.has(key) ? savedDrafts.get(key) : fallback);
-  async function savedCall(op, input = {}) {
-    saved.loading = true;
-    saved.error = '';
-    render();
-    const result = await send('saved_answers', { op, input });
-    saved.loading = false;
-    if (result?.ok) {
-      saved.rows = result.rows || [];
-      saved.site = result.site || '';
-      if (op !== 'load') say('Saved answers updated: used at once.');
-    } else saved.error = result?.error || 'Could not reach QTS. Try again.';
-    render();
-    return result?.ok === true;
-  }
-  function savedInput(key, value, placeholder) {
-    const input = element('input', 'saved-input');
-    input.type = 'text';
-    input.value = draft(key, value);
-    input.placeholder = placeholder;
-    input.maxLength = 500;
-    input.addEventListener('input', () => savedDrafts.set(key, input.value));
-    return input;
-  }
-  function savedButton(label, onClick, className = '') {
-    const node = element('button', `saved-button ${className}`.trim(), label);
-    node.type = 'button';
-    node.disabled = saved.loading;
-    node.addEventListener('click', onClick);
-    return node;
-  }
-  function savedBox() {
-    const box = element('div', 'career saved-box');
-    const head = element('div', 'career-head', 'Saved answers');
-    const hide = element('button', '', 'Hide ✕');
-    hide.type = 'button';
-    hide.addEventListener('click', () => { openBox = ''; render(); });
-    head.append(hide);
-    box.append(head);
-    // Read once when opened, right after this drawing (the reading draws the panel again).
-    if (saved.rows === null && !saved.loading) {
-      saved.loading = true;
-      setTimeout(() => { saved.loading = false; savedCall('load'); }, 0);
-    }
-    if (saved.error) box.append(element('div', 'saved-error', saved.error));
-    if (saved.loading && saved.rows === null) { box.append(element('div', 'reference-note', 'Loading…')); return box; }
-    const rows = saved.rows || [];
-    if (!rows.length) box.append(element('div', 'reference-note', 'No saved answers yet. Add one below, or use "Save for this site" after fixing boxes on the page.'));
-    for (const row of rows) {
-      const item = element('div', 'saved-item');
-      const top = element('div', 'saved-top');
-      top.append(element('span', 'saved-question', row.question), element('span', 'saved-scope', row.scope === 'manager' ? 'All candidates' : 'This candidate'));
-      item.append(top);
-      // The main answer: edit, Save; Delete asks once more.
-      const mainKey = `main:${row.id}`;
-      const main = savedInput(mainKey, row.answer, 'Answer');
-      const deleteKey = `delete:${row.id}`;
-      const remove = savedButton(savedDrafts.get(deleteKey) ? 'Sure?' : 'Delete', async () => {
-        if (!savedDrafts.get(deleteKey)) { savedDrafts.set(deleteKey, true); render(); setTimeout(() => { savedDrafts.delete(deleteKey); render(); }, 4000); return; }
-        savedDrafts.delete(deleteKey);
-        await savedCall('delete', { id: row.id, version: row.version });
-      }, 'danger');
-      const line = element('div', 'saved-line');
-      line.append(main, savedButton('Save', async () => {
-        if (await savedCall('edit', { id: row.id, version: row.version, question: row.question, scope: row.scope, answer: main.value })) savedDrafts.delete(mainKey);
-      }), remove);
-      item.append(line);
-      // Other forms: chips with ✕, and one more.
-      const forms = element('div', 'saved-forms');
-      forms.append(element('span', 'saved-label', 'Other forms'));
-      for (const text of row.alternatives || []) {
-        const chip = element('span', 'saved-chip', text);
-        chip.append(savedButton('✕', () => savedCall('alternative-remove', { id: row.id, version: row.version, text }), 'chip-x'));
-        forms.append(chip);
-      }
-      const altKey = `alt:${row.id}`;
-      const alt = savedInput(altKey, '', 'e.g. 30 days');
-      forms.append(alt, savedButton('Add', async () => {
-        if (await savedCall('alternative-add', { id: row.id, version: row.version, question: row.question, text: alt.value })) savedDrafts.delete(altKey);
-      }));
-      item.append(forms);
-      // This job site's own form (what this site should get).
-      if (saved.site) {
-        const siteKeyName = `site:${row.id}`;
-        const siteLine = element('div', 'saved-line');
-        const siteInput = savedInput(siteKeyName, row.siteForm?.answer || '', `For ${saved.site}`);
-        siteLine.append(element('span', 'saved-label', 'This site'), siteInput, savedButton('Save', async () => {
-          if (await savedCall('site-set', { id: row.id, version: row.version, question: row.question, text: siteInput.value, siteKind: row.siteForm?.kind || '' })) savedDrafts.delete(siteKeyName);
-        }));
-        if (row.siteForm) siteLine.append(savedButton('✕', () => savedCall('site-delete', { id: row.id, version: row.version, siteKind: row.siteForm.kind }), 'chip-x'));
-        item.append(siteLine);
-      }
-      box.append(item);
-    }
-    // A new saved answer: for this candidate, or for all candidates.
-    const add = element('div', 'saved-item saved-add');
-    add.append(element('div', 'saved-question', 'Add an answer'));
-    const question = savedInput('new:question', '', 'Question (e.g. Notice period)');
-    const answer = savedInput('new:answer', '', 'Answer (e.g. 1 month)');
-    const level = element('select', 'saved-input');
-    for (const [value, label] of [['candidate', 'This candidate'], ['manager', 'All candidates']]) {
-      const option = element('option', '', label);
-      option.value = value;
-      level.append(option);
-    }
-    level.value = draft('new:level', 'candidate');
-    level.addEventListener('change', () => savedDrafts.set('new:level', level.value));
-    const addLine = element('div', 'saved-line');
-    addLine.append(level, savedButton('Add', async () => {
-      if (await savedCall('add', { question: question.value, answer: answer.value, level: level.value })) {
-        for (const key of ['new:question', 'new:answer']) savedDrafts.delete(key);
-        render();
-      }
-    }));
-    add.append(question, answer, addLine);
-    box.append(add);
-    return box;
-  }
-
   // The profile box (opened by Profile): every saved profile item as "label value"; a click copies the value.
   function profileBox(profile, sitePassword = '') {
     const box = element('div', 'career profile-box');
@@ -1239,26 +1100,6 @@
     return brand;
   }
 
-  // Auto Apply: "Save for this site": every box the Manager filled or changed by hand becomes this
-  // job site's form of its saved answer (used at once, and on every later job of the site).
-  let savingForSite = false;
-  async function saveForSite() {
-    if (savingForSite) return;
-    savingForSite = true;
-    say('Saving your answers for this site…');
-    const result = await send('site_forms');
-    savingForSite = false;
-    say(result?.ok ? result.message || 'Saved for this site.' : `Not saved: ${result?.error || 'try again'}`);
-  }
-  function siteFormsButton() {
-    const node = element('button', '', 'Save for this site');
-    node.type = 'button';
-    node.title = 'Keep the answers you filled or changed on this page as this job site\'s answers (used on every job of this site)';
-    node.disabled = busy;
-    node.addEventListener('click', () => saveForSite());
-    return node;
-  }
-
   function button(label, className, action, extra) {
     const node = element('button', className, label);
     node.type = 'button';
@@ -1472,22 +1313,12 @@
         copies.append(folder);
       }
       // (No Letter button in Auto Apply: the Manager's choice, 2026-11-19.)
-      // Saved: the saved answers this application uses, managed here (Auto Apply).
-      if (auto) {
-        const savedButtonNode = element('button', `copy-button saved-open${openBox === 'saved' ? ' on' : ''}`, '⭐ Saved');
-        savedButtonNode.type = 'button';
-        savedButtonNode.title = 'Saved answers: add, edit, other forms and this site\'s form (used at once)';
-        savedButtonNode.setAttribute('aria-pressed', String(openBox === 'saved'));
-        savedButtonNode.addEventListener('click', () => { if (openBox !== 'saved') saved.rows = null; toggleBox('saved'); });
-        copies.append(savedButtonNode);
-      }
       // The button line stays pinned at the top of the panel while it scrolls (its box right under it).
       copies.classList.add('sticky');
       copyBar = [copies];
       if (openBox === 'answer' && state.references) copyBar.push(answerBox());
       if (openBox === 'profile' && state.references) copyBar.push(profileBox(state.references.profile || {}, state.references.sitePassword || ''));
       if (openBox === 'career' && state.references) copyBar.push(careerBox(state.references));
-      if (openBox === 'saved' && auto) copyBar.push(savedBox());
     }
     if (auto) job.append(jobStatus);
     // Auto Apply: the application and its tabs (waiting for a new one, moved, a tab that did not open).
@@ -1537,19 +1368,6 @@
         : `✓ Nothing marked for you. Check the ${state.aiName || 'ChatGPT'} ⚑ answers first.`));
     }
     if (state.notice) body.append(element('div', /Not saved|Not removed/i.test(state.notice) ? 'problems' : 'ok', state.notice));
-    if (state.savedChanges?.length) {
-      const saved = element('section', 'ok');
-      saved.append(element('strong', '', 'Saved changes'));
-      for (const entry of state.savedChanges) {
-        const row = element('div', 'answer');
-        const scope = entry.scope === 'candidate' ? 'This candidate' : entry.scope === 'manager' ? 'My reusable answers' : 'Context uncertain · this application';
-        row.append(element('span', 'q', entry.question), element('span', 'a', entry.answer), element('span', 'src', scope));
-        if (entry.globalOverride) row.append(element('small', '', 'Global answer takes priority in future applications.'));
-        if (entry.canReuse) row.append(button('Move to my reusable answers', '', 'reuse_answer', () => ({ answerId: entry.id })));
-        saved.append(row);
-      }
-      body.append(saved);
-    }
     // Auto Apply: questions nothing QTS knows for sure answered (AI answers come later); the required
     // ones are also listed above as still empty.
     if (!listed && state.auto && state.unresolved?.length) {
@@ -1669,7 +1487,6 @@
       if (!state.blocked) {
         buttons.append(button('Later', '', 'later'));
         buttons.append(button('Fill again', '', 'fill_again'));
-        if (auto) buttons.append(siteFormsButton());
         if (!auto && state.canAskAgain) buttons.append(button(`Ask ${state.aiName || 'ChatGPT'} again`, '', 'ask_again'));
         // Auto Apply: the answers the Manager changed go to Super Admin as drafts (never approved by this).
       }
@@ -1751,7 +1568,6 @@
     const items = [
       reviewing && state.aiOn && !state.blocked ? [`Ask ${state.aiName || 'AI'} · Alt+A`, 'ask_ai'] : null,
       reviewing && !state.blocked ? ['Fill again', 'fill_again'] : null,
-      reviewing ? ['Save for this site', 'site_forms'] : null,
       ['Submitted', 'submitted'],
       stopped ? ['Give back', 'give_back'] : ['Cancel', 'cancel'],
       state.mode !== 'confirm' ? ['Remove', 'remove'] : null,
@@ -1763,12 +1579,6 @@
       node.addEventListener('click', async () => {
         if (action === 'remove' && !confirmRemove()) return;
         menuOpen = false;
-        // Save for this site answers with a message and changes nothing in the review.
-        if (action === 'site_forms') {
-          render();
-          await saveForSite();
-          return;
-        }
         busy = true;
         render();
         await send(action, action === 'submitted' ? { answers: currentAnswers() } : {});
