@@ -7274,7 +7274,14 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply: only the Manager's Cancel (or a closed tab) takes the tab away. Any other stop (a
     // lost hold, Auto Apply switched off, sign-in expired, another candidate chosen, a site problem,
     // an error) keeps the tab, what is filled, and the panel, which says why, with Submitted and Give back.
-    if (auto && !cancelRequested && !tabClosed) {
+    // (2026-12-09) A job closed on the site leaves nothing for the Manager in its tab: the tab closes (with the
+    // tabs it opened), never kept beside the next jobs.
+    const jobClosed = auto && /job is closed on the site/i.test(stop.message || '');
+    if (jobClosed && !cancelRequested) {
+      const others = [...(review.autoChildren?.keys() || []), ...(review.askTabs?.keys() || []), ...(review.closeAfterMove || [])];
+      for (const id of others) await chrome.tabs.remove(id).catch(() => {});
+      if (tab?.id != null) await chrome.tabs.remove(tab.id).catch(() => {});
+    } else if (auto && !cancelRequested && !tabClosed) {
       await leaveStopped(stop.message);
     } else if (stop.keepTab) {
       await notifyApply(`${application.job.company}: ${stop.message}`);
@@ -7568,9 +7575,10 @@ async function processApplyQueue() {
     while (await isApplyOn()) {
       // Every application tab open in this Chrome counts toward the Manager's limit: one QTS works on
       // or waits in, and one kept for the Manager after a stop (Submitted / Give back).
-      // A stopped application's tab (Stop, a reload) no longer counts: its job went back to the list
-      // (2026-11-25), so starting again never waits for the Manager to close it.
-      const openNow = Math.max(running.size, self.__qtsAutoApply.runningCount?.() || 0);
+      // (2026-12-09, the Manager: "use the jobs-at-once setting: why so many job tabs?") A stopped
+      // application's tab kept open for the Manager counts too, until they click Submitted or Give back or
+      // close it; so the job tabs open never pass the limit. (2026-11-25 to 2026-12-09 it did not count.)
+      const openNow = Math.max(running.size, self.__qtsAutoApply.runningCount?.() || 0) + await keptStoppedTabCount();
       if (openNow >= await freshLimit()) {
         await Promise.race(running.size ? [...running, sleep(5000)] : [sleep(5000)]);
         continue;
@@ -7689,6 +7697,17 @@ const isBusy = () => activeReviews.size > 0;
 // An application QTS is filling right now: not one only waiting for the Manager (a page waiting
 // for their review, or a "Submitted?" question). While away, only these keep the checks going.
 const isFilling = () => [...activeReviews.values()].some((review) => review.byQts === true && !reviewWaiters.has(review.attemptId));
+
+/** Stopped applications' tabs still open in this Chrome, kept for the Manager (Submitted / Give back). */
+async function keptStoppedTabCount() {
+  const stopped = await readStoppedAutoTabs().catch(() => ({}));
+  let count = 0;
+  for (const tabId of Object.keys(stopped)) {
+    if (activeReviews.size && [...activeReviews.values()].some((review) => review.tabId === Number(tabId))) continue;
+    if (await getTab(Number(tabId))) count += 1;
+  }
+  return count;
+}
 
 /**
  * Something an earlier worker left for the Apply queue (an Apply or Auto Apply run to go on
