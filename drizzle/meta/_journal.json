@@ -813,6 +813,13 @@
       "when": 1796853005633,
       "tag": "0115_remove_remote_companies",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796853452407,
+      "tag": "0116_drop_remote_companies_switch",
+      "breakpoints": true
     }
   ]
 }

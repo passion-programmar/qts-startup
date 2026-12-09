@@ -115,9 +115,6 @@ export const users = pgTable(
       .notNull(),
     // Super Admin's per-Manager switch for the LinkedIn skip-list: off until the Super Admin turns it on.
     canUseLinkedInSkips: boolean("can_use_linkedin_skips").default(false).notNull(),
-    // The removed Remote companies page's switch (2026-12-09). No code reads it; kept only until this code is live,
-  // because the live site's older code still reads it. Drop it in the next migration after the deploy.
-    canViewRemoteCompanies: boolean("can_view_remote_companies").default(false).notNull(),
     // Super Admin assigns Gemini candidate matching per Manager; others use general Get JD.
     useGeminiMatching: boolean("use_gemini_matching").default(false).notNull(),
     // Super Admin turns Apply on per Manager and picks the AI that answers its open questions.
