@@ -40,6 +40,52 @@
     } catch { return value; }
   }
 
+  // (2026-12-09) Names that are a job site, an applicant system or a generic page word, never the
+  // hiring company ("SmartRecruiters", "Career Page", "Jobs").
+  const NOT_A_COMPANY = /^(?:careers?(?: (?:page|site|center|centre|portal|hub))?|jobs?(?: (?:board|page|portal|search))?|job (?:openings?|opening|details?(?: page)?|opportunit(?:y|ies))|open (?:positions?|roles?)|openings?|vacanc(?:y|ies)|recruitment|recruiting|home|apply|application|project|smartrecruiters|manatal|greenhouse|lever|ashby|workable|teamtailor|recruitee|personio|bamboohr|breezy(?: hr)?|jazzhr|jobvite|icims|workday|oracle(?: cloud)?|successfactors|taleo|linkedin|indeed|glassdoor|djinni|welcome to the jungle|rippling|hibob|paylocity|paycor|adp|peopleforce|factorial|keka|zoho recruit|homerun|pinpoint|comeet|dover|gem|join|just join it|justjoin\.it|hiring ?cafe|wellfound|talentglade(?: ats)?|talentlyft|loxo|avature|phenom|eightfold|recruiterflow|jobboard|career page|lemon\.io)$/i;
+  // Words a job title nearly always has; used only to tell the title from the company in a page title.
+  const ROLE_WORD = /\b(?:engineer|developer|architect|manager|scientist|analyst|designer|lead|specialist|consultant|administrator|devops|sre|officer|director|intern|head|programmer|tester|qa|researcher|expert|technician|owner|coordinator|operator|advisor|strategist)\b/i;
+
+  /** A name from a page title part or site name, without "Careers at" and the like; '' when generic. */
+  function companyName(value) {
+    const name = String(value || '')
+      .replace(/&amp;/g, '&')
+      .replace(/^[\s\-–—|:·•#]+/, '')
+      .replace(/^\s*(?:(?:careers?|jobs?|work|life)\s+(?:at|@|with)|open positions?(?:\s+at)?)\s+/i, '')
+      .replace(/\s*[-–—|:@]?\s*(?:careers?|jobs?|vacancies|open positions)(?:\s+(?:page|site))?\s*(?:\([^)]*\))?\s*$/i, '')
+      .replace(/\s*\([^)]*\)\s*$/, '')
+      .trim();
+    if (!name || name.length > 60 || !/\p{L}{2}/u.test(name) || NOT_A_COMPANY.test(name) || ROLE_WORD.test(name)
+      || /\b(?:formularz|application form|apply now|with us|join us|join our team)\b/i.test(name)) return '';
+    return name;
+  }
+
+  /** The job title and company a page's own title (or og:title) names, for pages without them elsewhere. */
+  function titleParts(knownTitle = '') {
+    // A job title the page already shows is swapped out first, so a title with " - " in it is not split in two.
+    const known = String(knownTitle || '').trim();
+    const MARK = 'Job Engineer';
+    const sources = [document.title, document.querySelector('meta[property="og:title"]')?.content]
+      .map((value) => String(value || '').replace(/&amp;/g, '&').trim())
+      .map((value) => (known.length > 3 && value.includes(known) ? value.replace(known, MARK) : value))
+      .filter(Boolean);
+    const named = (title) => (title === MARK ? known : title);
+    for (const source of sources) {
+      // "Fullstack Engineer at Riverside" / "Job opportunity: Fullstack Engineer at Riverside"
+      const at = /^(?:job opportunity:\s*)?(.+?)\s+(?:at|@)\s+([^|–—]+?)(?:\s*[|–—]\s*.*)?$/i.exec(source);
+      if (at && ROLE_WORD.test(at[1]) && companyName(at[2])) return { title: named(at[1].trim()), company: companyName(at[2]) };
+      const parts = source.split(/\s+[|–—·•]\s+|\s+-\s+/).map((part) => part.trim()).filter(Boolean);
+      if (parts.length < 2) continue;
+      const titleIndex = parts.findIndex((part) => ROLE_WORD.test(part));
+      if (titleIndex < 0) continue;
+      // The company: the nearest name after the title, else before it ("Accora - Solutions Architect").
+      const others = [...parts.slice(titleIndex + 1).reverse(), ...parts.slice(0, titleIndex)];
+      const company = others.map(companyName).find((name) => name && !/\b(?:remote|hybrid|on-?site|full.?time|part.?time)\b/i.test(name)) || '';
+      return { title: named(parts[titleIndex]), company };
+    }
+    return { title: '', company: '' };
+  }
+
   // Lightweight metadata/content sampling only. Full JD extraction is a separate, later stage.
   function inspectJobPage() {
     const root = ['.jobs-search__job-details', '.jobsearch-JobComponent', '[data-testid="jobsearch-ViewjobPaneWrapper"]', 'main', '[role="main"]', 'article']
@@ -62,8 +108,13 @@
     const sample = String(root?.innerText || root?.textContent || '').slice(0, 16000);
     let title = String(posting?.title || heading).trim();
     const companyElement = document.querySelector('[data-testid="company-name"], [data-company-name], .company-name, .jobs-unified-top-card__company-name, .jobsearch-InlineCompanyRating-companyHeader');
+    // (2026-12-09) Then the site's own name, then the page title ("… | Vinted Careers").
+    const pageTitle = titleParts(title);
     const company = String(posting?.hiringOrganization?.name || companyElement?.textContent
-      || /\bat\s+(.+?)(?:\s*[|–—]\s*.*)?$/i.exec(document.title)?.[1] || '').trim();
+      || /\bat\s+(.+?)(?:\s*[|–—]\s*.*)?$/i.exec(document.title)?.[1]
+      || companyName(document.querySelector('meta[property="og:site_name"]')?.content)
+      || companyName(document.querySelector('meta[name="application-name"]')?.content)
+      || pageTitle.company || '').trim();
     const controls = [...(root || document).querySelectorAll('a, button, [role="button"], input[type="submit"]')];
     const hasApplyControl = controls.some((el) => /^(apply(?: now| here| for .+)?|submit application|i['’]m interested|start application)$/i.test(String(el.innerText || el.value || el.getAttribute('aria-label') || '').trim()));
     const jobLinkCount = new Set([...(root || document).querySelectorAll('a[href]')].map((a) => a.href).filter((url) => /\/(jobs?|careers?|positions?|vacancies)\/[^/?#]+|[?&](jobid|currentjobid|jk)=/i.test(url))).size;
@@ -74,6 +125,8 @@
       || (records.length === 1 && !heading && normalizeText(sample).includes(normalizeText(posting.title)))
       || (posting.url && normalizeIdentityUrl(posting.url) === normalizeIdentityUrl(location.href)));
     if (!currentPosting) title = heading;
+    // (2026-12-09) No heading and no job data: the job title the page's own title names.
+    if (!title.trim()) title = pageTitle.title;
     return { url: location.href, text: sample, visibleText: sample, title, company,
       identity: { jobUrl: location.href, jobTitle: title, company, platformJobId: String(posting?.identifier?.value || posting?.identifier || '') },
       hasJobPostingData: Boolean(currentPosting && posting.title && (posting.description || hasApplyControl)),

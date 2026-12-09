@@ -218,9 +218,14 @@
   // The fetched markup is parsed inertly, so its scripts do not run; pages that build the job with
   // scripts come back short, and the caller keeps the current page's text then.
   function readOriginalJobDescription(doc = document) {
+    // (2026-12-09) The first of these that holds text: an empty <main> or <article> (a site's shell,
+    // with the job drawn beside it) is passed over instead of giving an empty JD.
     const root = ['.jobs-description__content', '.jobsearch-jobDescriptionText', '#jobDescriptionText', '[data-testid="job-description"]', '[itemprop="description"]', 'main', '[role="main"]', 'article']
-      .map((selector) => doc.querySelector(selector)).find(Boolean) || doc.body;
+      .flatMap((selector) => [...doc.querySelectorAll(selector)])
+      .find((element) => (element.textContent || '').replace(/\s+/g, ' ').trim().length >= 200) || doc.body;
     let text = root ? collectText(root, false, true) : '';
+    // Nothing left after the page's bars were taken out: read the whole page leniently.
+    if (!text.trim() && root !== doc.body && doc.body) text = collectText(doc.body, true, true);
     const title = String(doc.querySelector('h1')?.textContent || '').trim().toLowerCase();
     const postings = jobPostings(doc);
     const posting = postings.find((item) => String(item.title || '').trim().toLowerCase() === title)
