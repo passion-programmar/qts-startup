@@ -128,6 +128,8 @@ async function openApplyTab(url, { active = true } = {}) {
   // (No index and no opener: Chrome adds the tab at the end of the window.)
   const tab = await chrome.tabs.create({ windowId, url, active });
   await tabOwnership.markTab(tab.id, 'apply');
+  // (2026-12-09) Chrome's Memory Saver never unloads an application tab: an unloaded tab stopped its fill.
+  await chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {});
   return tab;
 }
 
@@ -135,7 +137,7 @@ async function openApplyTab(url, { active = true } = {}) {
 async function startNewChatGptChat(chatTabId, chatGptUrl) {
   // The page now showing is marked, so the readiness check never takes it for the new one (2026-11-29:
   // instead of a fixed 1.5 s wait), then ready as soon as the new chat's message box shows.
-  await chrome.scripting.executeScript({ target: { tabId: chatTabId }, func: () => { globalThis.__qtsOldChatPage = true; } }).catch(() => {});
+  await pageScript({ target: { tabId: chatTabId }, func: () => { globalThis.__qtsOldChatPage = true; } }).catch(() => {});
   await chrome.tabs.update(chatTabId, { url: chatGptUrl });
   await ensureChatGptReady(chatTabId, { fast: true });
 }
@@ -210,7 +212,7 @@ async function waitForTabUsable(tabId, timeoutMs, { from = '' } = {}) {
     // Loaded; or no new page came (the click changed this one, or was refused): looked at after 2 s.
     if (tab.status === 'complete' && (moved || Date.now() - begun > 2000)) return true;
     if (tab.status === 'loading' && moved) {
-      const [hit] = await chrome.scripting.executeScript({
+      const [hit] = await pageScript({
         target: { tabId, frameIds: [0] },
         injectImmediately: true,
         func: () => ({ state: document.readyState, href: location.href, parts: document.body ? document.body.childElementCount : 0 }),
@@ -356,12 +358,44 @@ async function inFormOnceMore(tabId, func, args = [], fallback = null) {
   }
 }
 
+/**
+ * chrome.scripting.executeScript with a time limit (2026-12-09): a page that never answers (frozen,
+ * blocked by a dialog, stuck mid-load) rejects after 90 s instead of holding the application forever.
+ */
+function pageScript(injection, limitMs = 90 * 1000) {
+  let timer = null;
+  return Promise.race([
+    chrome.scripting.executeScript(injection),
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('The page did not answer QTS for 90 seconds.')), limitMs); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// (2026-12-09, "sometimes autofilling stopped") A page that never answers (a frozen or blocked tab, a
+// dialog, a page stuck mid-load) used to hold the application forever with no message. Every ask now
+// gives up after this long: the step fails like any other page error (tried once more where it is),
+// and the engine is sent to the page again on the next ask. The longest normal ask is a few seconds.
+const PAGE_ASK_TIMEOUT_MS = 90 * 1000;
 async function inForm(tabId, func, args = []) {
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      formEngineDocuments.delete(tabId);
+      reject(new Error('The page did not answer QTS for 90 seconds.'));
+    }, PAGE_ASK_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([inFormNow(tabId, func, args), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function inFormNow(tabId, func, args = []) {
   const known = formEngineDocuments.get(tabId);
   if (known) {
     try {
       pageTrips.asks += 1;
-      const [result] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [known] }, func, args });
+      const [result] = await pageScript({ target: { tabId, documentIds: [known] }, func, args });
       return result?.result;
     } catch (error) {
       // Only a page that is no longer that document is asked again (with the engine sent first);
@@ -371,9 +405,9 @@ async function inForm(tabId, func, args = []) {
     }
   }
   pageTrips.engineSends += 1;
-  const [sent] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js'] });
+  const [sent] = await pageScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js'] });
   pageTrips.asks += 1;
-  const [result] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func, args });
+  const [result] = await pageScript({ target: { tabId, frameIds: [0] }, func, args });
   if (sent?.documentId && result?.documentId === sent.documentId) formEngineDocuments.set(tabId, sent.documentId);
   return result?.result;
 }
@@ -1435,7 +1469,7 @@ async function debuggerSend(tabId, method, params = {}) {
   if (!method.startsWith('Input.')) return chrome.debugger.sendCommand({ tabId }, method, params);
   // Debugger input is trusted too. Suppress only its immediate events, never the
   // waits for suggestions or AI replies, so real edits during those waits count.
-  const mark = (delta) => chrome.scripting.executeScript({ target: { tabId }, func: (change) => {
+  const mark = (delta) => pageScript({ target: { tabId }, func: (change) => {
     globalThis.__qtsAutomatedInputDepth = Math.max(0, (globalThis.__qtsAutomatedInputDepth || 0) + change);
   }, args: [delta] });
   await mark(1);
@@ -3054,7 +3088,7 @@ async function askChatGpt(chatTabId, application, prompt, keepAlive, timing = nu
 const LIGHT_CHATGPT_ANSWER_MS = 3 * 60 * 1000;
 
 async function isLightChatGptPage(tabId) {
-  const [frame] = await chrome.scripting.executeScript({
+  const [frame] = await pageScript({
     target: { tabId, frameIds: [0] },
     func: () => Boolean(document.querySelector('#mobile-composer-prompt')),
   }).catch(() => []);
@@ -3067,7 +3101,7 @@ const LIGHT_CHATGPT_BLOCKED = /(you['’]ve (reached|hit) (the|your) (limit|free
 
 /** Puts the prompt in the light page's box and sends it (Send, then Enter); returns how many answers were there before. */
 async function sendToLightChatGpt(tabId, text) {
-  const [frame] = await chrome.scripting.executeScript({
+  const [frame] = await pageScript({
     target: { tabId, frameIds: [0] },
     func: async (message, blockedSource) => {
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -3112,7 +3146,7 @@ async function waitForLightChatGptAnswer(tabId, answersBefore, server) {
   let stableSince = 0;
   while (Date.now() - started < LIGHT_CHATGPT_ANSWER_MS) {
     await server().catch(() => {});
-    const [frame] = await chrome.scripting.executeScript({
+    const [frame] = await pageScript({
       target: { tabId, frameIds: [0] },
       func: (before, blockedSource) => {
         const answers = [...document.querySelectorAll('li[data-message-role=assistant]')];
@@ -3314,11 +3348,11 @@ async function inPageWorld(tabId, func, args = []) {
   const known = formEngineDocuments.get(tabId);
   const target = known ? { tabId, documentIds: [known] } : { tabId, frameIds: [0] };
   try {
-    const [result] = await chrome.scripting.executeScript({ target, world: 'MAIN', func, args });
+    const [result] = await pageScript({ target, world: 'MAIN', func, args });
     return result?.result;
   } catch (error) {
     if (!known || !DOCUMENT_GONE.test(String(error?.message || error))) throw error;
-    const [result] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: 'MAIN', func, args });
+    const [result] = await pageScript({ target: { tabId, frameIds: [0] }, world: 'MAIN', func, args });
     return result?.result;
   }
 }
@@ -3977,7 +4011,7 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
   // An "Add file" button that makes its file box only when clicked (HiBob): the page is set, in its
   // own world, to hand this file to the next file box it opens instead of showing the file picker.
   if (file?.base64 && field.buttonUpload) {
-    await chrome.scripting.executeScript({
+    await pageScript({
       target: { tabId }, world: 'MAIN',
       func: (base64, filename, mimeType) => {
         const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -5083,7 +5117,7 @@ async function showReviewPanel(tabId, state) {
   // The panel already on the page is only drawn again (2026-11-29: each progress message used to send
   // both scripts again first, ~0.2-0.4 s each, 5-6 times a step). Not there (a new page, its box removed,
   // the extension reloaded): both scripts are sent, then it is drawn.
-  const draw = async () => (await chrome.scripting.executeScript({
+  const draw = async () => (await pageScript({
     target: { tabId, frameIds: [0] },
     func: (next) => {
       const panel = globalThis.__qtsApplyReview;
@@ -5093,8 +5127,8 @@ async function showReviewPanel(tabId, state) {
     args: [state],
   }))?.[0]?.result === true;
   if (await draw()) return;
-  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js', 'content/apply-review.js'] });
-  await chrome.scripting.executeScript({
+  await pageScript({ target: { tabId, frameIds: [0] }, files: ['content/apply-form.js', 'content/apply-review.js'] });
+  await pageScript({
     target: { tabId, frameIds: [0] },
     func: (next) => { globalThis.__qtsApplyReview?.render(next); },
     args: [state],
@@ -5102,7 +5136,7 @@ async function showReviewPanel(tabId, state) {
 }
 
 async function removeReviewPanel(tabId) {
-  await chrome.scripting.executeScript({
+  await pageScript({
     target: { tabId, frameIds: [0] },
     func: () => {
       globalThis.__qtsApplyReview?.remove();
@@ -5388,7 +5422,7 @@ async function toggleOwnedPanel(tabId) {
   const review = [...activeReviews.values()].find((entry) => entry.auto && tabsOf(entry).has(tabId) && entry.panel);
   const kept = !review && Boolean((await chrome.storage.local.get(AUTO_STOPPED_KEY).catch(() => ({})))[AUTO_STOPPED_KEY]?.[tabId]);
   if (!review && !kept) return false;
-  const [done] = await chrome.scripting.executeScript({
+  const [done] = await pageScript({
     target: { tabId, frameIds: [0] },
     func: () => globalThis.__qtsApplyReview?.toggle?.() ?? null,
   }).catch(() => [null]);
@@ -6450,7 +6484,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     if (!resumedTab) {
       // Chrome's own error page (the site is down or the link dead, Fujitsu 2026-12-01): ended at once with
       // its reason, not after a 50 s search on a page no panel can show on.
-      const errorPage = await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
+      const errorPage = await pageScript({ target: { tabId: tab.id, frameIds: [0] }, func: () => true })
         .then(() => false, (error) => /error page/i.test(String(error?.message || error)));
       if (errorPage) throw new ApplyStop('The job page does not load (Chrome shows its error page: the site is down or the link is dead). Open the link yourself to check it.');
       const gone = redirectedToJobList(recipe.formUrl, (await getTab(tab.id))?.url || '');
@@ -7444,6 +7478,12 @@ function panelProfile(candidate) {
 async function processApplyQueue() {
   if (applyLoopRunning) return;
   applyLoopRunning = true;
+  // (2026-12-09, "concurrent jobs not working, sometimes several jobs open; autofilling stopped") Chrome
+  // stops an extension's worker after ~30 s without extension calls; the claim heartbeats (fetch) and
+  // waits do not count. A stopped worker ended every fill mid-way, its tabs stopped counting toward the
+  // jobs-at-once limit, and the next worker opened new jobs beside them. While the queue runs (its
+  // applications included), a light extension call every 20 s keeps the worker awake.
+  const workerAwake = setInterval(() => { chrome.runtime.getPlatformInfo(() => {}); }, 20 * 1000);
   // Apply and Auto Apply use the Manager's configured open-application limit.
   const running = new Set();
   // (Auto Apply: applications claimed here, until their run ends; sent with each claim as "keep".)
@@ -7610,6 +7650,7 @@ async function processApplyQueue() {
     }
   } finally {
     await Promise.allSettled([...running]);
+    clearInterval(workerAwake);
     applyLoopRunning = false;
     await self.__qtsFinishWorkCancellation?.();
   }
