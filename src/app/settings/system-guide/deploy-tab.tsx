@@ -173,7 +173,7 @@ export function DeployTab() {
           </Step>
           <Step number={2} title="Build the zip">
             <CopyCommand text="npm run build:extension" />
-            <p>Makes <Code>dist/qts-extension-&lt;version&gt;.zip</Code>. For another QTS site add <Code>-- --server=https://&lt;name&gt;.vercel.app</Code> (New setup, step 16).</p>
+            <p>Makes <Code>dist/qts-extension-&lt;version&gt;.zip</Code>. For another QTS site add <Code>-- --server=https://&lt;name&gt;.vercel.app</Code> (New setup, step 28).</p>
           </Step>
           <Step number={3} title="This PC">
             <p><Code>chrome://extensions</Code> → QTS → reload (↻) in every Chrome.</p>
@@ -192,7 +192,7 @@ export function DeployTab() {
 
       <Card>
         <CardHeader description="A new Neon database, a new Vercel project, and an extension that signs in to them. The live site is already set up." icon={<Wrench />} title="Set up from zero" />
-        <p className="mt-4 text-[13px] leading-6 text-fg-soft">Every step, in order (25 steps, empty or with a copy of today&apos;s data), is on the <a className="font-semibold text-primary-text underline" href="/settings/system-guide?tab=setup">New setup</a> tab.</p>
+        <p className="mt-4 text-[13px] leading-6 text-fg-soft">Every step from nothing, in order (36 steps: accounts, cloning the code, Neon, Vercel, first settings, extension; empty or with a copy of today&apos;s data), is on the <a className="font-semibold text-primary-text underline" href="/settings/system-guide?tab=setup">New setup</a> tab.</p>
       </Card>
     </div>
   );
