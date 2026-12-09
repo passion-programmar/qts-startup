@@ -159,7 +159,7 @@ export function OverviewTab() {
             <li><b className="text-fg">Database clean-up, once a day</b>: old Generation runs, expired Get JD checks, AI call logs after about 3 days, and questions and LinkedIn skip-list rows unseen for 90 days. Neon&apos;s usage is checked right after. Database usage → Free up space.</li>
             <li><b className="text-fg">Failed résumés retry by themselves</b>: after 10 minutes, 30 minutes, 1 hour and 2 hours.</li>
             <li><b className="text-fg">AI keys take turns</b>: in random order, no key twice until every key usable today was used. Get JD: Gemini 3.6 Flash → 3.5 Flash-Lite → Groq. Ask AI: Groq → Flash-Lite → 3.6 Flash.</li>
-            <li><b className="text-fg">Chromes rest when nobody works</b>: away from the PC (no input for 10 minutes, or the screen locked) a Chrome makes no calls. Modes turn off after 1 hour with nothing to do, or 2 hours away. The heartbeat says when new work is ready.</li>
+            <li><b className="text-fg">Chromes rest when nobody works</b>: away from the PC (no input for 10 minutes, or the screen locked) a Chrome makes no calls. Modes turn off after 20 minutes with nothing to do, or 2 hours away. The heartbeat says when new work is ready.</li>
             <li><b className="text-fg">Email codes</b>: checked 0:30, 1:00, 2:00 and 3:00 minutes after a site asks for one, every waiting application in one request.</li>
             <li><b className="text-fg">Database limits</b>: a banner warns the Super Admin from the first level, and every Manager from 85%.</li>
             <li><b className="text-fg">Standby copy</b>: every Sunday at 02:30 UTC (04:30 Romania), GitHub Actions copies the database into the Neon project qts-standby. See Deploy.</li>

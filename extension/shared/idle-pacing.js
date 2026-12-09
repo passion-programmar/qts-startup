@@ -1,4 +1,4 @@
-// When this Chrome has no work, it asks QTS less and less often, and after a quiet hour it turns its
+// When this Chrome has no work, it asks QTS less and less often, and after 20 quiet minutes it turns its
 // modes off: asking every 30 seconds all day spends the free Vercel and Neon allowances on empty
 // answers, and each call wakes the database. Work, opening the extension, Get JD on a page, or coming
 // back to the PC counts as activity and brings it back to every 30 seconds. Away from the PC (no
@@ -15,9 +15,11 @@
     { idleMs: 2 * MINUTE, everyMs: MINUTE },
     { idleMs: 5 * MINUTE, everyMs: 2 * MINUTE },
   ];
-  // The modes turn off after an hour at the PC with nothing to do, or 2 hours away from it (an evening:
-  // a lunch break leaves them on, and coming back counts as activity).
-  const TURN_OFF_AFTER_MS = 60 * MINUTE;
+  // The modes turn off after 20 minutes at the PC with nothing to do (60 until 2026-12-09: the Manager
+  // chose 20 to keep Neon Free's compute hours, as 95-98% of the gaps between résumés and bids are under
+  // 10 minutes), or 2 hours away from it (an evening: a lunch break leaves them on, and coming back
+  // counts as activity).
+  const TURN_OFF_AFTER_MS = 20 * MINUTE;
   const AWAY_TURN_OFF_AFTER_MS = 2 * 60 * MINUTE;
   // Away: no keyboard or mouse input on this PC for this long, or the screen locked (chrome.idle).
   const AWAY_AFTER_SECONDS = 10 * 60;

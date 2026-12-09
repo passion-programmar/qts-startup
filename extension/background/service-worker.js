@@ -8735,7 +8735,7 @@ async function notifyWorkStopped(message) {
 
 // ---- Fewer calls when idle (shared/idle-pacing.js) ----
 // The 30-second alarms keep ticking, but an idle Chrome skips most ticks: QTS is asked less and
-// less often, not at all while the Manager is away from the PC, and after a quiet hour (2 hours
+// less often, not at all while the Manager is away from the PC, and after 20 quiet minutes (2 hours
 // away) the modes turn off. Work running here is never paced down.
 
 /** Work running in this Chrome: a Generation job, a Cancel being finished, or an application. Never turned off. */
@@ -8760,7 +8760,7 @@ async function needsFrequentChecks() {
   return !(await self.__qtsIdlePacing.isAway());
 }
 
-/** After an idle hour (2 hours away): the work slot stops the way Cancel does, Get JD turns off, and a notice says so. */
+/** After 20 idle minutes (2 hours away): the work slot stops the way Cancel does, Get JD turns off, and a notice says so. */
 async function turnOffIdleModes(away = false) {
   const modes = await browserModes();
   const names = [
@@ -8774,7 +8774,7 @@ async function turnOffIdleModes(away = false) {
     getJdLastPageByTab.clear();
   }
   if (names.length) {
-    const after = away ? 'after 2 hours away from this PC' : 'after an hour with nothing to do';
+    const after = away ? 'after 2 hours away from this PC' : 'after 20 minutes with nothing to do';
     await notifyWorkStopped(`${names.join(' and ')} turned off in this Chrome ${after}. Turn it on again in QTS when you need it.`);
   }
 }
@@ -8885,7 +8885,7 @@ async function checkForWorkNow() {
 async function backAtThePc() {
   const modes = await browserModes();
   if (!modes.signedIn || (!modes.getJdOn && modes.workMode === 'off')) return;
-  // Coming back counts as activity: checks from every 30 seconds again, and the quiet hour from now.
+  // Coming back counts as activity: checks from every 30 seconds again, and the 20 quiet minutes from now.
   await self.__qtsIdlePacing.noteActivity();
   // Get JD retries that waited while the Manager was away run now.
   await resumeGetJdAutoRetries().catch(() => {});

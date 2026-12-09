@@ -62,9 +62,9 @@ test('a check is due by idle time, always while busy, never while away, and at t
   assert.equal(pacing.isDue({ now, activityAt: idleHour, checkedAt: now - 5 * SECOND, busy: true, away: true }), true);
 });
 
-test('modes turn off after an idle hour at the PC or 2 hours away, never while work runs', () => {
-  assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 59 * MINUTE, busy: false }), false);
-  assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 60 * MINUTE, busy: false }), true);
+test('modes turn off after 20 idle minutes at the PC or 2 hours away, never while work runs', () => {
+  assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 19 * MINUTE, busy: false }), false);
+  assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 20 * MINUTE, busy: false }), true);
   // Away (a lunch break): still on after an hour, off after two.
   assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 90 * MINUTE, busy: false, away: true }), false);
   assert.equal(pacing.shouldTurnOff({ now, activityAt: now - 120 * MINUTE, busy: false, away: true }), true);
@@ -106,8 +106,8 @@ test('stored pacing: activity resets the back-off, and each kind is paced on its
     await pacing.noteActivity(later + 11 * MINUTE);
     assert.equal(await pacing.claimCheck('heartbeat', false, later + 11 * MINUTE), true);
     assert.equal(await pacing.claimCheck('heartbeat', false, later + 11 * MINUTE + 30 * SECOND), true);
-    assert.equal(await pacing.idleTooLong(false, later + 11 * MINUTE + 59 * MINUTE), false);
-    assert.equal(await pacing.idleTooLong(false, later + 11 * MINUTE + 60 * MINUTE), true);
+    assert.equal(await pacing.idleTooLong(false, later + 11 * MINUTE + 19 * MINUTE), false);
+    assert.equal(await pacing.idleTooLong(false, later + 11 * MINUTE + 20 * MINUTE), true);
   } finally {
     delete global.chrome;
   }
@@ -142,7 +142,7 @@ test('away from the PC: no checks, a slow alarm, and the modes stay on through a
     assert.equal(await pacing.claimCheck('heartbeat', false, now + 90 * MINUTE), true);
     await pacing.pacePeriodicAlarm('qts-browser-heartbeat', false, now + 90 * MINUTE);
     assert.deepEqual(fake.created.at(-1), ['qts-browser-heartbeat', { delayInMinutes: 2, periodInMinutes: 2 }]);
-    // At the PC, an hour with nothing to do turns the modes off.
+    // At the PC, 20 minutes with nothing to do turn the modes off.
     assert.equal(await pacing.idleTooLong(false, now + 60 * MINUTE), true);
   } finally {
     delete global.chrome;
