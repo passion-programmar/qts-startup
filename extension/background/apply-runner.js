@@ -133,6 +133,23 @@ async function openApplyTab(url, { active = true } = {}) {
   return tab;
 }
 
+/**
+ * (2026-12-09, "jobs at once is 2, but many tabs": 7 tabs of one Greenhouse job, forms empty.) A tab QTS
+ * opened for this job earlier that no application works in now (its run ended before its first step was
+ * saved, e.g. a worker restart while the page loaded): the job is opened in it again, never in one more tab.
+ */
+async function leftoverJobTab(urls) {
+  const wanted = new Set(urls.filter(Boolean).map((url) => String(url).split('#')[0]));
+  if (!wanted.size) return null;
+  const inUse = new Set([...activeReviews.values()].map((review) => review.tabId).filter((id) => id != null));
+  for (const tab of await chrome.tabs.query({}).catch(() => [])) {
+    if (inUse.has(tab.id) || !wanted.has(String(tab.url || tab.pendingUrl || '').split('#')[0])) continue;
+    if (await tabOwnership.ownerOf(tab.id, tab.windowId).catch(() => null) !== 'apply') continue;
+    return tab;
+  }
+  return null;
+}
+
 /** A fresh chat in Apply's ChatGPT tab (its Project URL loaded again), ready for the next job. */
 async function startNewChatGptChat(chatTabId, chatGptUrl) {
   // The page now showing is marked, so the readiness check never takes it for the new one (2026-11-29:
@@ -6452,7 +6469,9 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   };
   try {
     // Resumed after a restart: the form is already open in its tab, at its step.
-    const resumedTab = resume?.tabId != null ? await chrome.tabs.get(resume.tabId).catch(() => null) : null;
+    const savedTab = resume?.tabId != null ? await chrome.tabs.get(resume.tabId).catch(() => null) : null;
+    // (Saved before its first step began: the page was still opening, so it opens again in that same tab.)
+    const resumedTab = savedTab && resume?.step ? savedTab : null;
     if (resume && !resumedTab) {
       stepShapes.clear();
       // (The form opens anew: its boxes are new, so the step records start again too, 2026-11-29.)
@@ -6467,11 +6486,20 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Auto Apply with APIs: a site last used for another candidate is cleared before it opens.
     if (application.apiFlow && !resumedTab) await interruptible(self.__qtsAutoApplyApi.prepareSite(recipe.formUrl, application, siteOptions));
     // (Opened behind the Manager's tab, at the window's end: a new job never takes the focus, 2026-11-25.)
-    tab = resumedTab || await openApplyTab(recipe.formUrl, { active: false });
+    const leftover = resumedTab ? null : savedTab || await leftoverJobTab([recipe.formUrl, recipe.jobUrl, application.job.url]);
+    if (leftover) {
+      // (Its stopped panel, if any, gives way; the page loads again from the form's address.)
+      await globalThis.__qtsAutoApplyStopped?.forget?.(leftover.id);
+      await chrome.tabs.update(leftover.id, { url: recipe.formUrl, autoDiscardable: false });
+    }
+    tab = resumedTab || leftover || await openApplyTab(recipe.formUrl, { active: false });
     if (auto) keepTabAwake(tab.id).catch(() => {});
     // (A stopped panel that was on this tab gives way to the application going on in it.)
     if (auto && resumedTab) await globalThis.__qtsAutoApplyStopped?.forget?.(resumedTab.id);
     review.tabId = tab.id;
+    // (2026-12-09) Saved at once with its tab: a worker restarted while the page loads or the form is
+    // found goes on in this tab (counted toward jobs at once), instead of leaving it and opening the job again.
+    if (auto && !resumedTab) await onProgress({ quiet: true, memory: memory() });
     // Auto Apply: the panel is on the job's page from the start (each page load shows it again), with
     // Submitted at hand while QTS opens the page and finds the form.
     if (auto) {
