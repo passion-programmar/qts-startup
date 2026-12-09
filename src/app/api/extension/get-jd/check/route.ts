@@ -38,7 +38,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const identity = readGetJdIdentity(body);
     if (!identity) return jsonResponse({ success: false, message: "A valid job identity is required." }, 400);
     try {
-      const result = await db.execute<{ skip: boolean }>(globalJobPrecheckQuery(identity));
+      const result = await db.execute<{ skip: boolean }>(globalJobPrecheckQuery(identity, manager.id));
       if (typeof result.rows[0]?.skip !== "boolean") throw new Error("Invalid duplicate precheck result");
       const skip = result.rows[0].skip;
       return jsonResponse({ success: true, skip,

@@ -346,7 +346,7 @@ export function NewSetupTab() {
             <ul className="list-disc space-y-1 pl-5">
               <li><b>Apply</b>: Off, ChatGPT, or AI APIs (Gemini and Groq from step 16).</li>
               <li><b>ChatGPT URL</b>: <Code>https://chatgpt.com/</Code> or a ChatGPT Project link; Generation starts a fresh chat there for each job.</li>
-              <li>Text highlights, job-page keywords, blocked URLs and the Companies page: as the Manager needs them.</li>
+              <li>Text highlights, job-page keywords and blocked URLs: as the Manager needs them.</li>
               <li>The <b>template grid</b> below the table: the résumé templates each Manager&apos;s Generation rotates through. At least one stays on.</li>
             </ul>
           </Step>

@@ -1235,3 +1235,17 @@ test('a saved question matches the form whatever its required mark (Lever writes
   assert.equal(check('p'), 'No');
   assert.equal(check('w'), 'Not applicable. EU citizen.');
 });
+
+test('Workday "How Did You Hear About Us?" is always the built-in rule, never a saved answer (2026-12-09)', () => {
+  const saved = [{ questionKey: 'how did you hear about us', questionText: 'How did you hear about us?', answer: 'Indeed', scope: 'manager' }];
+  const list = field('How Did You Hear About Us?', { id: 'hear', kind: 'select', options: ['Indeed', 'LinkedIn', 'Other'] });
+  const onWorkday = answers.resolveFields([list], candidate, saved, { autoApply: true, siteKey: 'acme.wd5.myworkdayjobs.com/External' });
+  assert.equal(onWorkday.answers.hear.value, 'LinkedIn');
+  assert.equal(onWorkday.answers.hear.source, 'rule');
+  // Choices not read yet (Workday's "Select One"): LinkedIn, then the fallbacks.
+  const unread = answers.resolveFields([{ ...list, options: [], workdayPrompt: true }], candidate, saved, { autoApply: true });
+  assert.equal(unread.answers.hear.value, 'LinkedIn');
+  // Other sites keep the saved answer first.
+  const elsewhere = answers.resolveFields([list], candidate, saved, { autoApply: true, siteKey: 'jobs.lever.co/acme' });
+  assert.equal(elsewhere.answers.hear.value, 'Indeed');
+});

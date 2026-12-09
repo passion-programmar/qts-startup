@@ -1159,6 +1159,12 @@
       && /^(if (you )?(selected|chose|picked|choose|answered) ["“']?other["”']?|if ["“']?other["”']?)[,.:]? ?(please )?(specify|explain|describe|state|indicate)?\b/i.test(label.trim())) {
       return { value: 'N/A', source: 'rule' };
     }
+    // Workday's "How Did You Hear About Us?" (2026-12-09, the Manager: "workday jobs hard code"): always the built-in
+    // rule (LinkedIn, else the company website, else a job board), never a saved answer: decided here, before any of them.
+    if (context.normalApply !== true && field.kind !== 'file' && HOW_HEARD_QUESTION.test(label)
+      && (field.workdayPrompt === true || WORKDAY_HOST.test(String(context.siteKey || '').split('/')[0]))) {
+      return howHeardRule(field);
+    }
     if (field.kind === 'file') {
       // "Autofill from resume" parses the file and overwrites the answers already filled.
       // Apply uploads the résumé there first, before the rest (apply-runner.js); never as an answer.
@@ -1895,18 +1901,21 @@
     if (fromProfile) return fromProfile;
     if (offer) return { offer };
     // Auto Apply only: Normal Apply never fills an answer written in code; it uses the Manager's saved answer.
-    if (context.normalApply !== true && HOW_HEARD_QUESTION.test(label)) {
-      // LinkedIn; where the list has none, the company's own website (2026-11-26), then a job board.
-      const option = pickOption(field, /linkedin/i)
-        ?? pickOption(field, /compan(y|y's|ies) (web ?site|career(s)? (site|page))|career(s)? (site|page|website)|our (web ?site|career)|corporate (web ?site|career)|^(company )?web ?site$/i)
-        ?? pickOption(field, /web ?site/i)
-        ?? pickOption(field, /job (board|site)|online|internet|social media/i);
-      if (option) return { value: option, source: 'rule' };
-      // A list whose choices are not read yet (Workday's "Select One"): LinkedIn, else these, in turn.
-      if (!hasOptions(field)) return { value: 'LinkedIn', source: 'rule', alternatives: ['Company Website', 'Company website', 'Website', 'Career Site', 'Job Board', 'Social Media'] };
-      return null;
-    }
+    if (context.normalApply !== true && HOW_HEARD_QUESTION.test(label)) return howHeardRule(field);
     // 4. Everything else goes to the AI.
+    return null;
+  }
+
+  /** "How did you hear about us?" by QTS's built-in rule; null when the list offers none of these. */
+  function howHeardRule(field) {
+    // LinkedIn; where the list has none, the company's own website (2026-11-26), then a job board.
+    const option = pickOption(field, /linkedin/i)
+      ?? pickOption(field, /compan(y|y's|ies) (web ?site|career(s)? (site|page))|career(s)? (site|page|website)|our (web ?site|career)|corporate (web ?site|career)|^(company )?web ?site$/i)
+      ?? pickOption(field, /web ?site/i)
+      ?? pickOption(field, /job (board|site)|online|internet|social media/i);
+    if (option) return { value: option, source: 'rule' };
+    // A list whose choices are not read yet (Workday's "Select One"): LinkedIn, else these, in turn.
+    if (!hasOptions(field)) return { value: 'LinkedIn', source: 'rule', alternatives: ['Company Website', 'Company website', 'Website', 'Career Site', 'Job Board', 'Social Media'] };
     return null;
   }
 
@@ -3951,8 +3960,8 @@
       // opt-ins, a company email, a phone extension…).
       if (context.aiAll === true) {
         // Workday's "How Did You Hear About Us?" (2026-12-07, the Manager: "on myworkdayjobs, qts can autofill directly
-        // without ai calling as built in"): QTS fills it itself, never the AI: the saved answer, else LinkedIn (its
-        // list's job-board group opened, then LinkedIn: "job boards, then linkedin").
+        // without ai calling as built in"): QTS fills it itself, never the AI, by its built-in rule only (2026-12-09: never a
+        // saved answer; resolveFields): LinkedIn (its list's job-board group opened, then LinkedIn: "job boards, then linkedin").
         if ((field.workdayPrompt === true || onWorkday) && HOW_HEARD_QUESTION.test(label)
           && answer?.value !== undefined && ['rule', 'reusable'].includes(answer.source)) {
           plan.code.push({ field, answer });

@@ -5,7 +5,6 @@ import { WorkspaceShellClient } from "@/app/components/workspace-shell-client";
 import { dismissAlertsAction } from "@/app/settings/database-usage/actions";
 import { getCurrentUser } from "@/lib/session";
 import { countTodayInterviews } from "@/server/interviews/interviews-list";
-import { canViewRemoteCompanies } from "@/server/remote-companies/remote-companies";
 import { appLevels, type BannerLevels, readBannerLevels, readSavedState, scheduleDailyCleanup } from "@/server/database/database-usage";
 import { levelRank, quotasToAlert } from "@/server/database/database-usage-values";
 
@@ -23,8 +22,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
   // Super Admin is warned on every page when a database quota passes a level, from what the last
   // Check quota or clean-up saved (no measuring here). Dismiss hides it until a level gets worse.
   // A Manager sees today's interview count beside Interviews (one small indexed count). It updates
-  // when a page reloads or an interview is saved. Remote companies shows for a Manager the Super
-  // Admin turned it on for (one small lookup at the same time; a failure only hides the item).
+  // when a page reloads or an interview is saved.
   // The day's clean-up and quota check (once a Romania day, after the page is sent, never slowing it),
   // so the warning is current even on a day nobody uses the extension.
   scheduleDailyCleanup();
@@ -37,10 +35,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
     const state = await readSavedState();
     return { levels: appLevels(state), dismissed: state.dismissed };
   };
-  const [state, todayInterviews, remoteCompanies] = await Promise.all([
+  const [state, todayInterviews] = await Promise.all([
     seesDatabaseWarning ? bannerLevels().catch(() => null) : null,
     user.role === "manager" ? countTodayInterviews(user.id).catch(() => 0) : 0,
-    user.role === "manager" ? canViewRemoteCompanies(user).catch(() => false) : user.role === "super_admin",
   ]);
   const levels = state ? state.levels : {};
   // Super Admin: from the first level, until dismissed. A Manager (2026-11-28): from "high" on, not
@@ -77,7 +74,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
   ) : null;
 
   return (
-    <WorkspaceShellClient alert={alert} counts={{ "/interviews": todayInterviews }} remoteCompanies={remoteCompanies} user={user}>
+    <WorkspaceShellClient alert={alert} counts={{ "/interviews": todayInterviews }} user={user}>
       {children}
     </WorkspaceShellClient>
   );

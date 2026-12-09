@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, ClipboardCheck, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -66,15 +66,6 @@ export const MANAGER_SETTINGS = {
     summary: "Words that tell QTS a page is a job page: at least two different saved keywords must appear in its visible text.",
     onMeaning: "The Manager keeps their own list under URL Settings in the extension.",
     offMeaning: "That list is hidden.",
-  },
-  remoteCompanies: {
-    column: "Remote companies",
-    on: "On",
-    off: "Off",
-    icon: Globe,
-    summary: "A web page listing every company with fully remote jobs that any Manager saved or applied to in QTS.",
-    onMeaning: "The page is in the Manager's menu; they see all companies, not only their own.",
-    offMeaning: "The page and its menu item are hidden.",
   },
   jobDetectionUrls: {
     column: "Blocked URLs",

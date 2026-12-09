@@ -49,11 +49,17 @@ function identityCondition(identity: GetJdIdentity, url: SQL, title: SQL, compan
         and btrim(${fallbackCompany}) = ${titleCompany.split("|")[1] || ""}))))`;
 }
 
-export function globalJobPrecheckQuery(identity: GetJdIdentity): SQL {
+/**
+ * Whether THIS Manager's Jobs or Bids already have the job (then Get JD skips it before any AI call).
+ * Per Manager (2026-12-09): another Manager's jobs and bids never stop this Manager's Get JD; each
+ * Manager's candidates are checked again per candidate when saving (get-jd-jobs.ts).
+ */
+export function globalJobPrecheckQuery(identity: GetJdIdentity, managerId: string): SQL {
   const jobKey = computeJobKey({ url: identity.jobUrl, title: identity.jobTitle, company: identity.company });
   return sql`select (
-    exists(select 1 from ${jobs} where ${jobs.jobKey} = ${jobKey}
-      or ${identityCondition(identity, sql`${jobs.jobUrl}`, sql`${jobs.jobTitle}`, sql`${jobs.company}`, sql`${jobs.titleCompanyKey}`)})
-    or exists(select 1 from ${bids} where ${identityCondition(identity, sql`${bids.jobUrl}`, sql`${bids.jobTitle}`, sql`${bids.company}`, sql`${bids.titleCompanyKey}`)})
+    exists(select 1 from ${jobs} where ${jobs.managerId} = ${managerId} and (${jobs.jobKey} = ${jobKey}
+      or ${identityCondition(identity, sql`${jobs.jobUrl}`, sql`${jobs.jobTitle}`, sql`${jobs.company}`, sql`${jobs.titleCompanyKey}`)}))
+    or exists(select 1 from ${bids} where ${bids.managerId} = ${managerId}
+      and ${identityCondition(identity, sql`${bids.jobUrl}`, sql`${bids.jobTitle}`, sql`${bids.company}`, sql`${bids.titleCompanyKey}`)})
   ) as skip`;
 }

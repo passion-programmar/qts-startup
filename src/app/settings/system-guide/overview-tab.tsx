@@ -34,14 +34,14 @@ const APPLY_CHOICES: { title: string; tone: "pc" | "ai" | "web"; lines: string[]
 ];
 
 const ROLES: { title: string; tone: "git" | "web" | "ext" | "pc"; who: string; sees: string }[] = [
-  { title: "Super Admin", tone: "git", who: "Runs the whole system (this account).", sees: "Overview, People, Companies, Categories, AI settings, Gemini usage, Database usage, System guide" },
+  { title: "Super Admin", tone: "git", who: "Runs the whole system (this account).", sees: "Overview, People, Categories, AI settings, Gemini usage, Database usage, System guide" },
   { title: "Admin", tone: "web", who: "Has Managers under them and keeps the Callers list.", sees: "Overview, People, Callers" },
-  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Companies (when switched on), Bids, Interviews, Resume, People, Answers, AI prompts, Useful prompts, Auto Apply settings" },
+  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Bids, Interviews, Resume, People, Answers, AI prompts, Useful prompts, Auto Apply settings" },
   { title: "Account", tone: "pc", who: "A candidate profile: experience, education, LinkedIn status. It never signs in.", sees: "Every job, bid and interview belongs to one account and never moves to another." },
 ];
 
 const SUPER_ADMIN_SETS: { where: string; what: string }[] = [
-  { where: "AI settings → Managers", what: "Per Manager: Apply (Off · ChatGPT · AI APIs), ChatGPT URL, text highlights, job-page keywords, blocked URLs, LinkedIn skip-list and the Companies page. Below the table, the template grid: which résumé templates each Manager's Generation rotates through (at least one stays on)." },
+  { where: "AI settings → Managers", what: "Per Manager: Apply (Off · ChatGPT · AI APIs), ChatGPT URL, text highlights, job-page keywords, blocked URLs, LinkedIn skip-list. Below the table, the template grid: which résumé templates each Manager's Generation rotates through (at least one stays on)." },
   { where: "AI settings → Prompts", what: "The global prompt library and the Managers' own prompts, with their versions." },
   { where: "AI settings → General", what: "The job record time zone and the sites Get JD skips." },
   { where: "Categories", what: "Each category's name and colour. A new colour resets its candidates' label colours." },

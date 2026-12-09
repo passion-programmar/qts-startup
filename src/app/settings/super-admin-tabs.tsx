@@ -101,7 +101,6 @@ function loadManagers() {
       canManageTextHighlights: users.canManageTextHighlights,
       canManagePageExclusions: users.canManagePageExclusions,
       canManageJobDetectionUrlRules: users.canManageJobDetectionUrlRules,
-      canViewRemoteCompanies: users.canViewRemoteCompanies,
       useGeminiMatching: users.useGeminiMatching,
       canUseApply: users.canUseApply,
       applyAiMode: users.applyAiMode,
@@ -139,7 +138,6 @@ function TabIntro({ title, children }: { title: string; children: ReactNode }) {
 const MEANING_GROUPS = [
   { title: "Get JD and ChatGPT", settings: ["geminiMatching", "chatGptUrl"] },
   { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls"] },
-  { title: "Web pages", settings: ["remoteCompanies"] },
 ] as const;
 
 // The PDF template grid's data: the templates in label order, each Manager's switched-off
@@ -206,14 +204,13 @@ export async function ManagersTab() {
       </details>
       <PaginatedTable
         columns={[
-          { label: "Manager", className: "w-[13%]" },
+          { label: "Manager", className: "w-[22%]" },
           { label: MANAGER_SETTINGS.apply.column, className: "w-[16%]" },
           { label: MANAGER_SETTINGS.geminiMatching.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.chatGptUrl.column, className: "w-[16%]" },
           { label: MANAGER_SETTINGS.textHighlights.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.pageExclusions.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.jobDetectionUrls.column, className: "w-[9%]" },
-          { label: MANAGER_SETTINGS.remoteCompanies.column, className: "w-[9%]" },
         ]}
         emptyMessage="No active Managers"
         rows={managerRows.map((manager) => {
@@ -229,7 +226,6 @@ export async function ManagersTab() {
               <ManagerSettingSwitch key="text-highlights" managerId={manager.id} managerName={managerName} on={manager.canManageTextHighlights} setting="textHighlights" />,
               <ManagerSettingSwitch key="page-exclusions" managerId={manager.id} managerName={managerName} on={manager.canManagePageExclusions} setting="pageExclusions" />,
               <ManagerSettingSwitch key="job-detection-urls" managerId={manager.id} managerName={managerName} on={manager.canManageJobDetectionUrlRules} setting="jobDetectionUrls" />,
-              <ManagerSettingSwitch key="remote-companies" managerId={manager.id} managerName={managerName} on={manager.canViewRemoteCompanies} setting="remoteCompanies" />,
             ],
           };
         })}

@@ -287,7 +287,7 @@ async function evaluateGetJdPage(
     // Before Gemini, Jobs/Bids could only be checked by the URL (and whatever title/company the
     // extension had). Now that Gemini named the job, the same job saved from another link is
     // skipped too. Save-time locks/indexes remain in insertGetJdJob.
-    if (await isAlreadyInQts(pageUrl, classification.job.title, classification.job.company, identity)) {
+    if (await isAlreadyInQts(manager.id, pageUrl, classification.job.title, classification.job.company, identity)) {
       return jsonResponse({
         success: true,
         classification,
@@ -415,11 +415,12 @@ async function evaluateGetJdPage(
  * only the URL counts, and it was checked). A failed lookup doesn't stop the save, whose own
  * checks still keep a candidate from getting the same job twice.
  */
-async function isAlreadyInQts(jobUrl: string, jobTitle: string, company: string, checked: GetJdIdentity): Promise<boolean> {
+async function isAlreadyInQts(managerId: string, jobUrl: string, jobTitle: string, company: string, checked: GetJdIdentity): Promise<boolean> {
   const key = computeTitleCompanyKey(jobTitle, company);
   if (!key || key === computeTitleCompanyKey(checked.jobTitle, checked.company)) return false;
   try {
-    const result = await db.execute<{ skip: boolean }>(globalJobPrecheckQuery({ jobUrl, jobTitle, company }));
+    // This Manager's Jobs and Bids only: another Manager's never stop this save.
+    const result = await db.execute<{ skip: boolean }>(globalJobPrecheckQuery({ jobUrl, jobTitle, company }, managerId));
     return result.rows[0]?.skip === true;
   } catch (error) {
     logGetJdFailure(`get_jd_after_check_${getGetJdFailureCode(error)}`);
