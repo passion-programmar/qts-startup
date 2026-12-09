@@ -393,7 +393,7 @@ function resetMock(options = {}) {
     canUseAutoApply: options.canUseAutoApply ?? true,
     heartbeats: [], heartbeatMode: options.heartbeatMode || 'ok', savedBids: [], removeJobs: [], socialClicks: [],
     accounts: { ...(options.accounts || {}) }, acctLogins: [], acctCreates: [], verifyAfterCreate: options.verifyAfterCreate === true,
-    holdGone: options.holdGone === true, removeRefused: options.removeRefused || null,
+    holdGone: options.holdGone === true, requeueUnkept: options.requeueUnkept === true, slowMs: options.slowMs || 12000, slowLoads: 0, removeRefused: options.removeRefused || null,
   });
 }
 resetMock();
@@ -414,6 +414,8 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/dyn') return html(FORM_DYN);
     if (url.pathname === '/steps') return html(FORM_STEPS);
     if (url.pathname === '/small') return html(SMALL_FORM(''));
+    // A job page that takes its time to load (a worker restart comes while it loads).
+    if (url.pathname === '/slow') { mock.slowLoads = (mock.slowLoads || 0) + 1; setTimeout(() => html(SMALL_FORM('')), mock.slowMs || 12000); return undefined; }
     if (url.pathname === '/facts') return html(FORM_FACTS);
     if (url.pathname === '/job-guest') return html(JOB_GUEST);
     if (url.pathname === '/job-blocked') return html(JOB_BLOCKED);
@@ -504,6 +506,12 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/extension/apply/claim') {
       mock.claims += 1;
       mock.claimBodies.push(data);
+      // (Like the server: a hold this Chrome no longer keeps is let go, and its job is ready again.)
+      if (mock.requeueUnkept) for (const [id, held] of Object.entries(mock.byAttempt)) {
+        if (held.letGo || (data.keepAttemptIds || []).includes(id) || mock.released.some((r) => r.attemptId === id)) continue;
+        held.letGo = true;
+        mock.queue.unshift({ ...held, letGo: false, attemptId: id.replace(/a(d{3})$/, (_, n) => `c${n}`) });
+      }
       const selection = data.selection;
       const index = selection
         ? mock.queue.findIndex((entry) => (selection.candidateId == null || entry.candidate.id === selection.candidateId) && selection.jobIds.includes(entry.job.id))
@@ -589,7 +597,7 @@ async function launch() {
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: !HEADFUL, pipe: true, protocolTimeout: 600000, defaultViewport: HEADFUL ? null : { width: 1280, height: 900 },
     // indeed.com stands in for a site nobody is signed out of; it is mapped here, so nothing reaches it.
-    enableExtensions: [path.join(root, 'extension')], args: ['--no-first-run', '--disable-popup-blocking', '--window-size=1300,950', '--host-resolver-rules=MAP www.indeed.com 127.0.0.1, MAP smartapply.indeed.com 127.0.0.1, MAP jobs.ats-example.com 127.0.0.1, MAP accounts.google.com 127.0.0.1, MAP www.dropbox.com 127.0.0.1, MAP globex.wd3.myworkdayjobs.com 127.0.0.1'],
+    enableExtensions: [process.env.QTS_E2E_EXTENSION || path.join(root, 'extension')], args: ['--no-first-run', '--disable-popup-blocking', '--window-size=1300,950', '--host-resolver-rules=MAP www.indeed.com 127.0.0.1, MAP smartapply.indeed.com 127.0.0.1, MAP jobs.ats-example.com 127.0.0.1, MAP accounts.google.com 127.0.0.1, MAP www.dropbox.com 127.0.0.1, MAP globex.wd3.myworkdayjobs.com 127.0.0.1'],
   });
   const target = await browser.waitForTarget((entry) => entry.type() === 'service_worker' && entry.url().includes('service-worker.js'), { timeout: 30000 });
   const extensionId = new URL(target.url()).host;
@@ -2262,6 +2270,50 @@ test('an extension restart right after a move goes on in the new tab', { skip, t
     assert.equal(mock.log.filter((entry) => entry.path === '/tab-step2').length, opened, 'not opened again');
     assert.ok(!(await formPage(browser, '/tab-step1')), 'the old tab is not back');
     assert.equal(mock.released.length, 0);
+  } finally { await browser.close(); }
+});
+
+test('a worker restart while the job page loads: the job goes on in its one tab, no second tab, the limit holds', { skip, timeout: 240000 }, async () => {
+  resetMock({ queue: [application(221, 'slow'), application(222, 'small')], autoApplyParallelLimit: 1, requeueUnkept: true, slowMs: 12000 });
+  const launched = await launch();
+  const { browser } = launched;
+  try {
+    assert.equal((await launched.action('auto_apply')).ok, true);
+    await until(() => mock.slowLoads >= 1, 30000, 'the job page to start loading');
+    await launched.restartWorker();
+    await until(async () => {
+      const run = (await launched.storage(['qtsAutoApplyState'])).qtsAutoApplyState?.runs?.find((entry) => String(entry.url).includes('/slow'));
+      return run && ['needs_you', 'final'].includes(run.phase);
+    }, 120000, 'the slow job at its form after the restart');
+    await sleep(8000);
+    const slowTabs = await tabsAt(browser, '/slow');
+    const smallTabs = await tabsAt(browser, '/small');
+    assert.equal(slowTabs.length, 1, `one tab for the job, found ${slowTabs.length}`);
+    assert.equal(smallTabs.length, 0, 'the second job waits: jobs at once is 1');
+    assert.ok(mock.queue.every((entry) => entry.job.id !== jobId(221)) || mock.claims <= 2, 'the job not handed out again');
+  } finally { await browser.close(); }
+});
+
+test('jobs at once 2, three jobs, two worker restarts while pages load: one tab per job, never a third job', { skip, timeout: 300000 }, async () => {
+  resetMock({ queue: [application(231, 'slow'), application(232, 'slow'), application(233, 'small')], autoApplyParallelLimit: 2, requeueUnkept: true, slowMs: 15000 });
+  const launched = await launch();
+  const { browser } = launched;
+  try {
+    assert.equal((await launched.action('auto_apply')).ok, true);
+    await until(() => mock.slowLoads >= 2, 30000, 'both job pages to start loading');
+    await launched.restartWorker();
+    await sleep(3000);
+    await launched.restartWorker();
+    await until(async () => {
+      const runs = (await launched.storage(['qtsAutoApplyState'])).qtsAutoApplyState?.runs || [];
+      return runs.filter((run) => String(run.url).includes('/slow') && ['needs_you', 'final'].includes(run.phase)).length === 2;
+    }, 150000, 'both slow jobs at their forms after the restarts');
+    await sleep(8000);
+    for (const n of [231, 232]) {
+      const tabs = await tabsAt(browser, `/slow?job=${n}`);
+      assert.equal(tabs.length, 1, `job ${n}: one tab, found ${tabs.length}`);
+    }
+    assert.equal((await tabsAt(browser, '/small')).length, 0, 'the third job waits: jobs at once is 2');
   } finally { await browser.close(); }
 });
 
