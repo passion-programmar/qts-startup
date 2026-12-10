@@ -106,7 +106,6 @@ export function WorkspaceShellClient({
           { label: "Jobs", href: "/jobs", icon: BriefcaseBusiness },
           { label: "Bids", href: "/bids", icon: FileCheck2 },
           { label: "Interviews", href: "/interviews", icon: CalendarClock },
-          { label: "Resume", href: "/pdf", icon: FileText },
           peopleItem,
         ]
       : user.role === "admin"
@@ -116,6 +115,7 @@ export function WorkspaceShellClient({
     user.role === "super_admin"
       ? [
           { label: "Categories", href: "/categories", icon: Tags },
+          { label: "Resume", href: "/pdf", icon: FileText },
           { label: "AI settings", href: "/settings", icon: Settings2 },
           { label: "Gemini usage", href: "/settings/gemini-usage", icon: Activity },
           { label: "Database usage", href: "/settings/database-usage", icon: Database },

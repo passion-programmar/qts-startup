@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Archive, Ban, ChevronDown, Clock, Info, ListChecks, MessageSquareText, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActionRow } from "@/app/settings/action-row";
@@ -18,7 +18,7 @@ import { groupVersions } from "@/app/prompts/prompt-groups";
 import { generationRuns, prompts, settings, users } from "@/db/schema";
 import { PdfTemplateGrid } from "@/app/settings/pdf-template-grid";
 import { pdfTemplateLabels, pdfTemplateValues } from "@/server/pdf/pdf-templates";
-import { pdfTemplateRotationSettingKey, readPdfTemplatesOff } from "@/server/pdf/template-rotation";
+import { pdfTemplateOrderSettingKey, pdfTemplateRotationSettingKey, readPdfTemplateOrders, readPdfTemplatesOff, rotationOf } from "@/server/pdf/template-rotation";
 import { db } from "@/lib/db";
 import { displayReusableAnswer } from "@/lib/checkbox-answer";
 import { PaginatedTable } from "@/app/components/paginated-table";
@@ -139,17 +139,46 @@ const MEANING_GROUPS = [
   { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls"] },
 ] as const;
 
-// The PDF template grid's data: the templates in label order, each Manager's switched-off
-// templates, and the résumés made with each template in the last 30 days (one grouped read).
+// The PDF template grid's data: the templates in label order, each Manager's rotation in its order
+// (saved order, else the templates not switched off), the résumés made with each template in the
+// last 30 days (one grouped read), and for "Next résumé" when each prompt last used each template
+// and which prompts each Manager's Generation takes turns with (as manager-prompt.ts picks them).
 async function loadPdfTemplateGrid() {
-  const [rotationRows, usedRows] = await Promise.all([
-    db.select({ value: settings.value }).from(settings).where(eq(settings.key, pdfTemplateRotationSettingKey)).limit(1),
+  const [rotationRows, usedRows, recentRows, promptRows] = await Promise.all([
+    db.select({ key: settings.key, value: settings.value }).from(settings)
+      .where(inArray(settings.key, [pdfTemplateRotationSettingKey, pdfTemplateOrderSettingKey])),
     db.select({ managerId: generationRuns.managerId, template: generationRuns.pdfTemplate, count: sql<number>`count(*)::int` })
       .from(generationRuns)
       .where(gt(generationRuns.createdAt, sql`now() - interval '30 days'`))
       .groupBy(generationRuns.managerId, generationRuns.pdfTemplate),
+    db.select({
+      managerId: generationRuns.managerId,
+      groupId: prompts.promptGroupId,
+      template: generationRuns.pdfTemplate,
+      last: sql<string>`max(${generationRuns.createdAt})::text`,
+    })
+      .from(generationRuns)
+      .leftJoin(prompts, eq(prompts.id, generationRuns.promptId))
+      .groupBy(generationRuns.managerId, prompts.promptGroupId, generationRuns.pdfTemplate),
+    db.select({ ownerId: prompts.ownerManagerId, groupId: prompts.promptGroupId, name: prompts.name, isDefault: prompts.isDefault })
+      .from(prompts)
+      .where(and(eq(prompts.provider, "openai"), eq(prompts.purpose, "document_generation"), eq(prompts.isActive, true), isNull(prompts.archivedAt))),
   ]);
-  const off = readPdfTemplatesOff(rotationRows[0]?.value);
+  const recent = new Map<string, { groupId: string | null; template: string; last: number }[]>();
+  for (const row of recentRows) {
+    if (!row.managerId || !row.template) continue;
+    const list = recent.get(row.managerId) ?? [];
+    list.push({ groupId: row.groupId, template: row.template, last: Date.parse(row.last) || 0 });
+    recent.set(row.managerId, list);
+  }
+  const defaultPrompt = promptRows.find((row) => row.ownerId === null && row.isDefault);
+  const promptsOf = (managerId: string) => {
+    const own = promptRows.filter((row) => row.ownerId === managerId);
+    const list = own.length > 0 ? own : defaultPrompt ? [defaultPrompt] : [];
+    return [...new Map(list.map((row) => [row.groupId, { groupId: row.groupId, name: row.name }])).values()];
+  };
+  const off = readPdfTemplatesOff(rotationRows.find((row) => row.key === pdfTemplateRotationSettingKey)?.value);
+  const orders = readPdfTemplateOrders(rotationRows.find((row) => row.key === pdfTemplateOrderSettingKey)?.value);
   const used = new Map<string, Record<string, number>>();
   for (const row of usedRows) {
     if (!row.managerId || !row.template) continue;
@@ -161,7 +190,13 @@ async function loadPdfTemplateGrid() {
   const columns = [...pdfTemplateValues]
     .map((id) => ({ id, label: pdfTemplateLabels[id], number: String(numberOf(pdfTemplateLabels[id])) }))
     .sort((a, b) => Number(a.number) - Number(b.number));
-  return { columns, off: (id: string) => off[id] ?? [], used: (id: string) => used.get(id) ?? {} };
+  return {
+    columns,
+    order: (id: string) => rotationOf(orders[id], off[id]),
+    used: (id: string) => used.get(id) ?? {},
+    recent: (id: string) => recent.get(id) ?? [],
+    prompts: promptsOf,
+  };
 }
 
 export async function ManagersTab() {
@@ -235,8 +270,10 @@ export async function ManagersTab() {
         rows={managerRows.map((manager) => ({
           managerId: manager.id,
           name: managerNameOf(manager),
-          off: templateGrid.off(manager.id),
+          order: templateGrid.order(manager.id),
           used: templateGrid.used(manager.id),
+          recent: templateGrid.recent(manager.id),
+          prompts: templateGrid.prompts(manager.id),
         }))}
       />
     </section>

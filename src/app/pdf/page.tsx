@@ -12,9 +12,10 @@ export const metadata: Metadata = {
 
 export default async function PdfPage() {
   const currentUser = await requireUser();
-  if (currentUser.role !== "manager") redirect("/");
-  // The Manager's saved template styles: the layout settings start from them.
-  const savedStyles = await loadTemplateStyles(currentUser.id);
+  // Super Admin only (2026-12-10): the styles saved here are used by every Manager's Generation.
+  if (currentUser.role !== "super_admin") redirect("/");
+  // The saved template styles: the layout settings start from them.
+  const savedStyles = await loadTemplateStyles();
   return (
     <PdfWorkspace managerName={currentUser.displayName} savedStyles={savedStyles} />
   );

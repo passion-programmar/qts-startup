@@ -8,9 +8,9 @@ test("a useful prompt needs a title and text within the limits", () => {
     content: "Line one\nLine two",
   });
   assert.equal(parseUsefulPrompt({ title: " ", content: "x" }), "Enter a title.");
-  assert.equal(parseUsefulPrompt({ title: "A", content: "" }), "Enter the prompt text.");
+  assert.equal(parseUsefulPrompt({ title: "A", content: "" }), "Enter the text.");
   assert.match(String(parseUsefulPrompt({ title: "A".repeat(201), content: "x" })), /title is too long/);
-  assert.match(String(parseUsefulPrompt({ title: "A", content: "x".repeat(50001) })), /prompt is too long/);
+  assert.match(String(parseUsefulPrompt({ title: "A", content: "x".repeat(50001) })), /text is too long/);
   assert.equal(parseUsefulPrompt({ title: 5, content: null }), "Enter a title.");
 });
 

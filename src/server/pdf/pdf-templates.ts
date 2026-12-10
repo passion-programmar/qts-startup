@@ -1,18 +1,23 @@
-// The 17 designs in use. A saved document whose template was removed (11 archived designs, 2026-11-06)
-// prints with qts-standard (generation-documents.ts).
+// Every design that still prints: the 12 in use plus 6 retired on 2026-12-10 (old Templates 1, 4, 5, 6, 7
+// and 13 needed 3 pages for a long résumé), kept so documents made with them still print. A saved
+// document whose template was removed earlier (11 archived designs, 2026-11-06) prints with
+// defaultPdfTemplate (generation-documents.ts).
 export const pdfTemplateSupportedValues = [
   "startup", "centered", "corporate", "ledger", "executive", "graphite",
   "minimal", "nordic", "academic", "classic", "qts-standard", "creative", "banded",
-  "elegant", "modern-serif", "professional", "slate",
+  "elegant", "modern-serif", "professional", "slate", "swiss",
 ] as const;
 export type PdfTemplate = (typeof pdfTemplateSupportedValues)[number];
 
-// Active templates, in the order used for new selections and Generation rotation.
+// Active templates, in the order used for new selections and Generation rotation. Retired 2026-12-10
+// (not offered, not rotated): startup, centered, corporate, creative, nordic, qts-standard.
 export const pdfTemplateValues = [
-  "startup", "minimal", "classic", "centered", "corporate", "creative",
-  "nordic", "ledger", "banded", "executive", "academic", "graphite", "qts-standard", "elegant",
-  "modern-serif", "professional", "slate",
+  "minimal", "classic", "ledger", "banded", "executive", "academic", "graphite", "elegant",
+  "modern-serif", "professional", "slate", "swiss",
 ] as const satisfies readonly PdfTemplate[];
+
+/** The template used when none is chosen or a saved one no longer exists (Template 14). */
+export const defaultPdfTemplate: PdfTemplate = "elegant";
 
 export type LegacyPdfTemplate =
   | "heritage" | "laurel" | "vellum" | "pewter" | "regent" | "onyx"
@@ -24,23 +29,25 @@ export function isPdfTemplate(value: string): value is PdfTemplate {
 }
 
 export const pdfTemplateLabels: Record<PdfTemplate, string> = {
-  startup: "QTS Template 1",
-  centered: "QTS Template 4",
-  corporate: "QTS Template 5",
-  ledger: "QTS Template 8",
-  executive: "QTS Template 10",
-  graphite: "QTS Template 12",
-  minimal: "QTS Template 2",
-  nordic: "QTS Template 7",
-  academic: "QTS Template 11",
-  classic: "QTS Template 3",
-  "qts-standard": "QTS Template 13",
-  creative: "QTS Template 6",
-  banded: "QTS Template 9",
-  elegant: "QTS Template 14",
-  "modern-serif": "QTS Template 15",
-  professional: "QTS Template 16",
-  slate: "QTS Template 17",
+  startup: "Retired (old Template 1)",
+  centered: "Retired (old Template 4)",
+  corporate: "Retired (old Template 5)",
+  ledger: "QTS Template 3",
+  executive: "QTS Template 5",
+  graphite: "QTS Template 7",
+  minimal: "QTS Template 1",
+  nordic: "Retired (old Template 7)",
+  academic: "QTS Template 6",
+  classic: "QTS Template 2",
+  "qts-standard": "Retired (old Template 13)",
+  creative: "Retired (old Template 6)",
+  banded: "QTS Template 4",
+  elegant: "QTS Template 8",
+  "modern-serif": "QTS Template 9",
+  professional: "QTS Template 10",
+  slate: "QTS Template 11",
+  // 2026-12-10: titles in a left column. The id "swiss" is one the profiles check constraint already allows.
+  swiss: "QTS Template 12",
 };
 
 export type PdfTemplateDesign = {
@@ -81,6 +88,8 @@ export const pdfTemplateDesigns: Record<PdfTemplate | LegacyPdfTemplate, PdfTemp
   professional: design([0, 0, 0], "sans", "center", "plain", "rule", "grouped-inline", 31),
   // Template 17's built-in fallback: left header, ruled titles, grouped skills.
   slate: design([0, 0, 0], "sans", "left", "plain", "rule", "grouped-stacked", 31),
+  // Template 12's built-in fallback: left header band, ruled titles, grouped skills.
+  swiss: design([0.12, 0.4, 0.64], "sans", "left", "band", "rule", "grouped-inline", 28),
   heritage: design([0.15, 0.17, 0.2], "serif", "center", "double-rule", "double-rule", "grouped-stacked", 52),
   laurel: design([0.25, 0.31, 0.27], "serif", "center", "rule", "left-full-rule", "grouped-inline", 54),
   vellum: design([0.12, 0.13, 0.15], "sans", "center", "double-rule", "centered-rules", "grouped-stacked", 54),

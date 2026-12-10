@@ -117,7 +117,7 @@ const launcherFocus = self.__qtsPageActivity.createLauncherFocus({
   // scripts: they are added when the tab is shown, the text highlighter too, so a signed-in Manager
   // sees highlights there without refreshing. (Added only here: a script answering messages in
   // every old tab would make each one look as if it already had its launcher.)
-  mount: (tabId) => chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: TOOLBAR_LAUNCHER_FILES }),
+  mount: (tabId) => chrome.scripting.executeScript({ injectImmediately: true, target: { tabId, frameIds: [0] }, files: TOOLBAR_LAUNCHER_FILES }),
   eligible: async (tab) => isExtractablePageUrl(tab.url)
     && !getJdHelperTabs.has(tab.id)
     && !self.__qtsChromePdf.isPrintTab(tab.id)
@@ -489,8 +489,8 @@ const APPLY_DESCRIPTION_MIN_TEXT = 500;
 
 async function readJobTextInFrames(tabId, frameIds, original = false) {
   const target = { tabId, frameIds };
-  await chrome.scripting.executeScript({ target, files: [JOB_PAGE_TEXT_FILE] });
-  const results = await chrome.scripting.executeScript({
+  await chrome.scripting.executeScript({ injectImmediately: true, target, files: [JOB_PAGE_TEXT_FILE] });
+  const results = await chrome.scripting.executeScript({ injectImmediately: true,
     target,
     func: (strict) => {
       if (!strict) return String(globalThis.__qtsReadJobPageText?.() || document.body?.innerText || '');
@@ -551,9 +551,9 @@ const JOB_TEXT_WAIT_MS = 12_000;
 async function waitForJobText(tabId) {
   const target = { tabId, frameIds: [0] };
   const deadline = Date.now() + JOB_TEXT_WAIT_MS;
-  await chrome.scripting.executeScript({ target, files: [JOB_PAGE_TEXT_FILE] }).catch(() => {});
+  await chrome.scripting.executeScript({ injectImmediately: true, target, files: [JOB_PAGE_TEXT_FILE] }).catch(() => {});
   for (;;) {
-    const [result] = await chrome.scripting.executeScript({
+    const [result] = await chrome.scripting.executeScript({ injectImmediately: true,
       target,
       func: (frameHostSource) => {
         const frameHost = new RegExp(frameHostSource, 'i');
@@ -599,7 +599,7 @@ async function readJobTextInBackgroundTab(openerTab, url) {
       await sleep(250);
     }
     const target = { tabId: helperTabId, frameIds: [0] };
-    await chrome.scripting.executeScript({ target, func: waitForPageToSettleInPage, args: [700, 6000] });
+    await chrome.scripting.executeScript({ injectImmediately: true, target, func: waitForPageToSettleInPage, args: [700, 6000] });
     await waitForJobText(helperTabId);
     const [text = ''] = await readJobTextInFrames(helperTabId, [0], true);
     return text;
@@ -621,8 +621,8 @@ async function readGetJdJobText(tabId, url) {
   const descriptionUrl = self.__qtsJobPageDetection.descriptionUrlForApplyPage(url);
   if (descriptionUrl) {
     const target = { tabId, frameIds: [0] };
-    await chrome.scripting.executeScript({ target, files: [JOB_PAGE_TEXT_FILE] });
-    const [result] = await chrome.scripting.executeScript({
+    await chrome.scripting.executeScript({ injectImmediately: true, target, files: [JOB_PAGE_TEXT_FILE] });
+    const [result] = await chrome.scripting.executeScript({ injectImmediately: true,
       target,
       func: async (address) => {
         try { return { text: await globalThis.__qtsReadJobPageTextFrom(address, true), error: '' }; }
@@ -684,9 +684,9 @@ function collectJobPageSnapshotInPage() {
 
 async function readJobPageSnapshot(tabId, settle = null) {
   const target = { tabId, frameIds: [0] };
-  if (settle?.quietMs) await chrome.scripting.executeScript({ target, func: waitForPageToSettleInPage, args: [settle.quietMs, settle.maxMs] });
-  await chrome.scripting.executeScript({ target, files: ['shared/job-page-detection.js'] });
-  const [result] = await chrome.scripting.executeScript({ target, func: collectJobPageSnapshotInPage });
+  if (settle?.quietMs) await chrome.scripting.executeScript({ injectImmediately: true, target, func: waitForPageToSettleInPage, args: [settle.quietMs, settle.maxMs] });
+  await chrome.scripting.executeScript({ injectImmediately: true, target, files: ['shared/job-page-detection.js'] });
+  const [result] = await chrome.scripting.executeScript({ injectImmediately: true, target, func: collectJobPageSnapshotInPage });
   return result?.result || null;
 }
 
@@ -769,16 +769,16 @@ async function checkJobPageUnlessUnchanged(tabId, url, settle) {
   const target = { tabId, frameIds: [0] };
   const last = lastJobPageCheckByTab.get(tabId);
   if (last?.url === url) {
-    const [probe] = await chrome.scripting.executeScript({
+    const [probe] = await chrome.scripting.executeScript({ injectImmediately: true,
       target, func: waitForPageToSettleInPage, args: [settle?.quietMs || 0, settle?.maxMs || 0, last.token],
     });
     if (probe?.result === true) return last.evaluation;
   } else if (settle?.quietMs) {
-    await chrome.scripting.executeScript({ target, func: waitForPageToSettleInPage, args: [settle.quietMs, settle.maxMs] });
+    await chrome.scripting.executeScript({ injectImmediately: true, target, func: waitForPageToSettleInPage, args: [settle.quietMs, settle.maxMs] });
   }
   const token = crypto.randomUUID();
-  await chrome.scripting.executeScript({ target, files: ['shared/job-page-detection.js'] });
-  const [result] = await chrome.scripting.executeScript({
+  await chrome.scripting.executeScript({ injectImmediately: true, target, files: ['shared/job-page-detection.js'] });
+  const [result] = await chrome.scripting.executeScript({ injectImmediately: true,
     target, func: collectWatchedJobPageSnapshotInPage, args: [token, JOB_PAGE_WATCH_MS],
   });
   const snapshot = result?.result || null;
@@ -1300,7 +1300,7 @@ async function injectExtractors(tabId) {
 
   const promise = (async () => {
     try {
-      const [{ result: hasExtractors }] = await chrome.scripting.executeScript({
+      const [{ result: hasExtractors }] = await chrome.scripting.executeScript({ injectImmediately: true,
         target: { tabId },
         func: () => typeof window.__extractJobData === 'function',
       });
@@ -1309,7 +1309,7 @@ async function injectExtractors(tabId) {
         return true;
       }
 
-      await chrome.scripting.executeScript({ target: { tabId }, files: EXTRACTOR_FILES });
+      await chrome.scripting.executeScript({ injectImmediately: true, target: { tabId }, files: EXTRACTOR_FILES });
       injectedExtractorTabs.add(tabId);
       return true;
     } catch (err) {
@@ -1330,7 +1330,7 @@ async function injectJobPanelWatch(tabId, pageUrl) {
     ? LINKEDIN_PANEL_WATCH_FILE
     : JOB_PANEL_WATCH_FILE;
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: [watchFile] });
+    await chrome.scripting.executeScript({ injectImmediately: true, target: { tabId }, files: [watchFile] });
     return true;
   } catch {
     return false;
@@ -1348,12 +1348,12 @@ async function extractJobFromEmbeddedBoard(tabId) {
     if (frame.frameId === 0 || !EMBEDDED_JOB_BOARD_URL.test(frame.url || '')) continue;
     try {
       const target = { tabId, frameIds: [frame.frameId] };
-      const [probe] = await chrome.scripting.executeScript({
+      const [probe] = await chrome.scripting.executeScript({ injectImmediately: true,
         target,
         func: () => typeof window.__extractJobData === 'function',
       });
-      if (!probe?.result) await chrome.scripting.executeScript({ target, files: EXTRACTOR_FILES });
-      const [result] = await chrome.scripting.executeScript({
+      if (!probe?.result) await chrome.scripting.executeScript({ injectImmediately: true, target, files: EXTRACTOR_FILES });
+      const [result] = await chrome.scripting.executeScript({ injectImmediately: true,
         target,
         func: () => (window.__extractJobData ? window.__extractJobData() : null),
       });
@@ -1390,7 +1390,7 @@ async function extractJobFromTab(tabId, { requireCompany = false } = {}) {
       if (!currentTab?.id || currentTab.url !== tab.url) {
         return { error: 'The page changed while job details were being extracted.', tab: currentTab || tab };
       }
-      const results = await chrome.scripting.executeScript({
+      const results = await chrome.scripting.executeScript({ injectImmediately: true,
         target: { tabId: tab.id },
         func: () => (window.__extractJobData ? window.__extractJobData() : null),
       });
@@ -1439,13 +1439,13 @@ async function ensureGetJdPanel(tabId) {
   if (!getJdPanelInjections.has(tabId)) {
     getJdPanelInjections.set(tabId, (async () => {
       const target = { tabId, frameIds: [0] };
-      const [probe] = await chrome.scripting.executeScript({
+      const [probe] = await chrome.scripting.executeScript({ injectImmediately: true,
         target,
         func: () => typeof globalThis.__qtsInitializeGetJdReview === 'function',
       });
       // Re-running the file would redeclare its top-level bindings, so inject it only once per page.
       if (!probe?.result) {
-        await chrome.scripting.executeScript({ target, files: [GET_JD_PANEL_FILE] });
+        await chrome.scripting.executeScript({ injectImmediately: true, target, files: [GET_JD_PANEL_FILE] });
       }
     })().finally(() => getJdPanelInjections.delete(tabId)));
   }
@@ -1728,6 +1728,8 @@ async function saveGetJdSelection(tabId, profileIds, manualJob) {
       ...(result.evaluationMode === 'gemini'
         ? { evaluation: { isJobPage: result.classification.isJobPage, isRemote: result.classification.isRemote } }
         : {}),
+      // Added by hand in Gemini mode ("Add manually"): the server saves it without Gemini's verdict.
+      ...(result.manualFromDraft === true ? { manualEntry: true } : {}),
     });
     if (response.success !== true) {
       const message = response.message || 'Could not save selected candidates.';
@@ -2106,13 +2108,14 @@ async function handleGetJdDraftAction(tabId, msg) {
     await chrome.tabs.remove(tabId);
     return { ok: true, closed: true };
   }
+  if (msg.type === 'QTS_GET_JD_MANUAL_DRAFT') return startManualGetJdFromDraft(tabId, tab, current, msg.job);
   if (msg.type === 'QTS_GET_JD_RESTORE_DRAFT') {
-    if (!tab?.url || current?.fromDraft !== true || !current.draftJob || current.status === 'processing' || getJdInFlightTabs.has(tabId)) {
+    if (!tab?.url || (current?.fromDraft !== true && current?.manualFromDraft !== true) || !current.draftJob || current.status === 'processing' || getJdInFlightTabs.has(tabId)) {
       return { ok: false, error: 'This job cannot be edited right now.' };
     }
     // Editing keeps the tab: the result's countdown stops.
     await cancelGetJdClose(tabId);
-    const { fromDraft: _fromDraft, closesAt: _closesAt, ...rest } = current;
+    const { fromDraft: _fromDraft, closesAt: _closesAt, manualFromDraft: _manual, ...rest } = current;
     await saveGetJdResult(tabId, { ...getJdDraftResult(rest, tab, current.draftJob), rereadAt: Date.now() });
     return { ok: true };
   }
@@ -2155,6 +2158,57 @@ async function handleGetJdDraftAction(tabId, msg) {
   // Runs on its own; the panel follows the result as it changes.
   processGetJdPage(tabId, url, `send:${Date.now()}`, { draftJob, listPage: current.listPage === true, autoRetryRunId: current.runId }).catch((error) => {
     console.warn('[QTS Get JD] Could not send the checked job:', error);
+  });
+  return { ok: true };
+}
+
+/**
+ * "Add manually" (2026-12-10): in Gemini mode, the job in the panel goes to the manual review
+ * instead of Gemini: every candidate by category, the Manager ticks who gets it and saves. Offered
+ * on the "Check this job" draft and on a Gemini result that saved nothing. Gemini is not called.
+ */
+async function startManualGetJdFromDraft(tabId, tab, current, panelJob) {
+  const usable = current && current.status !== 'processing' && !getJdInFlightTabs.has(tabId)
+    && (current.status === 'draft' || (current.fromDraft === true && current.draftJob));
+  if (!tab?.url || !usable) return { ok: false, error: 'This job cannot be added right now.' };
+  const draftJob = readGetJdDraftFromPanel(current.status === 'draft' ? panelJob : current.draftJob, tab.url);
+  if (!draftJob) return { ok: false, error: 'Enter the JD (at most 100,000 characters) before adding the job.' };
+  // Gemini's reading of a checked job fills a title or company the page did not give.
+  const verdictJob = current.classification?.job || {};
+  const title = draftJob.title || String(verdictJob.title || '').trim().slice(0, 500);
+  const company = draftJob.company || String(verdictJob.company || '').trim().slice(0, 500);
+  await cancelGetJdClose(tabId);
+  const check = await workerApiRequest('POST', '/api/extension/get-jd/check', {
+    scope: 'manual',
+    job: { jobUrl: tab.url, jobTitle: title, company },
+  });
+  if (check.success !== true) return { ok: false, error: check.message || 'QTS could not load the candidates.' };
+  const profiles = Array.isArray(check.profiles) ? check.profiles.filter((profile) => profile && typeof profile.id === 'string') : [];
+  if (!profiles.some((profile) => !GET_JD_FIXED_STATES.has(getJdProfileState(profile)))) {
+    return { ok: false, error: 'No active candidates are available. Check candidate status and profile experience in QTS.' };
+  }
+  const { fromDraft: _fromDraft, closesAt: _closesAt, keptOpen: _keptOpen, ...rest } = current;
+  await saveGetJdResult(tabId, {
+    ...rest,
+    status: 'complete',
+    evaluationMode: 'manual',
+    // "Back" in the review returns to the "Check this job" draft.
+    manualFromDraft: true,
+    draftJob: { ...draftJob, title, company },
+    message: 'Added by hand, without Gemini. Tick the candidates, then Save.',
+    summaryText: '',
+    hasDuplicates: check.exists === true,
+    classification: {
+      isJobPage: true,
+      isRemote: true,
+      matchingProfileIds: [],
+      job: { title, company, description: draftJob.description, jobUrl: tab.url },
+    },
+    profiles,
+    // Candidates who have the job already start ticked; unticking one removes it on Save.
+    selectedProfileIds: profiles.filter((profile) => getJdProfileState(profile) !== 'available').map((profile) => profile.id),
+    jobDescription: draftJob.description,
+    updatedAt: Date.now(),
   });
   return { ok: true };
 }
@@ -2204,12 +2258,30 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
   if (reviewFirst) {
     // Nothing to detect; the page's title and company are read with its text.
     listPage = options.listPage === true;
+    // Gemini mode reads the whole JD (and may send it to Gemini by itself): a page opened fresh is
+    // read after it has finished loading (at most 30 s), as before 2026-12-10's early start.
+    if (!options.draftJob) {
+      for (let waited = 0; waited < 30_000; waited += 250) {
+        const current = await getTab(tabId);
+        if (!current || current.url !== url || getJdLastPageByTab.get(tabId) !== pageKey) return;
+        if (current.status === 'complete') break;
+        await sleep(250);
+      }
+    }
   } else if (options.force) {
     const snapshot = await evaluateJobPageForManager(tabId).catch(() => null);
     listPage = snapshot?.listPage === true;
     identity = snapshot?.identity || identity;
   } else {
     const detection = await detectGetJdJobPage(tabId, url, pageKey);
+    // Read 2 s after opening while still loading, and no job found yet: read again once it is ready.
+    if (detection.status === 'rejected' && detection.reason !== 'closed' && getJdEarlyStarted.has(documentId)
+      && getJdReadyByTab.get(tabId)?.documentId !== documentId) {
+      getJdEarlyStarted.delete(documentId);
+      if (getJdLastPageByTab.get(tabId) === pageKey) getJdLastPageByTab.delete(tabId);
+      getJdEarlyRetry.set(tabId, { documentId, url });
+      return;
+    }
     if (detection.status === 'rejected') {
       getJdFinishedPageByTab.set(tabId, { url, listPage: detection.listPage === true });
       await showGetJdRejection(tabId, url, detection.reason);
@@ -7386,7 +7458,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   // The Gemini-mode draft panel: Check (send to Gemini), Close, Re-read, Never on this site.
-  if (['QTS_GET_JD_SEND_DRAFT', 'QTS_GET_JD_DISMISS_DRAFT', 'QTS_GET_JD_REREAD_DRAFT', 'QTS_GET_JD_NEVER_ON_SITE', 'QTS_GET_JD_RESTORE_DRAFT', 'QTS_GET_JD_CLOSE_JOB_TAB'].includes(msg.type)) {
+  if (['QTS_GET_JD_SEND_DRAFT', 'QTS_GET_JD_MANUAL_DRAFT', 'QTS_GET_JD_DISMISS_DRAFT', 'QTS_GET_JD_REREAD_DRAFT', 'QTS_GET_JD_NEVER_ON_SITE', 'QTS_GET_JD_RESTORE_DRAFT', 'QTS_GET_JD_CLOSE_JOB_TAB'].includes(msg.type)) {
     const tabId = sender.tab?.id;
     if (tabId == null || sender.frameId !== 0) {
       sendResponse({ ok: false, error: 'This must come from the job page.' });
@@ -9229,6 +9301,7 @@ chrome.webNavigation.onDOMContentLoaded.addListener((details) => {
   getJdNavigation.handle('ready', details).catch((error) => {
     console.error('[QTS Get JD] Could not process the loaded page:', error);
   });
+  retryEarlyGetJd(details);
 }, WEB_PAGE_EVENTS);
 
 // Back/forward-cache restores can omit DOMContentLoaded. The same persisted admission deduplicates
@@ -9236,11 +9309,40 @@ chrome.webNavigation.onDOMContentLoaded.addListener((details) => {
 chrome.webNavigation.onCompleted.addListener((details) => {
   if (details.frameId !== 0 || !isExtractablePageUrl(details.url)) return;
   getJdNavigation.handle('ready', details).catch(() => {});
+  retryEarlyGetJd(details);
 }, WEB_PAGE_EVENTS);
+
+// 2026-12-10 (the user): in manual mode the Get JD panel opens 2 s after a job tab opens, even while
+// the page is still loading (ads, images, slow scripts). Gemini mode waits for the full load. A page not "ready" by then is read as it is; the usual
+// ready event later does nothing more (one check per page).
+const GET_JD_EARLY_START_MS = 2000;
+// Pages read early (documentId), and early reads that found no job, read again once the page is ready.
+const getJdEarlyStarted = new Set();
+const getJdEarlyRetry = new Map();
+function retryEarlyGetJd(details) {
+  const pending = getJdEarlyRetry.get(details.tabId);
+  if (!pending || pending.documentId !== details.documentId || pending.url !== details.url) return;
+  getJdEarlyRetry.delete(details.tabId);
+  processGetJdPage(details.tabId, details.url, details.documentId).catch(() => {});
+}
 
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) return;
   getJdNavigation.handle('committed', details).catch(() => {});
+  if (isExtractablePageUrl(details.url) && details.documentId) {
+    setTimeout(() => {
+      // Ready already: the normal start has run.
+      if (getJdReadyByTab.get(details.tabId)?.documentId === details.documentId) return;
+      getTab(details.tabId).then(async (tab) => {
+        if (tab?.url !== details.url) return;
+        // Manual mode only: Gemini mode reads the whole JD after the page has finished loading.
+        if ((await readGetJdModeCached()) !== 'manual') return;
+        getJdEarlyStarted.add(details.documentId);
+        if (getJdEarlyStarted.size > 200) getJdEarlyStarted.delete(getJdEarlyStarted.values().next().value);
+        getJdNavigation.handle('ready', { ...details, timeStamp: Date.now() }).catch(() => {});
+      }).catch(() => {});
+    }, GET_JD_EARLY_START_MS);
+  }
   if (!isExtractablePageUrl(details.url)) return;
   if (isChatGptHostUrl(details.url)) return;
   injectedExtractorTabs.delete(details.tabId);

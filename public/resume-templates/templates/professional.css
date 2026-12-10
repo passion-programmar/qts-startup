@@ -1,4 +1,4 @@
-/* QTS Template 16 (professional): design tokens. Layout options are in js/templates.js; the shapes
+/* QTS Template 10 (professional): design tokens. Layout options are in js/templates.js; the shapes
    and the two-line entries are in css/base.css (10e). Measured from an Enhancv résumé, which lays
    its page out in its own pixels and prints them at 0.634308pt each: 22px name, 18px titles, 15px
    roles and dates, 13px text. These sizes are this template's own (asked 2026-12-01): the one
@@ -7,43 +7,47 @@
   --font-body: var(--font-ptsans);
   --font-heading: var(--font-georgia);
   --font-name: var(--font-georgia);
-  --color-accent: #000000;
-  --color-ink: #3e3e3e;
-  --color-muted: #6f7878;
-  --color-rule: #000000;
-  --color-name: #000000;
-  --color-section: #000000;
+  /* Teal accent (2026-12-10): name, section titles and their rule, company names, skill
+     categories, contact dots. Text stays near-black, labels slate grey. */
+  --color-accent: #0f5e66;
+  /* Two text colours (2026-12-10; was four greys): near-black text, slate-grey labels. */
+  --color-ink: #1f2328;
+  --color-muted: #4b5563;
+  --color-rule: #0f5e66;
+  --color-name: #0f5e66;
+  --color-section: #0f5e66;
   --title-align: center;
-  --title-rule: 0.634308pt solid #000000;
+  --title-rule: 0.634308pt solid #0f5e66;
   --headline-style: normal;
   --subheading-style: normal;
-  --subheading-color: #6f7878;
-  --date-color: #384347;
+  --subheading-color: #4b5563;
+  --date-color: #4b5563;
   --date-separator: "|";
-  --text-name: 13.95478pt;
+  /* 18pt name (2026-12-10; Enhancv's 13.95pt was barely above the 11.4pt headline). */
+  --text-name: 18pt;
   --text-headline: 11.41754pt;
   --text-contact: 8.24601pt;
   --text-section: 11.41754pt;
   --text-item: 9.51462pt;
-  --text-body: 8.24601pt;
-  --text-bullet: 8.24601pt;
+  --text-body: 10.5pt; /* summary and skills 10.5pt too (2026-12-10) */
+  --text-bullet: 10.5pt; /* every template's bullets are 10.5pt (2026-12-10) */
   --text-meta: 9.51462pt;
   /* 18px lines for 13px text */
-  --leading-body: 1.384615;
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
   --leading-tight: 1.2;
   --space-header: 14.9pt;
-  --space-section: 17.33pt;
-  --space-title: 4.32pt;
-  --space-item: 9.315pt;
-  --space-bullet: 0pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
+  --space-title: 4pt; /* same in every template (2026-12-10) */
+  --space-item: 6pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
   --indent-bullet: 5.71pt;
 }
 
 /* base.css sets these for every résumé after :root; this file loads later, so it wins. */
 :root[data-document="resume"] {
-  --text-body: 8.24601pt;
-  --text-bullet: 8.24601pt;
-  --space-section: 17.33pt;
-  --space-bullet: 0pt;
-  --leading-body: 1.384615;
+  --text-body: 10.5pt; /* summary and skills 10.5pt too (2026-12-10) */
+  --text-bullet: 10.5pt; /* every template's bullets are 10.5pt (2026-12-10) */
+  --space-section: 10pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
 }

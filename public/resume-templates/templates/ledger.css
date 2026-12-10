@@ -1,8 +1,12 @@
-/* QTS Template 4 (ledger): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 3 (ledger): design tokens. Layout options are in js/templates.js; the header bands
+   (summary in navy, contact in coral, 2026-12-10, from a design the user showed, without its photo)
+   are in base.css 10h. */
 :root {
-  --font-body: var(--font-times);
-  --font-heading: var(--font-times);
-  --color-accent: #0f5e63;
-  /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --font-body: var(--font-arial);
+  --font-heading: var(--font-arial);
+  --color-accent: #c9483b;
+  --color-navy: #1f3347;
+  --color-name: #1f3347;
+  --color-section: #1f3347;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

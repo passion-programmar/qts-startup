@@ -1,8 +1,8 @@
-/* QTS Template 10 (graphite): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 7 (graphite): design tokens. Layout options are in js/templates.js. */
 :root {
-  --font-body: var(--font-georgia);
-  --font-heading: var(--font-arial);
-  --color-accent: #2e3a87;
+  --font-body: var(--font-ptsans);
+  --font-heading: var(--font-times);
+  --color-accent: #3730a3;
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

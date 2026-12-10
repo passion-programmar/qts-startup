@@ -31,6 +31,8 @@ const families = [
   // QTS Templates 16 and 17 (professional, slate): PT Sans as Enhancv uses it (its titles are Gelasio,
   // QTS Georgia).
   { name: 'QTS PT Sans', fontPackage: 'pt-sans', woff: true },
+  // The handwritten signature of the "formal" cover letter layout (base.css .letter-handwriting).
+  { name: 'QTS Signature', fontPackage: 'great-vibes', anyWeight: true },
 ];
 // woff: the package's WOFF files instead of its WOFF2 ones. The WOFF2 files of these two fonts carry
 // TrueType hinting (fpgm, prep, cvt, hdmx), which Chrome embeds in every PDF it prints (about 22 KB a

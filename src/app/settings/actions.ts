@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aiModels, aiTokenFactorMax, aiTokenFactorMin, parseAiLimits, parseAiTokenFactors } from "@/server/gemini/ai-models";
 import { saveAiLimits, saveAiTokenFactors } from "@/server/gemini/ai-store";
@@ -30,8 +30,7 @@ import { DEFAULT_CHATGPT_URL, normalizeChatGptUrl } from "@/server/chatgpt/chatg
 import { MAX_AUTO_APPLY_PARALLEL_LIMIT } from "@/server/apply/apply-values";
 import { MAX_GENERATION_PARALLEL_LIMIT } from "@/server/generation/generation-values";
 import { getJdSkipSitesSettingKey, parseGetJdSkipSites } from "@/server/get-jd/skip-sites-values";
-import { isPdfTemplate, type PdfTemplate } from "@/server/pdf/pdf-templates";
-import { changeTemplatesOff, pdfTemplateRotationSettingKey, readPdfTemplatesOff } from "@/server/pdf/template-rotation";
+import { offListOf, parsePdfTemplateOrder, pdfTemplateOrderSettingKey, pdfTemplateRotationSettingKey } from "@/server/pdf/template-rotation";
 
 export type PromptActionState = {
   error: string | null;
@@ -858,34 +857,39 @@ export async function dismissQuestionSuggestionAction(
   return { error: null, success: "Suggestion dismissed." };
 }
 
-// One cell of the PDF template grid (Settings → Managers): switches one template, or all of them back
-// on, for one Manager. Only that Manager's entry in the settings row changes.
-export async function updateManagerPdfTemplateAction(
+// The PDF template order (Settings → Managers) for one Manager, or the same order copied to several
+// ("Copy this order to…"): the templates their Generation uses, in the order it uses them
+// (2026-12-10). The off-list is kept in step (every template not in the order). Only those
+// Managers' entries in each settings row change.
+export async function updateManagerPdfTemplateOrderAction(
   _previousState: PromptActionState,
   formData: FormData,
 ): Promise<PromptActionState> {
   const actor = await requireUser();
   if (actor.role !== "super_admin") return { ...emptyState, error: "Only Super Admin can choose PDF templates." };
-  const managerId = readText(formData, "managerId", 64);
-  const template = readText(formData, "template", 40);
-  const on = formData.get("on") === "true";
-  if (!/^[0-9a-f-]{36}$/i.test(managerId)) return { ...emptyState, error: "Choose a Manager." };
-  if (template !== "all" && !isPdfTemplate(template)) return { ...emptyState, error: "Choose a template." };
+  let ids: unknown = null;
+  try { ids = JSON.parse(readText(formData, "managerIds", 8000)); } catch { ids = null; }
+  const asked = Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id)))] : [];
+  if (asked.length === 0) return { ...emptyState, error: "Choose a Manager." };
+  let raw: unknown = null;
+  try { raw = JSON.parse(readText(formData, "order", 4000)); } catch { raw = null; }
+  const order = parsePdfTemplateOrder(raw);
+  if (!order) return { ...emptyState, error: "At least one template must stay in the order." };
+  const managerRows = await db.select({ id: users.id }).from(users)
+    .where(and(inArray(users.id, asked), eq(users.role, "manager")));
+  if (managerRows.length !== asked.length) return { ...emptyState, error: "Choose Managers only." };
+  const save = (key: string, entry: Record<string, unknown>) => db.insert(settings)
+    .values({ key, value: entry, updatedByUserId: actor.id })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: { value: sql`${settings.value} || ${JSON.stringify(entry)}::jsonb`, updatedByUserId: actor.id, updatedAt: new Date() },
+    });
   try {
-    const [row] = await db.select({ value: settings.value }).from(settings)
-      .where(eq(settings.key, pdfTemplateRotationSettingKey)).limit(1);
-    const current = readPdfTemplatesOff(row?.value)[managerId] ?? [];
-    const next = changeTemplatesOff(current, { template: template as PdfTemplate | "all", on });
-    if (!next) return { ...emptyState, error: "At least one template must stay on." };
-    const entry = { [managerId]: next };
-    await db.insert(settings).values({ key: pdfTemplateRotationSettingKey, value: entry, updatedByUserId: actor.id })
-      .onConflictDoUpdate({
-        target: settings.key,
-        set: { value: sql`${settings.value} || ${JSON.stringify(entry)}::jsonb`, updatedByUserId: actor.id, updatedAt: new Date() },
-      });
+    await save(pdfTemplateOrderSettingKey, Object.fromEntries(asked.map((id) => [id, order])));
+    await save(pdfTemplateRotationSettingKey, Object.fromEntries(asked.map((id) => [id, offListOf(order)])));
   } catch (error) {
-    logPromptActionFailure("updating a Manager's PDF templates", error);
-    return { ...emptyState, error: "The template could not be saved." };
+    logPromptActionFailure("updating a Manager's PDF template order", error);
+    return { ...emptyState, error: "The order could not be saved." };
   }
   revalidatePath("/settings");
   return { error: null, success: "Saved." };

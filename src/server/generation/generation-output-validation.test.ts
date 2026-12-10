@@ -71,13 +71,16 @@ test("accepts schema-valid documents with matching identity and target", () => {
   assert.equal(generationOutputIssue(parsedPackage(), facts), null);
 });
 
-test("accepts city-country on the resume while preserving the full cover-letter address", () => {
+test("both documents use city-country; a run from before the change may keep the full letter address", () => {
   const resumeOnlyLocationFacts = structuredClone(facts);
   resumeOnlyLocationFacts.candidate.location =
     "Strada Bohatiel Alexandru, 22, Baia Mare, Maramureș, Romania, 400476";
   resumeOnlyLocationFacts.candidate.resumeLocation = "Baia Mare, Romania";
   const matching = structuredClone(response);
   matching.resume.contact.location = "Baia Mare, Romania";
+  matching.coverLetter.candidate.location = "Baia Mare, Romania";
+  assert.equal(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts), null);
+
   matching.coverLetter.candidate.location = resumeOnlyLocationFacts.candidate.location;
   assert.equal(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts), null);
 
@@ -85,7 +88,7 @@ test("accepts city-country on the resume while preserving the full cover-letter 
   assert.match(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts) ?? "", /contact details/);
 
   matching.resume.contact.location = "Baia Mare, Romania";
-  matching.coverLetter.candidate.location = "Baia Mare, Romania";
+  matching.coverLetter.candidate.location = "Cluj-Napoca, Romania";
   assert.match(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts) ?? "", /contact details/);
 });
 

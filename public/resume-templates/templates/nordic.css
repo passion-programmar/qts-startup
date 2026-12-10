@@ -1,13 +1,13 @@
-/* QTS Template 15 (nordic): design tokens. Layout options are in js/templates.js. */
+/* Retired (old Template 7) (nordic): design tokens. Layout options are in js/templates.js. */
 :root {
   --font-body: var(--font-verdana);
   --font-heading: var(--font-verdana);
-  --color-accent: #34495e;
+  --color-accent: #5b3a6b;
   /* Centred header: contact items are separated by bullets; dates keep "|". */
   --separator: "\2022";
   --date-separator: "|";
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }
 /* Verdana kerning moves the letter after a capital T backwards; stream-order text extraction
    (some ATS) then splits words ("T erraform"). Without kerning every extractor reads them whole. */

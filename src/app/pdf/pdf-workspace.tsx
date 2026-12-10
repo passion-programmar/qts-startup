@@ -8,11 +8,12 @@ import type { PdfPackage } from "@/app/pdf/document-data";
 import { parsePdfPackage, toResumeTemplateData } from "@/app/pdf/document-data";
 // The JSON box starts with a Generation V2 sample, as ChatGPT returns it (no real person).
 import defaultResume from "@/app/pdf/default-resume.json";
-import { recordResumeDownloadBidAction, saveTemplateStyleAction } from "@/app/pdf/actions";
+import { saveTemplateStyleAction } from "@/app/pdf/actions";
 import { layoutFormFromTheme, type LayoutTheme, layoutThemeFromForm } from "@/app/pdf/layout-settings";
 import { type LayoutForm, LayoutSettingsPanel } from "@/app/pdf/layout-settings-panel";
 import { TemplatePagesPreview } from "@/app/pdf/template-pages-preview";
 import {
+  defaultPdfTemplate,
   isPdfTemplate,
   pdfTemplateLabels,
   pdfTemplateValues,
@@ -59,7 +60,7 @@ export function PdfWorkspace({
   managerName: string;
   savedStyles: TemplateStyles;
 }) {
-  const [selectedTemplate, setSelectedTemplate] = useState<PdfTemplate>("qts-standard");
+  const [selectedTemplate, setSelectedTemplate] = useState<PdfTemplate>(defaultPdfTemplate);
   const [activeDocument, setActiveDocument] = useState<PreviewDocumentType>("resume");
   const [source, setSource] = useState(example);
   const [parsed, setParsed] = useState<PdfPackage | null>(
@@ -72,8 +73,6 @@ export function PdfWorkspace({
   );
   const [downloadStep, setDownloadStep] = useState<"printing" | "saving" | null>(null);
   const [fallbackUsed, setFallbackUsed] = useState(false);
-  // What the last Download did on the Bids page (added, already there, or why not).
-  const [bidMessage, setBidMessage] = useState<string | null>(null);
   const [downloadDirectoryName, setDownloadDirectoryName] = useState<string | null>(null);
   const [downloadDirectoryReady, setDownloadDirectoryReady] = useState(false);
   const downloadDirectoryRef = useRef<ResumeDownloadDirectory | null>(null);
@@ -90,7 +89,7 @@ export function PdfWorkspace({
   const previewOutOfDate = source !== previewSource;
   const documentLabel = activeDocument === "resume" ? "Resume" : "Cover letter";
   // One-time layout settings (layout-settings-panel.tsx): kept in this page only, never saved.
-  // The Manager's saved style per template (Generation uses it); the settings start from it.
+  // The saved style per template (every Manager's Generation uses it); the settings start from it.
   const [savedStyles, setSavedStyles] = useState<TemplateStyles>(initialStyles);
   const [layoutForm, setLayoutForm] = useState<LayoutForm>(() => layoutFormFromTheme(initialStyles[selectedTemplate]));
   const [styleSaving, setStyleSaving] = useState(false);
@@ -112,7 +111,7 @@ export function PdfWorkspace({
         setSavedStyles(result.styles);
         setLayoutForm(layoutFormFromTheme(result.styles[selectedTemplate]));
         setStyleMessage(result.styles[selectedTemplate]
-          ? `Saved. Your Generations with ${pdfTemplateLabels[selectedTemplate]} now use this style.`
+          ? `Saved. Every Manager's Generations with ${pdfTemplateLabels[selectedTemplate]} now use this style.`
           : `Saved style removed. ${pdfTemplateLabels[selectedTemplate]} uses the template's own values again.`);
       } else {
         setStyleMessage(result.message);
@@ -199,7 +198,6 @@ export function PdfWorkspace({
       }
       setDownloadStep("printing");
       setFallbackUsed(false);
-      setBidMessage(null);
       setError(null);
       // The folder comes first, while the click still allows the browser to ask for it; printing
       // can take a few seconds.
@@ -234,16 +232,6 @@ export function PdfWorkspace({
         downloadPdfPairInBrowser(files);
       }
       setFallbackUsed(printed.renderer === "fallback");
-      // Every Download is an application: it goes on the Bids page, without a job URL.
-      const bid = await recordResumeDownloadBidAction({
-        candidateEmail: parsed.resume.candidate.email,
-        candidateName: parsed.resume.candidate.fullName,
-        jobTitle: parsed.resume.targetRole,
-        company: parsed.resume.targetCompany ?? parsed.coverLetter.targetCompany,
-        template: selectedTemplate,
-        resumeFolder: directory ? `${folder}/` : "",
-      }).catch(() => ({ message: "The PDFs were saved, but the bid could not be added. Check the connection." }));
-      if (!cancel.signal.aborted) setBidMessage(bid.message);
     } catch (reason) {
       if (cancel.signal.aborted) return;
       const message = reason instanceof DOMException && reason.name === "AbortError"
@@ -367,9 +355,6 @@ export function PdfWorkspace({
                 {busy ? <LoadingIcon className="size-4" /> : <Download className="size-4" />}
                 {downloadStep === "printing" ? "Preparing PDFs..." : downloadStep === "saving" ? "Saving PDFs..." : "Download resume and cover letter"}
               </button>
-              {bidMessage && (
-                <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700" role="status">{bidMessage}</p>
-              )}
               {fallbackUsed && (
                 <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">
                   The template printer was unavailable, so these PDFs use the simplified built-in layout and differ from the preview.

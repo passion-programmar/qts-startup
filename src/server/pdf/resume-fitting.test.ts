@@ -7,8 +7,13 @@ const source = readFileSync("public/resume-templates/js/render.js", "utf8");
 const fit = source.slice(source.indexOf("  function fitToPages("), source.indexOf("  // Back to the template's normal sizes"));
 const shrink = source.slice(source.indexOf("  function shrinkToFit("), source.indexOf("  /* ---------- Filling pages"));
 
-type Snapshot = { body: number; bullet: number; compact: boolean; dense: boolean; sectionGap: number; bulletGap: number; lineHeight: number };
+type Snapshot = { body: number; bullet: number; meta: number; compact: boolean; dense: boolean; sectionGap: number; bulletGap: number; lineHeight: number };
 const normalSpacing = { sectionGap: 8, bulletGap: 1, lineHeight: 1.3 };
+// render.js shrinkToFit (option A, 2026-12-10): text 10.5pt, section gaps 6pt, line height 1.15,
+// text and dates 10pt, side margins 8mm, one step at a time.
+const afterText = { body: 10.5, bullet: 10.5, meta: 11, compact: false, dense: false };
+const afterLines = { ...afterText, sectionGap: 6, bulletGap: 1, lineHeight: 1.15 };
+const afterSmallText = { ...afterLines, body: 10, bullet: 10, meta: 10 };
 
 // Exercise the real fitting functions with controlled page measurements, so the
 // test can tell which adjustment fitted the document without depending on Chrome.
@@ -18,7 +23,7 @@ function fixture(measure: (state: Snapshot) => number, options: { minimum?: numb
   const snapshots: Snapshot[] = [];
   let dense = false;
   const defaults: Record<string, number> = {
-    "--text-body": 11, "--text-bullet": 11, "--text-item": 12, "--font-scale": options.scale ?? 1,
+    "--text-body": 11, "--text-bullet": 11, "--text-meta": 11, "--text-item": 12, "--font-scale": options.scale ?? 1,
     "--space-section": 8, "--space-bullet": options.savedBulletGap ?? 1, "--leading-body": 1.3,
   };
   const token = (_node: unknown, name: string) => {
@@ -41,7 +46,7 @@ function fixture(measure: (state: Snapshot) => number, options: { minimum?: numb
   };
   const count = () => {
     const state = {
-      body: token(null, "--text-body"), bullet: token(null, "--text-bullet"), compact: classes.has("doc--compact"), dense,
+      body: token(null, "--text-body"), bullet: token(null, "--text-bullet"), meta: token(null, "--text-meta"), compact: classes.has("doc--compact"), dense,
       sectionGap: token(null, "--space-section"), bulletGap: token(null, "--space-bullet"), lineHeight: token(null, "--leading-body"),
     };
     snapshots.push(state);
@@ -49,8 +54,8 @@ function fixture(measure: (state: Snapshot) => number, options: { minimum?: numb
   };
   const context = vm.createContext({
     DOCUMENT: options.document ?? "resume", COVER_LETTER_PAGE_LIMIT: 1,
-    MIN_TEXT_PT: 10.5, minTextPt: options.minimum ?? 10.5, fitTarget: options.target ?? "auto",
-    directRenderMode: false, printedPages: count, estimatePages: count,
+    FIT_TEXT_PT: 10.5, FIT_LEADING: 1.15, MIN_TEXT_PT: 10, minTextPt: options.minimum ?? 10, fitTarget: options.target ?? "auto",
+    directRenderMode: false, printedPages: count, estimatePages: count, exactText: () => {},
     tokenNumber: token, keepManagerValues: () => {
       if (options.savedBulletGap !== undefined && options.savedBulletGap < token(null, "--space-bullet")) {
         values.set("--space-bullet", `${options.savedBulletGap}pt`);
@@ -74,29 +79,36 @@ function fixture(measure: (state: Snapshot) => number, options: { minimum?: numb
 test("two-page resumes keep normal text and spacing", () => {
   const check = fixture(() => 2);
   assert.equal(check.run(), 2);
-  assert.deepEqual(check.snapshots, [{ body: 11, bullet: 11, compact: false, dense: false, ...normalSpacing }]);
+  assert.deepEqual(check.snapshots, [{ body: 11, bullet: 11, meta: 11, compact: false, dense: false, ...normalSpacing }]);
 });
 
 test("body and bullets shrink before spacing, and fitting stops immediately at two pages", () => {
   const check = fixture(({ body, bullet }) => body <= 10.5 && bullet <= 10.5 ? 2 : 4);
   assert.equal(check.run(), 2);
-  assert.deepEqual(check.snapshots.at(-1), { body: 10.5, bullet: 10.5, compact: false, dense: false, ...normalSpacing });
+  assert.deepEqual(check.snapshots.at(-1), { ...afterText, ...normalSpacing });
   assert.ok(check.snapshots.every((state) => !state.compact && !state.dense));
 });
 
 test("section gaps shrink after text, stopping before line height or margins change", () => {
   const check = fixture(({ sectionGap }) => sectionGap === 6 ? 2 : 3);
   assert.equal(check.run(), 2);
-  assert.deepEqual(check.snapshots.at(-2), { body: 10.5, bullet: 10.5, compact: false, dense: false, ...normalSpacing });
-  assert.deepEqual(check.snapshots.at(-1), { body: 10.5, bullet: 10.5, compact: false, dense: false, ...normalSpacing, sectionGap: 6 });
+  assert.deepEqual(check.snapshots.at(-2), { ...afterText, ...normalSpacing });
+  assert.deepEqual(check.snapshots.at(-1), { ...afterText, ...normalSpacing, sectionGap: 6 });
 });
 
 test("line height shrinks only after section gaps fail, keeping 1pt bullet gaps", () => {
-  const check = fixture(({ lineHeight }) => lineHeight === 1.25 ? 2 : 3);
+  const check = fixture(({ lineHeight }) => lineHeight === 1.15 ? 2 : 3);
   assert.equal(check.run(), 2);
   assert.equal(check.snapshots.at(-2)?.sectionGap, 6);
   assert.equal(check.snapshots.at(-2)?.lineHeight, 1.3);
-  assert.deepEqual(check.snapshots.at(-1), { body: 10.5, bullet: 10.5, compact: false, dense: false, sectionGap: 6, bulletGap: 1, lineHeight: 1.25 });
+  assert.deepEqual(check.snapshots.at(-1), afterLines);
+});
+
+test("text and dates drop to 10pt only after the line height fails, before the margins change", () => {
+  const check = fixture(({ body }) => body === 10 ? 2 : 3);
+  assert.equal(check.run(), 2);
+  assert.deepEqual(check.snapshots.at(-2), afterLines);
+  assert.deepEqual(check.snapshots.at(-1), afterSmallText);
 });
 
 test("overflow keeps the approved reductions on every page without further shrinking or content changes", () => {
@@ -104,11 +116,9 @@ test("overflow keeps the approved reductions on every page without further shrin
     const check = fixture(() => pages);
     const originalContent = check.article.textContent;
     assert.equal(check.run(), pages);
-    assert.deepEqual(check.snapshots.at(-1), {
-      body: 10.5, bullet: 10.5, sectionGap: 6, bulletGap: 1, lineHeight: 1.25, compact: false, dense: true,
-    });
-    assert.equal(check.snapshots.length, 6, "only baseline/reset and the four approved reductions are measured");
-    assert.ok(check.snapshots.every(({ compact, body, bullet }) => !compact && body >= 10.5 && bullet >= 10.5));
+    assert.deepEqual(check.snapshots.at(-1), { ...afterSmallText, dense: true });
+    assert.equal(check.snapshots.length, 7, "only baseline/reset and the five approved reductions are measured");
+    assert.ok(check.snapshots.every(({ compact, body, bullet }) => !compact && body >= 10 && bullet >= 10));
     assert.equal(check.roleSize(), 12, "role headings are not shrunk as an extra step");
     assert.equal(check.article.textContent, originalContent);
     assert.equal(check.warnings.length, 1);
@@ -127,20 +137,18 @@ test("a smaller saved bullet gap cannot undo the 1pt gap during automatic spacin
 test("side margins change only after font and spacing reductions, then fitting stops", () => {
   const check = fixture(({ dense }) => dense ? 2 : 4);
   assert.equal(check.run(), 2);
-  assert.deepEqual(check.snapshots.at(-2), {
-    body: 10.5, bullet: 10.5, sectionGap: 6, bulletGap: 1, lineHeight: 1.25, compact: false, dense: false,
-  });
+  assert.deepEqual(check.snapshots.at(-2), afterSmallText);
   assert.deepEqual(check.snapshots.at(-1), { ...check.snapshots.at(-2), dense: true });
   assert.ok(check.snapshots.every(({ compact }) => !compact));
 });
 
 test("side fitting synchronizes preview and print margins, preserves smaller saved margins, and resets", () => {
   const marginCode = source.slice(source.indexOf("  function setDenseMargins("), source.indexOf("  // The controlled shrink"));
-  for (const side of [16, 12]) {
+  for (const side of [16, 6]) {
     const properties = new Map<string, string>();
     let sheet: { id: string; textContent: string } | null = null;
     const context = vm.createContext({
-      marginsMm: { top: 18, inline: side, bottom: 13 }, FIT_SIDE_MARGIN_MM: 14,
+      marginsMm: { top: 18, inline: side, bottom: 13 }, FIT_SIDE_MARGIN_MM: 8,
       customMargins: true, directRenderMode: false,
       root: { style: {
         setProperty: (key: string, value: string) => properties.set(key, value),
@@ -154,10 +162,10 @@ test("side fitting synchronizes preview and print margins, preserves smaller sav
     });
     vm.runInContext(marginCode, context);
     context.setDenseMargins(true);
-    assert.equal(properties.get("--page-margin-inline"), `${Math.min(side, 14)}mm`);
+    assert.equal(properties.get("--page-margin-inline"), `${Math.min(side, 8)}mm`);
     assert.equal(properties.get("--page-margin-top"), "18mm");
     assert.equal(properties.get("--page-margin-bottom"), "13mm");
-    assert.equal((sheet as { textContent: string } | null)?.textContent, `@page { margin: 18mm ${Math.min(side, 14)}mm 13mm; }`);
+    assert.equal((sheet as { textContent: string } | null)?.textContent, `@page { margin: 18mm ${Math.min(side, 8)}mm 13mm; }`);
     context.setDenseMargins(false);
     assert.equal(properties.get("--page-margin-inline"), `${side}mm`);
     assert.equal(sheet, null);
@@ -187,8 +195,8 @@ test("overflow does not activate the old compact template font scaling", () => {
   const check = fixture(() => 3, { compactScale: 0.97 });
   assert.equal(check.run(), 3);
   assert.ok(check.snapshots.every(({ compact }) => !compact));
-  assert.equal(check.snapshots.at(-1)!.body, 10.5);
-  assert.equal(check.snapshots.at(-1)!.bullet, 10.5);
+  assert.equal(check.snapshots.at(-1)!.body, 10);
+  assert.equal(check.snapshots.at(-1)!.bullet, 10);
 });
 
 test("overflow honors a higher saved text minimum and reports the selected page target", () => {
@@ -199,11 +207,12 @@ test("overflow honors a higher saved text minimum and reports the selected page 
   assert.match(check.warnings[0], /4-page target/);
 });
 
-test("a smaller saved fitting minimum does not trigger additional text reductions on overflow", () => {
+test("a smaller saved fitting minimum never takes text under 10pt on overflow", () => {
   const check = fixture(() => 5, { minimum: 8 });
   assert.equal(check.run(), 5);
-  assert.equal(check.snapshots.at(-1)!.body, 10.5);
-  assert.equal(check.snapshots.at(-1)!.bullet, 10.5);
+  assert.equal(check.snapshots.at(-1)!.body, 10);
+  assert.equal(check.snapshots.at(-1)!.bullet, 10);
+  assert.ok(check.snapshots.every(({ body, bullet }) => body >= 10 && bullet >= 10));
 });
 
 test("cover-letter fitting does not reduce its font sizes", () => {

@@ -152,13 +152,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       phone: savedJob.phone,
       headline: savedJob.headline,
       linkedinUrl: savedJob.linkedinUrl,
-      location: [
-        savedJob.addressLine1,
-        savedJob.city,
-        savedJob.province,
-        savedJob.country,
-        savedJob.postalCode,
-      ].filter(Boolean).join(", "),
+      // City, Country only, on the résumé and the cover letter alike (2026-12-10): the street
+      // address is never sent to the AI or printed.
+      location: generationResumeLocation(savedJob),
       resumeLocation: generationResumeLocation(savedJob),
       education,
       experience,

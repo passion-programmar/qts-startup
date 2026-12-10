@@ -1,9 +1,9 @@
-/* QTS Template 20 (classic): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 2 (classic): design tokens. Layout options are in js/templates.js. */
 :root {
   --font-body: var(--font-calibri);
   --font-heading: var(--font-cambria);
-  --color-accent: #4a2545;
+  --color-accent: #7a1f2b;
   /* Bullets the same size as body text (base: 11.5pt); the page fit still lowers them to 10.5pt. */
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

@@ -42,10 +42,10 @@
   /* Page: A4 by default; render.js switches to US Letter when asked. */
   --page-width: 210mm;
   --page-height: 297mm;
-  --page-margin-top: 15mm;
-  --page-margin-inline: 16mm;
+  --page-margin-top: 12mm;
+  --page-margin-inline: 10mm;
   /* Below the top margin: render.js fills each page but the last down to it. */
-  --page-margin-bottom: 10mm;
+  --page-margin-bottom: 11mm;
   /* The content area Chromium lays printed pages out on: the exact size rounded
      up to a whole pixel, plus 1/64px (A4: 673.016 x 1002.016px). The screen
      sheet and the page view use it too, so lines and pages break as printed. */
@@ -84,14 +84,14 @@
      only here (Template 15's, 2026-11-30): templates differ in fonts and design, not in sizes. A
      Manager's own sizes (Resume page settings, saved styles) still replace them. */
   --text-name: 22pt;
-  --text-headline: 13.5pt;
-  --text-contact: 11pt;
-  --text-section: 12.5pt;
+  --text-headline: 12.5pt;
+  --text-contact: 10pt;
+  --text-section: 12pt;
   --text-item: 11pt;
-  --text-body: 11pt;
-  --text-bullet: 11pt;
-  --text-meta: 11pt;
-  --leading-body: 1.32;
+  --text-body: 10.5pt;
+  --text-bullet: 10.5pt;
+  --text-meta: 10.5pt;
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
   --leading-tight: 1.2;
   --leading-letter: 1.45;
   --weight-name: 700;
@@ -136,12 +136,12 @@
 
   /* Vertical rhythm */
   --space-header: 10pt;
-  --space-section: 10pt;
-  --space-title: 4pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
+  --space-title: 4pt; /* same in every template (2026-12-10) */
   /* Between entries: ATS parsers start a new job or school where the gap is
      over 1.4 lines, so this stays at least ~0.5 line in every density. */
-  --space-item: 8pt;
-  --space-bullet: 1.5pt;
+  --space-item: 6pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
   --indent-bullet: 10pt;
 }
 
@@ -150,12 +150,12 @@
    template :root tokens; explicit layout settings still win through inline tokens.
    Cover letters retain their existing template values. */
 :root[data-document="resume"] {
-  --text-body: 11pt;
-  --text-bullet: 11pt;
-  --space-section: 8pt;
-  --space-bullet: 1pt;
-  --leading-body: 1.30;
-  --page-margin-inline: 16mm;
+  --text-body: 10.5pt;
+  --text-bullet: 10.5pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
+  --page-margin-inline: 10mm;
 }
 
 /* 2. Page setup ---------------------------------------------------------------
@@ -164,7 +164,7 @@
 
 @page {
   size: A4;
-  margin: 15mm 16mm 10mm;
+  margin: 12mm 10mm 11mm;
 
   /* Page numbers from page 2 on (Chromium 131+, WeasyPrint, Prince), only
      with theme.showPageNumbers: true; render.js turns them off otherwise. */
@@ -325,6 +325,16 @@ a {
 .doc[data-header-style="band"] .resume-header {
   padding: 10pt 12pt;
   background: var(--color-tint);
+}
+
+/* Template 5 (2026-12-10): the band is the full accent colour with white text (real text, so ATS still reads it). */
+.doc[data-template="corporate"][data-header-style="band"] .resume-header {
+  background: var(--color-accent);
+}
+
+.doc[data-template="corporate"][data-header-style="band"] .resume-header,
+.doc[data-template="corporate"][data-header-style="band"] .resume-header :is(*, *::before, *::after) {
+  color: #ffffff;
 }
 
 .doc[data-header-style="side-bar"] .resume-header {
@@ -488,6 +498,12 @@ a {
   font-weight: 700;
 }
 
+/* D (Templates 2, 6, 9): the company leads the entry, so it is as big as the role below it. */
+.doc[data-entry-layout="D"] .item-company {
+  font-family: var(--font-item);
+  font-size: calc(var(--text-item) * var(--font-scale));
+}
+
 .doc[data-entry-layout="E"] .item-company {
   font-family: var(--font-item);
   font-size: calc((var(--text-item) + 1pt) * var(--font-scale));
@@ -503,12 +519,13 @@ a {
 }
 
 /* H: "Role ......... 03/2024 – Present | London", then the company alone in italics.
+   K (Templates 14 and 15, 2026-12-10): "Role ...... 03/2024 – Present", then "Company ...... London".
    No gap between the two lines or before the bullets. */
-.doc[data-entry-layout="H"] .entry-line + .entry-line {
+.doc:is([data-entry-layout="H"], [data-entry-layout="K"]) .entry-line + .entry-line {
   margin-top: 0;
 }
 
-.doc[data-entry-layout="H"] .item-company {
+.doc:is([data-entry-layout="H"], [data-entry-layout="K"]) .item-company {
   font-style: var(--subheading-style);
 }
 
@@ -516,7 +533,16 @@ a {
   margin-inline-end: 0.3em;
 }
 
-.doc[data-entry-layout="H"] .item-bullets {
+/* Templates 1-13 (layout C) and 14-15 (K), 2026-12-10: no separator drawn before the place at the end
+   of the company line. An invisible space stays, so the PDF's text still reads "Company City, Country". */
+.doc:is([data-entry-layout="C"], [data-entry-layout="K"]) .entry-place::before,
+.item[data-entry-layout="C"] .entry-place::before {
+  content: "\00a0";
+  margin-inline-end: 0;
+  color: inherit;
+}
+
+.doc:is([data-entry-layout="H"], [data-entry-layout="K"]) .item-bullets {
   margin-top: var(--space-under-entry, 0);
 }
 
@@ -535,6 +561,12 @@ a {
    starts with a real character in the extracted text. Every template uses the
    round bullet: ATS parsers that find a job's bullets by their marker know "•"
    but not always "–" or "›". */
+/* Templates 2 and 7: 4.5pt under the entry lines; at 3pt ATS readers read the job header and its
+   bullets as one paragraph (2026-12-10). */
+.doc:is([data-template="classic"], [data-template="graphite"]) .item-bullets {
+  margin-top: calc(3pt + 1.5pt * var(--ats-space, 1));
+}
+
 .item-bullets {
   margin-top: 3pt;
   padding-inline-start: var(--indent-bullet);
@@ -701,6 +733,15 @@ a {
 }
 
 
+/* Characters for text readers only (render.js atsSeparator, 2026-12-10): a ";" ending a skill group,
+   a ":" after a bare skill title, a "," after an entry line's role or company. Real text in its place,
+   so ATS readers that join lines keep the parts apart; drawn transparent, so nothing is seen. */
+.doc .ats-sep,
+.doc .ats-sep * {
+  color: transparent !important;
+}
+
+
 /* 8. Cover letter -------------------------------------------------------------- */
 
 .letter {
@@ -751,6 +792,249 @@ a {
   padding-inline-start: 50%;
 }
 
+/* The letter layouts below (2026-12-10) give each template's letter its own arrangement. Every part
+   stays in reading order (flex and grid only; floats and positioned boxes print out of order), dark
+   text on a light background, nothing smaller than the contact line's 8pt floor. */
+
+/* Recipient on the left, date on the right of the same row ("formal", "banner"). */
+.letter-meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12pt;
+  margin-bottom: 12pt;
+}
+
+.letter-meta > :is(.letter-recipient, .letter-date) {
+  margin-bottom: 0;
+}
+
+.letter-meta > .letter-date {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* A subject drawn by a layout, not by the template's title style (doubled class: above every
+   template's own title rules). */
+.doc.doc.letter:is([data-letter-layout="formal"], [data-letter-layout="banner"], [data-letter-layout="grid"]) .letter-subject {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: start;
+}
+
+.doc.doc.letter:is([data-letter-layout="formal"], [data-letter-layout="banner"], [data-letter-layout="grid"]) .letter-subject::before,
+.doc.doc.letter:is([data-letter-layout="formal"], [data-letter-layout="banner"], [data-letter-layout="grid"]) .letter-subject::after {
+  content: none;
+}
+
+/* Contact one item a line ("side", "formal"): no separators needed, a long address wraps. */
+.doc.letter:is([data-letter-layout="side"], [data-letter-layout="formal"]) .contact-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  row-gap: 2pt;
+}
+
+.doc.letter:is([data-letter-layout="side"], [data-letter-layout="formal"]) .contact-list li[data-field="location"] {
+  white-space: normal;
+}
+
+/* An icon (Templates 8 and 11) is its own column, so a wrapped address lines up under the text and
+   the text's lines are as wide as render.js sets them. */
+.doc.letter[data-letter-layout="side"] .contact-list li {
+  display: flex;
+  align-items: baseline;
+}
+
+/* Growing, so render.js exact text (Templates 8, 11) wraps it at spaces instead of one line. */
+.doc.letter[data-letter-layout="side"] .contact-list li > bdi {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.doc.letter:is([data-letter-layout="side"], [data-letter-layout="formal"]) .contact-list li::after {
+  content: none;
+}
+
+/* letterLayout "footer": the name as a letterhead, the contact line at the foot of the page. */
+.doc.letter[data-letter-layout="footer"] {
+  display: flex;
+  flex-direction: column;
+  /* The page area less 2px, so rounding never starts a second page. */
+  min-height: calc(var(--page-area-height) - 2px);
+}
+
+.doc.letter[data-letter-layout="footer"] .resume-header {
+  padding-bottom: 8pt;
+  border-bottom: 1.5pt solid var(--color-accent);
+}
+
+.letter-footer {
+  margin-top: auto;
+  padding-top: 14pt;
+}
+
+.letter-footer .contact {
+  margin-top: 0;
+  padding-top: 6pt;
+  border-top: 0.75pt solid var(--color-rule);
+}
+
+.letter-footer .contact-list {
+  justify-content: center;
+}
+
+/* Template 6 draws its contact line white in a slate band (10i); at the foot it keeps the band. */
+.doc[data-template="academic"] .letter-footer .contact {
+  padding: 5pt 12pt;
+  border-top: 0;
+  background: var(--color-accent);
+}
+
+/* letterLayout "side": name, contact and recipient in a side panel, the letter beside it. */
+.doc.letter[data-letter-layout="side"] {
+  display: grid;
+  grid-template-columns: 60mm minmax(0, 1fr);
+  column-gap: 7mm;
+  align-items: stretch;
+  min-height: calc(var(--page-area-height) - 2px);
+}
+
+/* Templates with exact text (8, 11) set their header and body to the page width; here each takes
+   its grid column. */
+.doc.doc.letter[data-letter-layout="side"] > :is(.resume-header, .doc-body) {
+  width: auto;
+  margin-left: 0;
+}
+
+.doc.letter[data-letter-layout="side"] .resume-header {
+  margin: 0;
+  padding: 0 5mm 0 0;
+  border: 0;
+  border-inline-end: 0.75pt solid var(--color-rule);
+  border-radius: 0;
+  background: none;
+  text-align: start;
+}
+
+.doc.letter[data-letter-layout="side"] .candidate-name {
+  font-size: calc(var(--text-name) * 0.9 * var(--font-scale));
+  line-height: 1.1;
+}
+
+.doc.letter[data-letter-layout="side"] .contact {
+  margin-top: 12pt;
+}
+
+.doc.letter[data-letter-layout="side"] .letter-recipient {
+  margin: 14pt 0 0;
+  padding-top: 10pt;
+  border-top: 0.75pt solid var(--color-rule);
+  font-family: var(--font-body);
+  font-size: calc(var(--text-body) * var(--font-scale));
+}
+
+.doc.letter[data-letter-layout="side"] .letter-body {
+  margin-top: 0;
+}
+
+/* letterLayout "formal": the sender's block on the right, a handwritten signature. */
+.doc.letter[data-letter-layout="formal"] .resume-header {
+  text-align: end;
+}
+
+.doc.letter[data-letter-layout="formal"] .contact-list {
+  align-items: flex-end;
+}
+
+.doc.doc.letter[data-letter-layout="formal"] .letter-subject {
+  margin-block: 4pt 12pt;
+  text-align: center;
+}
+
+/* A side-bar header keeps its bar beside the text, now on the right. */
+.doc.letter[data-letter-layout="formal"][data-header-style="side-bar"] .resume-header {
+  padding-inline: 0 12pt;
+  border-inline-start: 0;
+  border-inline-end: 4pt solid var(--color-accent);
+}
+
+.letter-handwriting {
+  margin-top: 8pt;
+  font-family: "QTS Signature", "Great Vibes", cursive;
+  font-size: calc(26pt * var(--font-scale));
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--color-accent);
+}
+
+.letter-handwriting + .letter-signature {
+  margin-top: 2pt;
+}
+
+/* letterLayout "banner": the subject in a tinted band with an accent bar. */
+.doc.doc.letter[data-letter-layout="banner"] .letter-subject {
+  margin-bottom: 10pt;
+  padding: 6pt 10pt;
+  border-inline-start: 4pt solid var(--color-accent);
+  background: var(--color-tint);
+  color: var(--color-ink);
+}
+
+/* letterLayout "grid": labels in a left column (as Template 12's section titles), values beside. */
+.doc.letter[data-letter-layout="grid"] .letter-body {
+  display: grid;
+  grid-template-columns: var(--side-column, 24mm) minmax(0, 1fr);
+  column-gap: var(--side-gap, 5mm);
+  row-gap: 10pt;
+  align-items: baseline;
+}
+
+.letter-label {
+  grid-column: 1;
+  font-family: var(--font-heading);
+  font-size: calc(var(--text-body) * var(--font-scale));
+  font-weight: var(--weight-section);
+  line-height: var(--leading-body);
+  text-align: end;
+  color: var(--color-section);
+}
+
+.doc[data-title-case="upper"] .letter-label {
+  text-transform: uppercase;
+}
+
+.letter-value {
+  grid-column: 2;
+}
+
+.letter-value > :is(.letter-date, .letter-recipient, .letter-subject) {
+  margin: 0;
+}
+
+.doc.doc.letter[data-letter-layout="grid"] .letter-subject {
+  font-size: calc(var(--text-body) * var(--font-scale));
+  line-height: var(--leading-body);
+}
+
+.letter-text {
+  margin-top: 4pt;
+  padding-top: 10pt;
+  border-top: 1pt solid var(--color-accent);
+}
+
+/* The contact line wrapped (render.js fitContactLine step 3): each item whole, a long address may
+   break at its spaces. */
+.contact[data-wrap] .contact-list {
+  flex-wrap: wrap;
+}
+
+.contact[data-wrap] .contact-list li[data-field="location"] {
+  white-space: normal;
+}
+
 
 /* 9. Section title styles -------------------------------------------------------
    Also applied to the cover letter subject so the pair matches. */
@@ -781,6 +1065,8 @@ a {
   display: flex;
   align-items: center;
   gap: 8pt;
+  /* 1.5pt more under the title: closer, ATS readers took it into the first entry line (2026-12-10). */
+  margin-bottom: calc(var(--space-title) + 1.5pt * var(--ats-space, 1));
 }
 
 .doc[data-title-style="flanked"] .section-title::before,
@@ -797,6 +1083,12 @@ a {
 .doc[data-title-style="topline"] .section {
   padding-top: 5pt;
   border-top: var(--topline);
+}
+
+/* 2026-12-10: the line sits inside the usual section gap (6 + 4 = 10pt), not on top of it. */
+.doc[data-title-style="topline"] .section + .section {
+  margin-top: calc(var(--space-section) * 0.6);
+  padding-top: calc(var(--space-section) * 0.4);
 }
 
 .doc[data-title-style="topline"] .letter-subject {
@@ -869,7 +1161,9 @@ a {
 /* 10. Entry and summary styles -------------------------------------------------- */
 
 .doc[data-item-style="divided"] .item + .item {
-  padding-top: var(--space-item);
+  /* 2026-12-10: the line sits in the middle of the usual gap instead of adding a second one. */
+  margin-top: calc(var(--space-item) / 2);
+  padding-top: calc(var(--space-item) / 2);
   border-top: var(--item-rule);
 }
 
@@ -916,7 +1210,7 @@ a {
 }
 
 
-/* 10b. QTS Template 14 (elegant) ----------------------------------------------------
+/* 10b. QTS Template 8 (elegant) ----------------------------------------------------
    Measured from a FlowCV résumé: location first, an icon before every contact item (a
    background image, so the PDF text is only the values) and spaced items with no separator,
    rounded grey band titles with a little letter spacing. Sizes are in templates/elegant.css. */
@@ -999,7 +1293,13 @@ a {
   letter-spacing: 0.375pt;
 }
 
-/* 10c. QTS Template 15 (modern-serif) -----------------------------------------------
+/* 6pt more under a title band: closer, ATS readers put the first entry line above the title
+   ("Bachelor of Science …" before "EDUCATION", 2026-12-10). */
+.doc[data-template="elegant"] .section-title {
+  margin-bottom: calc(var(--space-title) + 6pt * var(--ats-space, 1));
+}
+
+/* 10c. QTS Template 9 (modern-serif) -----------------------------------------------
    Measured from a second FlowCV résumé: contact items apart by a drawn 5px dot (a background
    image, so the PDF text is only the values), left titles with a little letter spacing over a
    2px rule, "Category: items" rows with no gap between them. Sizes are in templates/modern-serif.css. */
@@ -1076,7 +1376,7 @@ a {
   vertical-align: -1.4128pt;
 }
 
-/* 10e. QTS Template 16 (professional) ------------------------------------------------
+/* 10e. QTS Template 10 (professional) ------------------------------------------------
    Measured from an Enhancv résumé PDF (pt; Enhancv's px × 0.634308): text 534.09pt wide from
    31.08pt, centred Gelasio titles over a 1px rule, contact items apart by a drawn 4px dot,
    "company ... city" (city on the company's top) then "role ... dates", "Category — items" rows.
@@ -1096,18 +1396,19 @@ a {
 
 .doc[data-template="professional"] .candidate-name {
   text-transform: uppercase;
-  line-height: 16.492pt;
+  line-height: 21.6pt;
 }
 
+/* Header lines apart (2026-12-10, user: too tight; was 0.23pt and 0.81pt, Enhancv's own). */
 .doc[data-template="professional"] .candidate-headline {
-  margin-top: 0.23pt;
+  margin-top: 3pt;
   line-height: 13.9548pt;
 }
 
 .doc[data-template="professional"] .contact {
-  margin-top: 0.81pt;
+  margin-top: 3.5pt;
   line-height: 10.1489pt;
-  color: #3e3e3e;
+  color: #1f2328;
 }
 
 .doc[data-template="professional"] .contact-list li:not(:last-child)::after {
@@ -1117,7 +1418,7 @@ a {
   height: 2.537pt;
   margin-inline: var(--contact-gap, 6.346pt);
   vertical-align: 1.27pt;
-  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%233e3e3e'/%3E%3C/svg%3E");
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='10' fill='%230f5e66'/%3E%3C/svg%3E");
 }
 
 .doc[data-template="professional"][data-title-style="rule"] :is(.section-title, .letter-subject) {
@@ -1126,8 +1427,14 @@ a {
   line-height: 13.3205pt;
 }
 
+/* 7pt more under a title: closer, ATS readers put the first entry line above the title
+   ("Bachelor of Science …" before "Education", 2026-12-10). */
+.doc[data-template="professional"] .section-title {
+  margin-bottom: calc(var(--space-title) + 7pt * var(--ats-space, 1));
+}
+
 .doc[data-template="professional"] .summary {
-  line-height: 11.4175pt;
+  line-height: var(--leading-body);
 }
 
 .doc[data-entry-layout="I"] .entry-line {
@@ -1146,12 +1453,12 @@ a {
 .doc[data-template="professional"] .item-company {
   font-size: 11.41754pt;
   line-height: 13.9548pt;
-  color: #6f7878;
+  color: var(--color-accent);
 }
 
 .doc[data-template="professional"] .entry-detail {
   line-height: 11.4175pt;
-  color: #3e3e3e;
+  color: #4b5563;
 }
 
 .doc[data-template="professional"] .item-heading {
@@ -1180,53 +1487,50 @@ a {
   text-indent: -8.17pt;
 }
 
-/* Skills "Category — A, B, C": the category, then a column whose first line starts with a drawn
-   13px dash; long lists wrap inside that column. */
+/* Skills "Category: A, B, C" (Template 16, 2026-12-10): each group one flowing row, the category
+   then its skills on the same line, wrapped lines back at the left margin like the text (no
+   columns: a fixed category column squeezed the lists and broke words, user: hard to read). */
 .doc[data-skills-layout="dash"] .skill-group {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-}
-
-.doc[data-skills-layout="dash"] .skill-group + .skill-group {
-  margin-top: var(--skill-row-gap, 8.88pt);
-}
-
-.doc[data-skills-layout="dash"] .skill-group-title {
-  flex: none;
   display: block;
 }
 
+.doc[data-skills-layout="dash"] .skill-group + .skill-group {
+  margin-top: var(--skill-row-gap, 3.8pt);
+}
+
+.doc[data-skills-layout="dash"] .skill-group-title {
+  display: inline;
+}
+
 .doc[data-skills-layout="dash"] .skill-list {
-  flex: 1 1 0;
-  min-width: 0;
-  margin-left: 3.58pt;
-  padding-left: 11.64pt;
+  display: inline;
+  margin: 0;
+  padding: 0;
   list-style: none;
-  background: linear-gradient(currentColor, currentColor) 0 var(--skill-dash-top, 5.25pt) / 8.246pt 0.634308pt no-repeat;
 }
 
 .doc[data-skills-layout="dash"] .skill {
   display: inline;
 }
 
+/* Summary, skills and bullets are 11pt in every template (2026-12-10); lines follow the text size. */
 .doc[data-template="professional"] .skill-group-title {
   font-family: var(--font-body);
-  font-size: 9.51462pt;
+  font-size: calc(var(--text-body) * var(--font-scale));
   font-weight: 400;
-  line-height: 11.4175pt;
-  color: #6f7878;
+  line-height: var(--leading-body);
+  /* Black category, slate-grey skills (2026-12-10): the category stands out from its list. */
+  color: #000000;
 }
 
 .doc[data-template="professional"] .skill-list {
-  --skill-dash-top: 4.56pt;
-  font-size: 8.24601pt;
-  line-height: 10.1489pt;
-  color: #384347;
+  font-size: calc(var(--text-body) * var(--font-scale));
+  line-height: var(--leading-body);
+  color: #4b5563;
 }
 
 
-/* 10f. QTS Template 17 (slate) -----------------------------------------------------
+/* 10f. QTS Template 11 (slate) -----------------------------------------------------
    Measured from an Enhancv résumé in its "double column" design (pt; Enhancv's px × 0.634308):
    the header across the page, then two columns that each go on to the next page by themselves
    (render.js columns): Experience and Projects in the left one (328.14pt), Summary, Skills and
@@ -1462,18 +1766,19 @@ a {
   display: inline;
 }
 
+/* Skills 11pt like every template (2026-12-10); lines follow the text size. */
 .doc[data-template="slate"] .skill-group-title {
   font-family: var(--font-heading);
-  font-size: 9.51462pt;
+  font-size: calc(var(--text-body) * var(--font-scale));
   font-weight: 700;
-  line-height: 12.05185pt;
+  line-height: var(--leading-tight);
   color: #6f7878;
 }
 
 .doc[data-template="slate"] .skill-list {
   padding: 3.17154pt 5.07446pt 5.28386pt 0;
-  font-size: 8.88031pt;
-  line-height: 11.41754pt;
+  font-size: calc(var(--text-body) * var(--font-scale));
+  line-height: var(--leading-body);
   color: #3e3e3e;
 }
 
@@ -1485,7 +1790,8 @@ a {
 
 /* An entry or skill group that starts a page has nothing above it there: no dashed line, no space
    (render.js clearPageTopDividers). Jobs may go on over a page break (asked 2026-12-01, unlike
-   Enhancv, which moves a whole job to the next page): page 1 fills and no title repeats. */
+   Enhancv, which moves a whole job to the next page): page 1 fills, and the section title repeats above
+   the first entry, group or bullet a column carries on with (render.js repeatSectionTitles, 2026-12-10). */
 .doc[data-template="slate"] :is(.item, .skill-group).at-page-top {
   padding-top: 0;
   border-top: 0;
@@ -1570,13 +1876,13 @@ li {
 
 /* 12. Density ---------------------------------------------------------------------
    .doc--compact is used for explicit compact density and oversized cover letters.
-   Automatic resume fitting instead applies inline reductions in order: body and
-   bullets to 10.5pt, section gaps to 6pt, line height to 1.25, side margins to 14mm.
+   Automatic resume fitting instead applies inline reductions in order: body (bullets
+   stay 11pt) to 10.5pt, section gaps to 6pt, line height to 1.25, side margins to 14mm.
    Bullet gaps stay at 1pt during spacing reduction. If the target is unreachable,
    the resume retains those settings and prints every page without further shrinking. */
 
 .doc--compact {
-  --leading-body: 1.27;
+  --leading-body: 1.2;
   --leading-letter: 1.35;
   --space-header: 8pt;
   --space-section: 8pt;
@@ -1585,9 +1891,9 @@ li {
   --space-bullet: 0.5pt;
 }
 
-/* Template 14's lines are already tighter than compact's; compact only closes the gaps. */
+/* Template 14 in compact: line height 1.2 like every template (2026-12-10); compact closes the gaps. */
 .doc--compact[data-template="elegant"] {
-  --leading-body: 1.0714286;
+  --leading-body: 1.2;
   --space-header: 10pt;
   --space-section: 8pt;
   --space-item: 5pt;
@@ -1764,4 +2070,179 @@ li {
     color: #5f666d;
     white-space: nowrap;
   }
+}
+
+
+/* 10g. QTS Template 12 (swiss), 2026-12-10 ---------------------------------------------
+   Section titles in a left column (--side-column), the text beside them. Each section starts
+   with a light bar over the title column and a thin accent rule over the text column. The text
+   starts a little below the title's first line, so a parser reading line by line does not join them.
+   Each section is a two-column grid, not a float: Chrome paints floated titles before all other text
+   of the page, so the PDF's text began "SUMMARY EXPERIENCE <name> …" (2026-12-10). The titles sit
+   against the text (right-aligned): with a wide gap after short titles, parsers that find columns
+   by their white space read the page's titles as one column before the sections. */
+.doc[data-template="swiss"] .resume-header {
+  padding: 12pt 12pt 11pt;
+  background: var(--color-tint);
+  border-bottom: 1pt solid var(--color-accent);
+}
+
+.doc[data-template="swiss"] .candidate-name {
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* 1.5pt more above the contact line: closer, ATS readers joined it to the headline (2026-12-10).
+   --ats-space: 1, or 0 at the last fitting step (render.js shrinkToFit f), for every such extra. */
+.doc[data-template="swiss"] .contact {
+  margin-top: calc(6pt + 1.5pt * var(--ats-space, 1));
+}
+
+.doc[data-template="swiss"] .resume-body > .section {
+  display: grid;
+  grid-template-columns: var(--side-column) minmax(0, 1fr);
+  column-gap: var(--side-gap);
+  align-items: start;
+  padding-top: 7pt;
+  background:
+    linear-gradient(var(--color-tint), var(--color-tint)) left top / var(--side-column) 3pt no-repeat,
+    linear-gradient(var(--color-accent), var(--color-accent)) calc(var(--side-column) + var(--side-gap)) top / calc(100% - var(--side-column) - var(--side-gap)) 1pt no-repeat;
+}
+
+/* The title spans every row of its section, so the section's blocks stack in the text column. */
+.doc[data-template="swiss"] .resume-body > .section > .section-title {
+  grid-column: 1;
+  grid-row: 1 / span 60;
+  margin: 0;
+  padding: 0;
+  text-align: right;
+  border: 0;
+  font-size: calc(10pt * var(--font-scale));
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  overflow-wrap: break-word;
+}
+
+.doc[data-template="swiss"] .resume-body > .section > :not(.section-title) {
+  grid-column: 2;
+}
+
+.doc[data-template="swiss"] .resume-body > .section > .section-title + * {
+  margin-top: 6pt;
+}
+
+/* Education starts 8pt lower: its dates beside a wrapped degree sat on the title line, and ATS
+   readers read "EDUCATION Bachelor of …" as one line (2026-12-10). */
+.doc[data-template="swiss"] .resume-body > .section[data-section="education"] > .section-title + * {
+  margin-top: calc(6pt + 8pt * var(--ats-space, 1));
+}
+
+
+/* 10h. QTS Template 3 (ledger), 2026-12-10 -------------------------------------------------
+   The header: name in navy, the headline in coral, then the summary in a navy band (white text, no
+   title) and the contact line in a coral band below it, each item after a white icon (drawn, not
+   text, so the PDF's text stays "Iasi, Romania | email | …" with real separators hidden). */
+.doc[data-template="ledger"] .candidate-headline {
+  color: var(--color-accent);
+}
+
+.doc[data-template="ledger"] .header-summary {
+  margin: 8pt 0 0;
+  padding: 8pt 12pt;
+  border-radius: 8pt 8pt 0 0;
+  background: var(--color-navy);
+  color: #ffffff;
+  font-size: calc(var(--text-body) * var(--font-scale));
+  line-height: var(--leading-body);
+}
+
+.doc[data-template="ledger"] .header-summary :is(strong, b) {
+  color: #ffffff;
+}
+
+.doc[data-template="ledger"] .resume-header .contact {
+  margin-top: 0;
+  padding: 5pt 12pt;
+  border-radius: 0 0 8pt 8pt;
+  background: var(--color-accent);
+}
+
+.doc[data-template="ledger"] .resume-header:not(:has(.header-summary)) .contact {
+  margin-top: 8pt;
+  border-radius: 8pt;
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list {
+  justify-content: flex-start;
+  /* The gap between items is the separator's own margins (below), so the line can tighten
+     (render.js fitContactLine sets --contact-gap) before its text has to shrink. */
+  column-gap: 0;
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list,
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list :is(li, a, bdi) {
+  color: #ffffff;
+}
+
+/* The separator stays in the text for ATS but is not seen: a full-size "|" in the gap between
+   items, drawn transparent, so the PDF's text reads "Iasi, Romania | email | LinkedIn | phone" on
+   one line (2026-12-10; a 0.1pt separator had split the line into four pieces). */
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li:not(:last-child)::after {
+  content: "|";
+  margin-inline: var(--contact-gap, 5pt);
+  color: transparent;
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li::before {
+  content: "";
+  display: inline-block;
+  width: 9pt;
+  height: 9pt;
+  margin-inline-end: 3pt;
+  vertical-align: -1pt;
+  background: center / contain no-repeat;
+}
+
+/* Material icons (Apache 2.0), white. Shared with Template 6 (academic, 10i). */
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li[data-field="phone"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z'/%3E%3C/svg%3E");
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li[data-field="email"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z'/%3E%3C/svg%3E");
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li:is([data-field="linkedin"], [data-field="link"])::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' transform='rotate(-45 12 12)' d='M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'/%3E%3C/svg%3E");
+}
+
+.doc:is([data-template="ledger"], [data-template="academic"]) .contact-list li[data-field="location"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E");
+}
+
+
+/* 10i. QTS Template 6 (academic), 2026-12-10 ------------------------------------------------
+   From a design the user showed, without its photo: name in slate, headline in olive gold, the
+   summary as plain text under it (no title), then the contact line centred in a full-width slate
+   band with white icons (the icon and separator rules are shared with Template 3 in 10h). */
+.doc[data-template="academic"] .candidate-headline {
+  color: var(--color-gold);
+}
+
+.doc[data-template="academic"] .header-summary {
+  margin: 6pt 0 0;
+  color: var(--color-ink);
+  font-size: calc(var(--text-body) * var(--font-scale));
+  line-height: var(--leading-body);
+}
+
+.doc[data-template="academic"] .resume-header .contact {
+  margin-top: 9pt;
+  padding: 5pt 12pt;
+  background: var(--color-accent);
+}
+
+.doc[data-template="academic"] .contact-list {
+  justify-content: center;
 }

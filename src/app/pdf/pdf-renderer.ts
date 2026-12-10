@@ -155,10 +155,11 @@ function drawResume(document: ResumeDocument, template: PdfTemplate | LegacyPdfT
     document.candidate.phone,
     document.candidate.linkedinUrl,
   ] : [
-    document.candidate.email,
-    document.candidate.phone,
-    document.candidate.linkedinUrl,
+    // Every template (2026-12-10): location, email, LinkedIn, phone.
     document.candidate.location,
+    document.candidate.email,
+    document.candidate.linkedinUrl,
+    document.candidate.phone,
   ];
   const contact = template === "flowcv"
     ? contactParts.map((value) => value ?? "").join(" | ")
@@ -207,8 +208,8 @@ async function renderCoverLetterPdf(
   const pdf = await createWriter(template, 1, containsRomanianCharacters(document));
   const coverContactParts = [
     document.candidate.email,
-    document.candidate.phone,
     document.candidate.linkedinUrl,
+    document.candidate.phone,
   ];
   const coverContact = template === "flowcv"
     ? ["", ...coverContactParts].map((value) => value ?? "").join(" | ")
@@ -297,7 +298,8 @@ async function createWriter(
   const marginBottom = layout ? layout.marginBottom * mmToPt : design.margin;
   const contentHeight = height - marginTop - marginBottom;
   const bodyLeading = layout ? layout.bodySize * layout.lineHeight : isFlowCv ? 13.5 : 13.8;
-  const bulletLeading = layout ? layout.bulletSize * layout.lineHeight : isFlowCv ? 13.5 : 13;
+  // Bullets are 11pt in every template (2026-12-10), here too.
+  const bulletLeading = layout ? layout.bulletSize * layout.lineHeight : 12.6;
   const skillHeadingLeading = layout ? layout.itemSize * layout.lineHeight : 13.5;
   const isLedgerResume = template === "ledger" && maxPages > 1;
   const bulletGap = layout?.bulletGap ?? (isFlowCv ? 0 : isLedgerResume ? 1.5 : 2.5);
@@ -827,7 +829,7 @@ async function createWriter(
     const titleSize = layout?.itemSize ?? (isFlowCv ? 11 : 10.5);
     const detailSize = layout?.metaSize ?? (isFlowCv ? 11 : 9);
     const titleLeading = layout ? titleSize * layout.lineHeight : isFlowCv ? 13.5 : 14.2;
-    const bulletSize = layout?.bulletSize ?? (isFlowCv ? 11 : 9.5);
+    const bulletSize = layout?.bulletSize ?? 10.5;
     const cleanedDate = dateRange
       ? clean(dateRange).replace(/\s+(?:\?|-)\s+/g, " – ")
       : "";

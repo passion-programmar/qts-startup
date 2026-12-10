@@ -1,8 +1,8 @@
-/* QTS Template 3 (corporate): design tokens. Layout options are in js/templates.js. */
+/* Retired (old Template 5) (corporate): design tokens. Layout options are in js/templates.js. */
 :root {
   --font-body: var(--font-trebuchet);
   --font-heading: var(--font-trebuchet);
-  --color-accent: #1e5631;
+  --color-accent: #2b4c7e;
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

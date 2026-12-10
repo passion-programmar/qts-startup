@@ -19,7 +19,7 @@ import {
   profileMonthOrdinal,
   sortProfileHistoryNewestFirst,
 } from "@/server/users/profile-values";
-import { isPdfTemplate } from "@/server/pdf/pdf-templates";
+import { defaultPdfTemplate, isPdfTemplate } from "@/server/pdf/pdf-templates";
 import { readApplicationFacts } from "@/server/users/application-facts";
 import { isManagerCategoryColor } from "@/server/users/manager-category-color";
 import { isLinkedInStatus } from "@/server/users/linkedin-status";
@@ -30,6 +30,8 @@ import { openLoginPassword, sealLoginPassword } from "@/server/users/login-passw
 export type UserActionState = {
   error: string | null;
   success: string | null;
+  // A new candidate's id, so the Add page can open the saved profile in the same tab.
+  userId?: string;
 };
 
 const emptyState: UserActionState = { error: null, success: null };
@@ -50,7 +52,7 @@ export async function createUserAction(
   const firstName = readText(formData, "firstName", 120);
   const lastName = readText(formData, "lastName", 120);
   const birthday = readText(formData, "birthday", 10);
-  const pdfTemplate = readText(formData, "pdfTemplate", 20) || "qts-standard";
+  const pdfTemplate = readText(formData, "pdfTemplate", 20) || defaultPdfTemplate;
   const candidateEmail = readText(formData, "candidateEmail", 320);
   const phone = readText(formData, "phone", 64);
   const headline = readText(formData, "headline", 256);
@@ -67,11 +69,12 @@ export async function createUserAction(
     institution: 120,
     degree: 120,
     fieldOfStudy: 120,
+    location: 160,
     startDate: 7,
     endDate: 7,
     isCurrent: 5,
     description: 5000,
-  }));
+  }, ["location"]));
   const experienceRows = readHistoryRows(formData, "experience", {
     companyName: 160,
     jobTitle: 160,
@@ -165,16 +168,18 @@ export async function createUserAction(
     };
   }
 
+  let newCandidateId: string | undefined;
   try {
     if (expectedRole === "account") {
       const facts = typeof newApplicationFacts === "string" ? null : newApplicationFacts;
       const categoryId = await readCandidateCategory(formData);
       const educationEntries = sortProfileHistoryNewestFirst(educationRows)
-        .filter((row) => row.institution)
+        .filter(hasHistoryDetails)
         .map((row, sortOrder) => ({
-          institution: row.institution,
+          institution: row.institution ?? "",
           degree: row.degree || null,
           field_of_study: row.fieldOfStudy || null,
+          location: row.location || null,
           start_date: toDatabaseMonth(row.startDate),
           end_date: toDatabaseMonth(row.endDate),
           is_current: row.isCurrent === "true",
@@ -182,10 +187,10 @@ export async function createUserAction(
           sort_order: sortOrder,
         }));
       const experienceEntries = sortProfileHistoryNewestFirst(experienceRows)
-        .filter((row) => row.companyName && row.jobTitle)
+        .filter(hasHistoryDetails)
         .map((row, sortOrder) => ({
-          company_name: row.companyName,
-          job_title: row.jobTitle,
+          company_name: row.companyName ?? "",
+          job_title: row.jobTitle ?? "",
           location: row.location || null,
           work_mode: row.workMode || null,
           start_date: toDatabaseMonth(row.startDate),
@@ -195,7 +200,7 @@ export async function createUserAction(
           sort_order: sortOrder,
         }));
 
-      await db.execute(sql`
+      const created = await db.execute(sql`
         with new_user as (
           insert into users (
             role, parent_user_id, display_name, login_name, password_hash, blocked_at, blocked_by
@@ -233,16 +238,16 @@ export async function createUserAction(
         ),
         inserted_educations as (
           insert into educations (
-            profile_user_id, institution, degree, field_of_study, start_date,
+            profile_user_id, institution, degree, field_of_study, location, start_date,
             end_date, is_current, description, sort_order
           )
           select new_profile.user_id, entry.institution, entry.degree,
-            entry.field_of_study, entry.start_date, entry.end_date,
+            entry.field_of_study, entry.location, entry.start_date, entry.end_date,
             entry.is_current, entry.description, entry.sort_order
           from new_profile
           cross join jsonb_to_recordset(${JSON.stringify(educationEntries)}::jsonb)
             as entry(
-              institution text, degree text, field_of_study text, start_date date,
+              institution text, degree text, field_of_study text, location text, start_date date,
               end_date date, is_current boolean, description text, sort_order integer
             )
           returning id
@@ -265,6 +270,7 @@ export async function createUserAction(
         )
         select user_id from new_profile
       `);
+      newCandidateId = (created.rows[0] as { user_id?: string } | undefined)?.user_id;
     } else {
       const passwordHash = await hashPassword(password);
       await db.insert(users).values({
@@ -297,6 +303,7 @@ export async function createUserAction(
   revalidatePath("/users");
   return {
     error: null,
+    userId: newCandidateId,
     success:
       expectedRole === "account"
         ? "Candidate profile created as inactive."
@@ -342,7 +349,7 @@ export async function updateCandidateProfileAction(
     firstName: readText(formData, "firstName", limits.firstName),
     lastName: readText(formData, "lastName", limits.lastName),
     birthday: readText(formData, "birthday", limits.birthday),
-    pdfTemplate: readText(formData, "pdfTemplate", limits.pdfTemplate) || "qts-standard",
+    pdfTemplate: readText(formData, "pdfTemplate", limits.pdfTemplate) || defaultPdfTemplate,
     candidateEmail: readText(formData, "candidateEmail", limits.candidateEmail),
     phone: readText(formData, "phone", limits.phone),
     headline: readText(formData, "headline", limits.headline),
@@ -365,11 +372,12 @@ export async function updateCandidateProfileAction(
     institution: 120,
     degree: 120,
     fieldOfStudy: 120,
+    location: 160,
     startDate: 7,
     endDate: 7,
     isCurrent: 5,
     description: 5000,
-  }));
+  }, ["location"]));
   const experienceRows = readHistoryRows(formData, "experience", {
     companyName: 160,
     jobTitle: 160,
@@ -440,11 +448,12 @@ export async function updateCandidateProfileAction(
   try {
     const categoryId = await readCandidateCategory(formData);
     const educationEntries = sortProfileHistoryNewestFirst(educationRows)
-      .filter((row) => row.institution)
+      .filter(hasHistoryDetails)
       .map((row, sortOrder) => ({
-        institution: row.institution,
+        institution: row.institution ?? "",
         degree: row.degree || null,
         field_of_study: row.fieldOfStudy || null,
+        location: row.location || null,
         start_date: toDatabaseMonth(row.startDate),
         end_date: toDatabaseMonth(row.endDate),
         is_current: row.isCurrent === "true",
@@ -452,10 +461,10 @@ export async function updateCandidateProfileAction(
         sort_order: sortOrder,
       }));
     const experienceEntries = sortProfileHistoryNewestFirst(experienceRows)
-      .filter((row) => row.companyName && row.jobTitle)
+      .filter(hasHistoryDetails)
       .map((row, sortOrder) => ({
-        company_name: row.companyName,
-        job_title: row.jobTitle,
+        company_name: row.companyName ?? "",
+        job_title: row.jobTitle ?? "",
         location: row.location || null,
         work_mode: row.workMode || null,
         start_date: toDatabaseMonth(row.startDate),
@@ -505,14 +514,14 @@ export async function updateCandidateProfileAction(
       `,
       tx`
         insert into educations (
-          profile_user_id, institution, degree, field_of_study, start_date,
+          profile_user_id, institution, degree, field_of_study, location, start_date,
           end_date, is_current, description, sort_order
         )
         select users.id, entry.institution, entry.degree, entry.field_of_study,
-          entry.start_date, entry.end_date, entry.is_current, entry.description, entry.sort_order
+          entry.location, entry.start_date, entry.end_date, entry.is_current, entry.description, entry.sort_order
         from users
         cross join jsonb_to_recordset(${JSON.stringify(educationEntries)}::jsonb)
-          as entry(institution text, degree text, field_of_study text, start_date date,
+          as entry(institution text, degree text, field_of_study text, location text, start_date date,
             end_date date, is_current boolean, description text, sort_order integer)
         where users.id = ${userId}::uuid and users.role = 'account'
           and users.parent_user_id = ${actor.id}::uuid and users.deleted_at is null
@@ -1002,6 +1011,8 @@ function readHistoryRows(
   formData: FormData,
   prefix: string,
   fieldLimits: Record<string, number>,
+  // Boxes added later (education location, 2026-12-10): a form opened before them sends none, read as empty.
+  optionalFields: string[] = [],
 ): Record<string, string>[] | null {
   const fields: [string, string[]][] = [];
   for (const [name, maxLength] of Object.entries(fieldLimits)) {
@@ -1017,6 +1028,9 @@ function readHistoryRows(
     fields.push([name, values]);
   }
   const rowCount = fields[0]?.[1].length ?? 0;
+  for (const field of fields) {
+    if (field[1].length === 0 && optionalFields.includes(field[0])) field[1] = Array<string>(rowCount).fill("");
+  }
   if (fields.some(([, values]) => values.length !== rowCount)) return null;
 
   return Array.from({ length: rowCount }, (_, index) =>
@@ -1033,12 +1047,15 @@ function normalizeEducationRows(
   }) ?? null;
 }
 
+// An entry with anything typed in it. Such an entry must have its employer and job title (experience)
+// or its institution (education); the form asks for them before sending (2026-12-10). Empty entries are left out.
+function hasHistoryDetails(row: Record<string, string>): boolean {
+  return Object.entries(row).some(([key, value]) => key !== "isCurrent" && value !== "") || row.isCurrent === "true";
+}
+
 function validateEducationRows(rows: Record<string, string>[]): string | null {
   for (const [index, row] of rows.entries()) {
-    const hasDetails = Object.entries(row).some(
-      ([key, value]) => key !== "isCurrent" && value !== "",
-    );
-    if (!hasDetails && row.isCurrent !== "true") continue;
+    if (!hasHistoryDetails(row)) continue;
     if (!row.institution) {
       return `Enter an institution for education entry ${index + 1}.`;
     }
@@ -1050,10 +1067,7 @@ function validateEducationRows(rows: Record<string, string>[]): string | null {
 
 function validateExperienceRows(rows: Record<string, string>[]): string | null {
   for (const [index, row] of rows.entries()) {
-    const hasDetails = Object.entries(row).some(
-      ([key, value]) => key !== "isCurrent" && value !== "",
-    );
-    if (!hasDetails && row.isCurrent !== "true") continue;
+    if (!hasHistoryDetails(row)) continue;
     if (!row.companyName || !row.jobTitle) {
       return `Enter both an employer and job title for experience entry ${index + 1}.`;
     }

@@ -1,0 +1,17 @@
+/* QTS Template 12 (swiss): design tokens. Layout options are in js/templates.js; the side-title
+   layout (titles in a left column, a light bar over them and a thin rule over the text) is in
+   base.css 10g. Built 2026-12-10 from a side-heading résumé the user showed, made ATS-safer: the
+   name comes first, the contact line under it, each title a little above its first text line. */
+:root {
+  --font-body: var(--font-trebuchet);
+  --font-heading: var(--font-trebuchet);
+  --color-accent: #1f66a3;
+  --color-name: #1a1a1a;
+  --color-section: #1a1a1a;
+  --color-tint: #d6e5f0;
+  --separator: "|";
+  --date-separator: "|";
+  /* The left title column and the gap after it. */
+  --side-column: 26mm; /* fits CERTIFICATIONS (25.6mm), the widest title */
+  --side-gap: 3mm;
+}

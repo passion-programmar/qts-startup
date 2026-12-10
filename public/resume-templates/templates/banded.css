@@ -1,11 +1,11 @@
-/* QTS Template 24 (banded): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 4 (banded): design tokens. Layout options are in js/templates.js. */
 :root {
-  --font-body: var(--font-calibri);
+  --font-body: var(--font-cambria);
   --font-heading: var(--font-cambria);
-  --color-accent: #1b2a41;
+  --color-accent: #3d5a6c;
   /* Centred header: contact items are separated by bullets; dates keep "|". */
   --separator: "\2022";
   --date-separator: "|";
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

@@ -20,16 +20,18 @@ export function resumePdfLayouts(theme: DocumentTheme = {}, template = ""): {
   const number = (key: string, fallback: number) => typeof saved[key] === "number" ? saved[key] as number : fallback;
   const scale = number("fontScale", 1);
   const size = (key: string, fallback: number) => number(key, fallback) * scale;
+  // The template defaults of base.css (2026-12-10): name 22, headline 12.5, sections 12, body and
+  // bullets 10.5, line height 1.2, gaps 10/6/4/1, margins 12/10/11 mm.
   const normal: ResumePdfLayout = {
-    nameSize: size("nameSize", 24), headlineSize: size("headlineSize", 12),
-    contactSize: size("contactSize", 10.5), sectionSize: size("sectionSize", 12.5),
-    itemSize: size("itemSize", 11.5), bodySize: size("bodySize", 11),
-    bulletSize: size("bulletSize", 11), metaSize: size("metaSize", 10.5),
-    sectionGap: number("sectionGap", 8), itemGap: number("itemGap", 8),
+    nameSize: size("nameSize", 22), headlineSize: size("headlineSize", 12.5),
+    contactSize: size("contactSize", 10), sectionSize: size("sectionSize", 12),
+    itemSize: size("itemSize", 11), bodySize: size("bodySize", 10.5),
+    bulletSize: size("bulletSize", 10.5), metaSize: size("metaSize", 10.5),
+    sectionGap: number("sectionGap", 10), itemGap: number("itemGap", 6),
     titleGap: number("titleGap", 4), headerGap: number("headerGap", 10),
-    bulletGap: number("bulletGap", 1), lineHeight: number("lineHeight", 1.3),
-    marginTop: number("marginTop", 15), marginSide: number("marginSide", 16),
-    marginBottom: number("marginBottom", 10), paper: saved.paper === "letter" ? "letter" : "A4",
+    bulletGap: number("bulletGap", 1), lineHeight: number("lineHeight", 1.2),
+    marginTop: number("marginTop", 12), marginSide: number("marginSide", 10),
+    marginBottom: number("marginBottom", 11), paper: saved.paper === "letter" ? "letter" : "A4",
   };
   const target = /^[1-5]$/.test(String(saved.fitPages)) ? Number(saved.fitPages) : 2;
   if (saved.density === "normal") return { target, layouts: [normal] };
@@ -51,10 +53,15 @@ export function resumePdfLayouts(theme: DocumentTheme = {}, template = ""): {
     }
     return { target, layouts: [compact] };
   }
-  const floor = Math.max(10.5, number("minTextSize", 10.5));
+  // render.js shrinkToFit (option A, 2026-12-10): text 10.5pt, section gaps 6pt, line height 1.15,
+  // text 10pt (dates too), side margins 8mm; a higher saved minimum text size stays.
+  const minimum = number("minTextSize", 10);
+  const floor = Math.max(10.5, minimum);
   const font = { ...normal, bodySize: Math.min(normal.bodySize, floor), bulletSize: Math.min(normal.bulletSize, floor) };
   const sections = { ...font, sectionGap: Math.min(font.sectionGap, 6), bulletGap: 1 };
-  const lines = { ...sections, lineHeight: Math.min(sections.lineHeight, 1.25) };
-  const margins = { ...lines, marginSide: Math.min(lines.marginSide, 14) };
-  return { target, layouts: [normal, font, sections, lines, margins] };
+  const lines = { ...sections, lineHeight: Math.min(sections.lineHeight, 1.15) };
+  const small = Math.max(10, minimum);
+  const text = { ...lines, bodySize: Math.min(lines.bodySize, small), bulletSize: Math.min(lines.bulletSize, small), metaSize: Math.min(lines.metaSize, small) };
+  const margins = { ...text, marginSide: Math.min(text.marginSide, 8) };
+  return { target, layouts: [normal, font, sections, lines, text, margins] };
 }

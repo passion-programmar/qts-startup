@@ -1,11 +1,11 @@
-/* QTS Template 2 (centered): design tokens. Layout options are in js/templates.js. */
+/* Retired (old Template 4) (centered): design tokens. Layout options are in js/templates.js. */
 :root {
-  --font-body: var(--font-georgia);
-  --font-heading: var(--font-arial);
-  --color-accent: #7a1f2b;
+  --font-body: var(--font-arial);
+  --font-heading: var(--font-georgia);
+  --color-accent: #2f5d3a;
   /* Centred header: contact items are separated by bullets; dates keep "|". */
   --separator: "\2022";
   --date-separator: "|";
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

@@ -36,9 +36,12 @@ export function generationOutputIssue(
       return "The generated documents must preserve the candidate's saved contact details.";
     }
   }
+  // Both documents show City, Country (2026-12-10). A run started before that change was asked for
+  // the full address on its cover letter, so that is still accepted there.
+  const shortLocation = facts.candidate.resumeLocation ?? facts.candidate.location;
   if (
-    !sameText(resume.candidate.location, facts.candidate.resumeLocation ?? facts.candidate.location)
-    || !sameText(coverLetter.candidate.location, facts.candidate.location)
+    !sameText(resume.candidate.location, shortLocation)
+    || !(sameText(coverLetter.candidate.location, shortLocation) || sameText(coverLetter.candidate.location, facts.candidate.location))
   ) {
     return "The generated documents must preserve the candidate's saved contact details.";
   }

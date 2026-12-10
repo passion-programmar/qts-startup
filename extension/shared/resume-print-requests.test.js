@@ -48,8 +48,8 @@ test('a request without usable résumé data is refused, never printed with the 
   assert.match(broken((value) => { value.data.self = value.data; }), /cannot be read/);
 });
 
-test('only the 17 QTS templates are accepted, never a stand-in for an unknown one', () => {
-  assert.equal(prints.TEMPLATES.length, 17);
+test('only the 18 QTS templates (12 active, 6 retired) are accepted, never a stand-in for an unknown one', () => {
+  assert.equal(prints.TEMPLATES.length, 18);
   for (const template of prints.TEMPLATES) assert.equal(prints.checkPrintJob(job(template)).error, undefined, template);
   for (const template of ['no-such-template', '', 'QTS-STANDARD', '../resume', 'heritage', 'harvard', null, 7]) {
     const value = job();

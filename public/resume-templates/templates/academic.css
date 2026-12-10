@@ -1,11 +1,13 @@
-/* QTS Template 16 (academic): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 6 (academic): design tokens. Layout options are in js/templates.js; the header
+   (summary under the headline, contact in a slate band, 2026-12-10) is in base.css 10i. */
 :root {
-  --font-body: var(--font-cambria);
-  --font-heading: var(--font-cambria);
-  --color-accent: #800020;
-  /* Centred header: contact items are separated by bullets; dates keep "|". */
+  --font-body: var(--font-ptsans);
+  --font-heading: var(--font-ptsans);
+  --color-accent: #565c7a;
+  --color-gold: #8a7a2a;
+  --color-name: #565c7a;
+  --color-section: #565c7a;
   --separator: "\2022";
   --date-separator: "|";
-  /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

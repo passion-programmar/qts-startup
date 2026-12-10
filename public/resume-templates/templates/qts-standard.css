@@ -1,8 +1,8 @@
-/* QTS Template 21 (qts-standard): design tokens. Layout options are in js/templates.js. */
+/* Retired (old Template 13) (qts-standard): design tokens. Layout options are in js/templates.js. */
 :root {
-  --font-body: var(--font-arial);
-  --font-heading: var(--font-georgia);
-  --color-accent: #1c4e80;
+  --font-body: var(--font-georgia);
+  --font-heading: var(--font-arial);
+  --color-accent: #1e4fa0;
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

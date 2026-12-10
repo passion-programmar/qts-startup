@@ -1,8 +1,8 @@
-/* QTS Template 13 (minimal): design tokens. Layout options are in js/templates.js. */
+/* QTS Template 1 (minimal): design tokens. Layout options are in js/templates.js. */
 :root {
   --font-body: var(--font-calibri);
   --font-heading: var(--font-calibri);
-  --color-accent: #24503f;
+  --color-accent: #3a3f44;
   /* Tighter gap between sections (base: 10pt). Compact density still sets its own. */
-  --space-section: 8pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
 }

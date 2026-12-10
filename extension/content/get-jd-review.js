@@ -228,7 +228,9 @@ async function initializeGetJdReviewOnce() {
       /* QTS panel theme: this panel opens as a page of the dark QTS panel (page-launcher.js), with the
          same header, width and colours, so Get JD review and Manager settings look like one panel. */
       .panel { padding: 0; border: 0; border-left: 1px solid #243047; border-radius: 0; background: #0a0f1c; color: #e2e8f0; color-scheme: dark; box-shadow: -12px 0 32px rgb(0 0 0 / 35%); }
-      .panel > .manager-brand-header, .panel.manual-review:not(.is-manager-settings) > .manager-brand-header { display: grid; flex: 0 0 64px; grid-template-columns: 42px 1fr; padding: 8px 14px; border-bottom: 1px solid #243047; background: #0d1526; }
+      .panel.is-manager-settings > .manager-brand-header { display: grid; flex: 0 0 64px; grid-template-columns: 42px 1fr; padding: 8px 14px; border-bottom: 1px solid #243047; background: #0d1526; }
+      /* 2026-12-10 (the user): Get JD's own views (Check this job, Save this job, results) show no brand header. */
+      .panel:not(.is-manager-settings) > .manager-brand-header { display: none; }
       .manager-brand-logo { width: 42px; height: 42px; border-color: #243047; }
       .manager-brand-pill { border-color: #34425a; background: #111a2d; }
       .manager-brand-pill--quality { color: #fcd34d; } .manager-brand-pill--speed { color: #60a5fa; }
@@ -261,11 +263,13 @@ async function initializeGetJdReviewOnce() {
       .category-jump:hover:not(:disabled) { transform: none; color: #c4b5fd; text-decoration: none; }
       .category-jump--top { color: #8b9ab3; }
       .category-group-heading { margin: 8px 0 0; padding: 10px 2px 6px; border-bottom-color: #1f2a40; color: #7d8ba3; font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; }
-      .profile { flex-direction: row-reverse; justify-content: flex-end; gap: 11px; min-height: 48px; padding: 9px 4px; border-bottom-color: #18233a; }
+      /* Compact candidate rows (2026-12-10): more candidates in view at once. */
+      .profile { flex-direction: row-reverse; justify-content: flex-end; gap: 9px; min-height: 32px; padding: 4px 4px; border-bottom-color: #18233a; }
       .profile:last-child { border-bottom: 0; }
       .profile:hover { padding-right: 4px; padding-left: 4px; background: #16213a; }
-      .profile input { accent-color: #8b7cf6; }
-      .profile-name { color: #e6ebf5; font-weight: 650; }
+      .profile input { width: 15px; height: 15px; accent-color: #8b7cf6; }
+      .profile-name { color: #e6ebf5; font-size: 12.5px; font-weight: 600; }
+      .profile .candidate-label { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; line-height: 15px; }
       .profile small { color: #8b9ab3; }
       .profile small:empty { display: none; }
       .profile .saved { color: #6ee7b7; } .profile .failed { color: #fca5a5; }
@@ -274,7 +278,7 @@ async function initializeGetJdReviewOnce() {
       /* Job fields: folded under the list so the candidates get the room; open when a field is empty. */
       .fields-toggle { display: none; order: 1; flex: 0 0 auto; align-self: stretch; margin: 10px 0 0; padding: 0 12px; min-height: 40px; border: 1px solid #1f2a40; border-radius: 12px; background: #111a2d; color: #cbd5e1; font: 650 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; text-align: left; }
       .fields-toggle:hover:not(:disabled) { transform: none; border-color: #2c3a55; background: #16213a; }
-      .manual-review .fields-toggle { display: block; }
+      /* No "Job details" fold button (2026-12-10): the job's fields always show. */
       .manual-review .details { max-height: 34vh; margin: 8px 0 0; padding: 4px 12px; border: 1px solid #1f2a40; border-radius: 12px; background: #111a2d; }
       .manual-review:not(.fields-open) .details { display: none; }
       .manual-field { margin: 8px 0; color: #8b9ab3; font-size: 11px; font-weight: 650; }
@@ -293,6 +297,16 @@ async function initializeGetJdReviewOnce() {
       .draft-tools button[hidden] { display: none; }
       /* Save and Cancel stay in a footer, like Sign Out in the QTS panel. */
       .actions { margin: 10px -14px 0; padding: 10px 14px; border-top: 1px solid #1f2a40; background: #0d1526; }
+      /* Save this job (2026-12-10): no scrollbar on the panel. The job's fields are compact and shown
+         whole (no scroll box of their own); the candidate list takes the space left and scrolls inside. */
+      .manual-review.fields-open:not(.draft-review) .manager-panel-content { overflow: hidden; }
+      .manual-review.fields-open:not(.draft-review) .profiles { flex: 1 1 auto; min-height: 120px; max-height: none; }
+      .manual-review.fields-open:not(.draft-review) .details { flex: 0 0 auto; max-height: none; overflow: visible; margin-top: 6px; padding: 2px 10px 8px; }
+      /* Label and box on one line (user, 2026-12-10). */
+      .manual-review.fields-open:not(.draft-review) .manual-field { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 8px; margin: 6px 0 0; font-size: 10.5px; }
+      .manual-review.fields-open:not(.draft-review) .manual-field:has(textarea) { align-items: start; }
+      .manual-review.fields-open:not(.draft-review) .manual-field input { height: 28px; margin: 0; padding: 4px 8px; font-size: 11.5px; }
+      .manual-review.fields-open:not(.draft-review) .manual-field textarea { height: 136px; min-height: 0; margin: 0; padding: 5px 8px; font-size: 11.5px; line-height: 1.45; resize: vertical; }
       .save { background: linear-gradient(135deg, #6d5bd0, #4f6ef7); box-shadow: none; }
       .save:hover:not(:disabled) { background: linear-gradient(135deg, #5e4cc4, #405fe8); box-shadow: none; }
       .cancel { border-color: #2c3a55; color: #cbd5e1; background: transparent; }
@@ -1586,11 +1600,31 @@ async function initializeGetJdReviewOnce() {
         input.value = manualJob[key];
         input.dataset.manualField = key;
         input.addEventListener('input', () => { manualJob[key] = input.value; });
+        // 2026-12-10 (the user): clicking Title, Company or JD empties it, ready to paste the right text.
+        // Left without typing or pasting, the old text comes back, so a stray click loses nothing.
+        if (key !== 'jobUrl') {
+          let before = null;
+          label.addEventListener('mousedown', (event) => {
+            if (input.matches(':focus')) return;
+            // Not on the box's scrollbar or resize corner (reading a long JD is not replacing it).
+            if (event.target === input && (event.offsetX > input.clientWidth || event.offsetY > input.clientHeight)) return;
+            before = input.value;
+            input.value = '';
+            manualJob[key] = '';
+          });
+          input.addEventListener('blur', () => {
+            if (before !== null && !input.value.trim()) {
+              input.value = before;
+              manualJob[key] = before;
+            }
+            before = null;
+          });
+        }
         label.appendChild(input);
         elements.details.appendChild(label);
       }
-      // Folded unless something is missing, so an empty required field is never hidden.
-      setFieldsOpen(['jobUrl', 'title', 'company', 'description'].some((key) => !String(manualJob[key] || '').trim()));
+      // Always open: the fold button is gone (2026-12-10).
+      setFieldsOpen(true);
     } else {
       appendDetail(elements.details, 'Eligibility reason', result.classification.job.reason);
       appendDetail(elements.details, 'Title', result.classification.job.title);
@@ -1651,7 +1685,7 @@ async function initializeGetJdReviewOnce() {
     elements.cancel.hidden = false;
     elements.save.textContent = 'Save';
     elements.cancel.disabled = false;
-    elements.cancel.textContent = manualJob ? 'Cancel' : 'Close';
+    elements.cancel.textContent = result.manualFromDraft === true ? 'Back' : manualJob ? 'Cancel' : 'Close';
     elements.save.onclick = async () => {
       // The full checked set goes to the worker, which adds new ones and removes unchecked saved ones.
       const ids = readSelectedIds();
@@ -1700,7 +1734,17 @@ async function initializeGetJdReviewOnce() {
         selectionUpdateInProgress = false;
       }
     };
-    elements.cancel.onclick = () => {
+    elements.cancel.onclick = async () => {
+      // Opened by "Add manually": Back returns to the "Check this job" draft.
+      if (result.manualFromDraft === true) {
+        elements.cancel.disabled = true;
+        const response = await chrome.runtime.sendMessage({ type: 'QTS_GET_JD_RESTORE_DRAFT' }).catch(() => null);
+        if (!response?.ok) {
+          elements.cancel.disabled = false;
+          elements.message.textContent = response?.error || 'Could not go back to the job.';
+        }
+        return;
+      }
       dismissedReviewKey = currentResult?.runId || currentResult?.pageUrl;
       reviewOpen = false;
       setPanelVisible(false);
@@ -1759,14 +1803,18 @@ async function initializeGetJdReviewOnce() {
     reread.title = 'Read the JD from this page again (your JD changes are replaced)';
     const never = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Never on this site', hidden: true });
     never.title = `Block ${location.hostname.replace(/^www\./i, '')}: Get JD will not run on it again`;
-    tools.append(reread, never);
+    // 2026-12-10: pick the candidates yourself; Gemini is not called.
+    const manual = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Add manually' });
+    manual.title = 'Choose the candidates yourself, without Gemini';
+    manual.dataset.manualAdd = 'true';
+    tools.append(manual, reread, never);
     elements.details.appendChild(tools);
     // Blocking needs the Super Admin's permission, the same as the blocked-URL list.
     chrome.storage.local.get(['qtsCanManageJobDetectionUrlRules'])
       .then((stored) => { never.hidden = stored.qtsCanManageJobDetectionUrlRules !== true; })
       .catch(() => {});
 
-    const buttons = [elements.save, elements.cancel, reread, never];
+    const buttons = [elements.save, elements.cancel, manual, reread, never];
     const busy = (on) => buttons.forEach((button) => { button.disabled = on; });
     const act = async (message, waiting) => {
       busy(true);
@@ -1791,6 +1839,14 @@ async function initializeGetJdReviewOnce() {
     };
     never.onclick = async () => {
       if (await act({ type: 'QTS_GET_JD_NEVER_ON_SITE' }, 'Blocking this site…')) manualDrafts.delete(draftKey);
+    };
+    manual.onclick = async () => {
+      if (!String(draft.description || '').trim()) {
+        elements.message.textContent = 'Paste or keep the JD before adding the job.';
+        elements.details.querySelector('[data-draft-field="description"]')?.focus();
+        return;
+      }
+      await act({ type: 'QTS_GET_JD_MANUAL_DRAFT', job: { title: draft.title || '', company: draft.company || '', description: draft.description } }, 'Loading candidates…');
     };
 
     elements.save.hidden = false;
@@ -1887,6 +1943,25 @@ async function initializeGetJdReviewOnce() {
     elements.cancel.disabled = false;
     elements.cancel.textContent = 'Close';
     elements.cancel.onclick = () => closeJobTab();
+    // Gemini saved it for nobody: the Manager can still add it by hand (2026-12-10).
+    if (canEdit) {
+      const tools = document.createElement('div');
+      tools.className = 'draft-tools';
+      const manual = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Add manually' });
+      manual.title = 'Choose the candidates yourself, without Gemini';
+      manual.dataset.manualAdd = 'true';
+      manual.onclick = async () => {
+        manual.disabled = true;
+        elements.message.textContent = '';
+        const response = await chrome.runtime.sendMessage({ type: 'QTS_GET_JD_MANUAL_DRAFT' }).catch(() => null);
+        if (!response?.ok) {
+          manual.disabled = false;
+          elements.message.textContent = response?.error || 'This job cannot be added right now.';
+        }
+      };
+      tools.append(manual);
+      elements.details.insertBefore(tools, elements.details.firstChild);
+    }
     // Every Gemini result shows, then the tab closes after the countdown. Keep open (or Edit and
     // check again) stops it: the worker clears closesAt and this view shows again without it.
     clearInterval(closeCountdownTimer);

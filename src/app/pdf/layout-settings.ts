@@ -58,7 +58,7 @@ export const layoutChoiceSettings: readonly LayoutChoiceSetting[] = [
   { key: "headerAlign", group: "Look", label: "Header alignment", values: ["start", "center"] },
   { key: "titleStyle", group: "Look", label: "Section titles", values: ["rule", "plain", "band", "bar", "pill", "flanked", "topline", "double", "overbar", "underbar", "marker", "underline"] },
   { key: "titleCase", group: "Look", label: "Title case", values: ["upper", "title", "lower"] },
-  { key: "entryLayout", group: "Look", label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"] },
+  { key: "entryLayout", group: "Look", label: "Entry layout", values: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"] },
   { key: "datePosition", group: "Look", label: "Dates", values: ["inline", "below", "parentheses"] },
   { key: "dateFormat", group: "Look", label: "Date format", values: ["month", "numeric", "month-hyphen"] },
   { key: "bulletStyle", group: "Look", label: "Bullets", values: ["disc", "dash", "chevron"] },
@@ -66,7 +66,7 @@ export const layoutChoiceSettings: readonly LayoutChoiceSetting[] = [
   { key: "summaryStyle", group: "Look", label: "Summary", values: ["plain", "boxed", "quote"] },
   { key: "skillsLayout", group: "Look", label: "Skills layout", values: ["rows", "compact", "grid", "bubbles", "columns", "dash", "stack"] },
   { key: "skillDetail", group: "Look", label: "Skill details", values: ["colon", "dash", "bracket"] },
-  { key: "letterLayout", group: "Look", label: "Letter layout", values: ["block", "modified"] },
+  { key: "letterLayout", group: "Look", label: "Letter layout", values: ["block", "modified", "footer", "side", "formal", "banner", "grid"] },
   { key: "fontFamily", group: "Look", label: "Body font", values: fonts },
   { key: "headingFont", group: "Look", label: "Heading font", values: fonts },
   { key: "paper", group: "Look", label: "Paper", values: ["A4", "letter"] },
@@ -74,8 +74,8 @@ export const layoutChoiceSettings: readonly LayoutChoiceSetting[] = [
 
 // Look options that make ATS parsing less reliable: shown as a warning, never blocked.
 export const layoutChoiceWarnings: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  entryLayout: Object.fromEntries(["A", "B", "D", "E", "F", "G"].map((value) => [value,
-    "Every template uses C (Template 14: H, Template 16: I, Template 17: J): role and dates, then company and location, which ATS parsers read most reliably."])),
+  entryLayout: Object.fromEntries(["E", "G"].map((value) => [value,
+    "No template uses this layout. Templates 1-7 use A, B, C or D, Templates 8-9 K, Template 10 I, Template 11 J: each keeps role, company, place and dates apart, which ATS parsers read most reliably."])),
   skillsLayout: { grid: "A grid of skills can be read across columns by some ATS parsers." },
 };
 

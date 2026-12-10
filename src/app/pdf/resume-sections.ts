@@ -56,23 +56,24 @@ const educationBeforeSkills = ["experience", "projects", "education", "skills"] 
 export const sectionOrders = [experienceFirst, educationBeforeSkills] as const;
 
 export const templateSectionOrders: Record<PdfTemplate, readonly ResumeSectionId[]> = {
-  startup: experienceFirst, // QTS Template 1
-  centered: experienceFirst, // QTS Template 4
-  corporate: experienceFirst, // QTS Template 5
-  ledger: experienceFirst, // QTS Template 8
-  executive: experienceFirst, // QTS Template 10
-  graphite: experienceFirst, // QTS Template 12
-  minimal: experienceFirst, // QTS Template 2
-  nordic: experienceFirst, // QTS Template 7
-  academic: experienceFirst, // QTS Template 11
-  classic: experienceFirst, // QTS Template 3
-  "qts-standard": experienceFirst, // QTS Template 13
-  creative: experienceFirst, // QTS Template 6
-  banded: experienceFirst, // QTS Template 9
-  elegant: educationBeforeSkills, // QTS Template 14
-  "modern-serif": educationBeforeSkills, // QTS Template 15
-  professional: experienceFirst, // QTS Template 16
-  slate: experienceFirst, // QTS Template 17 (Experience and Projects left; Skills, Education right)
+  startup: experienceFirst, // Retired (old Template 1)
+  centered: experienceFirst, // Retired (old Template 4)
+  corporate: experienceFirst, // Retired (old Template 5)
+  ledger: experienceFirst, // QTS Template 3
+  executive: experienceFirst, // QTS Template 5
+  graphite: experienceFirst, // QTS Template 7
+  minimal: experienceFirst, // QTS Template 1
+  nordic: experienceFirst, // Retired (old Template 7)
+  academic: experienceFirst, // QTS Template 6
+  classic: experienceFirst, // QTS Template 2
+  "qts-standard": experienceFirst, // Retired (old Template 13)
+  creative: experienceFirst, // Retired (old Template 6)
+  banded: experienceFirst, // QTS Template 4
+  elegant: educationBeforeSkills, // QTS Template 8
+  "modern-serif": educationBeforeSkills, // QTS Template 9
+  professional: experienceFirst, // QTS Template 10
+  swiss: experienceFirst, // QTS Template 12
+  slate: experienceFirst, // QTS Template 11 (Experience and Projects left; Skills, Education right)
 };
 
 type PrintableItem = {
@@ -97,8 +98,9 @@ export const resumeSectionTitles: Record<ResumeSectionId, string> = {
 
 // A template that copies an original prints that original's own wording for a title.
 const templateSectionTitles: Partial<Record<PdfTemplate, Partial<Record<ResumeSectionId, string>>>> = {
-  professional: { experience: "Experience" }, // QTS Template 16, as Enhancv
-  slate: { experience: "Experience", projects: "Projects" }, // QTS Template 17, as Enhancv
+  professional: { experience: "Experience" }, // QTS Template 10, as Enhancv
+  slate: { experience: "Experience", projects: "Projects" }, // QTS Template 11, as Enhancv
+  swiss: { experience: "Experience", projects: "Projects" }, // QTS Template 12: one-line titles in its narrow left column
 };
 
 /**

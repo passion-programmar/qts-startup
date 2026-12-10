@@ -2,7 +2,7 @@ import "server-only";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { educations, experiences } from "@/db/schema";
 import { db } from "@/lib/db";
-import { isPdfTemplate } from "@/server/pdf/pdf-templates";
+import { defaultPdfTemplate, isPdfTemplate } from "@/server/pdf/pdf-templates";
 import { cleanLinkedInProfileChecks } from "@/server/users/linkedin-profile";
 import type { CandidateProfileValues } from "@/app/users/candidate-form";
 
@@ -119,7 +119,7 @@ export async function loadManagerCandidateProfile(
       firstName: row.first_name,
       lastName: row.last_name,
       birthday: row.birthday,
-      pdfTemplate: row.pdf_template && isPdfTemplate(row.pdf_template) ? row.pdf_template : "qts-standard",
+      pdfTemplate: row.pdf_template && isPdfTemplate(row.pdf_template) ? row.pdf_template : defaultPdfTemplate,
       candidateEmail: row.candidate_email,
       phone: row.phone,
       headline: row.headline,
@@ -166,6 +166,7 @@ export async function loadManagerCandidateProfile(
         institution: entry.institution,
         degree: entry.degree,
         fieldOfStudy: entry.fieldOfStudy,
+        location: entry.location,
         startDate: entry.startDate?.slice(0, 7) ?? null,
         endDate: entry.endDate?.slice(0, 7) ?? null,
         isCurrent: entry.isCurrent,

@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useRef,
+  startTransition,
   useState,
   type ReactNode,
   type RefObject,
@@ -27,9 +28,9 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { LoadingIcon } from "@/app/components/loading-icon";
-import { leaveCandidatePage } from "@/app/users/candidate-tab";
+import { leaveCandidatePage, notifyCandidatesSaved } from "@/app/users/candidate-tab";
 import { DatePicker, MonthPicker } from "@/app/components/date-picker";
 import { ConfirmButton } from "@/app/components/confirm-button";
 import { Count } from "@/app/ui/badge";
@@ -37,7 +38,7 @@ import { cn } from "@/app/ui/cn";
 import { DJINNI_STATUS_STYLES, DjinniStatusIcon, LINKEDIN_STATUS_STYLES, LinkedInStatusIcon } from "@/app/users/row-actions";
 import { DJINNI_STATUS_LABELS, DJINNI_STATUSES, djinniStatusOf, type DjinniStatus } from "@/server/users/djinni-status";
 import { DIVERSITY_FIELDS, type DiversityFieldName } from "@/lib/diversity-options";
-import { pdfTemplateLabels, pdfTemplateValues, type PdfTemplate } from "@/server/pdf/pdf-templates";
+import { defaultPdfTemplate, pdfTemplateLabels, pdfTemplateValues, type PdfTemplate } from "@/server/pdf/pdf-templates";
 import { formatProfileMonth } from "@/server/users/profile-values";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, linkedInStatusOf, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { createUserAction, type UserActionState, updateCandidateProfileAction } from "@/app/users/actions";
@@ -108,6 +109,7 @@ export type CandidateProfileValues = {
     institution: string;
     degree: string | null;
     fieldOfStudy: string | null;
+    location: string | null;
     startDate: string | null;
     endDate: string | null;
     isCurrent: boolean;
@@ -126,6 +128,42 @@ export type CandidateProfileValues = {
 };
 
 // Whether the form was changed (typing, picking, or the calendar and "Add" buttons), so Cancel can ask first.
+/**
+ * React 19 empties every box of a <form action> once the action ends, even when the save was refused,
+ * so a Manager lost everything typed (2026-12-10). Sending the form ourselves skips that reset: the
+ * typed values stay until the save succeeds and the page closes.
+ */
+function keepTypedValues(formAction: (formData: FormData) => void) {
+  return (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!askForMissingEntryParts(event.currentTarget)) return;
+    const formData = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    startTransition(() => formAction(formData));
+  };
+}
+
+// The boxes a started job or school must have (2026-12-10: Save asks for them, nothing is lost).
+const REQUIRED_ENTRY_FIELDS = ["experienceCompanyName", "experienceJobTitle", "educationInstitution"];
+
+/**
+ * Before sending: a job or school with anything typed must have its employer and job title (or its
+ * institution). The missing box is marked required and the browser points at it; the entry opens by
+ * itself (HistoryEntry's onInvalidCapture). An untouched new entry needs nothing and is left out.
+ */
+function askForMissingEntryParts(form: HTMLFormElement): boolean {
+  for (const entry of form.querySelectorAll<HTMLElement>("[data-history-entry]")) {
+    const boxes = Array.from(entry.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input:not([type=hidden]), textarea, select"));
+    const started = boxes.some((box) => (box instanceof HTMLInputElement && box.type === "checkbox" ? box.checked : box.value.trim() !== ""));
+    for (const box of boxes) {
+      if (!REQUIRED_ENTRY_FIELDS.includes(box.name)) continue;
+      box.required = started;
+      // Spaces alone are not an answer.
+      if (started && box.value.trim() === "") box.value = "";
+    }
+  }
+  return form.reportValidity();
+}
+
 function useChangeTracking() {
   const changedRef = useRef(false);
   const mark = useCallback(() => { changedRef.current = true; }, []);
@@ -144,6 +182,7 @@ function CandidateActions({
   submitLabel,
   pendingLabel,
   error,
+  success = null,
   extra,
 }: {
   changedRef: { current: boolean };
@@ -152,12 +191,22 @@ function CandidateActions({
   submitLabel: string;
   pendingLabel: string;
   error: string | null;
+  // "Profile saved." after a save; the page stays open (2026-12-10) and the message goes after 6 s.
+  success?: { text: string; at: number } | null;
   extra?: ReactNode;
 }) {
   const router = useRouter();
+  const [hiddenAt, setHiddenAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setHiddenAt(success.at), 6000);
+    return () => clearTimeout(timer);
+  }, [success]);
+  const showSuccess = success && hiddenAt !== success.at && !error && !isPending;
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 space-y-2 border-t border-line bg-card/95 px-4 py-3 shadow-[0_-4px_12px_-8px_rgba(15,23,42,0.3)] backdrop-blur lg:static lg:bg-transparent lg:p-3 lg:shadow-none lg:backdrop-blur-none">
       {error ? <FormMessage variant="error">{error}</FormMessage> : null}
+      {showSuccess ? <FormMessage variant="success">{success.text}</FormMessage> : null}
       <div className="flex gap-2">
         <button
           className={cn(
@@ -202,10 +251,13 @@ function CandidateCreateFormFields({ categories, onCreated }: { categories: Cate
   const [state, formAction, isPending] = useActionState(
     async (previous: UserActionState, formData: FormData) => {
       const result = await createUserAction(previous, formData);
-      // A new candidate closes its tab (or goes back to the list), and the list shows the new row.
+      // 2026-12-10: the tab stays open. The new candidate opens as its Edit page in this tab, so the
+      // next Save updates it (never a second candidate), and the People list shows the new row.
       if (result.success) {
         changedRef.current = false;
-        leaveCandidatePage(router, true);
+        notifyCandidatesSaved();
+        if (result.userId) router.replace(`/users/${result.userId}/edit?saved=1`);
+        else leaveCandidatePage(router, true);
         onCreated();
       }
       return result;
@@ -214,7 +266,7 @@ function CandidateCreateFormFields({ categories, onCreated }: { categories: Cate
   );
 
   return (
-    <form action={formAction} {...changeHandlers}>
+    <form action={formAction} onSubmit={keepTypedValues(formAction)} {...changeHandlers}>
       <CandidateFormBody
         actions={
           <CandidateActions
@@ -241,15 +293,22 @@ export function CandidateEditForm({
   categories?: CategoryOption[];
   readOnly?: boolean;
 }) {
-  const router = useRouter();
   const { changedRef, handlers: changeHandlers } = useChangeTracking();
+  // Opened right after Add candidate (?saved=1): say it was created.
+  const justCreated = useSearchParams().get("saved") === "1";
+  const [saved, setSaved] = useState<{ text: string; at: number } | null>(() => (justCreated ? { text: "Candidate created. You can keep editing here.", at: 0 } : null));
+  useEffect(() => {
+    // Once shown, drop ?saved=1 so a reload does not say "created" again.
+    if (justCreated) window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [justCreated]);
   const [state, formAction, isPending] = useActionState(
     async (previous: UserActionState, formData: FormData) => {
       const result = await updateCandidateProfileAction(previous, formData);
-      // A saved profile closes its tab (or goes back to the list), and the list shows the change.
+      if (result.success) setSaved({ text: "Profile saved.", at: Date.now() });
+      // 2026-12-10: a saved profile stays open with "Profile saved." and the People list shows the change.
       if (result.success) {
         changedRef.current = false;
-        leaveCandidatePage(router, true);
+        notifyCandidatesSaved();
       }
       return result;
     },
@@ -257,7 +316,7 @@ export function CandidateEditForm({
   );
 
   return (
-    <form action={formAction} {...changeHandlers}>
+    <form action={formAction} onSubmit={keepTypedValues(formAction)} {...changeHandlers}>
       <input name="userId" type="hidden" value={candidate.userId} />
       <CandidateFormBody
         actions={
@@ -265,6 +324,7 @@ export function CandidateEditForm({
             changedRef={changedRef}
             error={state.error}
             extra={<CopyProfileButton />}
+            success={saved}
             isPending={isPending}
             pendingLabel="Saving..."
             readOnly={readOnly}
@@ -465,7 +525,7 @@ function CandidateFormBody({
                   defaultOpen={readOnly || row.fresh}
                   focusOnMount={row.fresh && row.id >= Math.max(1, educationCount)}
                   index={index}
-                  initialSummary={entry ? educationSummary(entry.degree ?? "", entry.fieldOfStudy ?? "", entry.institution, formatProfileMonth(entry.startDate), formatProfileMonth(entry.endDate)) : null}
+                  initialSummary={entry ? educationSummary(entry.degree ?? "", entry.fieldOfStudy ?? "", entry.institution, formatProfileMonth(entry.startDate), formatProfileMonth(entry.endDate), entry.location ?? "") : null}
                   key={row.id}
                   kind="education"
                   onRemove={() => education.remove(row.id)}
@@ -474,6 +534,7 @@ function CandidateFormBody({
                   <TextField autoComplete="off" defaultValue={entry?.institution ?? ""} id={fieldId(`educationInstitution-${row.id}`)} label="Institution" maxLength={120} name="educationInstitution" />
                   <TextField autoComplete="off" defaultValue={entry?.degree ?? ""} id={fieldId(`educationDegree-${row.id}`)} label="Degree / credential" maxLength={120} name="educationDegree" />
                   <TextField autoComplete="off" defaultValue={entry?.fieldOfStudy ?? ""} id={fieldId(`educationFieldOfStudy-${row.id}`)} label="Field of study" maxLength={120} name="educationFieldOfStudy" />
+                  <TextField autoComplete="off" defaultValue={entry?.location ?? ""} id={fieldId(`educationLocation-${row.id}`)} label="Location (optional)" maxLength={160} name="educationLocation" />
                   <MonthPicker defaultValue={formatProfileMonth(entry?.startDate ?? null)} id={fieldId(`educationStartDate-${row.id}`)} label="Start month" name="educationStartDate" />
                   <MonthPicker defaultValue={formatProfileMonth(entry?.endDate ?? null)} id={fieldId(`educationEndDate-${row.id}`)} label="End month" name="educationEndDate" />
                   <input name="educationIsCurrent" type="hidden" value="false" />
@@ -661,11 +722,11 @@ function experienceSummary(jobTitle: string, company: string, start: string, end
   };
 }
 
-function educationSummary(degree: string, field: string, institution: string, start: string, end: string): EntrySummary {
+function educationSummary(degree: string, field: string, institution: string, start: string, end: string, location = ""): EntrySummary {
   const title = [degree.trim(), field.trim()].filter(Boolean).join(", ");
   return {
     title: title || institution.trim() || "New education",
-    detail: [title ? institution.trim() : "", dateRange(start, end, false)].filter(Boolean).join(" · "),
+    detail: [title ? institution.trim() : "", location.trim(), dateRange(start, end, false)].filter(Boolean).join(" · "),
   };
 }
 
@@ -676,7 +737,7 @@ function readEntrySummary(root: HTMLElement, kind: "experience" | "education"): 
     const current = root.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ?? false;
     return experienceSummary(value("experienceJobTitle"), value("experienceCompanyName"), value("experienceStartDate"), value("experienceEndDate"), current, value("experienceLocation"));
   }
-  return educationSummary(value("educationDegree"), value("educationFieldOfStudy"), value("educationInstitution"), value("educationStartDate"), value("educationEndDate"));
+  return educationSummary(value("educationDegree"), value("educationFieldOfStudy"), value("educationInstitution"), value("educationStartDate"), value("educationEndDate"), value("educationLocation"));
 }
 
 /**
@@ -994,7 +1055,7 @@ function CurrentStatusCheckbox({
 
 function PdfTemplateField({
   id,
-  defaultValue = "qts-standard",
+  defaultValue = defaultPdfTemplate,
 }: {
   id: string;
   defaultValue?: PdfTemplate;

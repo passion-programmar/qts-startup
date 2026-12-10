@@ -34,9 +34,9 @@ const APPLY_CHOICES: { title: string; tone: "pc" | "ai" | "web"; lines: string[]
 ];
 
 const ROLES: { title: string; tone: "git" | "web" | "ext" | "pc"; who: string; sees: string }[] = [
-  { title: "Super Admin", tone: "git", who: "Runs the whole system (this account).", sees: "Overview, People, Categories, AI settings, Gemini usage, Database usage, System guide" },
+  { title: "Super Admin", tone: "git", who: "Runs the whole system (this account).", sees: "Overview, People, Categories, Resume (template styles for every Manager), AI settings, Gemini usage, Database usage, System guide" },
   { title: "Admin", tone: "web", who: "Has Managers under them and keeps the Callers list.", sees: "Overview, People, Callers" },
-  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Bids, Interviews, Resume, People, AI prompts, Useful prompts, Auto Apply settings" },
+  { title: "Manager", tone: "ext", who: "Owns candidate accounts and runs the Chrome extension.", sees: "Overview, Jobs, Bids, Interviews, People, AI prompts, Useful prompts, Auto Apply settings" },
   { title: "Account", tone: "pc", who: "A candidate profile: experience, education, LinkedIn status. It never signs in.", sees: "Every job, bid and interview belongs to one account and never moves to another." },
 ];
 
@@ -171,7 +171,7 @@ export function OverviewTab() {
             <dt className="font-semibold text-fg">Website</dt><dd className="text-fg-soft">Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4</dd>
             <dt className="font-semibold text-fg">Database</dt><dd className="text-fg-soft">Neon Postgres 18 through Drizzle ORM; migrations in <Code>drizzle/</Code></dd>
             <dt className="font-semibold text-fg">Extension</dt><dd className="text-fg-soft">Chrome, Manifest V3, plain JavaScript in <Code>extension/</Code></dd>
-            <dt className="font-semibold text-fg">PDFs</dt><dd className="text-fg-soft">15 résumé templates (QTS Template 1–15), printed in the extension&apos;s Chrome; the website can print them too with its own Chromium</dd>
+            <dt className="font-semibold text-fg">PDFs</dt><dd className="text-fg-soft">11 résumé templates (QTS Template 1–11), printed in the extension&apos;s Chrome; the website can print them too with its own Chromium</dd>
             <dt className="font-semibold text-fg">Email</dt><dd className="text-fg-soft">Each Manager&apos;s QTS Gmail, read over IMAP with an app password (saved encrypted)</dd>
             <dt className="font-semibold text-fg">Hosting</dt><dd className="text-fg-soft">Vercel (free Hobby plan) and Neon (free plan); usage on Database usage</dd>
             <dt className="font-semibold text-fg">Code</dt><dd className="text-fg-soft">GitHub, branch <Code>main</Code> = live; work branch <Code>qts-startup-deploy</Code>; GitHub Actions for the standby copy</dd>

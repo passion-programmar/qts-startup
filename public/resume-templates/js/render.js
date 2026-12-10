@@ -37,22 +37,26 @@
     throw new Error("An active resume template is missing from the template registry.");
   }
   const OPTIONS = window.RESUME_OPTIONS || {};
-  const DEFAULT_TEMPLATE = "qts-standard";
+  const DEFAULT_TEMPLATE = "elegant";
   const DEFAULT_DATA_URL = "data/default.json";
   const STORAGE_KEY = "qts-resume:data";
   const SKILL_MAX_LENGTH = 40;
   const FONT_SCALE_MIN = 0.95;
   const FONT_SCALE_MAX = 1.15;
-  // Automatic fitting aims for two pages, then retains the reduced layout on any extra pages.
-  const MIN_TEXT_PT = 10.5;
+  // Automatic fitting aims for two pages, then retains the reduced layout on any extra pages
+  // (shrinkToFit): text no larger than FIT_TEXT_PT, 6pt section gaps, line height FIT_LEADING,
+  // text MIN_TEXT_PT, side margins FIT_SIDE_MARGIN_MM, stopping as soon as the résumé fits.
+  const FIT_TEXT_PT = 10.5;
+  const FIT_LEADING = 1.15;
+  const MIN_TEXT_PT = 10;
   // Page margins live on the page itself (the page view measures with them) and in @page,
   // which cannot read custom properties.
-  const BASE_MARGINS_MM = Object.freeze({ top: 15, inline: 16, bottom: 10 });
-  const FIT_SIDE_MARGIN_MM = 14;
+  const BASE_MARGINS_MM = Object.freeze({ top: 12, inline: 10, bottom: 11 });
+  const FIT_SIDE_MARGIN_MM = 8;
   // The compact density's spacing (base.css section 12), kept no larger than a Manager's own values.
   const COMPACT_TOKENS = ["--leading-body", "--space-header", "--space-section", "--space-title", "--space-item", "--space-bullet"];
   // font-size too: body text takes its size from <body> (base.css), so the résumé needs its own.
-  const SHRINK_PROPERTIES = ["--text-bullet", "--text-body", "font-size", ...COMPACT_TOKENS];
+  const SHRINK_PROPERTIES = ["--text-bullet", "--text-body", "--text-meta", "font-size", "--ats-space", ...COMPACT_TOKENS];
 
   // One-time layout settings from the Resume page (src/app/pdf/layout-settings.ts), in the
   // document's theme: [token, unit, min, max]. They replace the template's values for this render.
@@ -122,6 +126,10 @@
     dear: "Dear",
     greeting: "Dear Hiring Manager,",
     closing: "Kind regards,",
+    // Row labels of the "grid" letter layout.
+    letterDate: "Date",
+    letterTo: "To",
+    letterSubject: "Re",
   };
 
   let root = document.documentElement;
@@ -338,7 +346,9 @@
       fullName: text(source.fullName),
       email: text(source.email),
       phone: text(source.phone),
-      location: text(source.location),
+      // A cover letter shows the résumé's City, Country (2026-12-10), also for letters generated
+      // earlier with the full street address.
+      location: text(object(data.candidate).location) || text(source.location),
       headline: text(source.headline),
       linkedinUrl: safeUrl(source.linkedinUrl),
       links: list(source.links)
@@ -398,6 +408,9 @@
   const urlOverrides = () => Object.fromEntries([...params.entries()].filter(([key]) => key !== "data" && key !== "embed"));
 
   function applyDocumentSettings(theme, labels, template) {
+    // A document fitted earlier on this page (template switch, embedded preview) may have left its
+    // 8mm side margins (setDenseMargins); each render starts from the template's own margins.
+    styleRoot.querySelector("#resume-dense-margins")?.remove();
     root.lang = text(theme.language) || "en";
     root.dir = ["ltr", "rtl", "auto"].includes(theme.direction) ? theme.direction : "ltr";
 
@@ -547,11 +560,12 @@
     if (headline) header.append(el("p", "candidate-headline", headline));
 
     // field names the item (li data-field), so a template can draw an icon before it in CSS.
+    // Every template (2026-12-10): location, email, LinkedIn, phone, then other links.
     const fields = [
-      candidate.email && { field: "email", label: labels.email, value: anchor(`mailto:${candidate.email}`, candidate.email) },
-      candidate.phone && { field: "phone", label: labels.phone, value: candidate.phone },
       candidate.location && { field: "location", label: labels.location, value: candidate.location },
+      candidate.email && { field: "email", label: labels.email, value: anchor(`mailto:${candidate.email}`, candidate.email) },
       candidate.linkedinUrl && { field: "linkedin", label: labels.linkedin, value: anchor(candidate.linkedinUrl, displayUrl(candidate.linkedinUrl)) },
+      candidate.phone && { field: "phone", label: labels.phone, value: candidate.phone },
       ...candidate.links.map((link) => ({ field: "link", label: link.label || labels.website, value: anchor(link.url, displayUrl(link.url)) })),
     ].filter(Boolean);
     if (contactOrder) {
@@ -646,6 +660,14 @@
 
   /* ---------- Resume ---------- */
 
+  // A character for text readers only (ATS): real text, drawn transparent (base.css .ats-sep). Real
+  // text, not CSS content, so the exact-text templates lay it out with the rest.
+  function atsSeparator(character) {
+    const mark = el("span", "ats-sep", character);
+    mark.setAttribute("aria-hidden", "true");
+    return mark;
+  }
+
   function renderSection(title, id, modifier) {
     const section = el("section", modifier ? `section ${modifier}` : "section");
     section.setAttribute("aria-labelledby", id);
@@ -669,7 +691,10 @@
     switch (settings.entryLayout) {
       case "A": {
         const where = joined([item.subheading, item.location], ", ");
-        const tail = where ? ` | ${where}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode ? ` | ${item.workMode}` : "";
+        // A role that already holds " | " ("Engineer | AWS | Python") takes " – " before the company,
+        // so a reader can tell the company from the role's own parts (2026-12-10).
+        const joiner = /\s\|\s/.test(item.heading || "") ? " – " : " | ";
+        const tail = where ? `${joiner}${where}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode ? `${joiner}${item.workMode}` : "";
         return [[[...role(), ...(tail ? [detail(tail)] : [])], dates()]];
       }
       case "B": {
@@ -692,6 +717,14 @@
         const where = item.location ? `${item.location}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode;
         const placed = where ? [el("span", when ? "entry-detail entry-place" : "entry-detail", where)] : [];
         return [[role(), [...dates(), ...(when && where ? [" "] : []), ...placed]], [company(), []]];
+      }
+      case "K": {
+        // Templates 14 and 15 (2026-12-10): "Role ...... 03/2024 – Present", then "Company ...... London" (the place
+        // at the end of the company line, no separator drawn; base.css keeps an invisible space so the
+        // text reads "Company London, United Kingdom").
+        const where = item.location ? `${item.location}${item.workMode ? ` (${item.workMode})` : ""}` : item.workMode;
+        const placed = where ? [item.subheading ? el("span", "entry-detail entry-place", where) : detail(where)] : [];
+        return [[role(), dates()], [company(), placed]];
       }
       case "I": {
         // Template 16 (as Enhancv): "Company ...... City" then "Role ...... dates", so the text reads
@@ -727,11 +760,14 @@
   function renderEntryHeader(item, settings) {
     const header = el("div", "item-header");
     if (!item.heading && !item.subheading && !item.location && !item.dateRange) return null;
-    entryLines(item, settings).forEach(([main, aside]) => {
-      if (!main.length && !aside.length) return;
+    const lines = entryLines(item, settings).filter(([main, aside]) => main.length || aside.length);
+    lines.forEach(([main, aside], lineIndex) => {
       const line = el("div", "entry-line");
       const start = el("span", "entry-main");
       start.append(...main);
+      // An invisible "," after each line's main part but the last, so text readers that join an
+      // entry's lines keep role and company apart ("Senior Engineer, Eviden", 2026-12-10).
+      if (main.length && lineIndex < lines.length - 1) start.append(atsSeparator(","));
       line.append(start);
       if (aside.length) {
         // A real space keeps the two parts apart in the extracted text.
@@ -772,8 +808,13 @@
     // Education entries print without bullets in every template.
     if (sectionKey === "education") item = { ...item, bullets: [] };
     const node = el("div", "item");
+    // Education in the one-line layout A (Templates 2 and 6) takes two lines instead (2026-12-10):
+    // "Degree ...... dates", then "University ...... City", so a long school name never pushes the
+    // dates onto a line of their own.
+    const twoLineEducation = sectionKey === "education" && settings.entryLayout === "A";
+    if (twoLineEducation) node.dataset.entryLayout = "C";
     if (settings.entryLayout) {
-      const header = renderEntryHeader(item, settings);
+      const header = renderEntryHeader(item, twoLineEducation ? { ...settings, entryLayout: "C" } : settings);
       if (header) node.append(header);
     } else if (item.heading || item.dateRange) {
       const header = el("div", "item-header");
@@ -823,8 +864,13 @@
     section.items.forEach((item, groupIndex) => {
       const group = el("div", "skill-group");
       if (item.heading) {
-        const bare = layout === "grid" || layout === "columns" || layout === "dash" || layout === "stack";
-        group.append(el("h3", "skill-group-title", bare ? item.heading : `${item.heading}:`), " ");
+        // "dash" (Template 16) shows "Category:" since 2026-12-10, no drawn dash.
+        const bare = layout === "grid" || layout === "columns" || layout === "stack";
+        const title = el("h3", "skill-group-title", bare ? item.heading : `${item.heading}:`);
+        // A bare title still ends with an invisible ":", so text readers do not run it into its
+        // first skill ("Cloud Platforms AWS", 2026-12-10).
+        if (bare) title.append(atsSeparator(":"));
+        group.append(title, " ");
       }
       const skillList = el("ul", "skill-list");
       item.skills.forEach((skill, index) => {
@@ -832,6 +878,11 @@
         entry.append(rich(el("span", "skill-name"), skill.name));
         // Skills print as names only; years and levels are left out in every template.
         if (inline && index < item.skills.length - 1) entry.append(labels.listSeparator);
+        // One group per line ("rows", "dash"): an invisible ";" ends the group, so text readers that
+        // join lines do not run its last skill into the next title ("…Linux MSP Platforms:", 2026-12-10).
+        if ((layout === "rows" || layout === "dash") && index === item.skills.length - 1 && groupIndex < section.items.length - 1) {
+          entry.append(atsSeparator(";"));
+        }
         skillList.append(entry);
         // A real space between tags and inline items keeps extracted words apart.
         if (layout !== "grid" && index < item.skills.length - 1) skillList.append(" ");
@@ -872,7 +923,13 @@
   function renderResumeDocument(data, settings, labels) {
     const { candidate, resume, theme } = data;
     const article = createDocument("resume", settings);
-    article.append(renderHeader(candidate, resume, settings, labels));
+    const header = renderHeader(candidate, resume, settings, labels);
+    // summaryInHeader: the summary sits in the header before the contact line (no title, as the
+    // design it copies), so the text reads name, headline, summary, contact.
+    const headerSummary = summaryInHeader && resume.summary
+      && !list(theme.hiddenSections).map((key) => text(key).toLowerCase()).includes("summary");
+    if (headerSummary) header.insertBefore(rich(el("p", "summary header-summary"), resume.summary), header.querySelector("address"));
+    article.append(header);
 
     const body = el("div", "doc-body resume-body");
     // Two columns (template columns, Template 17): the side sections in the narrow right column, the
@@ -884,6 +941,7 @@
     orderBlocks(resume, theme).forEach(({ key, section }, index) => {
       const column = columnSide && columnSide.has(key) ? side : main;
       if (!section) {
+        if (headerSummary) return;
         const summary = renderSection(labels.summary, "section-summary", "section--summary");
         summary.append(rich(el("p", "summary"), resume.summary));
         column.append(summary);
@@ -911,36 +969,95 @@
     }
   }
 
+  /* Letter layouts (templates.js letterLayout, 2026-12-10), each in DOM = reading order, no floats or
+     positioned boxes (Chrome writes those out of order in the PDF):
+       block     header, date, recipient, subject, letter
+       modified  block with the date and sign-off from the centre line
+       footer    name as a letterhead; the contact line at the foot of the page
+       side      name, contact and recipient in a side panel; the letter beside it
+       formal    sender block on the right; recipient left and date right; a handwritten signature
+       banner    the subject in a band, then recipient left and date right
+       grid      labels (Date, To, Re) in a left column, values and the letter in the right one */
+  const LETTER_LAYOUTS = new Set(["block", "modified", "footer", "side", "formal", "banner", "grid"]);
+
+  // Letters filled the header's role line and the subject with the same job title; the header drops it.
+  function sameText(a, b) {
+    const plain = (value) => text(value).toLowerCase().replace(/\s+/g, " ").trim();
+    return Boolean(plain(b)) && plain(a).includes(plain(b));
+  }
+
   function renderLetterDocument(data, settings, labels) {
     const { candidate, resume, coverLetter: letter, theme } = data;
+    const layout = LETTER_LAYOUTS.has(settings.letterLayout) ? settings.letterLayout : "block";
     const article = createDocument("letter", settings);
-    article.append(renderHeader(candidate, resume, settings, labels));
+    const header = renderHeader(candidate, resume, settings, labels);
+    article.append(header);
 
-    const body = el("div", "doc-body letter-body");
-    body.append(el("p", "letter-date", letter.date || today(text(theme.language))));
+    const subjectText = letter.subject || [labels.subject, resume.targetRole].filter(Boolean).join(" ");
+    const headline = header.querySelector(".candidate-headline");
+    if (headline && subjectText && sameText(subjectText, headline.textContent)) headline.remove();
 
+    const date = el("p", "letter-date", letter.date || today(text(theme.language)));
     const recipient = letter.recipient;
     const lines = [recipient.name, recipient.title, recipient.company || resume.targetCompany, ...recipient.address].filter(Boolean);
+    let recipientBlock = null;
     if (lines.length) {
-      const block = el("div", "letter-recipient");
-      lines.forEach((line) => block.append(el("p", "", line)));
-      body.append(block);
+      recipientBlock = el("div", "letter-recipient");
+      lines.forEach((line) => recipientBlock.append(el("p", "", line)));
     }
+    const subject = subjectText ? el("h2", "letter-subject", subjectText) : null;
+    const greeting = el("p", "letter-greeting", letter.greeting || (recipient.name ? `${labels.dear} ${recipient.name},` : labels.greeting));
+    const paragraphs = letter.paragraphs.map((paragraph) => rich(el("p", "letter-paragraph"), paragraph));
 
-    const subject = letter.subject || [labels.subject, resume.targetRole].filter(Boolean).join(" ");
-    if (subject) body.append(el("h2", "letter-subject", subject));
-
-    const greeting = letter.greeting || (recipient.name ? `${labels.dear} ${recipient.name},` : labels.greeting);
-    body.append(el("p", "letter-greeting", greeting));
-    letter.paragraphs.forEach((paragraph) => body.append(rich(el("p", "letter-paragraph"), paragraph)));
-
+    const signature = letter.signature || candidate.fullName;
     const signOff = el("div", "letter-signoff");
-    signOff.append(
-      el("p", "letter-closing", letter.closing || labels.closing),
-      el("p", "letter-signature", letter.signature || candidate.fullName)
-    );
-    body.append(signOff);
+    signOff.append(el("p", "letter-closing", letter.closing || labels.closing));
+    // The handwritten name is drawn in a script font; the typed name under it is the one that counts.
+    if (layout === "formal") signOff.append(el("p", "letter-handwriting", signature));
+    signOff.append(el("p", "letter-signature", signature));
+
+    const body = el("div", "doc-body letter-body");
+    // Recipient on the left, date on the right of the same row.
+    const metaRow = () => {
+      const row = el("div", "letter-meta");
+      if (recipientBlock) row.append(recipientBlock);
+      row.append(date);
+      return row;
+    };
+    if (layout === "side") {
+      // The side panel is the header: name, contact, then the recipient.
+      if (recipientBlock) header.append(recipientBlock);
+      body.append(date, ...[subject].filter(Boolean), greeting, ...paragraphs, signOff);
+    } else if (layout === "formal") {
+      body.append(metaRow(), ...[subject].filter(Boolean), greeting, ...paragraphs, signOff);
+    } else if (layout === "banner") {
+      body.append(...[subject].filter(Boolean), metaRow(), greeting, ...paragraphs, signOff);
+    } else if (layout === "grid") {
+      const row = (label, ...values) => {
+        body.append(el("p", "letter-label", label));
+        const cell = el("div", "letter-value");
+        cell.append(...values);
+        body.append(cell);
+      };
+      row(labels.letterDate, date);
+      if (recipientBlock) row(labels.letterTo, recipientBlock);
+      if (subject) row(labels.letterSubject, subject);
+      const letterCell = el("div", "letter-value letter-text");
+      letterCell.append(greeting, ...paragraphs, signOff);
+      body.append(letterCell);
+    } else {
+      body.append(date, ...[recipientBlock, subject].filter(Boolean), greeting, ...paragraphs, signOff);
+    }
     article.append(body);
+
+    if (layout === "footer") {
+      const contact = header.querySelector(".contact");
+      if (contact) {
+        const footer = el("footer", "letter-footer");
+        footer.append(contact);
+        article.append(footer);
+      }
+    }
     return article;
   }
 
@@ -1001,16 +1118,19 @@
   }
 
   /* ---------- Contact line ----------
-     Email, phone, location and links always print on one line, inside the
-     page area, with their text unchanged. When the line is too wide:
+     Email, phone, location and links print on one line, inside the page
+     area, with their text unchanged. When the line is too wide:
        1. the space around the separators tightens from 6pt to CONTACT_TIGHT_GAP;
        2. the text steps down by 0.25pt to CONTACT_FLOOR_PT;
-       3. then, as a last resort, to whatever size fits (with a warning).
-     So the line always fits. It never runs into the page margin: Chrome's
+       3. then, as a last resort, the items wrap onto a second line at the
+          normal size (with a warning), each item kept whole.
+     (A stacked contact list, letter layouts "side" and "formal", is one item
+     a line, its address wrapping at spaces; only a longer email or URL makes
+     it step down.) It never runs into the page margin: Chrome's
      print drops glyphs that reach far into it, which cut letters off emails
      and LinkedIn URLs (and so broke them for ATS parsers). */
   const CONTACT_TIGHT_GAP = "3pt";
-  const CONTACT_FLOOR_PT = 7;
+  const CONTACT_FLOOR_PT = 8;
 
   function contactOverflows(list) {
     const items = [...list.children];
@@ -1027,11 +1147,13 @@
   }
 
   function fitContactLine(article, warnings) {
-    const contact = article.querySelector(".resume-header .contact");
+    // In the header, or at the foot of a letter (letterLayout "footer").
+    const contact = article.querySelector(":is(.resume-header, .letter-footer) .contact");
     const list = contact?.querySelector(".contact-list");
     if (!list) return;
     contact.style.removeProperty("--contact-size");
     contact.style.removeProperty("--contact-gap");
+    delete contact.dataset.wrap;
     exactText(contact);
     if (!contactOverflows(list)) return;
 
@@ -1051,16 +1173,13 @@
       if (fitsAt(quarter / 4)) return;
     }
 
-    // 3. Last resort: the size that fits, from the line's width at the floor size
-    // (width grows with size), then down in 0.05pt steps for rounding.
-    const width = (points) => {
-      fitsAt(points);
-      const items = [...list.children].map((item) => item.getBoundingClientRect());
-      return Math.max(...items.map((box) => box.right)) - Math.min(...items.map((box) => box.left));
-    };
-    let points = Math.floor((CONTACT_FLOOR_PT * list.getBoundingClientRect().width / width(CONTACT_FLOOR_PT)) * 20) / 20;
-    while (points > 1 && !fitsAt(points)) points = Math.round((points - 0.05) * 100) / 100;
-    warnings.push(`The contact line is very long: printed at ${points}pt to stay on one line.`);
+    // 3. Still too long at the floor (a full street address in a letter): back to the normal size,
+    // and the items wrap onto more lines, each item whole (a long address may break at its spaces).
+    // Below the floor the text was hard to read, and ATS readers split it ("name@ gmail.com", 2026-12-10).
+    contact.style.removeProperty("--contact-size");
+    contact.dataset.wrap = "";
+    exactText(contact);
+    warnings.push("The contact line is very long: it continues on a second line.");
   }
 
   /* ---------- Exact text (templates with `exactText`, js/templates.js) ----------
@@ -1073,17 +1192,28 @@
      only draws it. The letters, spaces included, stay real text in reading order: the PDF text and
      its words read as before. A block with a character the metrics lack keeps Chrome's layout.
      A PDF draws each box with its own command, which made these PDFs over 95 KB; so neighbouring
-     letters whose own positions on this computer stay within EXACT_PIECE_TOLERANCE of the exact ones
-     share one box (a piece). On Linux, where Chrome's positions are the exact ones, a piece is a whole
-     run of text. 0.15px (0.11pt): a letter prints within about 0.2pt of its exact place (Chrome
-     paints a piece's letters a little apart from where it measures them); Template 16 still matches
-     Enhancv's PDF letter for letter within 0.5pt; Template 17's résumé is 87 KB (2026-12-01). */
-  const EXACT_PIECE_TOLERANCE = 0.15;
+     letters of a word share one box (a piece) while their own positions on this computer stay within
+     the template's tolerance (js/templates.js exactTolerance, else EXACT_PIECE_TOLERANCE) of the exact
+     ones (exactFragment). On Linux, where Chrome's positions are the exact ones, a piece is a whole
+     word. Line breaks never change (they come from the exact widths); a letter only lands a little
+     nearer or further inside its word. Box edges sit on a 1/EXACT_GRID px grid (within 1/8 px of
+     exact): the PDF writes each box's place in full, and 1/64 px places made it about 7 KB bigger.
+     2026-12-10, measured against letter-exact prints of the longest real résumé (2 pages after
+     fitting; glyph positions read from the PDFs): word gaps within 0.32pt, 0.08pt on average, at 0.25px
+     (Templates 8-10, 71-77 KB); Template 11 (slate, two dense columns) needs 0.35px for 90.5 KB.
+     Before: 0.15px pieces across words, 104-110 KB in Template 11. */
+  const EXACT_PIECE_TOLERANCE = 0.25;
+  const EXACT_GRID = 4;
   const loadedMetrics = new Set();
   const exactOriginals = new WeakMap();
   let exactTemplate = false;
+  // This template's tolerance (js/templates.js exactTolerance), else EXACT_PIECE_TOLERANCE.
+  let exactTolerance = EXACT_PIECE_TOLERANCE;
   // The contact fields in the template's own order (js/templates.js contactOrder), else the default.
   let contactOrder = null;
+  // The summary inside the header, between the headline and the contact line (js/templates.js
+  // summaryInHeader, Template 3 since 2026-12-10), instead of its own section.
+  let summaryInHeader = false;
   // Breaks after a hyphen inside a word too, as Chrome makes them (template hyphenBreaks: Template 16,
   // as Enhancv: "cross-" / "functional"). Other templates keep hyphenated words whole for ATS.
   let exactHyphenBreaks = false;
@@ -1091,6 +1221,10 @@
   let exactDesignPx = 1;
   // The section keys of a two-column template's right column (template columns.side), else null.
   let columnSide = null;
+  // Template repeatTitles: section titles shown again where a section goes on over a page break.
+  let repeatTitles = false;
+  // With exactHyphenBreaks, hyphenated words kept whole (.nobr) all the same, until the last fitting steps.
+  let hyphenWordsWhole = true;
 
   function loadExactMetrics(name) {
     if (loadedMetrics.has(name)) return Promise.resolve();
@@ -1208,9 +1342,11 @@
       let word = 0;
       while (end < letters.length && !letters[end].br && letters[end].ch !== " ") {
         word += letters[end++].width;
-        // "cross-functional": a break may follow the hyphen between two letters.
+        // "cross-functional": a break may follow the hyphen between two letters, though never inside
+        // a no-break span (.nobr, keepHyphenatedWords): readers drop a hyphen at a line end.
         if (exactHyphenBreaks && letters[end - 1].ch === "-" && end - 1 > i && /\p{L}/u.test(letters[end - 2].ch)
-          && end < letters.length && /\p{L}/u.test(letters[end].ch || "")) break;
+          && end < letters.length && /\p{L}/u.test(letters[end].ch || "")
+          && !(hyphenWordsWhole && letters[end - 1].path.some((node) => node.classList?.contains("nobr")))) break;
       }
       if (line.some((item) => item.ch !== " ") && used + spaces + word > width + 1 / 128) {
         while (line.length && line.at(-1).ch === " ") line.pop();
@@ -1226,26 +1362,29 @@
     return lines;
   }
 
-  // The letters as boxes inside shallow copies of their inline elements (strong, a, span…). Chrome
-  // keeps box widths in 1/64 px, so each width is the step between the letter's exact start and
-  // end along the line, in whole 1/64 px: the positions never drift along the line.
+  // The letters as boxes inside shallow copies of their inline elements (strong, a, span…). Each
+  // width is the step between the letter's exact start and end along the line, on a grid of
+  // 1/EXACT_GRID px, so the positions never drift along the line.
   function exactFragment(letters) {
     const fragment = document.createDocumentFragment();
     const open = [];
     let x = 0;
     for (const letter of letters) {
       letter.x = x;
-      const start = Math.round(x * 64);
+      const start = Math.round(x * EXACT_GRID);
       x += letter.width;
-      letter.box = (Math.round(x * 64) - start) / 64;
+      letter.box = (Math.round(x * EXACT_GRID) - start) / EXACT_GRID;
     }
-    // Pieces: neighbours from the same text whose own positions (letter.nat, exactNatural) stay within
-    // EXACT_PIECE_TOLERANCE of their exact ones share one box, which starts at the first one's exact place.
+    // Pieces: neighbours from the same text share one box, which starts at its first letter's exact
+    // place, while their own positions on this computer (letter.nat, exactNatural) stay within
+    // exactTolerance of their exact ones. Every word starts a box of its own, so the gaps between
+    // words keep their exact widths: the eye notices an uneven word gap first ("licensing,group").
     const pieces = [];
     for (const letter of letters) {
       const piece = pieces.at(-1);
       if (piece && piece.run === letter.run && letter.nat !== undefined && piece.nat !== undefined
-        && Math.abs(letter.nat - piece.nat - (letter.x - piece.x)) <= EXACT_PIECE_TOLERANCE) {
+        && !(letter.ch !== " " && piece.text.endsWith(" "))
+        && Math.abs(letter.nat - piece.nat - (letter.x - piece.x)) <= exactTolerance) {
         piece.text += letter.ch;
         piece.box += letter.box;
       } else {
@@ -1383,9 +1522,14 @@
 
   /* density "auto" (default), résumé: aim for two pages unless a target was selected.
        1. Measure at normal size: N pages.
-       2. If N exceeds the target, first reduce body and bullets to 10.5pt
-          (or the Manager's higher fitting minimum). Then try 6pt section gaps,
-          then 1.25 line height, keeping 1pt bullet gaps; then 14mm side margins.
+       2. If N exceeds the target, tighten one step at a time and stop as soon as it fits
+          (option A, 2026-12-10; shrinkToFit):
+            a. body text and bullets no larger than 10.5pt;
+            b. 6pt section gaps, keeping 1pt bullet gaps;
+            c. line height 1.15;
+            d. body text, bullets and dates 10pt;
+            e. side margins 8mm.
+          The text steps never go under the Manager's higher fitting minimum.
        3. If it still does not fit, retain those reductions and print all pages.
           No further shrinking, rewriting, or content removal.
        Resumes already within two pages keep their normal sizes with the auto target.
@@ -1395,6 +1539,8 @@
     const measurePages = directRenderMode ? estimatePages : printedPages;
     const countPages = (node) => {
       exactText(node);
+      // Repeated titles take room, so every fitting step counts its pages with them.
+      if (!directRenderMode && repeatTitles) repeatSectionTitles(node);
       return measurePages(node);
     };
     article.classList.toggle("doc--compact", density === "compact");
@@ -1469,10 +1615,11 @@
     styleRoot.append(style);
   }
 
-  // The controlled shrink, one step at a time; returns the resulting page count,
-  // including extra pages when the approved reductions cannot reach `limit`.
-  // Text, section gaps and line height only decrease; automatic fitting keeps
-  // the extra gap between bullets at 1pt for readability.
+  // The controlled shrink (option A, 2026-12-10), one step at a time, measuring after each and
+  // stopping as soon as the document fits; returns the resulting page count, including extra pages
+  // when all the steps together cannot reach `limit`. Text, section gaps, line height and margins
+  // only decrease (a smaller saved value stays); automatic fitting keeps the extra gap between
+  // bullets at 1pt for readability. Each step keeps the ones before it.
   function shrinkToFit(article, countPages, limit) {
     normalSize(article, countPages);
     const tokenPt = (name) => tokenNumber(article, name) || 0;
@@ -1480,31 +1627,60 @@
       const pages = countPages(article);
       return pages <= limit ? pages : null;
     };
-    // First try smaller body and bullet text with normal spacing and margins.
-    // Respect a higher saved minimum and never enlarge already smaller text.
-    const initialScale = tokenPt("--font-scale") || 1;
-    const firstTextSize = Math.max(MIN_TEXT_PT, minTextPt) / initialScale;
-    lowerTo(article, { "--text-body": `${firstTextSize}pt`, "--text-bullet": `${firstTextSize}pt` });
-    article.style.setProperty("font-size", `calc(${tokenPt("--text-body")}pt * var(--font-scale))`);
+    // Text sizes are multiplied by --font-scale, so a printed size is divided by it. Never under
+    // the Manager's higher fitting minimum, never larger than the text already is.
+    const scale = tokenPt("--font-scale") || 1;
+    const lowerText = (points, names) => {
+      const size = `${Math.max(points, minTextPt) / scale}pt`;
+      lowerTo(article, Object.fromEntries(names.map((name) => [name, size])));
+      article.style.setProperty("font-size", `calc(${tokenPt("--text-body")}pt * var(--font-scale))`);
+    };
+
+    // a. Body text and bullets no larger than 10.5pt, with normal spacing and margins.
+    lowerText(FIT_TEXT_PT, ["--text-body", "--text-bullet"]);
     let pages = fits();
     if (pages != null) return pages;
 
-    // Tighten sections first, without changing line height or page margins.
-    // Keep the selected values on the article for the remaining fitting steps.
+    // b. 6pt between sections, 1pt between bullets.
     article.style.setProperty("--space-section", `${Math.min(tokenPt("--space-section"), 6)}pt`);
     article.style.setProperty("--space-bullet", "1pt");
     pages = fits();
     if (pages != null) return pages;
 
-    // Only tighten the lines if the smaller section gaps were not enough.
-    article.style.setProperty("--leading-body", String(Math.min(tokenPt("--leading-body"), 1.25)));
+    // c. Lines closer together: 1.15.
+    article.style.setProperty("--leading-body", String(Math.min(tokenPt("--leading-body"), FIT_LEADING)));
     pages = fits();
     if (pages != null) return pages;
 
-    // Widen the content area only after font and spacing reductions were insufficient.
-    // Keep the page tokens and print rule in sync, then measure before any further changes.
+    // d. Body text, bullets and the dates and places beside them 10pt. Names, roles, titles and
+    // the contact line keep their sizes.
+    lowerText(MIN_TEXT_PT, ["--text-body", "--text-bullet", "--text-meta"]);
+    pages = fits();
+    if (pages != null) return pages;
+
+    // e. Side margins 8mm: page tokens and print rule together.
     setDenseMargins(true);
-    // This is the last reduction. Preserve every page and stop even when still over target.
+    pages = fits();
+    if (pages != null) return pages;
+
+    // f. The few points of extra space kept for ATS readers (base.css --ats-space: under some
+    // titles, above some contact lines and bullet lists) go too.
+    article.style.setProperty("--ats-space", "0");
+    pages = fits();
+    if (pages != null) return pages;
+
+    // g. A template that breaks after hyphens (exactHyphenBreaks) does so inside hyphenated words too.
+    if (exactHyphenBreaks) {
+      hyphenWordsWhole = false;
+      pages = fits();
+      if (pages != null) return pages;
+    }
+    if (!repeatTitles) return countPages(article);
+
+    // h. Section titles are no longer repeated over page breaks (template repeatTitles). The last
+    // step: every page is kept, even when the résumé is still over the target.
+    repeatTitles = false;
+    clearRepeatedTitles(article);
     return countPages(article);
   }
 
@@ -1550,8 +1726,19 @@
   // page (template repeatTitles: Templates 16 and 17, as Enhancv prints them). Real text, like the
   // original's. One title at a time, measured again after each, since a title can move the entries
   // after it. In two columns (Template 17) each column's sections, and a skills section by its groups.
-  function repeatSectionTitles(article) {
+  // A job whose bullets go on in a new column gets the title above its first bullet there (its list
+  // split in two), so a reader does not file those bullets under the other column's last section.
+  function clearRepeatedTitles(article) {
+    article.querySelectorAll(".item-bullets--rest").forEach((rest) => {
+      const head = rest.previousElementSibling?.previousElementSibling;
+      if (head?.classList.contains("item-bullets")) head.append(...rest.childNodes);
+      rest.remove();
+    });
     article.querySelectorAll(".section-title--repeat").forEach((node) => node.remove());
+  }
+
+  function repeatSectionTitles(article) {
+    clearRepeatedTitles(article);
     const parts = columnSide ? ":scope > .item, :scope > .skills > .skill-group" : ":scope > .item";
     for (let pass = 0; pass < 8; pass += 1) {
       const added = inPageFlow(article, () => {
@@ -1564,14 +1751,30 @@
             const rects = item.getClientRects();
             if (!rects.length) continue;
             const first = layout.columnOf(rects[0]);
+            const copy = () => {
+              const node = title.cloneNode(true);
+              node.removeAttribute("id");
+              node.classList.add("section-title--repeat");
+              return node;
+            };
             if (first > page && !item.previousElementSibling?.classList.contains("section-title")) {
-              const copy = title.cloneNode(true);
-              copy.removeAttribute("id");
-              copy.classList.add("section-title--repeat");
-              item.before(copy);
+              item.before(copy());
               return true;
             }
             page = layout.columnOf(rects[rects.length - 1]);
+            if (page > first && columnSide) {
+              const list = item.querySelector(":scope > .item-bullets:not(.item-bullets--rest)");
+              const bullets = list ? [...list.children] : [];
+              const turn = bullets.findIndex((li, index) => index > 0 && li.getClientRects().length && layout.columnOf(li.getClientRects()[0]) > first);
+              if (turn > 0) {
+                const rest = list.cloneNode(false);
+                rest.classList.add("item-bullets--rest");
+                rest.removeAttribute("id");
+                rest.append(...bullets.slice(turn));
+                list.after(copy(), rest);
+                return true;
+              }
+            }
           }
         }
         return false;
@@ -1712,9 +1915,14 @@
     exactTemplate = false;
     const exactFiles = template.exactText ? [].concat(template.exactText) : [];
     exactDesignPx = template.exactUnit ? template.exactUnit / 0.75 : 1;
+    exactTolerance = Number.isFinite(template.exactTolerance) && template.exactTolerance >= 0 && template.exactTolerance <= 2
+      ? template.exactTolerance : EXACT_PIECE_TOLERANCE;
     contactOrder = Array.isArray(template.contactOrder) ? template.contactOrder : null;
+    summaryInHeader = template.summaryInHeader === true;
     exactHyphenBreaks = template.hyphenBreaks === true;
     columnSide = Array.isArray(template.columns?.side) ? new Set(template.columns.side) : null;
+    repeatTitles = template.repeatTitles === true;
+    hyphenWordsWhole = true;
     await Promise.all([loadTemplate(template.id), ...exactFiles.map(loadExactMetrics)]);
     if (run !== renderCount) return null;
 
@@ -1751,7 +1959,7 @@
     fitHeadline(article);
     fitContactLine(article, warnings);
     const pages = fitToPages(article, settings.density, warnings);
-    if (!directRenderMode && template.repeatTitles === true) repeatSectionTitles(article);
+    if (!directRenderMode && repeatTitles) repeatSectionTitles(article);
     if (!directRenderMode && template.pageTopDividers === false) clearPageTopDividers(article);
     if (!directRenderMode && template.fill !== false) fillPages(article);
     root.dataset.document = DOCUMENT;

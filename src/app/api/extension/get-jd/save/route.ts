@@ -65,6 +65,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     if (
       profileIds.length > 0 &&
+      // "Add manually" in the Get JD panel (2026-12-10): the Manager chose the candidates without Gemini.
+      !(isRecord(body) && body.manualEntry === true) &&
       await getGetJdMatchingMode(manager.id) === "gemini" &&
       !isGetJdEvaluationAccepted(readEvaluationDecision(body))
     ) {

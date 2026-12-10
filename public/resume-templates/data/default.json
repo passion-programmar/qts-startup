@@ -313,7 +313,7 @@
     "signature": "Sample Candidate"
   },
   "theme": {
-    "template": "qts-standard",
+    "template": "elegant",
     "density": "auto",
     "paper": "A4",
     "language": "en",

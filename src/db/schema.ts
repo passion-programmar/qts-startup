@@ -1066,6 +1066,45 @@ export const usefulPrompts = pgTable(
   ],
 );
 
+// A Manager's own categories for useful prompts and notes (2026-12-10), each with a colour dot.
+export const usefulPromptCategories = pgTable(
+  "useful_prompt_categories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    managerId: uuid("manager_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("useful_prompt_categories_manager_name_unique").on(table.managerId, table.name),
+  ],
+);
+
+// Per prompt (not per version): its category, Prompt or Note, and the pin. A prompt without a row
+// is an uncategorised, unpinned Prompt, which is how every prompt saved before 2026-12-10 shows.
+// Deleting a category moves its prompts to Uncategorised.
+export const usefulPromptSettings = pgTable(
+  "useful_prompt_settings",
+  {
+    promptKey: uuid("prompt_key").primaryKey(),
+    managerId: uuid("manager_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id").references(() => usefulPromptCategories.id, { onDelete: "set null" }),
+    kind: text("kind").default("prompt").notNull(),
+    pinned: boolean("pinned").default(false).notNull(),
+  },
+  (table) => [
+    index("useful_prompt_settings_manager_index").on(table.managerId),
+    check("useful_prompt_settings_kind_check", sql`${table.kind} in ('prompt', 'note')`),
+  ],
+);
+
 // Get JD's "being checked" mark: while one Chrome evaluates a job link, others wait for its
 // verdict instead of calling Gemini again; the verdict is replayed until expires_at.
 export const getJdPageChecks = pgTable(
@@ -1099,6 +1138,7 @@ export const educations = pgTable(
     institution: text("institution").notNull(),
     degree: text("degree"),
     fieldOfStudy: text("field_of_study"),
+    location: text("location"),
     startDate: date("start_date", { mode: "string" }),
     endDate: date("end_date", { mode: "string" }),
     isCurrent: boolean("is_current").default(false).notNull(),

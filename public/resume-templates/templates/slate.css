@@ -1,4 +1,4 @@
-/* QTS Template 17 (slate): design tokens. Layout options are in js/templates.js; the two columns,
+/* QTS Template 11 (slate): design tokens. Layout options are in js/templates.js; the two columns,
    icons, rules and dashed lines are in css/base.css (10f). Measured from an Enhancv résumé in its
    "double column" design, which lays its page out in its own pixels and prints them at 0.634308pt
    each: 38px name, 19px headline, 20px titles, 17px roles, 15px companies and skill groups, 14px
@@ -27,32 +27,32 @@
   --text-contact: 7.6117pt;
   --text-section: 12.68616pt;
   --text-item: 10.78324pt;
-  --text-body: 8.246pt;
-  --text-bullet: 8.246pt;
+  --text-body: 10.5pt; /* summary and skills 10.5pt too (2026-12-10) */
+  --text-bullet: 10.5pt; /* every template's bullets are 10.5pt (2026-12-10) */
   --text-meta: 7.6117pt;
   /* Enhancv's roles ask for 500 but print in Gelasio's regular face (base.css 10f). */
   --weight-item: 400;
   /* 17px lines for 13px text */
-  --leading-body: 1.307692;
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
   --leading-tight: 1.2;
   /* From the contact line to the first title: 22.18px */
   --space-header: 14.069pt;
   /* From a section's end to the next title: 27.19px */
-  --space-section: 17.2468pt;
+  --space-section: 10pt; /* same in every template (2026-12-10) */
   /* From a title's rule to its first line: 7.22px */
-  --space-title: 4.5797pt;
+  --space-title: 4pt; /* same in every template (2026-12-10) */
   /* From an entry's last line to the dashed line: 7px */
-  --space-item: 4.4402pt;
-  --space-bullet: 0pt;
+  --space-item: 6pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
   /* The bullet's text starts 16.55px in */
   --indent-bullet: 10.4977pt;
 }
 
 /* base.css sets these for every résumé after :root; this file loads later, so it wins. */
 :root[data-document="resume"] {
-  --text-body: 8.246pt;
-  --text-bullet: 8.246pt;
-  --space-section: 17.2468pt;
-  --space-bullet: 0pt;
-  --leading-body: 1.307692;
+  --text-body: 10.5pt; /* summary and skills 10.5pt too (2026-12-10) */
+  --text-bullet: 10.5pt; /* every template's bullets are 10.5pt (2026-12-10) */
+  --space-section: 10pt; /* same in every template (2026-12-10) */
+  --space-bullet: 1pt; /* same in every template (2026-12-10) */
+  --leading-body: 1.2; /* every template 1.2 (2026-12-10) */
 }
