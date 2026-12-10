@@ -443,7 +443,12 @@ const serverPrintLimitMs = 70_000;
 
 const seconds = (since: number) => `${((performance.now() - since) / 1000).toFixed(1)} s`;
 
-// Null when no extension here can print (none answers, or an older one) or its printing failed.
+// What every extension version answers for a template missing from its list (Template 12 "swiss" in
+// 1.63.0 and older); resume-print-requests.js keeps this text.
+const extensionUnknownTemplateError = "Choose one of the QTS templates to print.";
+
+// Null when no extension here can print (none answers, an older one, or one that does not know the
+// template) or its printing failed.
 async function printPdfPairInChrome(data: PdfPackage, template: PdfTemplate): Promise<PrintedPdfs | null> {
   const ping = await askExtension({ type: "ping" }, 1500);
   if (ping?.ok !== true || ping.print !== true) return null;
@@ -454,7 +459,13 @@ async function printPdfPairInChrome(data: PdfPackage, template: PdfTemplate): Pr
     75_000,
   );
   // A request the extension refuses is not printed anywhere: the server would be sent the same document.
+  // Except a template newer than the extension (its own list, extension/shared/resume-print-requests.js,
+  // refuses a name it lacks with this text): QTS prints it instead, the same template page.
   if (printed?.invalid === true) {
+    if (printed.error === extensionUnknownTemplateError) {
+      console.warn(`[QTS Resume] This extension is older than template "${template}"; QTS prints it instead.`);
+      return null;
+    }
     throw new Error(typeof printed.error === "string" ? printed.error : "The resume data could not be printed.");
   }
   if (printed?.ok !== true || typeof printed.resume !== "string" || typeof printed.coverLetter !== "string") {

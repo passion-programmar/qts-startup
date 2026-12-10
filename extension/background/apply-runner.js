@@ -5959,6 +5959,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     resumeFolder: application.job.resumeFolder,
     ...(auto ? { resumeFolderPath: review.resumeFolderPath, resumeFilePath: review.resumeFolderPath && application.job.resumeFile ? `${review.resumeFolderPath.replace(/\\+$/, '')}\\${application.job.resumeFile}` : '',candidateName: [application.candidate.firstName, application.candidate.lastName].filter(Boolean).join(' ') || 'Candidate', candidateLabel: application.candidate.managerCategory || '' } : {}),
     aiName: aiName(application),
+    ...(application.basicApply === true ? { basicApply: true } : {}),
     ...(auto ? { references: {
       profile: panelProfile(application.candidate),
       experiences: application.profileDetails?.experiences || [],

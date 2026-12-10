@@ -23,6 +23,8 @@
    */
   function checkPrintJob(job) {
     if (!isRecord(job)) return { error: 'The print request has no document.' };
+    // The Resume page (src/app/pdf/pdf-workspace.tsx) reads this exact text as "a template newer than
+    // this extension" and has QTS print it instead: keep it unchanged.
     if (!TEMPLATES.includes(job.template)) return { error: 'Choose one of the QTS templates to print.' };
     const { data } = job;
     if (!isRecord(data)) return { error: 'The print request has no résumé data.' };

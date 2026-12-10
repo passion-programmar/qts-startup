@@ -6666,6 +6666,30 @@ async function handleCustomJob(msg, sender = null) {
     return { ok: true, job };
   }
   const send = (body) => workerApiRequest('POST', '/api/extension/custom', body);
+  // (2026-12-10) The extension's Easy Apply and djinni page: the site's list, with each résumé folder's full path.
+  if (op === 'hand_list') {
+    let result = await send({ action: 'hand_list' });
+    // A server without hand_list yet: the Custom list (every pasted Easy Apply / djinni job of this
+    // Manager, newest 50), in the same shape. (No Generation is started from here.)
+    if (!result?.success && /unknown custom action/i.test(result?.message || '')) {
+      const old = await send({ action: 'list' });
+      if (old?.success) {
+        const djinni = /djinni\.co/i;
+        result = { success: true, jobs: (Array.isArray(old.jobs) ? old.jobs : []).filter((job) => job.kind === 'easy_apply' || job.kind === 'djinni').map((job) => ({
+          id: job.id, candidateId: job.candidateId, candidate: job.candidate, title: job.title, company: job.company,
+          url: job.url || '', note: job.note || '', source: djinni.test(job.url || '') || job.kind === 'djinni' ? 'djinni' : 'linkedin',
+          pasted: job.kind === 'easy_apply',
+          state: job.ready ? 'ready' : job.generationStatus === 'failed' ? 'failed' : job.makingIn ? 'making' : 'waiting',
+          error: job.generationStatus === 'failed' ? job.generationError || '' : '', makingIn: job.makingIn || '',
+          resumeFolder: job.resumeFolder || '', coverLetter: job.ready ? job.coverLetterText || '' : '', createdAt: job.createdAt,
+        })) };
+      } else result = old;
+    }
+    if (!result?.success) return { ok: false, error: result?.message || 'QTS could not reach the server. Try again.', signedOut: result?._httpStatus === 401 };
+    const rows = Array.isArray(result.jobs) ? result.jobs : [];
+    const jobs = await Promise.all(rows.map(async (job) => ({ ...job, resumeFolderPath: job.resumeFolder ? await fullDownloadsPath(job.resumeFolder).catch(() => '') : '' })));
+    return { ok: true, jobs };
+  }
   // The cards' timed refresh asks nothing while the Manager is away from the PC (2026-11-28): the
   // cards stay as they are and look again on the next refresh after they are back.
   if (op === 'list' && msg.timed === true && await self.__qtsIdlePacing.isAway()) return { ok: false, skipped: true };
@@ -6899,8 +6923,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
       const candidate = typeof msg.candidateId === 'string' && /^[0-9a-f-]{36}$/i.test(msg.candidateId) ? msg.candidateId : '';
-      const server = await self.__qtsRuntimeConfig.getServerUrl();
-      const url = `${server}/easy-apply${candidate ? `?candidate=${encodeURIComponent(candidate)}` : ''}`;
+      // (2026-12-10, the Manager) The extension's own page with the same list and look: no site sign-in needed.
+      const url = `${chrome.runtime.getURL('settings/easy-apply.html')}${candidate ? `?candidate=${encodeURIComponent(candidate)}` : ''}`;
       const opener = sender.tab;
       await chrome.tabs.create({ url, active: true, ...(opener?.index >= 0 ? { index: opener.index + 1, windowId: opener.windowId } : {}) });
       sendResponse({ ok: true });
@@ -6921,7 +6945,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // PC saved it. Only the QTS site may ask; only QTS's own viewer page takes the PDF it was opened for.
   if (msg.type === 'QTS_OPEN_RESUME_PDF') {
     (async () => {
-      if (!(await isQtsSite(sender.url))) {
+      // (2026-12-10: also the extension's own Easy Apply page.)
+      const ownPage = sender.id === chrome.runtime.id && String(sender.url || '').startsWith(chrome.runtime.getURL('settings/easy-apply.html'));
+      if (!ownPage && !(await isQtsSite(sender.url))) {
         sendResponse({ ok: false, error: 'Only the QTS site can open résumés.' });
         return;
       }
@@ -7238,7 +7264,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({
           ok: true,
           status: 'apply',
-          message: 'Apply started. It fills each form from the profile and saved answers; Ask AI uses ChatGPT; you click Submit.',
+          message: 'Apply started. It works like Auto Apply, but fills only the name, email, phone, LinkedIn and address, uploads the PDFs, and never asks the AI; you answer the rest and click Submit.',
         });
         self.__qtsApplyRunner.processApplyQueue().catch((error) => {
           console.error('[QTS Apply] Queue worker failed:', error);

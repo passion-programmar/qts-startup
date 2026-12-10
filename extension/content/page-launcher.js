@@ -165,16 +165,43 @@ async function initializeQtsPageLauncher() {
     .row:has(.action-tag.failed) { border-color: rgb(239 68 68 / .45); box-shadow: inset 3px 0 0 #ef4444; }
     /* A row's list (Apply's applications): items under the row, on a guide line. */
     .custom-form, .custom-cards { display: flex; flex-direction: column; gap: 8px; margin: 0 12px 10px; }
-    .custom-cards:empty { display: none; }
+    .custom-form[hidden], .custom-cards:empty { display: none; }
+    /* Custom's header: icon, title and Close on one line, the options under the title. */
+    .custom-head { --tint: rgb(100 116 139 / .14); --ink: #94a3b8; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-areas: "icon kinds close"; align-items: center; column-gap: 10px; row-gap: 7px; padding: 10px 12px; }
+    .custom-head .action-icon { grid-area: icon; align-self: center; width: 30px; height: 30px; border-radius: 9px; }
+    .custom-head .action-icon svg { width: 15px; height: 15px; }
+    .custom-title { grid-area: title; color: #e6ebf5; font: 650 13.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .custom-close { grid-area: close; padding: 3px 9px; border: 1px solid #34425a; border-radius: 999px; background: transparent; color: #94a3b8; font: 700 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+    .custom-close:hover { border-color: #818cf8; color: #e2e8f0; }
+    .custom-close:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+    .custom-close[hidden] { display: none; }
     /* (2026-12-03) Custom's "Easy Apply & djinni list ⤢": the full list as a page, in a new tab. */
-    .custom-list-link { display: flex; align-items: center; gap: 7px; height: 32px; margin: 0 12px 10px; padding: 0 10px; border: 1px solid rgb(148 163 184 / .16); border-radius: 9px; background: rgb(148 163 184 / .05); color: #cbd5e1; font: 600 11.5px/1 Inter, ui-sans-serif, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
-    .custom-list-link:hover { border-color: rgb(165 180 252 / .45); background: rgb(99 102 241 / .12); color: #f8fafc; }
+    .custom-list-link { display: flex; align-items: center; gap: 10px; width: calc(100% - 24px); min-height: 46px; margin: 12px 12px 10px; padding: 7px 8px 7px 8px; border: 1px solid rgb(129 140 248 / .22); border-radius: 12px; background: linear-gradient(135deg, rgb(99 102 241 / .14), rgb(139 92 246 / .06) 60%, rgb(15 23 42 / 0)); color: #e2e8f0; font: 600 12px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; text-align: left; cursor: pointer; transition: background .2s, border-color .2s, box-shadow .2s, transform .2s; }
+    .custom-list-link:hover { border-color: rgb(165 180 252 / .55); background: linear-gradient(135deg, rgb(99 102 241 / .24), rgb(139 92 246 / .12) 60%, rgb(15 23 42 / 0)); box-shadow: 0 8px 22px -12px rgb(99 102 241 / .8); }
+    .custom-list-link .custom-list-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; box-shadow: 0 4px 12px -4px rgb(99 102 241 / .7); }
+    .custom-list-link .custom-list-icon svg { width: 15px; height: 15px; }
+    .custom-list-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .custom-list-name { color: #f1f5f9; font: 700 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .custom-list-hint { color: #8a99b4; font: 500 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
     .custom-list-link:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
-    .custom-list-go { margin-left: auto; color: #7d8ba3; font-size: 13px; }
-    .custom-list-link:hover .custom-list-go { color: #c7d2fe; }
+    .custom-list-go { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 26px; height: 26px; margin-left: auto; border: 1px solid rgb(148 163 184 / .2); border-radius: 8px; background: rgb(15 23 42 / .5); color: #a5b4fc; font-size: 13px; transition: background .2s, color .2s, transform .2s; }
+    .custom-list-link:hover .custom-list-go { background: #6366f1; color: #fff; transform: translate(1px, -1px); }
     .custom-form { padding: 10px; border: 1px solid #243047; border-radius: 12px; background: #0b1322; }
     .custom-kinds, .custom-buttons, .custom-pair { display: flex; flex-wrap: wrap; gap: 6px; }
     .custom-pair > * { flex: 1 1 120px; }
+    .custom-kind-radios { grid-area: kinds; flex-wrap: nowrap; gap: 14px; }
+    /* Each kind its own colour (2026-12-10), as on the Easy Apply page: LinkedIn sky, djinni amber; a message purple. */
+    .custom-kind-option { --kind: #94a3b8; display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 7px; color: #cbd5e1; font: 600 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; user-select: none; -webkit-user-select: none; }
+    .custom-kind-option[data-kind="easy_apply"] { --kind: #38bdf8; }
+    .custom-kind-option[data-kind="djinni"] { --kind: #fbbf24; }
+    .custom-kind-option[data-kind="recruiter"] { --kind: #c084fc; }
+    .custom-kind-option input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 2px solid var(--kind); border-radius: 50%; background: transparent; cursor: pointer; transition: background .15s ease, box-shadow .15s ease; }
+    .custom-kind-option:hover input:not(:disabled) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 16%, transparent); }
+    .custom-kind-option input:checked { background: radial-gradient(circle, var(--kind) 0 3.5px, transparent 4px); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 24%, transparent); }
+    .custom-kind-option input:focus-visible { outline: 2px solid var(--kind); outline-offset: 2px; }
+    .custom-kind-option:has(input:checked) { color: var(--kind); }
+    .custom-kind-option:has(input:disabled) { opacity: .6; cursor: default; }
+    .custom-kind-option:has(input:disabled) input { cursor: default; }
     .custom-for { color: #8b9ab3; font: 600 11.5px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; }
     .custom-field { display: flex; flex-direction: column; gap: 3px; color: #7d8ba3; font: 700 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
     .custom-input { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid #2c3a55; border-radius: 9px; background: #081323; color: #e2e8f0; font: 500 12.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; text-transform: none; letter-spacing: 0; color-scheme: dark; }
@@ -295,13 +322,13 @@ async function initializeQtsPageLauncher() {
     .pick-count.some { background: var(--ink); color: #0b1322; }
     .pick-count.is-loading { animation: qts-pick-pulse 1.2s ease-in-out infinite; }
     @keyframes qts-pick-pulse { 50% { opacity: .35; } }
-    .work-start-button { grid-column: 5; justify-self: stretch; min-width: 84px; margin: 11px 10px 0 6px; padding: 0 18px; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); background: var(--tint); color: var(--ink); }
+    .work-start-button { grid-column: 5; justify-self: stretch; min-width: 104px; margin: 11px 10px 0 6px; padding: 0 18px; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); background: var(--tint); color: var(--ink); }
     .work-start-button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 26%, transparent); color: #fff; }
     .work-start-button.running { border-color: rgb(244 63 94 / .4); background: rgb(244 63 94 / .14); color: #fda4af; }
     .work-start-button.running:hover:not(:disabled) { background: rgb(244 63 94 / .24); color: #fff; }
     .work-start-button:disabled { opacity: .4; cursor: not-allowed; }
     /* A narrow panel (48vw on a small window): "Pick" without "jobs". */
-    @container (max-width: 340px) { .work-start-button { min-width: 68px; padding: 0 12px; } }
+    @container (max-width: 340px) { .work-start-button { min-width: 88px; padding: 0 14px; } }
     .candidate-summary[hidden] { display: none; }
     /* The pick screen: in place of the main list, one scroll only. */
     .menu.picking .menu-list, .menu.picking .menu-foot { display: none; }
@@ -414,11 +441,6 @@ async function initializeQtsPageLauncher() {
     .work-cancel[hidden] { display: none; }
     .work-cancel:disabled { opacity: .5; cursor: wait; }
     .work-cancel:focus-visible { outline: 2px solid #fda4af; outline-offset: 2px; }
-    /* Not available yet: a quiet dashed line, not a full card. */
-    .action.custom { --tint: rgb(100 116 139 / .14); --ink: #94a3b8; min-height: 44px; padding: 6px 12px; border-style: dashed; background: transparent; color: #7d8ba3; font-size: 12.5px; }
-    .action.custom .action-icon { width: 28px; height: 28px; border-radius: 8px; }
-    .action.custom .action-icon svg { width: 15px; height: 15px; }
-    .action.custom:disabled { opacity: .75; cursor: not-allowed; }
     .action.text-highlights { --tint: rgb(245 158 11 / .16); --ink: #fcd34d; }
     .action.page-exclusions { --tint: rgb(99 102 241 / .16); --ink: #a5b4fc; }
     .action.custom-urls { --tint: rgb(20 184 166 / .16); --ink: #5eead4; }
@@ -671,8 +693,7 @@ async function initializeQtsPageLauncher() {
     detail.className = 'action-detail';
     button.append(iconElement, labelElement, tag, detail);
     if (action === 'custom') {
-      // Custom: a pasted JD (Easy Apply, or a recruiter's message): its form and its cards, here.
-      tag.textContent = '+ New';
+      // Custom: a pasted JD (Easy Apply, Djinni, or a recruiter's message): its form and its cards, here.
       const row = document.createElement('div');
       row.className = 'row custom-row';
       const form = Object.assign(document.createElement('div'), { className: 'custom-form', hidden: true });
@@ -681,10 +702,48 @@ async function initializeQtsPageLauncher() {
       const listLink = Object.assign(document.createElement('button'), { type: 'button', className: 'custom-list-link', title: 'Open the Easy Apply and djinni list in a new tab' });
       const listIcon = Object.assign(document.createElement('span'), { className: 'pick-icon' });
       setIcon(listIcon, 'pick_list');
-      listLink.append(listIcon, Object.assign(document.createElement('span'), { textContent: 'Easy Apply & djinni list' }), Object.assign(document.createElement('span'), { className: 'custom-list-go', textContent: '⤢' }));
+      // (2026-12-10 redesign) An icon tile, the name with a short line under it, and an arrow chip.
+      listIcon.className = 'pick-icon custom-list-icon';
+      const listWords = Object.assign(document.createElement('span'), { className: 'custom-list-words' });
+      listWords.append(
+        Object.assign(document.createElement('span'), { className: 'custom-list-name', textContent: 'LinkedIn Easy Apply & Djinni Apply' }),
+        Object.assign(document.createElement('span'), { className: 'custom-list-hint', textContent: 'Open the full job list' }),
+      );
+      listLink.append(listIcon, listWords, Object.assign(document.createElement('span'), { className: 'custom-list-go', textContent: '↗' }));
       listLink.addEventListener('click', () => openEasyApplyPage(easyPin.candidateId || ''));
-      row.append(button, listLink, form, cards);
-      customUi = { row, button, tag, detail, form, cards };
+      // (2026-12-10, the user) Easy Apply / Djinni / Message (a recruiter's message) as radio options on one line
+      // under the row's title: choosing one opens the form for that kind (and switches it while open); Close clears it.
+      const kinds = Object.assign(document.createElement('div'), { className: 'custom-kinds custom-kind-radios' });
+      kinds.setAttribute('role', 'radiogroup');
+      kinds.setAttribute('aria-label', 'New custom job');
+      const radios = [['easy_apply', 'Easy Apply'], ['djinni', 'Djinni'], ['recruiter', 'Message']].map(([value, text]) => {
+        const option = Object.assign(document.createElement('label'), { className: 'custom-kind-option' });
+        option.dataset.kind = value;
+        const radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'qts-custom-kind', value });
+        radio.addEventListener('change', () => { if (radio.checked) chooseCustomKind(value); });
+        // The option already chosen, clicked again: the form closes (there is no Close chip).
+        option.addEventListener('click', (event) => {
+          if (!custom.open || customDraft.kind !== value || !radio.checked) return;
+          event.preventDefault();
+          toggleCustomForm();
+        });
+        option.append(radio, Object.assign(document.createElement('span'), { textContent: text }));
+        kinds.append(option);
+        return radio;
+      });
+      // (2026-12-10, the user: redesigned, nothing unneeded) One header: the icon, "Custom" and, while the
+      // form is open, Close; the options under the title. Then the form, the list link, the message cards.
+      // The row's button (data-action "custom", runAction) is that Close chip; the counts are gone: the
+      // Easy Apply and djinni jobs are on the list page, and a message's job has its own card.
+      button.className = 'custom-close';
+      button.replaceChildren('Close');
+      button.setAttribute('aria-label', 'Close the custom job form');
+      button.hidden = true;
+      const head = Object.assign(document.createElement('div'), { className: 'custom-head' });
+      // (2026-12-10, the user: no "Custom" title; the options sit beside the icon.)
+      head.append(iconElement, kinds, button);
+      row.append(head, form, listLink, cards);
+      customUi = { row, button, form, cards, radios };
       menuList.appendChild(row);
       continue;
     }
@@ -855,14 +914,25 @@ async function initializeQtsPageLauncher() {
   // Get JD does; anything else: the Manager picks the account). result: the last AI check's answer.
   const custom = { open: false, jobs: [], busy: false, error: '', notice: '', result: '', loaded: false, armed: '', timer: null, mode: '' };
   const customSend = (body) => chrome.runtime.sendMessage({ type: 'QTS_CUSTOM', ...body }).catch(() => null);
-  const easyApplyWithAi = () => customDraft.kind === 'easy_apply' && custom.mode === 'gemini';
+  // The Djinni button (2026-12-10): a djinni.co job, made like Easy Apply, for the candidates marked Live on
+  // Djinni (People › Djinni); QTS saves it as an Easy Apply job with its djinni.co address.
+  const handApplied = () => customDraft.kind === 'easy_apply' || customDraft.kind === 'djinni';
+  const DJINNI_URL = /^https?:\/\/([a-z0-9-]+\.)*djinni\.co(\/|$)/i;
+  const easyApplyWithAi = () => handApplied() && custom.mode === 'gemini';
 
-  function toggleCustomForm() {
+  function chooseCustomKind(value) {
+    customDraft.kind = value;
+    if (!custom.open) { toggleCustomForm({ focusForm: false }); return; }
+    custom.error = '';
+    renderCustomForm();
+  }
+
+  function toggleCustomForm({ focusForm = true } = {}) {
     if (!customUi) return;
     custom.open = !custom.open;
     custom.error = '';
     renderCustom();
-    if (custom.open) setTimeout(() => customUi.form.querySelector('textarea')?.focus({ preventScroll: true }), 0);
+    if (custom.open && focusForm) setTimeout(() => customUi.form.querySelector('textarea')?.focus({ preventScroll: true }), 0);
     // The accounts again (at most every 30 s): a LinkedIn status changed in People counts at once.
     if (custom.open) loadWorkAccounts().then(() => { if (custom.open) renderCustomForm(); }).catch(() => {});
     if (custom.open) {
@@ -923,41 +993,41 @@ async function initializeQtsPageLauncher() {
     form.hidden = !custom.open;
     form.replaceChildren();
     custom.readyBox = null;
-    if (!custom.open) return;
-    const kinds = Object.assign(document.createElement('div'), { className: 'custom-kinds' });
-    for (const [value, label] of [['easy_apply', 'Easy Apply'], ['recruiter', 'Recruiter message']]) {
-      const pick = customButton(label, customDraft.kind === value ? 'on' : '', () => { customDraft.kind = value; renderCustomForm(); });
-      pick.setAttribute('aria-pressed', String(customDraft.kind === value));
-      kinds.append(pick);
+    // The row's options: the open form's kind chosen, none while it is closed.
+    for (const radio of customUi.radios) {
+      radio.checked = custom.open && radio.value === customDraft.kind;
+      radio.disabled = custom.busy;
     }
-    form.append(kinds);
+    if (!custom.open) return;
     // The account this job is for: its own choice here (the one chosen at the top, when there is one).
     if (!candidate.loaded) loadWorkAccounts().then(() => { if (custom.open) renderCustomForm(); }).catch(() => {});
     // By the LinkedIn signal the Manager sets in People: Easy Apply lists the "Applying" accounts, a
     // recruiter message the "Live" and "Applying" (Easy Apply) ones (2026-12-05; Live only before); a
-    // server too old to send the status lists them all.
-    const sendsStatus = candidate.accounts.some((entry) => typeof entry.linkedinStatus === 'string');
+    // server too old to send the status lists them all. Djinni: the accounts marked Live on Djinni.
+    const djinni = customDraft.kind === 'djinni';
+    const sendsStatus = candidate.accounts.some((entry) => typeof (djinni ? entry.djinniStatus : entry.linkedinStatus) === 'string');
     const wantedStatuses = customDraft.kind === 'easy_apply' ? ['applying'] : ['live', 'applying'];
-    const offered = sendsStatus
-      ? candidate.accounts.filter((entry) => wantedStatuses.includes(entry.linkedinStatus))
-      : candidate.accounts;
+    const offered = !sendsStatus ? candidate.accounts
+      : djinni ? candidate.accounts.filter((entry) => entry.djinniStatus === 'live')
+        : candidate.accounts.filter((entry) => wantedStatuses.includes(entry.linkedinStatus));
     if (!customDraft.candidateId || !offered.some((entry) => entry.id === customDraft.candidateId)) {
       const chosen = chosenAccount();
       customDraft.candidateId = chosen && offered.some((entry) => entry.id === chosen.id) ? chosen.id : '';
     }
-    // No account with the LinkedIn status this kind needs (Applying / Live).
+    // No account with the status this kind needs (LinkedIn Applying / Live, Djinni Live).
     const noneApplying = candidate.loaded && sendsStatus && !offered.length;
     // Easy Apply with the AI: the AI checks the chosen Applying candidate only, or every Applying
     // candidate ("All Applying candidates"), as Get JD does; the job is saved for each one it matches.
     // (Until the mode is known, no list shows.)
     const aiPicks = easyApplyWithAi();
-    if (customDraft.kind !== 'easy_apply' || custom.mode) {
+    if (!handApplied() || custom.mode) {
       // The same dropdown as the panel's account list: grouped by category, each label as a chip,
       // and the chosen account's label colour as the accent on its left.
       const accountSelect = Object.assign(document.createElement('select'), { className: 'work-account custom-account' });
       accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
-        : noneApplying ? `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (People › LinkedIn)`
-          : aiPicks ? 'All Applying candidates' : 'Choose an account…', ''), { disabled: !aiPicks || !candidate.loaded || noneApplying }));
+        : noneApplying ? (djinni ? 'No account is Live on Djinni (People › Djinni)'
+          : `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (People › LinkedIn)`)
+          : aiPicks ? (djinni ? 'All Djinni Live candidates' : 'All Applying candidates') : 'Choose an account…', ''), { disabled: !aiPicks || !candidate.loaded || noneApplying }));
       for (const [categoryName, accounts] of accountGroups(offered)) {
         const group = document.createElement('optgroup');
         group.label = categoryName;
@@ -980,28 +1050,16 @@ async function initializeQtsPageLauncher() {
         customDraft.candidateId = accountSelect.value;
         accent();
         renderCustomReady();
-        // An Easy Apply candidate chosen: their list is pinned on every page until ✕ (2026-12-01).
-        if (customDraft.kind === 'easy_apply' && accountSelect.value) pinEasyApply(accountSelect.value);
+        // An Easy Apply (or Djinni) candidate chosen: their list is pinned on every page until ✕ (2026-12-01).
+        if (handApplied() && accountSelect.value) pinEasyApply(accountSelect.value);
       });
       form.append(customField('Account', accountSelect));
       // The chosen candidate's jobs of this kind whose résumé is made: ready to apply, with the PDFs'
       // full paths and the cover letter (kept fresh by every card refresh).
-      custom.readyBox = Object.assign(document.createElement('div'), { className: 'custom-ready' });
-      form.append(custom.readyBox);
-      renderCustomReady();
+      // (2026-12-10, the Manager) Not shown any more: ready jobs are on the Easy Apply page.
+      custom.readyBox = null;
     } else custom.readyBox = null;
-    // Easy Apply: the job open on this page fills the form (description, title, company, address);
-    // the Manager checks it, then Generate résumé. (A recruiter message is pasted, as before.)
-    if (customDraft.kind === 'easy_apply') {
-      const read = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
-      read.style.justifyContent = 'flex-start';
-      // Shown but switched off for now (2026-11-30, the user's request): paste the job instead.
-      const readButton = customButton(custom.reading ? 'Reading…' : 'Read this page', '', () => readCustomPage());
-      readButton.disabled = true;
-      readButton.title = 'Not available for now: paste the job description';
-      read.append(readButton);
-      form.append(read);
-    }
+    // (2026-12-10) The switched-off "Read this page" button is removed (the user's request): paste the job.
     form.append(customField('Job description', customInput('description', 'Paste the job description', true)));
     const names = Object.assign(document.createElement('div'), { className: 'custom-pair' });
     // With the AI, title and company may stay empty: it reads them from the job description.
@@ -1011,11 +1069,12 @@ async function initializeQtsPageLauncher() {
     );
     form.append(names);
     if (customDraft.kind === 'easy_apply') form.append(customField('Easy Apply URL', customInput('url', 'https://www.linkedin.com/jobs/view/…')));
+    if (djinni) form.append(customField('Djinni job URL', customInput('url', 'https://djinni.co/jobs/…')));
     form.append(customField('Note', customInput('note', customDraft.kind === 'recruiter' ? 'Recruiter, where, what they asked…' : 'Optional')));
     if (custom.error) form.append(Object.assign(document.createElement('div'), { className: 'custom-error', textContent: custom.error }));
     if (custom.result) form.append(Object.assign(document.createElement('div'), { className: 'custom-notice', textContent: custom.result }));
     const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
-    const waitingForMode = customDraft.kind === 'easy_apply' && !custom.mode;
+    const waitingForMode = handApplied() && !custom.mode;
     const primary = aiPicks
       ? customButton(custom.busy ? 'Checking…' : 'Find candidates', 'primary', () => matchEasyApplyJob())
       : customButton(custom.busy ? 'Saving…' : 'Generate résumé', 'primary', () => createCustomJob());
@@ -1029,8 +1088,16 @@ async function initializeQtsPageLauncher() {
 
   // Easy Apply with the AI: the normal Get JD check on the pasted job, with the Applying candidates
   // only; its matches are saved and made at once, and the form closes into their cards.
+  // The Djinni button with another site's address would be saved as a LinkedIn Easy Apply job: stopped here.
+  function djinniUrlMissing() {
+    if (customDraft.kind !== 'djinni' || DJINNI_URL.test(customDraft.url.trim())) return false;
+    custom.error = 'Paste the djinni job address (https://djinni.co/jobs/…).';
+    renderCustom();
+    return true;
+  }
+
   async function matchEasyApplyJob() {
-    if (custom.busy) return;
+    if (custom.busy || djinniUrlMissing()) return;
     custom.busy = true;
     custom.error = '';
     custom.result = '';
@@ -1055,7 +1122,7 @@ async function initializeQtsPageLauncher() {
       showToast(reply.message, 'success');
     } else {
       // Nothing saved (no match, or all had it): the form stays, with the AI's answer.
-      custom.result = reply.message || 'No Applying candidate matches this job.';
+      custom.result = reply.message || (customDraft.kind === 'djinni' ? 'No Djinni Live candidate matches this job.' : 'No Applying candidate matches this job.');
     }
     renderCustom();
     loadCustomJobs();
@@ -1083,6 +1150,7 @@ async function initializeQtsPageLauncher() {
   async function createCustomJob() {
     const account = candidate.accounts.find((entry) => entry.id === customDraft.candidateId);
     if (!account) { custom.error = 'Choose the account for this job.'; renderCustom(); return; }
+    if (djinniUrlMissing()) return;
     custom.busy = true;
     custom.error = '';
     renderCustom();
@@ -1094,8 +1162,8 @@ async function initializeQtsPageLauncher() {
       return;
     }
     // Saved: the form empties and closes into its card; the next one can start at once.
-    // (An Easy Apply job: its candidate's list is pinned, showing it being made, 2026-12-01.)
-    if (customDraft.kind === 'easy_apply') pinEasyApply(account.id);
+    // (An Easy Apply or Djinni job: its candidate's list is pinned, showing it being made, 2026-12-01.)
+    if (handApplied()) pinEasyApply(account.id);
     Object.assign(customDraft, { title: '', company: '', description: '', url: '', note: '' });
     custom.open = false;
     custom.jobs = reply.jobs || custom.jobs;
@@ -1121,10 +1189,11 @@ async function initializeQtsPageLauncher() {
     const cards = customUi.cards;
     cards.replaceChildren();
     if (custom.notice) cards.append(Object.assign(document.createElement('div'), { className: 'custom-notice', textContent: custom.notice }));
-    // A candidate pinned for Easy Apply: only their other jobs (a recruiter's message) here; their Easy
-    // Apply ones are in the pinned list above (2026-12-01).
+    // (2026-12-10, the Manager) Easy Apply and djinni jobs are handled on the Easy Apply page ("Easy Apply &
+    // djinni list"), so the panel shows no cards for them; only a recruiter message's jobs, which that page
+    // does not list, keep their card here. A candidate pinned for Easy Apply: only their own.
     const pinned = easyPin.candidateId;
-    for (const job of custom.jobs.filter((entry) => !pinned || (entry.candidateId === pinned && entry.kind !== 'easy_apply'))) {
+    for (const job of custom.jobs.filter((entry) => entry.kind === 'recruiter' && (!pinned || entry.candidateId === pinned))) {
       const card = Object.assign(document.createElement('div'), { className: `custom-card${job.ready ? ' ready' : ''}` });
       const head = Object.assign(document.createElement('div'), { className: 'custom-card-head' });
       head.append(
@@ -1188,7 +1257,10 @@ async function initializeQtsPageLauncher() {
     const id = customDraft.candidateId;
     if (!id || !custom.loaded) return;
     const name = candidate.accounts.find((entry) => entry.id === id)?.name || 'this candidate';
-    const mine = custom.jobs.filter((job) => job.candidateId === id && job.kind === customDraft.kind);
+    // Djinni jobs are saved as Easy Apply ones: told apart by their djinni.co address.
+    const isDjinni = (job) => job.kind === 'djinni' || (job.kind === 'easy_apply' && DJINNI_URL.test(job.url || ''));
+    const mine = custom.jobs.filter((job) => job.candidateId === id && (customDraft.kind === 'djinni' ? isDjinni(job)
+      : job.kind === customDraft.kind && !isDjinni(job)));
     const ready = mine.filter((job) => job.ready);
     const making = mine.filter((job) => !job.ready && job.generationStatus !== 'failed').length;
     box.append(Object.assign(document.createElement('div'), {
@@ -1237,6 +1309,7 @@ async function initializeQtsPageLauncher() {
   // chrome.storage (every tab follows). Refreshed only in the tab in front, and only while a résumé is
   // still being made (each look is a server call).
   const EASY_PIN_KEY = 'qtsEasyApplyPinV1';
+  const EASY_PIN_OFF = true;
   const easyPin = { candidateId: '', name: '', folded: false, jobs: [], loaded: false, armed: '', busy: false, timer: null, lookedAt: 0 };
   const easyPinCard = Object.assign(document.createElement('section'), { className: 'easy-pin', hidden: true });
   easyPinCard.setAttribute('aria-label', 'Easy Apply jobs');
@@ -1248,7 +1321,8 @@ async function initializeQtsPageLauncher() {
 
   /** Pins a candidate's Easy Apply list (from Custom's account choice or a saved Easy Apply job). */
   function pinEasyApply(candidateId) {
-    if (!candidateId) return;
+    // (2026-12-10, the Manager) Off: the list is on the extension's Easy Apply page, not pinned in the panel.
+    if (EASY_PIN_OFF || !candidateId) return;
     const name = candidate.accounts.find((entry) => entry.id === candidateId)?.name || '';
     if (candidateId === easyPin.candidateId && name === easyPin.name) return;
     Object.assign(easyPin, { candidateId, name, jobs: [], loaded: false, armed: '' });
@@ -1389,7 +1463,9 @@ async function initializeQtsPageLauncher() {
   /** The pin as stored (another tab may have switched or closed it), then its list. */
   async function syncEasyPin() {
     const stored = (await chrome.storage.local.get(EASY_PIN_KEY).catch(() => ({})))[EASY_PIN_KEY];
-    const id = typeof stored?.candidateId === 'string' ? stored.candidateId : '';
+    // Off (2026-12-10): a pin stored before is cleared, so the panel no longer shows or opens for it.
+    if (EASY_PIN_OFF && stored) chrome.storage.local.remove(EASY_PIN_KEY).catch(() => {});
+    const id = !EASY_PIN_OFF && typeof stored?.candidateId === 'string' ? stored.candidateId : '';
     const changed = id !== easyPin.candidateId;
     Object.assign(easyPin, { candidateId: id, name: String(stored?.name || ''), folded: stored?.folded === true });
     if (changed) Object.assign(easyPin, { jobs: [], loaded: false, armed: '' });
@@ -1419,8 +1495,8 @@ async function initializeQtsPageLauncher() {
   function renderCustomCardsOnly() {
     if (!customUi) return;
     renderCustomReady();
-    customUi.tag.textContent = custom.open ? 'Close' : '+ New';
-    customUi.detail.textContent = custom.jobs.length ? `${custom.jobs.length} waiting · ${custom.jobs.filter((job) => job.ready).length} ready` : '';
+    // (2026-12-10, the user: no Close chip; clicking the chosen option again closes the form.)
+    customUi.button.hidden = true;
     renderCustomCards();
   }
 
@@ -2768,14 +2844,9 @@ async function initializeQtsPageLauncher() {
       line.className = `action-detail ${detail?.[1] || ''}`.trim();
     }
 
-    if (render) renderSub('apply', rows.apply.active ? open.map((entry) => ({
-      name: entry.candidate,
-      company: entry.company,
-      title: entry.title,
-      open: { type: 'QTS_SHOW_APPLICATION', attemptId: entry.attemptId },
-      openTitle: 'Show this application',
-    })) : [], 'needs');
-    if (render) renderSub('auto_apply', autoRun ? [{
+    // The running application's card, under the row of the mode that runs it (Apply or Auto Apply).
+    // (2026-12-10: Apply's old list read a removed variable, so window.open, "open.map is not a function".)
+    const runCard = autoRun ? [{
       name: autoRun.candidate,
       company: autoRun.company,
       title: autoRun.title,
@@ -2783,9 +2854,11 @@ async function initializeQtsPageLauncher() {
       statusType: ['needs_you', 'final', 'submitted'].includes(autoRun.phase) ? 'warn' : '',
       open: { type: 'QTS_SHOW_APPLICATION', attemptId: autoRun.attemptId },
       openTitle: 'Show this application',
-    }] : [], 'running');
+    }] : [];
+    if (render) renderSub('apply', engineRow === 'apply' ? runCard : [], 'running');
+    if (render) renderSub('auto_apply', engineRow === 'auto_apply' ? runCard : [], 'running');
 
-    const needs = currentOutcome?.kind === 'notice' || (rows.apply.active && open.length > 0)
+    const needs = currentOutcome?.kind === 'notice'
       || ['needs_you', 'final', 'submitted'].includes(autoRun?.phase);
     launcher.classList.toggle('needs', needs);
     launcher.classList.toggle('failed', !needs && failed);

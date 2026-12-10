@@ -10,12 +10,14 @@ import { candidateEmployersSql, employerMatchingCompany } from "@/server/jobs/ca
 import { localResumeFiles } from "@/server/jobs/delete-jobs";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { templateLabel } from "@/server/apply/apply-attempts";
-import { djinniJobAllowed, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
+import { djinniJobAllowed, isDjinniJobUrl, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 
 // Custom (the extension launcher's Custom): a job the Manager pastes, with no job page to read it
 // from. "easy_apply": a job board's Easy Apply, with its address. "recruiter": a recruiter's message,
-// with no address. It is saved as a job pinned to the Chrome it was made in (only that Chrome
-// generates it, first), and the Manager's Submitted saves the bid and removes the job.
+// with no address. "djinni" (the form's Djinni button, 2026-12-10): a djinni.co job for a candidate marked
+// Live on Djinni, saved as an Easy Apply one (djinni jobs are known by their address everywhere else). It
+// is saved as a job pinned to the Chrome it was made in (only that Chrome generates it, first), and the
+// Manager's Submitted saves the bid and removes the job.
 
 export type CustomKind = "easy_apply" | "recruiter";
 export const CUSTOM_KINDS: CustomKind[] = ["easy_apply", "recruiter"];
@@ -26,6 +28,8 @@ export const isRecruiterUrl = (url: string | null | undefined) => String(url || 
 
 export type CustomJobInput = {
   kind: CustomKind; candidateId: string; title: string; company: string; description: string; url: string; note: string;
+  /** The Djinni button: the address is a djinni.co one and the candidate must be Live on Djinni. */
+  djinni: boolean;
 };
 
 const clean = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\r\n/g, "\n").trim().slice(0, max) : "");
@@ -34,8 +38,9 @@ const clean = (value: unknown, max: number) => (typeof value === "string" ? valu
 export function readCustomJob(raw: unknown): CustomJobInput | string {
   if (!raw || typeof raw !== "object") return "Fill in the custom job.";
   const value = raw as Record<string, unknown>;
-  const kind = CUSTOM_KINDS.includes(value.kind as CustomKind) ? value.kind as CustomKind : null;
-  if (!kind) return "Choose Easy Apply or Recruiter message.";
+  const djinni = value.kind === "djinni";
+  const kind = djinni ? "easy_apply" : CUSTOM_KINDS.includes(value.kind as CustomKind) ? value.kind as CustomKind : null;
+  if (!kind) return "Choose Easy Apply, Djinni or Message.";
   const candidateId = typeof value.candidateId === "string" && /^[0-9a-f-]{36}$/i.test(value.candidateId) ? value.candidateId : "";
   if (!candidateId) return "Choose the candidate first.";
   const title = clean(value.title, 500), company = clean(value.company, 500);
@@ -49,17 +54,23 @@ export function readCustomJob(raw: unknown): CustomJobInput | string {
       const parsed = new URL(url);
       if (!/^https?:$/.test(parsed.protocol)) throw new Error();
     } catch {
-      return "Paste the Easy Apply job address (https://…).";
+      return djinni ? "Paste the djinni job address (https://djinni.co/jobs/…)." : "Paste the Easy Apply job address (https://…).";
     }
+    if (djinni && !isDjinniJobUrl(url)) return "Paste the djinni job address (https://djinni.co/jobs/…).";
   } else url = "";
-  return { kind, candidateId, title, company, description, url, note };
+  return { kind, candidateId, title, company, description, url, note, djinni };
 }
 
 /** Saves the pasted job for one candidate, pinned to this Chrome. A duplicate says where the job already is. */
 export async function createCustomJob(managerId: string, browserId: string, input: CustomJobInput) {
-  const [owned] = await db.select({ id: users.id, employers: candidateEmployersSql(users.id) }).from(users)
+  const [owned] = await db.select({ id: users.id, employers: candidateEmployersSql(users.id), djinniStatus: profiles.djinniStatus }).from(users)
+    .leftJoin(profiles, eq(profiles.userId, users.id))
     .where(and(eq(users.id, input.candidateId), eq(users.parentUserId, managerId), eq(users.role, "account"))).limit(1);
   if (!owned) return { ok: false as const, reason: "This candidate is not one of your accounts." };
+  // The Djinni button: only a candidate marked Live on Djinni (People › Djinni), as Generation requires.
+  if (input.djinni && owned.djinniStatus !== "live") {
+    return { ok: false as const, reason: "This candidate is not marked Live on Djinni (People › Djinni)." };
+  }
   // Never a job at a company in the candidate's career, current or previous (the user's rule, 2026-12-09).
   const employer = employerMatchingCompany(owned.employers, input.company);
   if (employer) return { ok: false as const, reason: `Not saved: this candidate has worked at ${employer}.` };

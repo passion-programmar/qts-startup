@@ -194,6 +194,8 @@ function answerContext(application) {
     // The AI fills everything (2026-12-06, the Manager's decision): with the AI on, every box goes to the AI and
     // QTS only uploads the PDFs (helpers.planApiFields). With the AI off, the code's rules answer as before.
     aiAll: aiFillsAll(application),
+    // Apply (2026-12-10): only the contact boxes and the PDFs (helpers.planApiFields).
+    basicOnly: application.basicApply === true,
   };
 }
 
@@ -1500,7 +1502,7 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
   // Experience and Education (2026-11-26): every entry checked against the profile and corrected, the
   // missing jobs and schools added with the section's own Add; never deleted. Their boxes are this
   // step's, so the questions below never fill them. (Not in a "new only" pass: the entries were done.)
-  if (!quick && !options.onlyEmpty && !options.newOnly) {
+  if (!quick && !options.onlyEmpty && !options.newOnly && application.basicApply !== true) {
     const entryStarted = Date.now();
     const ownedEntries = await checkProfileEntries(tabId, application, { seen, problem, say, notes: entryNotes, managerEditBaseline, throwIfStopped })
       .catch((error) => { if (error instanceof ApplyStop) throw error; problem(`Experience / Education could not be checked: ${error?.message || error}`); return new Set(); });

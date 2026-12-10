@@ -3909,6 +3909,16 @@
     return Boolean(rule && PROFILE_FACT_RULES.has(rule.name));
   }
 
+  // Apply's boxes (2026-12-10): name, email, phone (and its country code), LinkedIn, address and its parts.
+  const BASIC_CONTACT_RULES = new Set(['name', 'first name', 'last name', 'email', 'phone', 'LinkedIn profile',
+    'address', 'address line 2', 'full address', 'city', 'location', 'country', 'postal code', 'state or province']);
+  function basicContactRule(field) {
+    const label = labelOf(field);
+    if (!label || asksYesOrNo(field.label) || /^\W*if\b/.test(label)) return '';
+    const rule = RULES.find((entry) => entry.test.test(label) || entry.autoTest?.test(label));
+    return rule && BASIC_CONTACT_RULES.has(rule.name) ? rule.name : '';
+  }
+
   function planApiFields(fields, profile, savedAnswers, context = {}) {
     const shown = (fields || []).filter((field) => !field.hidden && !field.disabled);
     const resolved = resolveFields(shown, profile, savedAnswers, { ...context, autoApply: true, normalApply: false });
@@ -3939,6 +3949,12 @@
       // The résumé's own attachment menu (Jobvite's "Add Resume*" → [Select ▾], 2026-12-08): QTS's résumé import fills
       // it; never sent to the AI as a question (it was, and then listed as "Required and still empty").
       if (field.resumeMenu) continue;
+      // Apply (2026-12-10, the Manager's decision): only the name, email, phone, LinkedIn and address boxes are
+      // filled, from the profile; every other question is left as it is for the Manager (no AI, no list).
+      if (context.basicOnly === true) {
+        if (basicContactRule(field) && answer?.source === 'profile' && answer.value !== undefined && !answer.file) plan.code.push({ field, answer });
+        continue;
+      }
       // A code sent to the candidate's email or phone (Greenhouse's 8 "Security code" boxes after Submit,
       // 2026-12-07): never sent to the AI as questions; the Manager types it, asked once for all its boxes.
       if (field.verificationCode || /\b(verification|security|confirmation|one[- ]time|sms|2fa|authentication) code\b|\botp\b|\bpasscode\b/i.test(label)) {

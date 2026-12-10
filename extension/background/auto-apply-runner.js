@@ -59,12 +59,18 @@ const CHATGPT_APPLY_KIND = 'chatgpt';
  */
 async function markApplyKind(application) {
   const kind = (await chrome.storage.local.get(AUTO_APPLY_KIND_KEY))[AUTO_APPLY_KIND_KEY];
-  if (kind !== 'auto' || application.autoApplyApi !== true) application.chatGptApply = true;
+  // Apply (2026-12-10, the Manager's decision): the job opens with the same panel, and QTS fills ONLY the
+  // name, email, phone, LinkedIn and address, and uploads the PDFs. No clicks, no AI, no other answers:
+  // the Manager does everything else by hand. Auto Apply is unchanged.
+  if (kind !== 'auto') {
+    application.basicApply = true;
+    delete application.chatGptApply;
+  } else if (application.autoApplyApi !== true) application.chatGptApply = true;
   return application;
 }
 
-/** Auto Apply with APIs, or Apply with ChatGPT: both take the same flow (auto-apply-api.js). */
-const usesApiFlow = (application) => application?.autoApplyApi === true || application?.chatGptApply === true;
+/** Auto Apply (APIs or ChatGPT) and Apply all take the same flow (auto-apply-api.js). */
+const usesApiFlow = (application) => application?.autoApplyApi === true || application?.chatGptApply === true || application?.basicApply === true;
 
 function publishAutoApplyState() {
   const runs = [...autoRuns.values()].map(({ memory, ...run }) => ({ ...run }));
@@ -129,6 +135,12 @@ async function prepareAutoApplication(application) {
     if (application.chatGptAnswerPrompt !== undefined) application.answerPrompt = application.chatGptAnswerPrompt;
     application.chatFocus = stored[AUTO_APPLY_CHAT_FOCUS_KEY] !== false;
     application.aiRetryWaits = AUTO_APPLY_AI_RETRY_WAITS;
+  }
+  // Apply (2026-12-10): no AI at all (no Ask AI, no automatic request, no ChatGPT tab).
+  if (application.basicApply === true) {
+    application.autoAi = false;
+    application.aiMode = 'gemini';
+    delete application.chatFocus;
   }
   application.factSources = self.__qtsApplyAnswers.factSources({
     candidate: application.candidate,

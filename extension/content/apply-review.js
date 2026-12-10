@@ -31,10 +31,17 @@
     const zoom = Math.min(1.125, Math.max(1, 1 + ((width - 380) / 50) * 0.125));
     host.style.setProperty('--auto-w', `${width}px`);
     host.style.setProperty('--auto-z', zoom.toFixed(3));
+    // (2026-12-10) The window's height without the page's own horizontal scrollbar, which covered the
+    // panel's bottom buttons: the visual viewport leaves scrollbars out.
+    const shown = Math.round(window.visualViewport?.height || 0);
+    if (shown > 0 && shown <= window.innerHeight) host.style.setProperty('--auto-h', `${shown}px`);
+    else host.style.removeProperty('--auto-h');
     document.documentElement.style.setProperty('--qts-auto-apply-width', `${width}px`);
   }
   sizeAutoPanel();
   window.addEventListener('resize', sizeAutoPanel);
+  // (A horizontal scrollbar that appears or goes changes the visual viewport, not the window.)
+  window.visualViewport?.addEventListener('resize', sizeAutoPanel);
   const root = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
   style.textContent = `
@@ -44,7 +51,7 @@
     .panel { width: 380px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; border: 1px solid #243047; border-radius: 14px; background: #0a0f1c; color: #e2e8f0; color-scheme: dark; box-shadow: -12px 0 32px rgb(0 0 0 / 35%); font: 12px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
     .panel.collapsed .body, .panel.collapsed .foot { display: none; }
     /* (Its size follows the window: sizeAutoPanel sets --auto-w, and --auto-z scales all of it.) */
-    .panel.auto { position: fixed; inset: 0 0 0 auto; zoom: var(--auto-z, 1); width: calc(var(--auto-w, 384px) / var(--auto-z, 1)); height: calc(100vh / var(--auto-z, 1)); height: calc(100dvh / var(--auto-z, 1)); max-height: none; border: 0; border-left: 1px solid #243047; border-radius: 0; font: 13px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .panel.auto { position: fixed; inset: 0 0 0 auto; zoom: var(--auto-z, 1); width: calc(var(--auto-w, 384px) / var(--auto-z, 1)); height: calc(100vh / var(--auto-z, 1)); height: calc(var(--auto-h, 100dvh) / var(--auto-z, 1)); max-height: none; border: 0; border-left: 1px solid #243047; border-radius: 0; font: 13px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; }
     .panel[hidden], .review-tab[hidden] { display: none; }
     /* Same branding, dimensions and typography as the QTS actions header. */
     .brand { display: grid; flex: 0 0 64px; grid-template-columns: 42px 1fr auto; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #243047; background: #0d1526; }
@@ -84,7 +91,9 @@
     .copy-text:hover { color: #a5b4fc; text-decoration: underline dotted; text-underline-offset: 3px; }
     .copy-text.copied { color: #34d399; }
     .job-sep { color: #64748b; }
-    .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+    .who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .who-name { min-width: 0; }
+    .who-label { flex: 0 0 auto; margin-left: auto; }
     .who-name { color: #f8fafc; font-size: 17px; font-weight: 800; }
     .who-label { padding: 2px 9px; border: 1px solid #34425a; border-radius: 999px; background: #111a2e; color: #93c5fd; font-size: 14px; font-weight: 750; }
     .muted { color: #94a3b8; }
@@ -130,6 +139,13 @@
     .copy-button.folder-copy { flex: 0 0 auto; color: #93c5fd; }
     .copy-button.profile-copy { flex: 0 0 auto; color: #93c5fd; }
     .copy-button.answer-open.on, .copy-button.profile-copy.on, .copy-button.folder-copy.on { border-color: #818cf8; background: #1e2a4a; color: #c7d2fe; }
+    /* The Answer / Profile / Path bar (2026-12-10 redesign): one segmented bar, equal parts, line icons. */
+    .seg { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 3px; flex: 1 1 auto; padding: 3px; border: 1px solid #1f2a40; border-radius: 12px; background: #0b1222; }
+    .seg .copy-button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #94a3b8; font: 650 12px Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .01em; transition: background .15s, color .15s, border-color .15s; }
+    .seg .copy-button svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .seg .copy-button:hover:not(:disabled) { border-color: transparent; background: #141e33; color: #e2e8f0; }
+    .seg .copy-button.on, .seg .copy-button.on:hover:not(:disabled) { border-color: #4f5bd5; background: linear-gradient(180deg, #27336a, #1e2852); color: #e0e7ff; box-shadow: 0 1px 6px -2px rgb(99 102 241 / 55%); }
+    .seg .copy-button:focus-visible { outline: 2px solid #818cf8; outline-offset: 1px; }
     .career { margin-top: 8px; padding: 8px 10px; border: 1px solid #243047; border-radius: 12px; background: #0d1526; }
     .career-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 4px; color: #94a3b8; font-size: 10.5px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
     .career-head button { padding: 0 4px; border: 0; background: none; color: #94a3b8; font: inherit; cursor: pointer; text-transform: none; letter-spacing: 0; }
@@ -138,6 +154,13 @@
     .career-head:not(:first-child) { margin-top: 9px; }
     .career-line { display: flex; flex-wrap: wrap; gap: 4px; }
     .career-line + .career-line { margin-top: 4px; }
+    .career-line.split { justify-content: space-between; align-items: center; }
+    .chip.date { margin-left: auto; border-color: rgb(251 191 36 / 40%); background: rgb(251 191 36 / 8%); color: #fcd34d; }
+    .chip.date:hover, .chip.date:focus-visible { border-color: #fbbf24; }
+    /* Rows fill the width: the last piece of a row sits at its right edge. */
+    .career-line.split > :last-child:not(:first-child) { margin-left: auto; }
+    .career-item.edu { border-color: #1d3a3f; border-left-color: #14b8a6; background: #0d1d24; }
+    .career-item.edu .chip.main { color: #99f6e4; }
     .chip .chip-label { margin-right: 5px; color: #94a3b8; font-size: 10px; font-weight: 700; }
     .profile-label { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
     .profile-icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in srgb, var(--tint, #94a3b8) 14%, transparent); }
@@ -168,6 +191,15 @@
     .answer-mini { padding: 1px 6px; border: 1px solid #34425a; border-radius: 999px; background: #111a2e; color: #a5b4fc; font: 600 10px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
     .answer-text { display: block; width: 100%; padding: 6px 8px; border: 1px solid #34425a; border-left: 3px solid #6366f1; border-radius: 9px; background: #0b1222; color: #e2e8f0; font: 500 12px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; resize: vertical; }
     .answer-copy { display: block; width: 100%; margin-top: 8px; color: #c7d2fe; }
+    .answer-copy-top { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; margin: 6px 0 4px; padding: 8px 10px; border: 1px solid #4f5bd5; border-radius: 11px; background: linear-gradient(180deg, #2c3a78, #212b5c); color: #e0e7ff; cursor: pointer; box-shadow: 0 2px 12px -5px rgb(99 102 241 / 70%); transition: background .15s, border-color .15s, box-shadow .15s; }
+    .answer-copy-top:hover { border-color: #818cf8; background: linear-gradient(180deg, #34448a, #27326a); }
+    .answer-copy-top:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+    .answer-copy-top svg { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .answer-copy-words { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+    .answer-copy-words strong { font: 700 12.5px Inter, ui-sans-serif, system-ui, sans-serif; }
+    .answer-copy-words small { color: #a5b4fc; font: 550 10.5px Inter, ui-sans-serif, system-ui, sans-serif; }
+    .answer-copy-top.copied { border-color: #10b981; background: linear-gradient(180deg, #0f4d3a, #0b3b2d); color: #d1fae5; box-shadow: 0 2px 12px -5px rgb(16 185 129 / 70%); }
+    .answer-copy-top.copied small { color: #6ee7b7; }
     .profile-row.copied .profile-copy-mark { color: #34d399; }
     .chip { max-width: 100%; padding: 3px 8px; border: 1px solid #34425a; border-radius: 999px; background: #111a2e; color: #e2e8f0; font: 600 11.5px Inter, ui-sans-serif, system-ui, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
     .chip.main { color: #c7d2fe; font-weight: 750; }
@@ -187,7 +219,7 @@
     .required-value { display: block; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .required-value.none { color: #66758c; font-style: italic; }
     .copy-status { color: #a5b4fc; }
-    .foot { padding: 10px 12px; border-top: 1px solid #243047; background: #0d1526; }
+    .foot { padding: 12px 14px 20px; border-top: 1px solid #243047; background: #0d1526; }
     .note { margin-bottom: 8px; color: #cbd5e1; font-weight: 600; }
     .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
     .buttons button { min-height: 32px; padding: 0 12px; border: 1px solid #34425a; border-radius: 10px; background: #111a2e; color: #e2e8f0; font: 650 12px Inter, ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
@@ -196,7 +228,11 @@
     .buttons button.yes { border-color: #10b981; background: #059669; color: #fff; }
     .buttons button.no { border-color: rgb(239 68 68 / .55); color: #fca5a5; }
     .buttons button:disabled { opacity: .5; cursor: not-allowed; }
+    .buttons.pair { display: grid; grid-template-columns: 1fr 1fr; flex-wrap: nowrap; }
+    .buttons.pair button { min-height: 36px; }
+    .buttons.pair button.wide { grid-column: 1 / -1; }
     .working { display: flex; align-items: center; gap: 8px; color: #a5b4fc; font-weight: 650; }
+    .working.centred { justify-content: center; text-align: center; }
     .spinner { width: 14px; height: 14px; border: 2px solid #243047; border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
     /* Auto Apply: dragged by its title bar it floats; [▴] makes it small (the title bar only). */
@@ -591,20 +627,27 @@
     if (copy) copyAnswer('Copied again, now with the lists\' choices');
     else say('Choices added to the questions.');
   }
-  const answerText = () => [String(state?.references?.resumeText || '').trim(), questionsNow().trim(), panelTexts.answerText.trim()].filter(Boolean).join('\n\n');
-  async function copyAnswer(message = 'Copied: résumé, empty questions and your text') {
+  // (2026-12-10, the Manager's order) Your text, then the job's résumé, the job description, and the
+  // questions with each list's options; each part under its own heading, empty parts left out.
+  const answerText = () => {
+    const part = (heading, text) => (String(text || '').trim() ? `${heading}\n${String(text).trim()}` : '');
+    return [
+      panelTexts.answerText.trim(),
+      part('RESUME', state?.references?.resumeText),
+      part('JOB DESCRIPTION', state?.references?.jobDescription),
+      questionsNow().trim(),
+    ].filter(Boolean).join('\n\n');
+  };
+  async function copyAnswer(message = 'Copied: your text, résumé, job description and questions') {
     say(await copyReference(answerText()) ? message : 'Could not copy. Try again.');
   }
   function answerBox() {
     const box = element('div', 'career answer-box');
     const head = element('div', 'career-head', 'Answer');
-    const hide = element('button', '', 'Hide ✕');
-    hide.type = 'button';
-    hide.addEventListener('click', () => { openBox = ''; render(); });
-    head.append(hide);
+    // (No Hide button, 2026-12-10, the Manager's decision: the tab above opens and closes the box.)
     box.append(head);
-    const questionsHead = element('div', 'answer-label', 'Empty questions on this page (this job only)');
-    const reread = element('button', 'answer-mini', '↻ Read the page again');
+    const questionsHead = element('div', 'answer-label', 'Empty questions · this page');
+    const reread = element('button', 'answer-mini', '↻ Read again');
     reread.type = 'button';
     reread.addEventListener('click', () => {
       answerQuestions = { key: '', text: '', edited: false };
@@ -620,16 +663,34 @@
     questions.rows = Math.min(10, Math.max(3, questions.value.split('\n').length + 1));
     questions.placeholder = 'No empty question found on this page.';
     questions.addEventListener('input', () => { answerQuestions = { key: jobKey(), text: questions.value, edited: true }; });
-    const textHead = element('div', 'answer-label', 'Your text (remembered for every job)');
+    const textHead = element('div', 'answer-label', 'Your text · kept for every job');
     const text = element('textarea', 'answer-text');
     text.dataset.keep = 'answer-text';
     text.value = panelTexts.answerText;
     text.rows = 5;
     text.addEventListener('input', () => { panelTexts.answerText = text.value; saveTexts(); });
-    const again = element('button', 'copy-button answer-copy', '⧉ Copy again');
+    // (2026-12-10 redesign) The copy button at the top, where the eye starts: one click copies the job's
+    // résumé, the questions and your text, in that order; it turns green for a moment once copied.
+    const again = element('button', 'answer-copy-top');
     again.type = 'button';
-    again.addEventListener('click', () => copyAnswer());
-    box.append(element('div', 'answer-label', 'Résumé (this job\'s) goes first'), questionsHead, questions, textHead, text, again);
+    again.title = 'Copy your text, the résumé (this job\'s), the job description and the questions with their options, in that order';
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    for (const d of ['M9 9.5A1.5 1.5 0 0 1 10.5 8h8A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 9 18.5z', 'M15 8V5.5A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H9']) {
+      const part = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      part.setAttribute('d', d);
+      icon.append(part);
+    }
+    const words = element('span', 'answer-copy-words');
+    words.append(element('strong', '', 'Copy'), element('small', '', 'your text + résumé + JD + questions'));
+    again.append(icon, words);
+    again.addEventListener('click', async () => {
+      await copyAnswer();
+      again.classList.add('copied');
+      setTimeout(() => again.classList.remove('copied'), 1400);
+    });
+    box.append(again, questionsHead, questions, textHead, text);
     return box;
   }
 
@@ -664,10 +725,7 @@
   function profileBox(profile, sitePassword = '') {
     const box = element('div', 'career profile-box');
     const head = element('div', 'career-head', 'Profile');
-    const hide = element('button', '', 'Hide ✕');
-    hide.type = 'button';
-    hide.addEventListener('click', () => { openBox = ''; render(); });
-    head.append(hide);
+    // (No Hide button, 2026-12-10, the Manager's decision: the tab above opens and closes the box.)
     box.append(head);
     // In groups, one row each: the label on the left, the value on the right; a click on the row
     // copies the value (the row flashes "Copied").
@@ -731,7 +789,7 @@
       Name: [[{ show: profile.yearsOfExperience && fullName ? `${fullName} (${profile.yearsOfExperience}+)` : fullName, value: fullName }], [profile.firstName, profile.lastName]],
       // Contact: icons only (2026-11-25), sharing the row's width: the résumé folder, email, phone,
       // LinkedIn; hovering shows the value, a click copies it.
-      Contact: [[{ path: /^[a-z]:\\/i.test(String(state?.resumeFolderPath || '')) ? state.resumeFolderPath : '' }, { icon: 'Email', value: profile.email }, { icon: 'Phone', value: profile.phone }, { icon: 'LinkedIn', value: linkedinFull(profile.linkedinUrl) }]],
+      Contact: [[{ path: /^[a-z]:\\/i.test(String(state?.resumeFolderPath || '')) ? state.resumeFolderPath : '' }, { icon: 'Email', value: profile.email }, { icon: 'Phone', value: String(profile.phone || '').replace(/\s+/g, '') }, { icon: 'LinkedIn', value: linkedinFull(profile.linkedinUrl) }]],
       Address: [[joined(profile.city, profile.province, profile.country)], [profile.city, profile.province, profile.country], [profile.addressLine1, profile.postalCode]],
     };
     const sections = [
@@ -877,10 +935,7 @@
     const heading = (text, close = false) => {
       const head = element('div', 'career-head', text);
       if (close) {
-        const hide = element('button', '', 'Hide ✕');
-        hide.type = 'button';
-        hide.addEventListener('click', () => { openBox = ''; render(); });
-        head.append(hide);
+        // (No Hide button, 2026-12-10: the Path tab opens and closes the box.)
       }
       return head;
     };
@@ -900,18 +955,23 @@
     box.append(heading('Experience', true));
     for (const entry of experiences) {
       const item = element('div', 'career-item');
-      // Two rows: company, title / dates, Bullets.
-      const line = element('div', 'career-line');
+      // (2026-12-10, the Manager's layout) Three rows: company with the dates on the right (their own
+      // colour) / job title / Bullets and location. Each piece still copies by itself.
+      const line = element('div', 'career-line split');
       if (entry.companyName) line.append(chip('company', entry.companyName, true));
-      if (entry.jobTitle) line.append(chip('title', entry.jobTitle));
-      const second = element('div', 'career-line');
-      if (fromTo(entry)) second.append(chip('dates', fromTo(entry)));
-      // Each job's place (the profile's), copied by itself.
-      if (String(entry.location || '').trim()) second.append(chip('location', String(entry.location).trim()));
+      if (fromTo(entry)) {
+        const dates = chip('dates', fromTo(entry));
+        dates.classList.add('date');
+        line.append(dates);
+      }
+      const titleLine = element('div', 'career-line');
+      if (entry.jobTitle) titleLine.append(chip('title', entry.jobTitle));
+      const third = element('div', 'career-line split');
       const bullets = bulletsFor(entry);
-      if (bullets) second.append(bulletsButton(bullets, `${entry.companyName || 'job'} bullets`, copyItem));
-      item.append(line);
-      if (second.childNodes.length) item.append(second);
+      if (bullets) third.append(bulletsButton(bullets, `${entry.companyName || 'job'} bullets`, copyItem));
+      // Each job's place (the profile's), copied by itself.
+      if (String(entry.location || '').trim()) third.append(chip('location', String(entry.location).trim()));
+      for (const row of [line, titleLine, third]) if (row.childNodes.length) item.append(row);
       box.append(item);
     }
     // No work history in the profile: the résumé's own jobs, as they are written there.
@@ -929,29 +989,24 @@
     if (educations.length) {
       box.append(heading('Education'));
       for (const entry of educations) {
-        const item = element('div', 'career-item');
-        const line = element('div', 'career-line');
+        // (2026-12-10) Its own colour (teal), laid out as a job: school with the dates on the right /
+        // degree and field of study (copied separately: forms ask for them in two boxes).
+        const item = element('div', 'career-item edu');
+        const line = element('div', 'career-line split');
         if (entry.institution) line.append(chip('school', entry.institution, true));
-        // Degree and field of study copy separately (forms ask for them in two boxes).
-        if (entry.degree) line.append(chip('degree', entry.degree));
-        if (entry.fieldOfStudy) line.append(chip('field of study', entry.fieldOfStudy));
-        if (fromTo(entry)) line.append(chip('dates', fromTo(entry)));
-        item.append(line);
+        if (fromTo(entry)) {
+          const dates = chip('dates', fromTo(entry));
+          dates.classList.add('date');
+          line.append(dates);
+        }
+        const second = element('div', 'career-line split');
+        if (entry.degree) second.append(chip('degree', entry.degree));
+        if (entry.fieldOfStudy) second.append(chip('field of study', entry.fieldOfStudy));
+        for (const row of [line, second]) if (row.childNodes.length) item.append(row);
         box.append(item);
       }
     }
-    const profile = data.profile || {};
-    const links = [['LinkedIn', linkedinFull(profile.linkedinUrl)], ['GitHub', profile.githubUrl], ['Portfolio', profile.portfolioUrl]].filter(([, url]) => String(url || '').trim());
-    if (links.length) {
-      box.append(heading('Profiles'));
-      const line = element('div', 'career-line');
-      for (const [label, url] of links) {
-        const node = chip(label, url);
-        node.textContent = `${label}: ${url}`;
-        line.append(node);
-      }
-      box.append(line);
-    }
+    // (No "Profiles" links here, 2026-12-10, the Manager's decision: LinkedIn is in the Profile box.)
     return box;
   }
 
@@ -1250,18 +1305,27 @@
     // Only the job title (the company was taken off the line 2026-11-25); the company only when there is no title.
     const jobTitle = String(state.job.title || '').trim();
     const jobCompany = String(state.job.company || '').trim();
-    if (jobTitle) jobLine.append(copyPart('job-name', jobTitle, 'job title'));
+    // Apply and Auto Apply (2026-12-10, the Manager's design): three lines, name, label, then
+    // "Job title (Company)"; a click on that line copies the job's link. No "Job page" link.
+    const jobUrl = /^https?:\/\//i.test(state.job.url || '') ? state.job.url : '';
+    if (auto) {
+      const words = jobTitle && jobCompany ? `${jobTitle} (${jobCompany})` : jobTitle || jobCompany;
+      if (words) {
+        const part = element('span', 'copy-text job-name', words);
+        part.title = jobUrl ? `Click to copy the job link: ${jobUrl}` : 'No job link saved';
+        part.addEventListener('click', async () => {
+          if (!jobUrl) { say('Could not copy: this job has no link.'); return; }
+          const ok = await copyReference(jobUrl);
+          say(ok ? 'Copied: the job link' : 'Could not copy. Try again.');
+          if (!ok) return;
+          part.classList.add('copied');
+          setTimeout(() => part.classList.remove('copied'), 1200);
+        });
+        jobLine.append(part);
+      }
+    } else if (jobTitle) jobLine.append(copyPart('job-name', jobTitle, 'job title'));
     else if (jobCompany) jobLine.append(copyPart('job-company', jobCompany, 'company name'));
     job.append(jobLine);
-    // Auto Apply: the job's own page, at hand after its tab has closed.
-    if (auto && /^https?:\/\//i.test(state.job.url || '')) {
-      const link = element('a', 'job-link', 'Job page ↗');
-      link.href = state.job.url;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.title = state.job.url;
-      job.append(link);
-    }
     if (!auto) {
       const facts = [state.job.location, state.job.workType, state.job.salary ? `Salary: ${state.job.salary}` : ''].filter(Boolean).join(' · ');
       if (facts) job.append(element('div', 'row muted', facts));
@@ -1281,20 +1345,41 @@
     }
     // Auto Apply: one line — Copy Resume, the folder's full path, Copy Cover Letter (one click each).
     if (auto && (state.references || state.resumeFolder)) {
-      const copies = element('div', 'copy-row');
+      const bar = element('div', 'copy-row');
+      const copies = element('div', 'seg');
+      bar.append(copies);
+      // Line icons drawn as SVG nodes (no innerHTML: some job sites refuse it).
+      const ICONS = {
+        answer: [['path', { d: 'M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z' }], ['path', { d: 'M9 10h6M9 13h4' }]],
+        profile: [['circle', { cx: '12', cy: '8', r: '3.5' }], ['path', { d: 'M5 19.5c1.3-3.2 3.9-4.8 7-4.8s5.7 1.6 7 4.8' }]],
+        path: [['path', { d: 'M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z' }]],
+      };
+      const iconButton = (className, icon, label) => {
+        const node = element('button', className);
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        for (const [tag, attrs] of ICONS[icon]) {
+          const part = document.createElementNS('http://www.w3.org/2000/svg', tag);
+          for (const [name, value] of Object.entries(attrs)) part.setAttribute(name, value);
+          svg.append(part);
+        }
+        node.append(svg, element('span', '', label));
+        return node;
+      };
       // Answer: copies the résumé, this page's empty questions and the Manager's text in one, and
       // opens the box to edit them (a toggle, as Profile and Path; one box open at a time).
       if (state.references) {
-        const answer = element('button', `copy-button answer-open${openBox === 'answer' ? ' on' : ''}`, '💬 Answer');
+        const answer = iconButton(`copy-button answer-open${openBox === 'answer' ? ' on' : ''}`, 'answer', 'Answer');
         answer.type = 'button';
-        answer.title = 'Copy the résumé, the empty questions and your text';
+        answer.title = 'Copy your text, the résumé, the job description and the questions';
         answer.setAttribute('aria-pressed', String(openBox === 'answer'));
         answer.addEventListener('click', () => { answerQuestions.edited && answerQuestions.key === jobKey() || (answerQuestions = { key: '', text: '', edited: false }); toggleBox('answer'); answerWithChoices(); });
         copies.append(answer);
       }
       // Profile: a toggle that opens the profile box (name, email, phone, links, address…), each one copy.
       if (state.references) {
-        const profileButton = element('button', `copy-button profile-copy${openBox === 'profile' ? ' on' : ''}`, '👤 Profile');
+        const profileButton = iconButton(`copy-button profile-copy${openBox === 'profile' ? ' on' : ''}`, 'profile', 'Profile');
         profileButton.type = 'button';
         profileButton.title = 'Show the profile: each item copies with one click';
         profileButton.setAttribute('aria-pressed', String(openBox === 'profile'));
@@ -1302,7 +1387,7 @@
         copies.append(profileButton);
       }
       if (state.resumeFolder) {
-        const folder = element('button', 'copy-button folder-copy', '📁 Path');
+        const folder = iconButton('copy-button folder-copy', 'path', 'Path');
         folder.type = 'button';
         folder.title = `Copy the folder's full path: ${state.resumeFolderPath || `Downloads\\${state.resumeFolder.replace(/\//g, '\\').replace(/\\+$/, '')}`}`;
         // The click also opens the career box: work history, education and links, each item one copy.
@@ -1314,8 +1399,8 @@
       }
       // (No Letter button in Auto Apply: the Manager's choice, 2026-11-19.)
       // The button line stays pinned at the top of the panel while it scrolls (its box right under it).
-      copies.classList.add('sticky');
-      copyBar = [copies];
+      bar.classList.add('sticky');
+      copyBar = [bar];
       if (openBox === 'answer' && state.references) copyBar.push(answerBox());
       if (openBox === 'profile' && state.references) copyBar.push(profileBox(state.references.profile || {}, state.references.sitePassword || ''));
       if (openBox === 'career' && state.references) copyBar.push(careerBox(state.references));
@@ -1342,14 +1427,15 @@
     }
     body.append(job);
     if (copyBar.length) body.append(...copyBar);
-    const stillEmpty = auto && state.requiredRows?.length ? requiredBox() : null;
-    if (stillEmpty) body.append(stillEmpty);
+    // (2026-12-10, the Manager's decision: the "Still empty on this page" box and the checklist's
+    // "Needs you" box are no longer shown, in Apply and Auto Apply. requiredBox and checklistBox stay
+    // unused; the checklist still exists for the rest of the panel.)
 
     // Auto Apply: one checklist of every question met on every step, checked on the page itself; it
     // takes the place of the separate lists below.
     const listed = Boolean(state.auto && state.checklist);
-    if (listed) body.append(checklistBox());
-    if (listed) {
+    // (2026-12-10, the Manager's decision: no "Needs you" box, and no "Nothing marked" line, in Apply and Auto Apply.)
+    if (listed || state.auto) {
       // (The checklist above holds problems, questions left, and provisional answers.)
     } else if (state.problems?.length) {
       const box = element('div', 'problems');
@@ -1406,7 +1492,8 @@
       body.append(box);
     }
 
-    const steps = [...new Set((state.answers || []).map((answer) => answer.step))].sort((a, b) => a - b);
+    // (2026-12-10, the Manager's decision: no "Filled answers" list in Apply and Auto Apply.)
+    const steps = auto ? [] : [...new Set((state.answers || []).map((answer) => answer.step))].sort((a, b) => a - b);
     for (const step of steps) {
       const answers = state.answers.filter((answer) => answer.step === step);
       body.append(element('div', 'section', steps.length > 1 ? `Step ${step} · ${answers.length} answers` : `Filled answers (${answers.length})`));
@@ -1433,8 +1520,13 @@
       working.append(element('span', 'spinner'), element('span', '', state.workingText || 'Filling the form…'));
       foot.append(working);
       if (auto) {
+        // (2026-12-10) Centred status line, Submitted across the full width below it.
+        working.classList.add('centred');
         buttons.style.marginTop = '8px';
-        buttons.append(submittedNow());
+        buttons.classList.add('pair');
+        const submitted = submittedNow();
+        submitted.classList.add('wide');
+        buttons.append(submitted);
         foot.append(buttons);
       }
     } else if (state.mode === 'confirm') {
@@ -1472,7 +1564,8 @@
               ? 'Check this step and fix what is marked, then click the site\'s own Next (or Continue). QTS fills the next step when it shows.'
               : 'Check this step, fix what is marked, then Continue.'));
       if (!state.blocked && !state.final && !listed) buttons.append(button('Continue →', 'primary', 'continue'));
-      if (auto) buttons.append(submittedNow());
+      const submittedButton = auto ? submittedNow() : null;
+      if (submittedButton) buttons.append(submittedButton);
       if (!auto && !state.blocked && state.final) {
         const submittedButton = button('I submitted it', '', 'submitted', () => ({ answers: currentAnswers() }));
         if (blocking) {
@@ -1481,10 +1574,21 @@
         }
         buttons.append(submittedButton);
       }
+      // Apply and Auto Apply (2026-12-10, the Manager's decision): only Submitted and Fill again, in one
+      // line (a blocked candidate: Submitted and Skip). Check, Skip and Later are gone from this footer.
+      if (auto) {
+        buttons.classList.add('pair');
+        buttons.append(state.blocked ? button('Skip', '', 'skip') : button('Fill again', '', 'fill_again'));
+        // With Continue (2026-12-10): Continue and Fill again in the first line, Submitted alone below.
+        if (buttons.querySelector('.primary')) {
+          submittedButton.classList.add('wide');
+          buttons.append(submittedButton);
+        }
+      }
       // Auto Apply: the page read again after the Manager's changes (nothing is filled).
-      if (listed) buttons.append(button('Check', auto ? '' : 'primary', 'recheck', () => ({ manualCheck: true, answers: currentAnswers() })));
-      buttons.append(button('Skip', '', 'skip'));
-      if (!state.blocked) {
+      if (!auto && listed) buttons.append(button('Check', 'primary', 'recheck', () => ({ manualCheck: true, answers: currentAnswers() })));
+      if (!auto) buttons.append(button('Skip', '', 'skip'));
+      if (!auto && !state.blocked) {
         buttons.append(button('Later', '', 'later'));
         buttons.append(button('Fill again', '', 'fill_again'));
         if (!auto && state.canAskAgain) buttons.append(button(`Ask ${state.aiName || 'ChatGPT'} again`, '', 'ask_again'));
@@ -1495,7 +1599,8 @@
     panel.append(foot);
     if (auto && menuOpen) panel.append(actionsMenu());
     // The signals: each 'busy', 'done', 'failed' or idle.
-    signals.hidden = !auto;
+    // (Apply, 2026-12-10: no A / F badge; Auto Apply keeps it.)
+    signals.hidden = !auto || state.basicApply === true;
     if (auto) {
       const look = (value) => `sig${['busy', 'done', 'failed'].includes(value) ? ` ${value}` : ''}`;
       signalA.className = look(state.signals?.ai);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getExtensionManager } from "@/lib/extension-auth";
 import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
-import { createCustomJob, listCustomJobs, readCustomJob, removeCustomJob, submitCustomJob } from "@/server/jobs/custom-jobs";
+import { createCustomJob, listCustomJobs, listHandApplyJobs, readCustomJob, removeCustomJob, submitCustomJob } from "@/server/jobs/custom-jobs";
 
 const reply = (status: number, message: string) => NextResponse.json({ success: false, message }, { status, headers: { "Cache-Control": "no-store" } });
 const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
@@ -24,6 +24,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     if (body.action === "list") {
       return NextResponse.json({ success: true, jobs: await listCustomJobs(manager.id, browser.id, forCandidate) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    // (2026-12-10) The extension's own Easy Apply and djinni page: the same list as the site's /easy-apply,
+    // read with the extension's sign-in (no site sign-in needed in each Chrome).
+    if (body.action === "hand_list") {
+      return NextResponse.json({ success: true, jobs: await listHandApplyJobs(manager.id) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (body.action === "create") {
       const input = readCustomJob(body.job);
