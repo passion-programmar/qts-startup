@@ -918,18 +918,41 @@ async function initializeQtsPageLauncher() {
   // Djinni (People › Djinni); QTS saves it as an Easy Apply job with its djinni.co address.
   const handApplied = () => customDraft.kind === 'easy_apply' || customDraft.kind === 'djinni';
   const DJINNI_URL = /^https?:\/\/([a-z0-9-]+\.)*djinni\.co(\/|$)/i;
-  const easyApplyWithAi = () => handApplied() && custom.mode === 'gemini';
+  // (2026-12-10, the Manager) Easy Apply and Djinni always find their candidates with the AI (Groq first),
+  // whether or not Gemini matching is on for this Manager; Message is one chosen candidate, no AI.
+  const easyApplyWithAi = () => handApplied();
 
   function chooseCustomKind(value) {
     customDraft.kind = value;
-    if (!custom.open) { toggleCustomForm({ focusForm: false }); return; }
+    if (!custom.open) { toggleCustomForm({ focusForm: false }); customToTop(); return; }
     custom.error = '';
     renderCustomForm();
+    customToTop();
+  }
+
+  // (2026-12-10, the Manager) A radio clicked: the Custom row (radios + form) scrolls to the panel's top.
+  function customToTop() {
+    const row = customUi?.row;
+    if (!row || row.hidden) return;
+    requestAnimationFrame(() => {
+      // Too little below the form to scroll that far (a short form, the end of the list): room is
+      // added under the list while the form is open, so the row always reaches the top.
+      menuList.style.paddingBottom = '';
+      const top = Math.max(0, row.getBoundingClientRect().top - menuList.getBoundingClientRect().top + menuList.scrollTop - 8);
+      const short = top - (menuList.scrollHeight - menuList.clientHeight);
+      if (short > 0) {
+        const base = parseFloat(getComputedStyle(menuList).paddingBottom) || 0;
+        menuList.style.paddingBottom = `${base + short}px`;
+      }
+      menuList.scrollTo({ top, behavior: 'smooth' });
+    });
   }
 
   function toggleCustomForm({ focusForm = true } = {}) {
     if (!customUi) return;
     custom.open = !custom.open;
+    custom.accountCancelled = false;
+    if (!custom.open) menuList.style.paddingBottom = '';
     custom.error = '';
     renderCustom();
     if (custom.open && focusForm) setTimeout(() => customUi.form.querySelector('textarea')?.focus({ preventScroll: true }), 0);
@@ -1010,7 +1033,8 @@ async function initializeQtsPageLauncher() {
     const offered = !sendsStatus ? candidate.accounts
       : djinni ? candidate.accounts.filter((entry) => entry.djinniStatus === 'live')
         : candidate.accounts.filter((entry) => wantedStatuses.includes(entry.linkedinStatus));
-    if (!customDraft.candidateId || !offered.some((entry) => entry.id === customDraft.candidateId)) {
+    // (A Message account cancelled by hand stays unchosen: not the panel's account again.)
+    if ((!customDraft.candidateId && !custom.accountCancelled) || (customDraft.candidateId && !offered.some((entry) => entry.id === customDraft.candidateId))) {
       const chosen = chosenAccount();
       customDraft.candidateId = chosen && offered.some((entry) => entry.id === chosen.id) ? chosen.id : '';
     }
@@ -1020,14 +1044,18 @@ async function initializeQtsPageLauncher() {
     // candidate ("All Applying candidates"), as Get JD does; the job is saved for each one it matches.
     // (Until the mode is known, no list shows.)
     const aiPicks = easyApplyWithAi();
-    if (!handApplied() || custom.mode) {
+    if (true) {
       // The same dropdown as the panel's account list: grouped by category, each label as a chip,
       // and the chosen account's label colour as the accent on its left.
       const accountSelect = Object.assign(document.createElement('select'), { className: 'work-account custom-account' });
       accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
         : noneApplying ? (djinni ? 'No account is Live on Djinni (People › Djinni)'
           : `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (People › LinkedIn)`)
-          : aiPicks ? (djinni ? 'All Djinni Live candidates' : 'All Applying candidates') : 'Choose an account…', ''), { disabled: !aiPicks || !candidate.loaded || noneApplying }));
+          : aiPicks ? (djinni ? 'All Djinni Live candidates' : 'All Applying candidates')
+            // Message (2026-12-10, the Manager): one candidate must be chosen; once chosen, this first
+            // line cancels the choice.
+            : customDraft.kind === 'recruiter' && customDraft.candidateId ? '✕ Cancel (no account)' : 'Choose an account…', ''),
+        { disabled: (!aiPicks && !(customDraft.kind === 'recruiter' && customDraft.candidateId)) || !candidate.loaded || noneApplying }));
       for (const [categoryName, accounts] of accountGroups(offered)) {
         const group = document.createElement('optgroup');
         group.label = categoryName;
@@ -1049,6 +1077,9 @@ async function initializeQtsPageLauncher() {
       accountSelect.addEventListener('change', () => {
         customDraft.candidateId = accountSelect.value;
         accent();
+        // Message: the first line reads Cancel while one is chosen, Choose… when none is.
+        custom.accountCancelled = !accountSelect.value;
+        if (customDraft.kind === 'recruiter') { renderCustomForm(); return; }
         renderCustomReady();
         // An Easy Apply (or Djinni) candidate chosen: their list is pinned on every page until ✕ (2026-12-01).
         if (handApplied() && accountSelect.value) pinEasyApply(accountSelect.value);
@@ -1074,7 +1105,7 @@ async function initializeQtsPageLauncher() {
     if (custom.error) form.append(Object.assign(document.createElement('div'), { className: 'custom-error', textContent: custom.error }));
     if (custom.result) form.append(Object.assign(document.createElement('div'), { className: 'custom-notice', textContent: custom.result }));
     const buttons = Object.assign(document.createElement('div'), { className: 'custom-buttons' });
-    const waitingForMode = handApplied() && !custom.mode;
+    const waitingForMode = false;
     const primary = aiPicks
       ? customButton(custom.busy ? 'Checking…' : 'Find candidates', 'primary', () => matchEasyApplyJob())
       : customButton(custom.busy ? 'Saving…' : 'Generate résumé', 'primary', () => createCustomJob());
@@ -1151,6 +1182,12 @@ async function initializeQtsPageLauncher() {
     const account = candidate.accounts.find((entry) => entry.id === customDraft.candidateId);
     if (!account) { custom.error = 'Choose the account for this job.'; renderCustom(); return; }
     if (djinniUrlMissing()) return;
+    // One Message job per candidate at a time (the Manager, 2026-12-10; the server checks it too).
+    if (customDraft.kind === 'recruiter' && custom.jobs.some((job) => job.kind === 'recruiter' && job.candidateId === account.id)) {
+      custom.error = 'Not saved: this candidate already has a Message job. Click Submitted or Give back on it first.';
+      renderCustom();
+      return;
+    }
     custom.busy = true;
     custom.error = '';
     renderCustom();
@@ -1243,6 +1280,7 @@ async function initializeQtsPageLauncher() {
 
   function renderCustom() {
     if (!customUi) return;
+    if (!custom.open) menuList.style.paddingBottom = '';
     renderCustomForm();
     renderCustomCardsOnly();
   }

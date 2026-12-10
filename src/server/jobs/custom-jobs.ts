@@ -74,6 +74,13 @@ export async function createCustomJob(managerId: string, browserId: string, inpu
   // Never a job at a company in the candidate's career, current or previous (the user's rule, 2026-12-09).
   const employer = employerMatchingCompany(owned.employers, input.company);
   if (employer) return { ok: false as const, reason: `Not saved: this candidate has worked at ${employer}.` };
+  // One Message (recruiter) job per candidate at a time (the Manager, 2026-12-10): the next one only after
+  // Submitted or Give back.
+  if (input.kind === "recruiter") {
+    const [open] = await db.select({ id: jobs.id }).from(jobs)
+      .where(and(eq(jobs.managerId, managerId), eq(jobs.candidateId, input.candidateId), eq(jobs.customKind, "recruiter"))).limit(1);
+    if (open) return { ok: false as const, reason: "Not saved: this candidate already has a Message job. Click Submitted or Give back on it first." };
+  }
   const saved = await insertGetJdJob({
     jobUrl: input.kind === "recruiter" ? `${RECRUITER_URL}${crypto.randomUUID()}` : input.url,
     jobTitle: input.title,

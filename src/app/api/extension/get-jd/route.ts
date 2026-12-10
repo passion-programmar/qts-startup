@@ -172,7 +172,8 @@ async function evaluateGetJdPage(
   }
 
   try {
-    if (await getGetJdMatchingMode(manager.id) !== "gemini") {
+    // Easy Apply / Djinni from the panel's Custom form use the AI for every Manager (2026-12-10).
+    if (!easyApply && await getGetJdMatchingMode(manager.id) !== "gemini") {
       return jsonResponse({ success: false, message: "Gemini matching is not assigned to your account. Ask your Super Admin." }, 409);
     }
     // A djinni.co job is for the candidates marked Live on Djinni only (People › Djinni, 2026-12-06).
@@ -253,6 +254,8 @@ async function evaluateGetJdPage(
       jsonHint: groqJobEvaluationJsonHint,
       deadlineAt,
       purpose: "get_jd",
+      // Easy Apply / Djinni (Custom form): Groq first, then the usual Gemini models (the Manager, 2026-12-10).
+      ...(easyApply ? { modelOrder: ["openai/gpt-oss-120b"] as const } : {}),
       parse: (text) => {
         if (!text || Buffer.byteLength(text, "utf8") > maxGeminiResponseBytes) throw new Error("Empty or too large.");
         return validateClassification(JSON.parse(text) as unknown, pageUrl, candidatesForEvaluation);

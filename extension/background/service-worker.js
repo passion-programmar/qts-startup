@@ -124,7 +124,8 @@ const launcherFocus = self.__qtsPageActivity.createLauncherFocus({
     && !(await isWorkflowTab(tab.id, tab)),
 });
 const getJdNavigation = self.__qtsPageActivity.createNavigationMonitor({
-  chrome, evaluate: (tabId, url, documentId) => processGetJdPage(tabId, url, documentId),
+  // (A tab opened while Get JD is on: its page counts as just opened.)
+  chrome, evaluate: (tabId, url, documentId) => processGetJdPage(tabId, url, documentId, { opened: true }),
 });
 const generationInFlightTabs = new Set();
 const generationCancellationByTab = new Map();
@@ -2239,7 +2240,15 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
   // Pages Generation or Apply opened are theirs: no check, no Gemini request, no panel or auto-close.
   if (await isWorkflowTab(tabId, tab)) return;
 
-  if (await isPageBlockedForManager(url)) return;
+  if (await isPageBlockedForManager(url)) {
+    // (2026-12-10, the Manager) A Site Setting blocked page just opened while Get JD is on closes at once.
+    // Tabs that were already open are left as they are; never a pinned tab or the window's last one.
+    if (options.opened === true && !tab.pinned) {
+      const windowTabs = await chrome.tabs.query({ windowId: tab.windowId }).catch(() => []);
+      if (windowTabs.length > 1 && (await getTab(tabId))?.url === url) await chrome.tabs.remove(tabId).catch(() => {});
+    }
+    return;
+  }
   // Super Admin's list of sites that are never jobs (Settings): nothing is read or sent there.
   if (await isGetJdSkipSite(url)) return;
 
