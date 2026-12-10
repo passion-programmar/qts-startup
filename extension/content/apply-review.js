@@ -353,9 +353,13 @@
    * back to the page's root when the pop-up closes. Placed as soon as the mouse comes over the panel,
    * before any click, and whenever the page changes.
    */
+  // (2026-12-11) A pop-up the site has switched off (inert: an older one behind a newer pop-up, or one
+  // closing) is never the panel's place: inside it the panel could not be clicked, hovered or copied
+  // (join.com's Chakra dialog). Found on the visible-Chrome round over all bid sites.
+  const inertUp = (node) => { for (let n = node; n && n !== host; n = n.parentElement) if (n.inert || n.hasAttribute?.('inert')) return true; return false; };
   function modalBox() {
     const boxes = [...document.querySelectorAll('[aria-modal="true"], dialog')].filter((element) => element !== host && !host.contains(element)
-      && (element.getAttribute('aria-modal') === 'true' || element.matches(':modal'))
+      && (element.getAttribute('aria-modal') === 'true' || element.matches(':modal')) && !inertUp(element)
       && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
     return boxes.pop() || null;
   }
@@ -364,6 +368,10 @@
   function placeHost() {
     if (disposed || !state || placing || !host.isConnected) return;
     const home = document.documentElement || document.body;
+    // A site script that switches off everything outside its pop-up (inert / aria-hidden on the page's
+    // other elements) never switches off the panel.
+    if (host.hasAttribute('inert')) host.removeAttribute('inert');
+    if (host.getAttribute('aria-hidden') === 'true') host.removeAttribute('aria-hidden');
     const want = modalBox() || home;
     if (want && host.parentNode !== want) {
       placing = true;
@@ -376,7 +384,7 @@
     }
     // Inside a pop-up: looked at every second, so the panel is back on the page's root as soon as the
     // site hides or closes its pop-up (a hidden pop-up would hide the panel with it).
-    const inside = host.parentNode !== home;
+    const inside = host.parentNode !== home || inertUp(host.parentElement);
     if (inside && !insideCheck) insideCheck = setInterval(placeHost, 1000);
     if (!inside && insideCheck) { clearInterval(insideCheck); insideCheck = null; }
   }
@@ -1155,15 +1163,37 @@
     return brand;
   }
 
+  /**
+   * (2026-12-10) A button's action sent: the panel waits for QTS's next state. A refusal or no answer
+   * (the worker restarted, the application moved on, another tab owns it) used to leave every button
+   * greyed out for good; now the panel is usable again at once with the reason, and in any case after 20 s.
+   */
+  let busySince = 0;
+  let busyGuard = null;
+  async function sendBusy(action, extra) {
+    busy = true;
+    const mine = busySince = Date.now();
+    render();
+    clearTimeout(busyGuard);
+    busyGuard = setTimeout(() => { if (busy && busySince === mine && state && !disposed) { busy = false; render(); } }, 20000);
+    const reply = await send(action, extra);
+    if (!busy || busySince !== mine || !state || disposed) return reply;
+    if (!reply || reply.ok === false) {
+      busy = false;
+      clearTimeout(busyGuard);
+      if (reply?.error) state.notice = `Not done: ${reply.error}`;
+      render();
+    }
+    return reply;
+  }
+
   function button(label, className, action, extra) {
     const node = element('button', className, label);
     node.type = 'button';
     node.disabled = busy;
     node.addEventListener('click', async () => {
       if (busy) return;
-      busy = true;
-      render();
-      await send(action, typeof extra === 'function' ? extra() : extra);
+      await sendBusy(action, typeof extra === 'function' ? extra() : extra);
     });
     return node;
   }
@@ -1453,7 +1483,7 @@
         ? '✓ Nothing marked for you. Every answer came from the profile, the documents, or an approved reusable answer.'
         : `✓ Nothing marked for you. Check the ${state.aiName || 'ChatGPT'} ⚑ answers first.`));
     }
-    if (state.notice) body.append(element('div', /Not saved|Not removed/i.test(state.notice) ? 'problems' : 'ok', state.notice));
+    if (state.notice) body.append(element('div', /Not saved|Not removed|Not done/i.test(state.notice) ? 'problems' : 'ok', state.notice));
     // Auto Apply: questions nothing QTS knows for sure answered (AI answers come later); the required
     // ones are also listed above as still empty.
     if (!listed && state.auto && state.unresolved?.length) {
@@ -1684,9 +1714,7 @@
       node.addEventListener('click', async () => {
         if (action === 'remove' && !confirmRemove()) return;
         menuOpen = false;
-        busy = true;
-        render();
-        await send(action, action === 'submitted' ? { answers: currentAnswers() } : {});
+        await sendBusy(action, action === 'submitted' ? { answers: currentAnswers() } : {});
       });
       menu.append(node);
     }
@@ -1722,12 +1750,12 @@
   // (On the window, before the page's own key handlers, so a site cannot swallow Alt+S.)
   window.addEventListener('keydown', onShortcut, true);
   document.addEventListener('toggle', onPageToggle, true);
-  topLayerWatch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'popover'] });
+  topLayerWatch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'popover', 'inert', 'aria-modal'] });
   // A page that replaces its whole <html> (the watcher above was on the old one): the panel goes into the new one.
   const documentWatch = new MutationObserver(() => {
     if (!document.documentElement) return;
     topLayerWatch.disconnect();
-    topLayerWatch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'popover'] });
+    topLayerWatch.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'popover', 'inert', 'aria-modal'] });
     if (reattach()) render();
   });
   documentWatch.observe(document, { childList: true });

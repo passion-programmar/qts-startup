@@ -32,6 +32,12 @@
       const data = event.data;
       if (!data || data.source !== 'qts-app' || typeof data.requestId !== 'string') return;
       const reply = (result) => window.postMessage({ source: 'qts-extension', requestId: data.requestId, ...result }, window.location.origin);
+      // (2026-12-11) The extension was reloaded or updated since this page opened: this bridge can no
+      // longer reach it (sending would throw and never answer), so the page hears that at once.
+      if (!chrome.runtime?.id) {
+        reply({ ok: false, error: 'The QTS extension was updated. Reload this page (F5), then click again.' });
+        return;
+      }
       // `print` tells the Resume page this extension can print its PDFs (older ones never answer that).
       if (data.type === 'ping') {
         reply({ ok: true, print: true });

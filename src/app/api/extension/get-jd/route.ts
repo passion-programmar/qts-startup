@@ -231,6 +231,8 @@ async function evaluateGetJdPage(
     const candidateContext = candidatesForEvaluation.map((candidate, index) => ({
       candidateIndex: index,
       country: candidate.country,
+      // The candidate's Label (People), 2026-12-11: jobs in that field are not rejected.
+      ...(candidate.category ? { label: candidate.category } : {}),
       ...(candidate.matchingKeywords ? { matchingKeywords: candidate.matchingKeywords } : {}),
       employmentTimeline: candidate.employmentTimeline,
     }));

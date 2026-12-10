@@ -106,7 +106,11 @@ async function showInTab(file: FileSystemFileHandle, tab: Window | null): Promis
   const blob = await file.getFile();
   const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
   if (tab && !tab.closed) tab.location.href = url;
-  else window.open(url, "_blank");
+  // (2026-12-11) Chrome blocks a tab opened too long after the click: say so instead of nothing.
+  else if (!window.open(url, "_blank")) {
+    URL.revokeObjectURL(url);
+    return { ok: false, error: "Chrome blocked the new tab. Click again." };
+  }
   setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   return { ok: true };
 }

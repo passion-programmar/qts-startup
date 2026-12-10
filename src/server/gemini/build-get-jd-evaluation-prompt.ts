@@ -7,6 +7,9 @@ import type { CareerTimelineEntry } from "@/server/gemini/candidates-with-career
 type GetJdCandidatePromptData = {
   candidateIndex: number;
   country: string | null;
+  // The candidate's Label on People (profiles.manager_category, e.g. "SRE/DevOps"), 2026-12-11: the
+  // field the Manager put them in; jobs in that field are not to be rejected. Left out when empty.
+  label?: string;
   // The Manager's Matching Keywords (2026-12-09): the roles to match, and an optional "Not:" line
   // of roles that are not for this candidate. Left out when empty.
   matchingKeywords?: string;

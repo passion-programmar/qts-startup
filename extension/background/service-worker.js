@@ -4199,11 +4199,10 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
 
   // A step card in the corner of the ChatGPT tab, so the Manager can follow Generation there. It also
   // leaves window.__qtsSetGenerationStep behind for steps that run inside the page (typing, sending).
-  // The card QTS shows on the ChatGPT page while it generates: a green ring with the percentage
-  // done, the step and its message. The percentage comes from the step ("4/6 …", "Downloaded 2 of 3")
-  // and never goes back for one job; a stop or a failure turns the ring red.
+  // The card QTS shows on the ChatGPT page while it generates: a bar filled to the percentage
+  // done, with the time in its middle. The percentage comes from the step ("4/6 …", "Downloaded 2 of 3")
+  // and never goes back for one job; a stop or a failure turns the bar red.
   function generationStepCardInPage(step, message, kind) {
-    const RING = 2 * Math.PI * 26;
     const percentOf = (nextStep, nextMessage, previous) => {
       const number = Number(/^(\d)\/6/.exec(nextStep)?.[1] || 0);
       if (!number) return previous;
@@ -4218,8 +4217,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       }
       return { 1: 5, 2: 12, 3: 20, 5: 84 }[number] ?? previous;
     };
-    // Only the progress and the time (the Manager's choice): the ring, the time since this job
-    // started (counting each second), and when done its parts' times as chips. No step texts.
+    // Only the progress and the time (the Manager's choice): a bar, and the time since this job
+    // started (counting each second) in its middle. No step texts.
     const clock = (ms) => {
       const seconds = Math.max(0, Math.floor(ms / 1000));
       return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -4231,22 +4230,18 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         host.id = 'qts-generation-steps';
         host.style.cssText = 'all:initial;position:fixed;top:12px;right:12px;z-index:2147483647;pointer-events:none;';
         const root = host.attachShadow({ mode: 'open' });
+        // (2026-12-11, the user's choice) Only a bar: the done part fills it, the time since the job
+        // started sits in its middle. Red on a stop or failure.
         root.innerHTML = '<style>'
-          + '.card{box-sizing:border-box;width:min(384px,48vw);display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border:1px solid #1f2a40;border-radius:16px;'
-          + 'background:linear-gradient(180deg,#131c31f2,#0d1526f2);color:#e6ebf5;font:13px/1.3 Inter,system-ui,sans-serif;box-shadow:0 14px 34px #0008;backdrop-filter:blur(8px)}'
-          + '.ring{position:relative;flex:none;width:56px;height:56px}.ring svg{transform:rotate(-90deg)}'
-          + '.track{stroke:#1f2a40}.bar{stroke:var(--c,#10b981);stroke-linecap:round;transition:stroke-dashoffset .6s ease,stroke .3s;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--c,#10b981) 45%,transparent))}'
-          + '.pct{position:absolute;inset:0;display:grid;place-items:center;color:#f8fafc;font:800 14px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}'
-          + '.side{display:flex;flex-direction:column;gap:5px;min-width:0}'
-          + '.top{display:flex;align-items:baseline;gap:8px}.brand{color:#7d8ba3;font-weight:800;font-size:10px;letter-spacing:.12em}'
-          + '.time{color:#f8fafc;font:700 18px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}'
-          + '.chips{display:flex;flex-wrap:wrap;gap:4px}.chips:empty{display:none}'
-          + '.chip{padding:2px 7px;border:1px solid #2c3a55;border-radius:999px;background:#0b1322;color:#cbd5e1;font:650 10.5px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}'
-          + '.chip.bad{border-color:#ef444480;color:#fca5a5}'
-          + '</style><div class="card"><div class="ring"><svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true">'
-          + `<circle class="track" cx="32" cy="32" r="26" fill="none" stroke-width="7"></circle>`
-          + `<circle class="bar" cx="32" cy="32" r="26" fill="none" stroke-width="7" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"></circle>`
-          + '</svg><div class="pct">0%</div></div><div class="side"><div class="top"><span class="brand">QTS</span><span class="time">0:00</span></div><div class="chips"></div></div></div>';
+          + '.card{box-sizing:border-box;width:220px;padding:5px;border:1px solid #1f2a40;border-radius:999px;background:#0d1526f0;box-shadow:0 10px 28px #0008;backdrop-filter:blur(8px)}'
+          + '.track{position:relative;height:22px;overflow:hidden;border-radius:999px;background:rgba(148,163,184,.16)}'
+          + '.fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;overflow:hidden;background:linear-gradient(90deg,var(--a,#10b981),var(--b,#22d3ee));box-shadow:0 0 12px color-mix(in srgb,var(--b,#22d3ee) 45%,transparent);transition:width .6s cubic-bezier(.22,1,.36,1)}'
+          + '.fill::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);transform:translateX(-100%);animation:shine 1.6s ease-in-out infinite}'
+          + '.card.still .fill::after{animation:none;opacity:0}'
+          + '@keyframes shine{to{transform:translateX(100%)}}'
+          + '@media (prefers-reduced-motion:reduce){.fill::after{animation:none;opacity:0}}'
+          + '.time{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#f8fafc;font:700 12px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.03em;text-shadow:0 1px 2px #020617d9}'
+          + '</style><div class="card"><div class="track"><div class="fill"></div><div class="time">0:00</div></div></div>';
         (document.body || document.documentElement).append(host);
       }
       const root = host.shadowRoot;
@@ -4260,9 +4255,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       const percent = done ? 100 : Math.max(previous, percentOf(nextStep, nextMessage, previous));
       window.__qtsGenerationPercent = percent;
       window.__qtsGenerationRunning = !done && !failed;
-      root.querySelector('.card').style.setProperty('--c', failed ? '#ef4444' : '#10b981');
-      root.querySelector('.bar').style.strokeDashoffset = String(RING * (1 - percent / 100));
-      root.querySelector('.pct').textContent = `${percent}%`;
+      const card = root.querySelector('.card');
+      card.style.setProperty('--a', failed ? '#ef4444' : '#10b981');
+      card.style.setProperty('--b', failed ? '#f87171' : '#22d3ee');
+      card.classList.toggle('still', done || failed);
+      card.title = `${percent}%`;
+      root.querySelector('.fill').style.width = `${percent}%`;
       const time = root.querySelector('.time');
       clearInterval(window.__qtsGenerationTick);
       if (done) time.textContent = /Done in (\S+)/.exec(nextStep)?.[1] || clock(Date.now() - window.__qtsGenerationStartedAt);
@@ -4271,11 +4269,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         tick();
         if (!failed) window.__qtsGenerationTick = setInterval(tick, 1000);
       }
-      const chips = root.querySelector('.chips');
-      chips.replaceChildren();
-      const chip = (text, bad = false) => Object.assign(document.createElement('span'), { className: `chip${bad ? ' bad' : ''}`, textContent: text });
-      if (done) for (const part of String(nextMessage).split(' · ').filter(Boolean)) chips.append(chip(part));
-      else if (failed) chips.append(chip(/^Cancelled\b/.test(nextStep) ? 'Cancelled' : 'Stopped', true));
     };
     window.__qtsSetGenerationStep = show;
     show(step, message, kind);

@@ -51,6 +51,11 @@ export function CopyResumePath({ folder, children }: { folder: string; children:
 // One question per page, shared by every row (2026-12-02: on every page): the extension's answer, saved on
 // the server when it is new; without one (localhost, a Chrome without the extension), the saved path.
 let rootRequest: Promise<string | null> | null = null;
+// (2026-12-11) True once the QTS extension answered this page: a later click with no answer means the
+// extension was reloaded or updated since the page opened (its bridge here is gone), so the page asks
+// for a reload instead of trying, too late for Chrome, to open the PDF itself (that failed silently).
+let extensionSeen = false;
+const reloadPage = "The QTS extension was updated. Reload this page (F5), then click again.";
 let savedRequest: Promise<string | null> | null = null;
 async function resolveRoot(): Promise<string | null> {
   const fromExtension = await askRoot();
@@ -90,6 +95,7 @@ function askRoot(): Promise<string | null> {
     };
     const listen = (event: MessageEvent) => {
       if (event.source !== window || event.data?.source !== "qts-extension" || event.data.requestId !== requestId) return;
+      extensionSeen = true;
       done(event.data.ok === true && typeof event.data.root === "string" ? event.data.root : null);
     };
     const timer = setTimeout(() => done(null), 4000);
@@ -115,6 +121,7 @@ function useResumeFiles(folder: string) {
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
     const viaExtension = local ? { ok: false } as ExtensionAnswer : await askExtension(folder, "open-resume-pdf");
     if (viaExtension.ok) { setPending(false); return; }
+    if (viaExtension.noAnswer && extensionSeen) { setPending(false); setMessage(reloadPage); return; }
     if (viaExtension.notHere || viaExtension.error) {
       setPending(false);
       setMessage(viaExtension.notHere ? "This résumé is not on this computer." : viaExtension.error ?? "The résumé could not be opened.");
@@ -135,6 +142,7 @@ function useResumeFiles(folder: string) {
       ? await openFolderInExplorerAction(folder).catch(() => ({ ok: false, error: "" }))
       : await askExtension(folder, "open-resume-folder");
     if (explorer.ok) { setPending(false); return; }
+    if (!local && (explorer as ExtensionAnswer).noAnswer && extensionSeen) { setPending(false); setMessage(reloadPage); return; }
     if (explorer.error && explorer.error !== "local-only" && /not in QTS_Resume|outside/.test(explorer.error)) {
       setPending(false);
       setMessage(explorer.error);
@@ -256,7 +264,7 @@ export function ResumeActions({ folder }: { folder: string; savedOn: string | nu
   );
 }
 
-type ExtensionAnswer = { ok: boolean; notHere?: boolean; error?: string };
+type ExtensionAnswer = { ok: boolean; notHere?: boolean; error?: string; noAnswer?: boolean };
 
 /** Asks the QTS extension (its bridge on the QTS site) to open a folder in Windows Explorer; 3 s at most. */
 function askExtension(folder: string, type: "open-resume-folder" | "open-resume-pdf"): Promise<ExtensionAnswer> {
@@ -269,9 +277,10 @@ function askExtension(folder: string, type: "open-resume-folder" | "open-resume-
     };
     const listen = (event: MessageEvent) => {
       if (event.source !== window || event.data?.source !== "qts-extension" || event.data.requestId !== requestId) return;
+      extensionSeen = true;
       done({ ok: event.data.ok === true, notHere: event.data.notHere === true, error: event.data.error });
     };
-    const timer = setTimeout(() => done({ ok: false }), 3000);
+    const timer = setTimeout(() => done({ ok: false, noAnswer: true }), 3000);
     window.addEventListener("message", listen);
     window.postMessage({ source: "qts-app", type, requestId, folder }, window.location.origin);
   });
