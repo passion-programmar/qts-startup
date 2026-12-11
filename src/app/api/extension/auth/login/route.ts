@@ -79,6 +79,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         passwordHash: users.passwordHash,
         loginPasswordSealed: users.loginPasswordSealed,
         authVersion: users.authVersion,
+        serverUrl: users.serverUrl,
       })
       .from(users)
       .where(
@@ -140,6 +141,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       username: manager.loginName,
       name: manager.displayName,
       role: "manager",
+      // (2026-12-11) The QTS address this Manager's extension must use (Super Admin); null = this one.
+      serverUrl: manager.serverUrl ?? null,
     });
   } catch (error) {
     logExtensionLoginFailure("creating an extension session", error);

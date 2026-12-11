@@ -9,6 +9,7 @@ import {
   updateManagerGeminiMatchingAction,
   updateManagerJobDetectionUrlAccessAction,
   updateManagerPageExclusionAccessAction,
+  updateManagerServerUrlAction,
   updateManagerTextHighlightAccessAction,
   type PromptActionState,
 } from "@/app/settings/actions";
@@ -81,7 +82,7 @@ export function ManagerApplyChoice({
   );
 }
 
-type SwitchSetting = Exclude<ManagerSettingKey, "chatGptUrl">;
+type SwitchSetting = Exclude<ManagerSettingKey, "chatGptUrl" | "serverUrl">;
 
 // The server action behind each switch and the form value that means each state.
 const CONTROLS: Record<SwitchSetting, {
@@ -176,6 +177,47 @@ export function ManagerChatGptUrlCell({
         />
         <button
           aria-label={`Save ${MANAGER_SETTINGS.chatGptUrl.column} for ${managerName}`}
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-60"
+          disabled={isPending}
+          title="Save link"
+          type="submit"
+        >
+          {isPending ? <LoadingIcon className="size-3.5" /> : <Save aria-hidden="true" className="size-3.5" />}
+        </button>
+      </div>
+      <ActionFeedback state={state} />
+    </form>
+  );
+}
+
+// (2026-12-11) The QTS address this Manager's extension uses; blank = the built-in one.
+export function ManagerServerUrlCell({
+  managerId,
+  managerName,
+  serverUrl,
+}: {
+  managerId: string;
+  managerName: string;
+  serverUrl: string | null;
+}) {
+  const [state, formAction, isPending] = useActionState(updateManagerServerUrlAction, initialState);
+
+  return (
+    <form action={formAction} className="min-w-52 space-y-2">
+      <input name="managerId" type="hidden" value={managerId} />
+      <div className="flex items-center gap-1.5">
+        <input
+          aria-label={`${MANAGER_SETTINGS.serverUrl.column} for ${managerName}`}
+          className="h-8 w-[7.5rem] min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+          defaultValue={serverUrl ?? ""}
+          maxLength={2048}
+          name="serverUrl"
+          placeholder="Built-in address"
+          title={serverUrl ?? "Built-in address"}
+          type="text"
+        />
+        <button
+          aria-label={`Save ${MANAGER_SETTINGS.serverUrl.column} for ${managerName}`}
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 transition-colors hover:bg-indigo-100 disabled:opacity-60"
           disabled={isPending}
           title="Save link"

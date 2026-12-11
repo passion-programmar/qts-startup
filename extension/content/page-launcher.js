@@ -80,6 +80,8 @@ async function initializeQtsPageLauncher() {
     /* The actions, docked on the right like the Apply panel: the page moves left instead of being covered. */
     .menu { position: fixed; inset: 0 0 0 auto; display: flex; flex-direction: column; width: ${MENU_WIDTH}; height: 100vh; height: 100dvh; border-left: 1px solid #243047; overflow: hidden; background: #0a0f1c; color: #e2e8f0; color-scheme: dark; box-shadow: -12px 0 32px rgb(0 0 0 / 35%); font: 13px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; pointer-events: auto; }
     .menu[hidden] { display: none; }
+    .config-error { margin: 10px 14px 0; padding: 9px 11px; border: 1px solid #ef444466; border-radius: 10px; background: #450a0a99; color: #fecaca; font: 600 12px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; overflow-wrap: anywhere; }
+    .config-error[hidden] { display: none; }
     .brand { display: grid; flex: 0 0 64px; grid-template-columns: 42px 1fr auto; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #243047; background: #0d1526; }
     .brand-logo { width: 42px; height: 42px; border: 1px solid #243047; border-radius: 9px; object-fit: contain; background: #070b13; }
     .brand-center { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 4px; }
@@ -563,7 +565,15 @@ async function initializeQtsPageLauncher() {
   pickView.append(pickHead);
   // (2026-12-09, the Manager) Esc does nothing in the QTS panel: the back arrow leaves the job list.
   pickBack.addEventListener('click', () => closePickView());
-  menu.append(menuBrand, menuList, pickView, menuFoot);
+  // (2026-12-11) The Manager's assigned QTS address could not be used: said at the top of the panel.
+  const configError = Object.assign(document.createElement('div'), { className: 'config-error', hidden: true });
+  configError.setAttribute('role', 'alert');
+  const showConfigError = (value) => {
+    configError.textContent = value?.error || '';
+    configError.hidden = !value?.error;
+  };
+  chrome.storage.local.get('qtsServerConfigError').then((stored) => showConfigError(stored.qtsServerConfigError)).catch(() => {});
+  menu.append(menuBrand, configError, menuList, pickView, menuFoot);
 
   // Line icons (24×24, stroked), built as SVG nodes: no markup strings reach the page's DOM.
   const ICONS = {
@@ -3093,6 +3103,7 @@ async function initializeQtsPageLauncher() {
   // Page-wide listeners belong to this launcher instance and are removed by disable().
   const onStorageChanged = (changes, area) => {
     if (!active || area !== 'local') return;
+    if (changes.qtsServerConfigError) showConfigError(changes.qtsServerConfigError.newValue);
     if (changes.authExpiresAt) {
       accountsVersion += 1;
       accountsRequest = null;

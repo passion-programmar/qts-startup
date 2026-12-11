@@ -24,6 +24,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       chatGptUrl: users.chatGptUrl,
       autoApplyParallelLimit: users.autoApplyParallelLimit,
       autoApplyApi: users.autoApplyApi,
+      serverUrl: users.serverUrl,
     })
       .from(users).where(eq(users.id, manager.id)).limit(1);
     const canManageTextHighlights = applySettings?.canManageTextHighlights === true;
@@ -48,6 +49,8 @@ export async function GET(request: Request): Promise<NextResponse> {
           applyAiMode: applySettings?.applyAiMode === "gemini" ? "gemini" : "chatgpt",
           chatGptUrl: applySettings?.chatGptUrl || "https://chatgpt.com/",
           autoApplyParallelLimit: applySettings?.autoApplyParallelLimit ?? 2,
+          // (2026-12-11) The QTS address this Manager's extension uses; null = the built-in one.
+          serverUrl: applySettings?.serverUrl ?? null,
         },
       },
       { headers: { "Cache-Control": "no-store" } },

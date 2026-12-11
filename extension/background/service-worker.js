@@ -264,6 +264,49 @@ async function getManagerExtensionFeatures(forceRefresh = false, localOnly = fal
   return fetchManagerExtensionFeatures();
 }
 
+// (2026-12-11) The Manager's own QTS address (Super Admin › Managers › Hosting link): a copy of QTS on the
+// same database, so this sign-in works there too. The extension moves to it only after it answered
+// for this sign-in; otherwise it stays where it is and the panel shows a Configuration Error.
+// undefined (an older server that does not send it) changes nothing; null = the built-in address.
+const SERVER_CONFIG_ERROR_KEY = 'qtsServerConfigError';
+async function applyAssignedServer(assigned) {
+  if (assigned === undefined) return { ok: true };
+  const config = self.__qtsRuntimeConfig;
+  const current = await config.getServerUrl();
+  if (config.getEnvironmentForServerUrl(current) === 'local') return { ok: true };
+  const want = assigned ? String(assigned).trim().replace(/\/+$/, '') : config.DEFAULT_SERVER_URL;
+  let wantOk = false;
+  try { const url = new URL(want); wantOk = url.protocol === 'https:' && config.normalizeServerUrl(want) === url.origin; } catch { wantOk = false; }
+  const fail = async (detail) => {
+    const error = `Configuration Error: the QTS address assigned to you (${want}) ${detail}. Ask your Super Admin to check your hosting link.`;
+    await chrome.storage.local.set({ [SERVER_CONFIG_ERROR_KEY]: { error, at: Date.now() } });
+    return { ok: false, error };
+  };
+  if (!wantOk) return fail('is not a valid https address');
+  if (want === current) {
+    await chrome.storage.local.remove(SERVER_CONFIG_ERROR_KEY);
+    return { ok: true };
+  }
+  const token = await self.__qtsAccountAuth?.getWorkerAuthToken?.();
+  let answered = false;
+  try {
+    const response = await fetch(`${want}/api/extension/features/me`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = await response.json().catch(() => null);
+    answered = response.ok && body?.success === true;
+  } catch {
+    answered = false;
+  }
+  if (!answered) return fail("can't be reached");
+  await chrome.storage.local.set({ [config.SERVER_URL_STORAGE_KEY]: want });
+  await chrome.storage.local.remove(SERVER_CONFIG_ERROR_KEY);
+  console.info('[QTS extension] Moved to the assigned QTS address:', want);
+  return { ok: true, moved: true };
+}
+
 async function fetchManagerExtensionFeatures() {
   if (managerFeaturesRefreshPromise) return managerFeaturesRefreshPromise;
   managerFeaturesRefreshPromise = (async () => {
@@ -273,6 +316,7 @@ async function fetchManagerExtensionFeatures() {
     }
     const result = await workerApiRequest('GET', '/api/extension/features/me');
     if (result.success !== true || !result.features) return result;
+    await applyAssignedServer(result.features.serverUrl).catch(() => {});
     await chrome.storage.local.set({
       [MANAGER_FEATURES_STORAGE_KEY]: result.features,
       [MANAGER_FEATURES_UPDATED_AT_KEY]: Date.now(),
@@ -7085,6 +7129,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           [self.__qtsRuntimeConfig.SERVER_URL_STORAGE_KEY]: serverUrl,
         });
         await self.__qtsAccountAuth?.clearAuth?.();
+        await chrome.storage.local.remove('qtsServerConfigError');
         let response;
         try {
           response = await fetch(`${serverUrl}/api/extension/auth/login`, {
@@ -7115,6 +7160,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           name: result.name || result.username,
         };
         await self.__qtsAccountAuth.storeAuth(result.token, sessionUser, result.expiresAt);
+        // (2026-12-11) The Manager's own QTS address: used from now on, or no sign-in at all.
+        const assigned = await applyAssignedServer(result.serverUrl).catch(() => ({ ok: false, error: 'Configuration Error: the QTS address assigned to you could not be checked.' }));
+        if (!assigned.ok) {
+          await self.__qtsAccountAuth?.clearAuth?.();
+          await chrome.storage.local.set({ [self.__qtsRuntimeConfig.SERVER_URL_STORAGE_KEY]: serverUrl });
+          sendResponse({ ok: false, error: assigned.error });
+          return;
+        }
         await Promise.allSettled([
           refreshManagerJobDetectionUrlRules(),
           getManagerExtensionFeatures(true),

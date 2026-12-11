@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -48,6 +48,15 @@ export const MANAGER_SETTINGS = {
     summary: "Where ChatGPT opens for this Manager.",
     onMeaning: "Generation and Apply open this Project, with a fresh chat for each job and a new tab after 10 jobs.",
     offMeaning: "Resets to chatgpt.com.",
+  },
+  serverUrl: {
+    column: "Hosting link",
+    on: "Link",
+    off: "Blank",
+    icon: Globe,
+    summary: "The QTS address this Manager's extension uses: a copy of QTS on the same database.",
+    onMeaning: "The extension moves to this address at sign-in, or within 5 minutes when already signed in. If it can't be reached, the extension shows a Configuration Error.",
+    offMeaning: "The built-in address.",
   },
   textHighlights: {
     column: "Text highlights",

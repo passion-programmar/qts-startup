@@ -127,6 +127,9 @@ export const users = pgTable(
     // Résumés one Chrome of this Manager generates at once (each in its own ChatGPT tab); 1 = one at a time.
     generationParallelLimit: integer("generation_parallel_limit").default(1).notNull(),
     chatGptUrl: text("chatgpt_url").default("https://chatgpt.com/").notNull(),
+    // (2026-12-11) The QTS address this Manager's extension uses (Super Admin, per Manager): a copy of this
+    // app on the same database and AUTH_SECRET, e.g. "https://qts-2.vercel.app". Null = the built-in one.
+    serverUrl: text("server_url"),
     // Apply clicks Submit itself when on (Super Admin, per Manager); a bid still waits for the Manager's Yes.
     autoSubmit: boolean("auto_submit").default(false).notNull(),
     // When Apply stops for the Manager (Super Admin, per Manager): "every_step" (the default) or

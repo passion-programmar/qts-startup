@@ -1,5 +1,6 @@
 "use server";
 
+import { normalizeManagerServerUrl } from "@/lib/manager-server-url";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { aiModels, aiTokenFactorMax, aiTokenFactorMin, parseAiLimits, parseAiTokenFactors } from "@/server/gemini/ai-models";
@@ -208,6 +209,46 @@ export async function updateManagerChatGptUrlAction(
   return {
     error: null,
     success: value ? "The Manager's ChatGPT URL was saved." : "The Manager's ChatGPT URL was reset to the default.",
+  };
+}
+
+/** (2026-12-11) Super Admin: the QTS address one Manager's extension uses (blank = the built-in one). */
+export async function updateManagerServerUrlAction(
+  _previousState: PromptActionState,
+  formData: FormData,
+): Promise<PromptActionState> {
+  const actor = await requireUser();
+  if (actor.role !== "super_admin") {
+    return { ...emptyState, error: "Only Super Admin can change a Manager's hosting link." };
+  }
+  const managerId = readText(formData, "managerId", 36);
+  const submittedValue = formData.get("serverUrl");
+  if (typeof submittedValue !== "string" || submittedValue.length > 2048) {
+    return { ...emptyState, error: "Enter a hosting link no longer than 2048 characters." };
+  }
+  const serverUrl = normalizeManagerServerUrl(submittedValue);
+  if (!isUuid(managerId) || serverUrl === false) {
+    return { ...emptyState, error: "Enter an HTTPS address only, such as https://qts-2.vercel.app" };
+  }
+  try {
+    const [manager] = await db
+      .update(users)
+      .set({ serverUrl, updatedAt: new Date() })
+      .where(and(
+        eq(users.id, managerId),
+        eq(users.role, "manager"),
+        isNull(users.blockedAt),
+      ))
+      .returning({ id: users.id });
+    if (!manager) return { ...emptyState, error: "That active Manager was not found." };
+  } catch (error) {
+    logPromptActionFailure("updating the Manager hosting link", error);
+    return { ...emptyState, error: "The Manager's hosting link could not be saved." };
+  }
+  revalidatePath("/settings");
+  return {
+    error: null,
+    success: serverUrl ? "Saved. The extension moves there at the next sign-in or within 5 minutes." : "Cleared: the built-in address.",
   };
 }
 

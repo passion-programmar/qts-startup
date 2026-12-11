@@ -6,7 +6,7 @@ import { Badge as UiBadge } from "@/app/ui/badge";
 import { Card, CardHeader } from "@/app/ui/card";
 import { jobRecordTimeZoneOptions } from "@/server/jobs/job-record-time-zones";
 import { GlobalPromptForm, PromptVersionPicker, type PromptVersion } from "@/app/settings/prompt-forms";
-import { ManagerApplyChoice, ManagerChatGptUrlCell, ManagerSettingSwitch } from "@/app/settings/manager-settings";
+import { ManagerApplyChoice, ManagerChatGptUrlCell, ManagerServerUrlCell, ManagerSettingSwitch } from "@/app/settings/manager-settings";
 import {
   applyChoiceOf,
   ApplyChoiceMeanings,
@@ -105,6 +105,7 @@ function loadManagers() {
       applyAiMode: users.applyAiMode,
       autoApplyApi: users.autoApplyApi,
       chatGptUrl: users.chatGptUrl,
+      serverUrl: users.serverUrl,
       autoSubmit: users.autoSubmit,
       applyReviewMode: users.applyReviewMode,
     })
@@ -136,6 +137,7 @@ function TabIntro({ title, children }: { title: string; children: ReactNode }) {
 // Apply is explained by its own three choices, above these groups.
 const MEANING_GROUPS = [
   { title: "Get JD and ChatGPT", settings: ["geminiMatching", "chatGptUrl"] },
+  { title: "Hosting", settings: ["serverUrl"] },
   { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls"] },
 ] as const;
 
@@ -238,10 +240,11 @@ export async function ManagersTab() {
       </details>
       <PaginatedTable
         columns={[
-          { label: "Manager", className: "w-[22%]" },
-          { label: MANAGER_SETTINGS.apply.column, className: "w-[16%]" },
-          { label: MANAGER_SETTINGS.geminiMatching.column, className: "w-[9%]" },
-          { label: MANAGER_SETTINGS.chatGptUrl.column, className: "w-[16%]" },
+          { label: "Manager", className: "w-[18%]" },
+          { label: MANAGER_SETTINGS.apply.column, className: "w-[15%]" },
+          { label: MANAGER_SETTINGS.geminiMatching.column, className: "w-[8%]" },
+          { label: MANAGER_SETTINGS.chatGptUrl.column, className: "w-[15%]" },
+          { label: MANAGER_SETTINGS.serverUrl.column, className: "w-[15%]" },
           { label: MANAGER_SETTINGS.textHighlights.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.pageExclusions.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.jobDetectionUrls.column, className: "w-[9%]" },
@@ -257,6 +260,7 @@ export async function ManagersTab() {
               <ManagerApplyChoice choice={applyChoiceOf(manager)} key="apply" managerId={manager.id} managerName={managerName} />,
               <ManagerSettingSwitch key="gemini-matching" managerId={manager.id} managerName={managerName} on={manager.useGeminiMatching} setting="geminiMatching" />,
               <ManagerChatGptUrlCell chatGptUrl={manager.chatGptUrl} key="chatgpt-url" managerId={manager.id} managerName={managerName} />,
+              <ManagerServerUrlCell key="server-url" managerId={manager.id} managerName={managerName} serverUrl={manager.serverUrl} />,
               <ManagerSettingSwitch key="text-highlights" managerId={manager.id} managerName={managerName} on={manager.canManageTextHighlights} setting="textHighlights" />,
               <ManagerSettingSwitch key="page-exclusions" managerId={manager.id} managerName={managerName} on={manager.canManagePageExclusions} setting="pageExclusions" />,
               <ManagerSettingSwitch key="job-detection-urls" managerId={manager.id} managerName={managerName} on={manager.canManageJobDetectionUrlRules} setting="jobDetectionUrls" />,
