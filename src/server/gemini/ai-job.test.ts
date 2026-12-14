@@ -148,6 +148,13 @@ test("Groq answers when Gemini's tries for this job have failed", async () => {
   assert.deepEqual(route().at(-1), `G1+${groq}`);
 });
 
+test("a provider allowlist excludes Gemini", async () => {
+  const { deps, route } = world({ gemini: ["A"], groq: ["G1"] });
+  deps.providers = ["groq"];
+  assert.deepEqual(await runAiJob(deps), { ok: true });
+  assert.deepEqual(route(), [`G1+${groq}`]);
+});
+
 test("Groq answers when Gemini has no free slot, with no Gemini call at all", async () => {
   const usage = Object.fromEntries(["A", "B"].flatMap((key) => [
     [aiSlotId(key, flash36), { dayCalls: 18 }],

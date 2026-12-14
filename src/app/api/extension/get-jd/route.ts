@@ -256,7 +256,8 @@ async function evaluateGetJdPage(
       jsonHint: groqJobEvaluationJsonHint,
       deadlineAt,
       purpose: "get_jd",
-      // Easy Apply / Djinni (Custom form): Groq first, then the usual Gemini models (the Manager, 2026-12-10).
+      providers: ["groq"],
+      // Easy Apply / Djinni (Custom form) uses the same Groq-only request.
       ...(easyApply ? { modelOrder: ["openai/gpt-oss-120b"] as const } : {}),
       parse: (text) => {
         if (!text || Buffer.byteLength(text, "utf8") > maxGeminiResponseBytes) throw new Error("Empty or too large.");

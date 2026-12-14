@@ -3,15 +3,13 @@ import "server-only";
 import { runAiRequest } from "@/server/gemini/ai-request";
 import type { GeminiContent } from "@/server/gemini/gemini-keys";
 
-// Apply's answers in Gemini mode: the same prompt the extension would type into ChatGPT, sent by
+// Apply's answers in Groq mode: the same prompt the extension would type into ChatGPT, sent by
 // the server through the shared key and model rules. A follow-up for rejected answers carries the
 // earlier turns, like ChatGPT's same chat.
 
 const generationConfig = { responseMimeType: "application/json", temperature: 0.2 };
-// Ask AI's models (2026-11-26): Groq first (about 3 s), then Gemini Flash-Lite (about 1 s), Gemini 3.6
-// Flash last (about 10 s, often an 18 s time-out). A model that is busy, used up or failing is skipped
-// at once for the next. Get JD keeps the usual order.
-const APPLY_MODEL_ORDER = ["openai/gpt-oss-120b", "gemini-3.5-flash-lite", "gemini-3.6-flash"] as const;
+// Groq is the only provider enabled for Auto Apply.
+const APPLY_MODEL_ORDER = ["openai/gpt-oss-120b"] as const;
 const MAX_TURNS = 3;
 const MAX_TURN_LENGTH = 150_000;
 const MAX_REPLY_BYTES = 200_000;
@@ -44,6 +42,7 @@ export function askGeminiForApplyAnswers(turns: ApplyGeminiTurn[], attemptId: st
     contents,
     generationConfig,
     modelOrder: APPLY_MODEL_ORDER,
+    providers: ["groq"],
     purpose: "apply_answers",
     attemptId,
     parse: (text) => {

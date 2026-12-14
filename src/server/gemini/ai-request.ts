@@ -20,6 +20,7 @@ import {
   emptyAiSlotUsage,
   readSavedAiTokenFactors,
   type AiModelId,
+  type AiProvider,
 } from "@/server/gemini/ai-models";
 import { estimateGroqInputTokens } from "@/server/gemini/ai-reply";
 import { markAiSlotCalled, readAiJobState, saveAiSlotPauses } from "@/server/gemini/ai-store";
@@ -40,6 +41,8 @@ export type AiRequest<Result> = {
   deadlineAt?: number;
   /** The models to try first, in this order (ai-job.ts); the usual order when not given. */
   modelOrder?: readonly AiModelId[];
+  /** Restricts the request to these providers. Omit to keep the normal Gemini and Groq fallback. */
+  providers?: readonly AiProvider[];
   /** What is asking ("apply_answers", "get_jd"), shown with the call's exact token use. */
   purpose?: string;
   /** The Apply attempt asking, so the Super Admin sees which job a call was for. */
@@ -138,5 +141,6 @@ export async function runAiRequest<Result>(request: AiRequest<Result>): Promise<
     savePauses: saveAiSlotPauses,
     parse: request.parse,
     ...(request.modelOrder ? { modelOrder: request.modelOrder } : {}),
+    ...(request.providers ? { providers: request.providers } : {}),
   });
 }

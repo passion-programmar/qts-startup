@@ -119,6 +119,8 @@ export type AiJobDeps<Claim, Result> = {
    * start with Groq (2026-11-26: about 3 s, against 10 s or an 18 s time-out on Gemini 3.6 Flash).
    */
   modelOrder?: readonly AiModelId[];
+  /** Restricts the request to these providers. Omit to keep the normal Gemini and Groq fallback. */
+  providers?: readonly AiProvider[];
 };
 
 const busyMessage = "Gemini and Groq are busy right now. Try again shortly.";
@@ -129,7 +131,10 @@ export async function runAiJob<Claim, Result>(deps: AiJobDeps<Claim, Result>): P
     const at = deps.modelOrder?.indexOf(model.id) ?? -1;
     return at === -1 ? (deps.modelOrder?.length ?? 0) + aiModels.indexOf(model) : at;
   };
-  const models = aiModels.filter((model) => deps.keys[model.provider].length > 0).sort((a, b) => rank(a) - rank(b));
+  const models = aiModels
+    .filter((model) => deps.keys[model.provider].length > 0)
+    .filter((model) => !deps.providers || deps.providers.includes(model.provider))
+    .sort((a, b) => rank(a) - rank(b));
   if (!models.length) throw new AiJobError("ai_not_configured", "No Gemini or Groq key is set up. Ask your Super Admin.");
   // Each provider gets its turn in the order of its first model (Gemini, then Groq, unless told otherwise).
   const providers = [...new Set(models.map((model) => model.provider))];
