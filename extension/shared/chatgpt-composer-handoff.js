@@ -506,10 +506,13 @@
     const marker = `QTS_GENERATION_ID: ${String(generationId || '').trim()}`;
     if (!/^QTS_GENERATION_ID: [0-9a-f-]{36}$/i.test(marker)) return null;
     const sent = taskMessages(generationId);
-    // From a follow-up on: its own sent message is needed. The first prompt may still be found by its text.
-    if (minimumSent > 1 && sent.length < minimumSent) return null;
+    // From a follow-up on: its own sent message is needed. ChatGPT sometimes changes the user-message
+    // markup, so a text-node turn lookup is the fallback even when the selector-based count is short.
+    if (minimumSent > 1 && sent.length < minimumSent) {
+      return findSentTurnByText(marker);
+    }
     // The latest message for the task: a follow-up asking for a corrected answer carries the marker too.
-    return sent.at(-1) || (minimumSent > 1 ? null : findSentTurnByText(marker));
+    return sent.at(-1) || findSentTurnByText(marker);
   }
 
   /**

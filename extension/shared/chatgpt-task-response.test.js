@@ -166,6 +166,37 @@ test('the prompt’s own code block is not read as the answer', () => {
   }
 });
 
+test('a sent follow-up remains isolated when ChatGPT changes user-message markup', () => {
+  const previousDocument = global.document;
+  const previousNode = global.Node;
+  const generationId = '807bc8f8-64c3-4072-936a-598ffe85af8b';
+  const marker = `QTS_GENERATION_ID: ${generationId}`;
+  const firstPrompt = { innerText: `${marker}\nWrite the résumé.`, compareDocumentPosition: () => 4 };
+  const firstAnswer = { innerText: '{"resume":{"name":"Old"}}', compareDocumentPosition: () => 2 };
+  const followUp = { innerText: `${marker}\nCorrect the JSON.`, compareDocumentPosition: (node) => node === correctedAnswer ? 4 : 2 };
+  const correctedAnswer = { innerText: '{"resume":{"name":"Correct"},"coverLetter":{"body":"New"}}', compareDocumentPosition: () => 2 };
+
+  global.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+  global.document = {
+    querySelectorAll(selector) {
+      if (selector.includes('assistant')) return [firstAnswer, correctedAnswer];
+      if (selector.includes('user')) return [firstPrompt, followUp];
+      return [];
+    },
+  };
+
+  try {
+    assert.equal(handoff.countTaskMessages(generationId), 2);
+    const responses = handoff.findAssistantResponsesForTask(generationId, 2);
+    assert.deepEqual(responses, [correctedAnswer]);
+  } finally {
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
+    if (previousNode === undefined) delete global.Node;
+    else global.Node = previousNode;
+  }
+});
+
 test('a follow-up that never left the box is not answered by the reply to the first prompt', () => {
   const previousDocument = global.document;
   const previousNode = global.Node;

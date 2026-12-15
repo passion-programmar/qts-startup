@@ -51,7 +51,7 @@ export async function loadGenerationDocuments(
     .limit(1);
   if (!row?.responseJson) return null;
 
-  const parsedData = parsePdfPackage(JSON.stringify(row.responseJson));
+  const parsedData = parsePdfPackage(JSON.stringify(row.responseJson), { lenientGeneration: true });
   // Runs from before template rotation have no saved template and use the account's.
   const savedTemplate = row.runTemplate ?? row.profileTemplate;
   const template = isPdfTemplate(savedTemplate) ? savedTemplate : defaultPdfTemplate;

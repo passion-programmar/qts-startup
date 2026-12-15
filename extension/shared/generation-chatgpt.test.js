@@ -69,6 +69,27 @@ test('ignores a copy-code label and invisible characters around the package', ()
   assert.equal(result.resume.name, 'A');
 });
 
+test('the final package sort prefers clean V2 over a longer mixed package', () => {
+  const helper = loadHelper();
+  const clean = '{"resume":{"targetCompany":"A","applyJobTitle":"Engineer","name":"A","title":"T","contact":{"location":"C","email":"a@example.com","linkedin":"","phone":""},"summary":"Short","skills":[{"category":"C","items":"Python"}],"experience":[{"company":"X","location":"C","role":"Engineer","dates":"2020","bullets":["Built."]}],"education":[{"institution":"U","location":"C","degree":"BSc","field":"CS","dates":"2015"}]},"coverLetter":{"body":"B"}}';
+  const mixed = '{"resume":{"targetCompany":"A","applyJobTitle":"Engineer","name":"A","title":"T","contact":{"location":"C","email":"a@example.com","linkedin":"","phone":""},"summary":"' + 'A much longer echoed summary. '.repeat(20) + '","skills":[{"category":"C","items":"Python"}],"experience":[],"education":[],"sections":[{"title":"Professional Summary","content":"Old echo"}]},"coverLetter":{"body":"B"}}';
+  const result = helper.extractJsonObject(mixed + '\n' + clean);
+  assert.equal('sections' in result.resume, false);
+  assert.equal(result.resume.summary, 'Short');
+  assert.ok(Array.isArray(result.resume.experience));
+});
+
+test('rejects a mixed V1/V2 resume echo when a complete V2 resume exists', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '```json\n{"resume":{"targetCompany":"A","applyJobTitle":"Engineer","name":"A","title":"T","contact":{},"summary":"S","skills":[{"category":"C","items":"Python"}],"experience":[],"education":[],"sections":[{"title":"Professional Summary","content":"S"}]},"coverLetter":{"body":"B"}}\n```\n'
+    + '```json\n{"resume":{"targetCompany":"A","applyJobTitle":"Engineer","name":"A","title":"T","contact":{"location":"C","email":"a@example.com","linkedin":"","phone":""},"summary":"S","skills":[{"category":"C","items":"Python"}],"experience":[{"company":"X","location":"C","role":"Engineer","dates":"2020","bullets":["Built."]}],"education":[{"institution":"U","location":"C","degree":"BSc","field":"CS","dates":"2015"}]},"coverLetter":{"body":"B"}}\n```',
+  );
+  assert.ok(result.resume);
+  assert.equal('sections' in result.resume, false);
+  assert.ok(Array.isArray(result.resume.experience));
+});
+
 test('takes the complete package when ChatGPT repeats a partial object', () => {
   const helper = loadHelper();
   const result = helper.extractJsonObject(
@@ -105,6 +126,40 @@ test('a brief résumé echoed before the answer does not replace the full one', 
   assert.equal(result.resume.name, 'Real');
   assert.equal(result.resume.summary, 'Full details here');
   assert.equal(result.coverLetter.body, 'B');
+});
+
+test('repairs Markdown punctuation escapes copied from ChatGPT JSON', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '{"resume":{"name":"Matthew Rusu","summary":"Production \\*\\*LLM\\*\\* and \\*\\*RAG\\*\\* experience","contact":{"email":"matthew\\.rusu40\\@gmail.com"}},"coverLetter":{"body":"B"}}',
+  );
+  assert.equal(result.resume.name, 'Matthew Rusu');
+  assert.equal(result.resume.summary, 'Production **LLM** and **RAG** experience');
+  assert.equal(result.resume.contact.email, 'matthew.rusu40@gmail.com');
+  assert.equal(result.coverLetter.body, 'B');
+});
+test("repairs single and double HTML-encoded ampersands", () => {
+  const helper = loadHelper();
+  for (const target of [
+    "Senior Consultant Data &amp; Analytics",
+    "Senior Consultant Data &amp;amp; Analytics",
+  ]) {
+    const result = helper.extractJsonObject(
+      `{"resume":{"targetCompany":"A","applyJobTitle":"${target}","name":"Cristian Perdutu","title":"T","contact":{"location":"Iasi","email":"cristian@example.com","linkedin":"","phone":""},"summary":"S","skills":[{"category":"C","items":"Python"}],"experience":[{"company":"X","location":"C","role":"R","dates":"2020","bullets":["B"]}],"education":[{"institution":"U","location":"C","degree":"BSc","field":"CS","dates":"2015"}]},"coverLetter":{"candidate":{"fullName":"Cristian Perdutu","email":"cristian@example.com","phone":"","location":"Iasi","linkedinUrl":""},"targetRole":"${target}","targetCompany":"A","recipient":{"name":"Hiring Manager","title":"Hiring Manager","company":"A","address":[]},"subject":"S","salutation":"Dear","bodyParagraphs":["P"],"closing":"Kind regards","signatureName":"Cristian Perdutu"}}`,
+    );
+    assert.equal(result.resume.applyJobTitle, "Senior Consultant Data & Analytics");
+    assert.equal(result.coverLetter.targetRole, "Senior Consultant Data & Analytics");
+  }
+});
+test('repairs HTML entities in pasted document JSON', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '{"resume":{"name":"Cristian Perdutu","title":"Data &amp; Analytics","contact":{"email":"cristian\\.perdutu17\\@gmail.com"}},"coverLetter":{"body":"Senior Consultant Data &amp; Analytics","targetRole":"Senior Consultant Data &amp; Analytics"}}',
+  );
+  assert.equal(result.resume.title, 'Data & Analytics');
+  assert.equal(result.resume.contact.email, 'cristian.perdutu17@gmail.com');
+  assert.equal(result.coverLetter.body, 'Senior Consultant Data & Analytics');
+  assert.equal(result.coverLetter.targetRole, 'Senior Consultant Data & Analytics');
 });
 
 test('repairs typographic quotes around keys and non-breaking spaces between tokens', () => {

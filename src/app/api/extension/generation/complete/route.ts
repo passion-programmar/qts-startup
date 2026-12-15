@@ -37,7 +37,15 @@ export async function POST(request: Request): Promise<NextResponse> {
   const generationId = readText(body.generationId, 36);
   const responseText = readText(body.responseText, maxResponseLength);
   const failureReason = readText(body.failureReason, 2000);
-  const responseJson = isRecord(body.responseJson) ? body.responseJson : null;
+  let responseJson = isRecord(body.responseJson) ? body.responseJson : null;
+  if (responseJson) {
+    const resume = isRecord(responseJson.resume) ? { ...responseJson.resume } : null;
+    const version2Keys = ["targetCompany", "applyJobTitle", "name", "title", "contact", "summary", "skills", "experience", "education"];
+    if (resume && version2Keys.every((key) => key in resume) && "sections" in resume) {
+      delete resume.sections;
+      responseJson = { ...responseJson, resume };
+    }
+  }
   let validPackage = false;
   let parsedPackage: ReturnType<typeof parsePdfPackage> | null = null;
   if (responseJson) {
@@ -45,7 +53,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (resumeJsonVersion(responseJson.resume) !== 2) {
         throw new Error("New Generation runs must use the V2 résumé JSON structure.");
       }
-      parsedPackage = parsePdfPackage(JSON.stringify(responseJson), { requireCoreSections: true });
+      parsedPackage = parsePdfPackage(JSON.stringify(responseJson), { requireCoreSections: true, lenientGeneration: true });
       validPackage = true;
     } catch (error) {
       // The extension sends this reason back to ChatGPT so it can correct its answer.
@@ -158,7 +166,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           jobTitle: run.jobTitle ?? "",
           candidateName: parsedPackage.resume.candidate.fullName,
         });
-        const cleanedPackage = parsePdfPackage(JSON.stringify(cleaned), { requireCoreSections: true });
+        const cleanedPackage = parsePdfPackage(JSON.stringify(cleaned), { requireCoreSections: true, lenientGeneration: true });
         const cleanedIssue = outputFacts ? generationOutputIssue(cleanedPackage, outputFacts) : null;
         if (resumeJsonVersion(isRecord(cleaned) ? cleaned.resume : null) !== 2 || cleanedIssue) {
           throw new Error(cleanedIssue ?? "Clean-up changed the résumé away from V2 JSON.");

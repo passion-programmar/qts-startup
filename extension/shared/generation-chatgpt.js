@@ -89,12 +89,52 @@
     return [structural, value.replace(/[\u201C\u201D\u201E\u201F]/g, '"')];
   }
 
+  function repairUnnecessaryBackslashes(value) {
+    let result = '';
+    for (let index = 0; index < value.length; index += 1) {
+      if (value[index] !== '\\') {
+        result += value[index];
+        continue;
+      }
+      const next = value[index + 1];
+      if (next && /^[.*@#_[\]{}()|<>:;,!%+=-]$/.test(next)) {
+        result += next;
+        index += 1;
+      } else {
+        result += '\\';
+      }
+    }
+    return result;
+  }
+
+  function repairHtmlEntities(value) {
+    let repaired = value;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const next = repaired
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/&#x([0-9a-f]+);/gi, (_match, hex) => String.fromCodePoint(parseInt(hex, 16)))
+        .replace(/&#([0-9]+);/g, (_match, number) => String.fromCodePoint(parseInt(number, 10)));
+      if (next === repaired) break;
+      repaired = next;
+    }
+    return repaired;
+  }
+
   function parseObject(value) {
-    try { return JSON.parse(value); } catch { /* try the repairs below */ }
+    const htmlRepaired = repairHtmlEntities(value);
+    try { return JSON.parse(htmlRepaired); } catch { /* try the repairs below */ }
     for (const repaired of repairsFor(value)) {
       const escaped = escapeControlsInStrings(repaired);
-      try { return JSON.parse(escaped); } catch { /* drop a trailing comma */ }
-      try { return JSON.parse(escaped.replace(/,\s*([}\]])/g, '$1')); } catch { /* next repair */ }
+      const punctuationRepaired = repairUnnecessaryBackslashes(escaped);
+      const htmlRepaired = repairHtmlEntities(punctuationRepaired);
+      for (const candidate of [htmlRepaired, escaped, punctuationRepaired]) {
+        try { return JSON.parse(candidate); } catch { /* try the trailing-comma repair */ }
+        try { return JSON.parse(candidate.replace(/,\s*([}\]])/g, '$1')); } catch { /* next repair */ }
+      }
     }
     return null;
   }
@@ -140,7 +180,17 @@
     return 0;
   }
 
+  function resumeV2ShapeScore(value) {
+    if (!isRecord(value)) return 0;
+    const required = ['targetCompany', 'applyJobTitle', 'name', 'title', 'contact', 'summary', 'skills', 'experience', 'education'];
+    if ('candidate' in value || 'sections' in value) return -100;
+    return required.every((key) => key in value) ? 100 : required.filter((key) => key in value).length;
+  }
+
   function fullest(left, right) {
+    const leftScore = resumeV2ShapeScore(left);
+    const rightScore = resumeV2ShapeScore(right);
+    if (rightScore !== leftScore) return rightScore > leftScore ? right : left;
     return textWeight(right) > textWeight(left) ? right : left;
   }
 
@@ -185,11 +235,14 @@
       packages.push({ resume: parts.resume, coverLetter: parts.coverLetter });
     }
     if (!packages.length) return null;
-    packages.sort((left, right) => (
-      textWeight(right.resume) + textWeight(right.coverLetter)
-      - (textWeight(left.resume) + textWeight(left.coverLetter))
-      || JSON.stringify(right).length - JSON.stringify(left).length
-    ));
+    packages.sort((left, right) => {
+      const leftScore = resumeV2ShapeScore(left.resume);
+      const rightScore = resumeV2ShapeScore(right.resume);
+      if (rightScore !== leftScore) return rightScore - leftScore;
+      return textWeight(right.resume) + textWeight(right.coverLetter)
+        - (textWeight(left.resume) + textWeight(left.coverLetter))
+        || JSON.stringify(right).length - JSON.stringify(left).length;
+    });
     return packages[0];
   }
 

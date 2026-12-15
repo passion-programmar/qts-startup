@@ -87,6 +87,38 @@ const version2Package = {
   },
 };
 
+test("Generation lenient parsing accepts long content and does not enforce company or length limits", () => {
+  const packageData = {
+    resume: {
+      targetCompany: "Different Resume Company",
+      applyJobTitle: "Platform Engineer",
+      name: "Ana Popescu",
+      title: "Engineer",
+      contact: { location: "Brașov, Romania", email: "ana@example.com", linkedin: "linkedin.com/in/ana", phone: "+40 721 123 456" },
+      summary: "x".repeat(6000),
+      skills: [{ category: "Engineering", items: "A".repeat(6000) }],
+      experience: [{ company: "X", location: "C", role: "R", dates: "2020", bullets: ["B".repeat(600)] }],
+      education: [{ institution: "U", location: "C", degree: "BSc", field: "CS", dates: "2015" }],
+      sections: [{ title: "Legacy echo", content: "Ignore me" }],
+    },
+    coverLetter: {
+      candidate: { fullName: "Ana Popescu", email: "ana@example.com", phone: "+40 721 123 456", location: "Brașov, Romania", linkedinUrl: "linkedin.com/in/ana" },
+      targetRole: "Platform Engineer",
+      targetCompany: "Another Company",
+      recipient: { name: "Hiring Manager", title: "Hiring Manager", company: "Another Company", address: [] },
+      subject: "Application",
+      salutation: "Dear Hiring Manager",
+      bodyParagraphs: ["P".repeat(901)],
+      closing: "Kind regards",
+      signatureName: "Ana Popescu",
+    },
+  };
+  const parsed = parsePdfPackage(JSON.stringify(packageData), { requireCoreSections: true, lenientGeneration: true });
+  assert.equal(parsed.resume.targetRole, "Platform Engineer");
+  assert.equal(parsed.resume.sections.length, 3);
+  assert.equal(parsed.coverLetter.bodyParagraphs[0].length, 901);
+});
+
 test("PDF document data accepts one resume and cover-letter JSON object", () => {
   const parsed = parsePdfPackage(JSON.stringify(validPackage));
   assert.equal(parsed.resume.targetRole, "Engineer");

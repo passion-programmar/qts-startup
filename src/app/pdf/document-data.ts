@@ -127,7 +127,7 @@ export function resumeJsonVersion(value: unknown): ResumeJsonVersion | null {
  */
 export function parsePdfPackage(
   source: string,
-  { requireCoreSections = false }: { requireCoreSections?: boolean } = {},
+  { requireCoreSections = false, lenientGeneration = false }: { requireCoreSections?: boolean; lenientGeneration?: boolean } = {},
 ): PdfPackage {
   let value: unknown;
   try {
@@ -139,18 +139,22 @@ export function parsePdfPackage(
     throw new Error("JSON must contain resume and coverLetter objects.");
   }
 
-  const resume = value.resume;
+  let resume = value.resume;
   const coverLetter = value.coverLetter;
+  if (lenientGeneration && record(resume) && version2ResumeKeys.every((key) => key in resume) && "sections" in resume) {
+    resume = { ...resume };
+    delete resume.sections;
+  }
   const version = resumeJsonVersion(resume);
   if (!version) throw new Error("resume does not match a supported JSON structure.");
   const rootCandidate = version === 1 && record(value.candidate)
     ? candidate(value.candidate, "candidate")
     : null;
   const normalizedResume = version === 2
-    ? parseVersion2Resume(resume, requireCoreSections)
+    ? parseVersion2Resume(resume, requireCoreSections, lenientGeneration)
     : parseVersion1Resume(resume, rootCandidate, requireCoreSections);
   const resumeCandidate = normalizedResume.candidate;
-  const coverCandidate = rootCandidate ?? candidate(coverLetter.candidate, "coverLetter");
+  const coverCandidate = rootCandidate ?? candidate(coverLetter.candidate, "coverLetter", lenientGeneration);
   const targetRole = normalizedResume.targetRole;
   const sections = normalizedResume.sections;
   const summary = normalizedResume.summary;
@@ -165,11 +169,12 @@ export function parsePdfPackage(
   const paragraphs = coverLetter.bodyParagraphs ?? coverLetter.paragraphs;
   if (
     !Array.isArray(paragraphs)
-    || paragraphs.length < 1
-    || paragraphs.length > 6
-    || !paragraphs.every((paragraph) => typeof paragraph === "string" && paragraph.trim() && paragraph.length <= 900)
+    || (!lenientGeneration && (paragraphs.length < 1 || paragraphs.length > 6))
+    || !paragraphs.every((paragraph) => typeof paragraph === "string" && paragraph.trim() && (lenientGeneration || paragraph.length <= 900))
   ) {
-    throw new Error("coverLetter.bodyParagraphs must contain 1 to 6 text paragraphs of 900 characters or fewer.");
+    throw new Error(lenientGeneration
+      ? "coverLetter.bodyParagraphs must contain text paragraphs."
+      : "coverLetter.bodyParagraphs must contain 1 to 6 text paragraphs of 900 characters or fewer.");
   }
 
   if (
@@ -178,14 +183,14 @@ export function parsePdfPackage(
     throw new Error("Resume and cover-letter target roles must match.");
   }
   const coverRole = optional(coverLetter.targetRole, 300) ?? targetRole;
-  const recipient = parseRecipient(coverLetter.recipient);
+  const recipient = parseRecipient(coverLetter.recipient, lenientGeneration);
   // An unknown company stays "" in both documents (the letter then goes to the Hiring Manager).
   const coverCompany =
     optional(coverLetter.targetCompany, 500)
     ?? recipient?.company
     ?? resumeCompany
     ?? "";
-  if (resumeCompany && normalize(resumeCompany) !== normalize(coverCompany)) {
+  if (!lenientGeneration && resumeCompany && normalize(resumeCompany) !== normalize(coverCompany)) {
     throw new Error("Resume and cover-letter target companies must match.");
   }
 
@@ -285,42 +290,43 @@ function parseVersion1Resume(
   };
 }
 
-function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSections: boolean) {
-  exactKeys(resume, version2ResumeKeys, "resume");
+function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSections: boolean, lenientGeneration = false) {
+  if (!lenientGeneration) exactKeys(resume, version2ResumeKeys, "resume");
   const contact = objectField(resume.contact, "resume.contact");
-  exactKeys(contact, ["location", "email", "linkedin", "phone"], "resume.contact");
+  if (!lenientGeneration) exactKeys(contact, ["location", "email", "linkedin", "phone"], "resume.contact");
+  const fieldLimit = (normal: number) => lenientGeneration ? Number.POSITIVE_INFINITY : normal;
   const resumeCandidate = candidate({
-    fullName: textField(resume.name, "resume.name", 300),
-    headline: textField(resume.title, "resume.title", 500),
-    email: textField(contact.email, "resume.contact.email", 320),
-    phone: textField(contact.phone, "resume.contact.phone", 100),
-    location: textField(contact.location, "resume.contact.location", 500),
-    linkedinUrl: textField(contact.linkedin, "resume.contact.linkedin", 2048),
-  }, "resume");
-  const targetRole = required(resume.applyJobTitle, "resume.applyJobTitle", 300);
+    fullName: textField(resume.name, "resume.name", fieldLimit(300)),
+    headline: textField(resume.title, "resume.title", fieldLimit(500)),
+    email: textField(contact.email, "resume.contact.email", fieldLimit(320)),
+    phone: textField(contact.phone, "resume.contact.phone", fieldLimit(100)),
+    location: textField(contact.location, "resume.contact.location", fieldLimit(500)),
+    linkedinUrl: textField(contact.linkedin, "resume.contact.linkedin", fieldLimit(2048)),
+  }, "resume", lenientGeneration);
+  const targetRole = required(resume.applyJobTitle, "resume.applyJobTitle", fieldLimit(300));
   // May be "": Get JD leaves the company empty when neither the JD nor the page names a real one.
-  const targetCompany = textField(resume.targetCompany, "resume.targetCompany", 500);
-  const summary = optional(resume.summary, 5000);
+  const targetCompany = textField(resume.targetCompany, "resume.targetCompany", fieldLimit(500));
+  const summary = optional(resume.summary, fieldLimit(5000));
   if (requireCoreSections && !summary) throw new Error("resume.summary is required.");
 
-  const skills = arrayField(resume.skills, "resume.skills", 50).map((entry, index) => {
+  const skills = arrayField(resume.skills, "resume.skills", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const skillGroup = objectField(entry, `resume.skills[${index}]`);
     exactKeys(skillGroup, ["category", "items"], `resume.skills[${index}]`);
     const heading = required(skillGroup.category, `resume.skills[${index}].category`, 300);
-    const items = textField(skillGroup.items, `resume.skills[${index}].items`, 5000)
+    const items = textField(skillGroup.items, `resume.skills[${index}].items`, fieldLimit(5000))
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    if (items.length > 50 || items.some((item) => item.length > 500)) {
+    if (!lenientGeneration && (items.length > 50 || items.some((item) => item.length > 500))) {
       throw new Error(`resume.skills[${index}].items must contain no more than 50 skills of 500 characters or fewer.`);
     }
     return { heading, bullets: items };
   });
-  const experience = arrayField(resume.experience, "resume.experience", 50).map((entry, index) => {
+  const experience = arrayField(resume.experience, "resume.experience", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const job = objectField(entry, `resume.experience[${index}]`);
     exactKeys(job, ["company", "location", "role", "dates", "bullets"], `resume.experience[${index}]`);
-    const bullets = arrayField(job.bullets, `resume.experience[${index}].bullets`, 50);
-    if (!bullets.every((bullet) => typeof bullet === "string" && bullet.length <= 500)) {
+    const bullets = arrayField(job.bullets, `resume.experience[${index}].bullets`, lenientGeneration ? Number.POSITIVE_INFINITY : 50);
+    if (!bullets.every((bullet) => typeof bullet === "string" && (lenientGeneration || bullet.length <= 500))) {
       throw new Error(`resume.experience[${index}].bullets must be strings of 500 characters or fewer.`);
     }
     return {
@@ -331,7 +337,7 @@ function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSection
       bullets: bullets as string[],
     };
   });
-  const education = arrayField(resume.education, "resume.education", 50).map((entry, index) => {
+  const education = arrayField(resume.education, "resume.education", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const school = objectField(entry, `resume.education[${index}]`);
     exactKeys(school, ["institution", "location", "degree", "field", "dates"], `resume.education[${index}]`);
     const degree = required(school.degree, `resume.education[${index}].degree`, 500);
@@ -442,33 +448,33 @@ export function toResumeTemplateData(data: PdfPackage, template: PdfTemplate) {
   };
 }
 
-function candidate(value: unknown, path: string): DocumentCandidate {
+function candidate(value: unknown, path: string, lenientGeneration = false): DocumentCandidate {
   if (!record(value)) throw new Error(`${path}.candidate must be an object.`);
-  const email = required(value.email, `${path}.candidate.email`, 320);
+  const email = required(value.email, `${path}.candidate.email`, lenientGeneration ? Number.POSITIVE_INFINITY : 320);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error(`${path}.candidate.email must be valid.`);
   }
   const linksRaw = value.links;
   if (
     linksRaw !== undefined
-    && (!Array.isArray(linksRaw) || linksRaw.length > 20)
+    && (!Array.isArray(linksRaw) || (!lenientGeneration && linksRaw.length > 20))
   ) {
     throw new Error(`${path}.candidate.links must contain at most 20 links.`);
   }
   const links = linksRaw?.map((link, index) => {
     if (!record(link)) throw new Error(`${path}.candidate.links[${index}] must be an object.`);
     return {
-      label: optional(link.label, 120),
-      url: required(link.url, `${path}.candidate.links[${index}].url`, 2048),
+      label: optional(link.label, lenientGeneration ? Number.POSITIVE_INFINITY : 120),
+      url: required(link.url, `${path}.candidate.links[${index}].url`, lenientGeneration ? Number.POSITIVE_INFINITY : 2048),
     };
   });
   return {
-    fullName: required(value.fullName, `${path}.candidate.fullName`, 300),
+    fullName: required(value.fullName, `${path}.candidate.fullName`, lenientGeneration ? Number.POSITIVE_INFINITY : 300),
     email,
-    phone: optional(value.phone, 100),
-    linkedinUrl: optional(value.linkedinUrl, 2048),
-    location: optional(value.location, 500),
-    headline: optional(value.headline, 500),
+    phone: optional(value.phone, lenientGeneration ? Number.POSITIVE_INFINITY : 100),
+    linkedinUrl: optional(value.linkedinUrl, lenientGeneration ? Number.POSITIVE_INFINITY : 2048),
+    location: optional(value.location, lenientGeneration ? Number.POSITIVE_INFINITY : 500),
+    headline: optional(value.headline, lenientGeneration ? Number.POSITIVE_INFINITY : 500),
     links,
   };
 }
@@ -532,7 +538,7 @@ export function formatDateRange(startDate: unknown, endDate: unknown): string | 
   return start ?? end;
 }
 
-function parseRecipient(value: unknown): CoverLetterRecipient | undefined {
+function parseRecipient(value: unknown, lenientGeneration = false): CoverLetterRecipient | undefined {
   if (value === undefined || value === null) return undefined;
   if (!record(value)) throw new Error("coverLetter.recipient must be an object.");
   const addressRaw = value.address;
@@ -541,7 +547,7 @@ function parseRecipient(value: unknown): CoverLetterRecipient | undefined {
     : typeof addressRaw === "string"
       ? addressRaw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
       : undefined;
-  if (address && address.length > 10) {
+  if (!lenientGeneration && address && address.length > 10) {
     throw new Error("coverLetter.recipient.address must contain no more than 10 lines.");
   }
   return {

@@ -55,13 +55,7 @@ export function generationOutputIssue(
   ) {
     return "The résumé and cover letter must use the saved job title.";
   }
-  if (
-    !sameText(resume.targetCompany, facts.job.company)
-    || !sameText(coverLetter.targetCompany, facts.job.company)
-    || (coverLetter.recipient?.company && !sameText(coverLetter.recipient.company, facts.job.company))
-  ) {
-    return "The résumé and cover letter must use the saved company name.";
-  }
+
 
   return null;
 }

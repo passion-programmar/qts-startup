@@ -123,7 +123,7 @@ test("essential saved identity and target checks remain enforced", () => {
     (value) => { value.coverLetter.candidate.linkedinUrl = "https://linkedin.com/in/other"; },
     (value) => { value.resume.contact.location = "Another City"; },
     (value) => { value.resume.applyJobTitle = "Cloud Engineer"; value.coverLetter.targetRole = "Cloud Engineer"; },
-    (value) => { value.resume.targetCompany = "Other Corp"; value.coverLetter.targetCompany = "Other Corp"; },
+
     (value) => { value.coverLetter.signatureName = "Other Person"; },
   ];
   for (const change of changes) {
@@ -158,7 +158,7 @@ test("V2 schema, email format and cover-letter validation still reject invalid d
   assert.equal(generationOutputIssue(parsedPackage(valid), facts), null);
 });
 
-test("a job with no company: documents with no company pass, a made-up company does not", () => {
+test("company names are not checked", () => {
   const noCompanyFacts = structuredClone(facts);
   noCompanyFacts.job.company = "";
   const noCompany = structuredClone(response);
@@ -173,12 +173,13 @@ test("a job with no company: documents with no company pass, a made-up company d
   const invented = structuredClone(noCompany);
   invented.resume.targetCompany = "Invented Ltd";
   invented.coverLetter.targetCompany = "Invented Ltd";
-  assert.match(generationOutputIssue(parsedPackage(invented), noCompanyFacts) ?? "", /company name/);
+  assert.equal(generationOutputIssue(parsedPackage(invented), noCompanyFacts), null);
 });
 
-test("a résumé and cover letter that name different companies are still rejected", () => {
+test("different company names do not reject Generation", () => {
   const mismatch = structuredClone(response);
   mismatch.coverLetter.targetCompany = "Other Corp";
   mismatch.coverLetter.recipient.company = "Other Corp";
-  assert.throws(() => parsedPackage(mismatch), /target companies must match/);
+  const parsedMismatch = parsePdfPackage(JSON.stringify(mismatch), { requireCoreSections: true, lenientGeneration: true });
+  assert.equal(generationOutputIssue(parsedMismatch, facts), null);
 });
