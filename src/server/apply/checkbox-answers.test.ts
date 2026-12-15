@@ -48,7 +48,7 @@ test("Manager unchecking a previously checked answer is detected for immediate s
   };
   const context = vm.createContext({ self: { __qtsApplyAnswers: extension } });
   const answerText = source.slice(source.indexOf("function answerText("), source.indexOf("// Two values compared"));
-  vm.runInContext(answerText + functionBody("submittedAnswers"), context);
+  vm.runInContext(answerText + functionBody("recordRows") + functionBody("submittedAnswers"), context);
   const changed = context.submittedAnswers({ "Include supplementary material": { value: true, source: "reusable" } }, [{ label: "Include supplementary material", value: "Not ticked" }]);
   assert.equal(changed[0].source, "manager"); assert.equal(changed[0].answer, "Not ticked");
   const corrections = extension.changedCorrections([{ id: "box", label: "Include supplementary material", kind: "checkbox", value: "Ticked" }], [{ id: "box", label: "Include supplementary material", kind: "checkbox", value: "Not ticked" }]);

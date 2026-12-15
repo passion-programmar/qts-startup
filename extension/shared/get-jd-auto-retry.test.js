@@ -63,7 +63,7 @@ function worker({ tab = { id: 7, url: 'https://jobs.example/1' }, active = true 
   const context = {
     Date,
     Number,
-    self: { __qtsGetJdAutoRetry: retry },
+    self: { __qtsGetJdAutoRetry: retry, __qtsIdlePacing: { isAway: async () => false } },
     chrome: {
       alarms: { create: async (...args) => calls.alarms.push(args), clear: async (name) => calls.cleared.push(name), onAlarm: { addListener() {} } },
       storage: { session: {

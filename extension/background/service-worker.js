@@ -80,6 +80,17 @@ const capturePanelOpenPromisesByTab = new Map();
 // EXTENSION_STATUS_KEY holds the work slot: 'generation', 'apply', 'cancel' while stopping, or null.
 const EXTENSION_STATUS_KEY = 'qtsExtensionStatus';
 const GET_JD_ON_KEY = 'qtsGetJdOn';
+const WINDOWS_NOTIFICATIONS_KEY = 'qtsWindowsNotificationsEnabled';
+
+async function showWindowsNotification(options, id = null) {
+  const stored = await chrome.storage.local.get(WINDOWS_NOTIFICATIONS_KEY);
+  if (stored[WINDOWS_NOTIFICATIONS_KEY] !== true || !chrome.notifications?.create) return false;
+  await new Promise((resolve) => {
+    if (id) chrome.notifications.create(id, options, () => resolve());
+    else chrome.notifications.create(options, () => resolve());
+  });
+  return true;
+}
 const WORK_ITEMS_REQUEST_TIMEOUT_MS = 20000;
 const GENERATION_IDLE_NOTICE_KEY = 'qtsGenerationIdleNoticeShown';
 // Tabs and windows Generation or Apply opened; Get JD never touches them.
@@ -1905,6 +1916,23 @@ async function scheduleGetJdTabClose(tabId, url, seconds, { force = false } = {}
   getJdCloseTimers.set(tabId, setTimeout(() => closeFinishedGetJdTab(tabId).catch(() => {}), seconds * 1000));
   return deadline;
 }
+async function closeConfirmedGetJdDuplicate(tabId, url) {
+  const finished = getJdFinishedPageByTab.get(tabId);
+  if (finished?.url === url && finished.listPage) return false;
+  if (finished && finished.url !== url) return false;
+  if (!finished && !isLikelyDirectJobUrl(url)) return false;
+  let tab = await getTab(tabId);
+  if (!tab || tab.url !== url || tab.pinned || !(await isGetJdActive()) || await isWorkflowTab(tabId, tab)) return false;
+  let tabs = await chrome.tabs.query({ windowId: tab.windowId });
+  if (tabs.length <= 1) return false;
+  await cancelGetJdClose(tabId);
+  tab = await getTab(tabId);
+  if (!tab || tab.url !== url || tab.pinned || !(await isGetJdActive()) || await isWorkflowTab(tabId, tab)) return false;
+  tabs = await chrome.tabs.query({ windowId: tab.windowId });
+  if (tabs.length <= 1) return false;
+  await chrome.tabs.remove(tabId).catch(() => {});
+  return true;
+}
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name.startsWith(GET_JD_CLOSE_ALARM)) {
     closeFinishedGetJdTab(Number(alarm.name.slice(GET_JD_CLOSE_ALARM.length))).catch(() => {});
@@ -2311,16 +2339,6 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
   if (reviewFirst) {
     // Nothing to detect; the page's title and company are read with its text.
     listPage = options.listPage === true;
-    // Gemini mode reads the whole JD (and may send it to Gemini by itself): a page opened fresh is
-    // read after it has finished loading (at most 30 s), as before 2026-12-10's early start.
-    if (!options.draftJob) {
-      for (let waited = 0; waited < 30_000; waited += 250) {
-        const current = await getTab(tabId);
-        if (!current || current.url !== url || getJdLastPageByTab.get(tabId) !== pageKey) return;
-        if (current.status === 'complete') break;
-        await sleep(250);
-      }
-    }
   } else if (options.force) {
     const snapshot = await evaluateJobPageForManager(tabId).catch(() => null);
     listPage = snapshot?.listPage === true;
@@ -2422,6 +2440,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       if (precheck.skip) {
         await saveGetJdResult(tabId, { ...initialResult, status: 'duplicate', message: 'This job already exists in QTS Jobs or Bids. Skipped.', updatedAt: Date.now() });
         await showGetJdDone(tabId, url, 'Already in QTS Jobs or Bids. Skipped.', 'info');
+        await closeConfirmedGetJdDuplicate(tabId, url);
         return null;
       }
       return precheck;
@@ -2451,13 +2470,13 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       const { draftJob, listPage: draftListPage, surelyJob } = await readGetJdDraftJob(tabId, url, jobText.text);
       getJdFinishedPageByTab.set(tabId, { url, listPage: draftListPage });
       // (2026-12-05, the Manager's rule) A job whose own text is clearly not in English is never saved and no
-      // AI is asked: the tab shows why, then closes. Only the job's text is judged (never the site's menus or
+      // AI is asked: the tab shows why and stays open. Only the job's text is judged (never the site's menus or
       // language picker); a short, empty or mixed text is kept, so no English job is lost.
       const language = self.__qtsTextLanguage?.judge(draftJob.description, 'description');
       if (language?.verdict === 'foreign') {
         const message = `Not in English (${self.__qtsTextLanguage.languageName(language.language)}): skipped, not saved.`;
         await saveGetJdResult(tabId, { ...initialResult, pageTitle: draftJob.title || tab.title || '', status: 'duplicate', notEnglish: true, message, updatedAt: Date.now() });
-        await showGetJdResultThenClose(tabId, url, message, 'info');
+        await showGetJdDone(tabId, url, message, 'info');
         return;
       }
       if (!(await checkDuplicate({ jobUrl: url, jobTitle: draftJob.title, company: draftJob.company }))) return;
@@ -2523,8 +2542,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
           classification: geminiResult.classification,
           updatedAt: Date.now(),
         });
-        // Shown, then closed like every Gemini result; Edit and check again or Keep open stops it.
-        await showGetJdResultThenClose(tabId, url, message, 'info');
+        await showGetJdDone(tabId, url, message, 'info');
         return;
       }
       if (geminiResult.classification?.isRemote !== true) {
@@ -2542,7 +2560,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
           classification: geminiResult.classification,
           updatedAt: Date.now(),
         });
-        await showGetJdResultThenClose(tabId, url, message, 'info');
+        await showGetJdDone(tabId, url, message, 'info');
         return;
       }
       const profiles = Array.isArray(geminiResult.profiles) ? geminiResult.profiles : [];
@@ -2563,7 +2581,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
           inBids: true,
           updatedAt: Date.now(),
         });
-        await showGetJdResultThenClose(tabId, url, geminiResult.message, 'info');
+        await showGetJdDone(tabId, url, geminiResult.message, 'info');
         return;
       }
       // Gemini's answer in plain words: who the job was saved for now, or why nothing was saved.
@@ -2593,7 +2611,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
           inBids: geminiResult.inBids === true,
           updatedAt: Date.now(),
         });
-        await showGetJdResultThenClose(tabId, url, 'Every candidate already had this job. Nothing new was saved.', 'info');
+        await showGetJdDone(tabId, url, 'Every candidate already had this job. Nothing new was saved.', 'info');
         return;
       }
       const matchingIds = new Set(geminiResult.classification.matchingProfileIds || []);
@@ -2640,7 +2658,8 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       // (or for none); the panel shows the result and the tab closes 10 seconds later. Only a failed
       // save stays open, so the Manager can retry it.
       if (!(geminiResult.autoSaveFailureCount > 0)) {
-        await showGetJdResultThenClose(tabId, url, resultMessage, savedNow ? 'success' : 'info');
+        if (savedNow > 0) await showGetJdResultThenClose(tabId, url, resultMessage, 'success');
+        else await showGetJdDone(tabId, url, resultMessage, 'info');
       }
       return;
     }
@@ -4073,14 +4092,29 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       target: { tabId },
       func: (taskId, minimum) => {
         const composer = globalThis.__qtsChatGptComposerHandoff;
-        const response = composer?.findAssistantResponseForTask?.(taskId, minimum);
+        // A long document package can arrive as more than one assistant message ("continued").
+        // Every answer after the task's latest prompt is read, in order, as one answer.
+        let responses = composer?.findAssistantResponsesForTask?.(taskId, minimum) || [];
+        if (!responses.length) {
+          responses = [composer?.findAssistantResponseForTask?.(taskId, minimum)].filter(Boolean);
+        }
+        const lastResponse = responses.length ? responses[responses.length - 1] : null;
         const generating = Boolean(composer?.isGenerating?.());
-        const text = String(response?.innerText || response?.textContent || '').trim();
+        let text = responses
+          .map((response) => String(response?.innerText || response?.textContent || '').trim())
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+        // A generated JSON package is rendered in a code block. When ChatGPT's message markup changed
+        // and the text above missed it, the task's own code blocks still hold the answer.
+        const blocks = composer?.findTaskAnswerBlocks?.(taskId, minimum) || [];
+        const missing = blocks.filter((block) => block.length >= 200 && !text.includes(block));
+        if (missing.length) text = [text, ...missing].filter(Boolean).join('\n').trim();
         // ChatGPT shows the copy button under an answer once it has finished writing it.
-        const turn = response?.closest?.('article, [data-testid^="conversation-turn"], [data-message-role]');
+        const turn = lastResponse?.closest?.('article, [data-testid^="conversation-turn"], [data-message-role]');
         // The newer interface marks a finished answer with data-message-complete.
         const finished = Boolean(
-          response?.closest?.('[data-message-complete]')
+          lastResponse?.closest?.('[data-message-complete]')
           || turn?.querySelector(
             '[data-testid="copy-turn-action-button"], button[aria-label="Copy"], button[aria-label="Copy message"], button[aria-label="Copy response"]',
           ),
@@ -4095,7 +4129,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         if (!chatError && /cloudflare_challenge|couldn['’]t load your account|browser check couldn['’]t finish/i.test(document.body?.innerText || '')) {
           chatError = "ChatGPT's browser check stopped the page.";
         }
-        return { text, isNew: Boolean(response), generating, finished, chatError };
+        return { text, isNew: Boolean(lastResponse), generating, finished, chatError };
       },
       args: [generationId, minimumSent],
     });
@@ -4159,26 +4193,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     } catch (error) {
       console.error('[QTS Generation] Could not retain the Manager notice in extension storage:', error);
     }
-    if (!chrome.notifications?.create) {
-      console.error('[QTS Generation] Chrome notifications are unavailable; the notice is available in the popup.');
-      return;
-    }
-    await new Promise((resolve) => {
-      chrome.notifications.create(
-        `qts-generation-${Date.now()}`,
-        {
-          type: 'basic',
-          iconUrl: chrome.runtime.getURL('assets/icon128.png'),
-          title: 'QTS Generation',
-          message: notice.message,
-        },
-        () => {
-          const error = chrome.runtime.lastError;
-          if (error) console.error('[QTS Generation] Could not show a Chrome notification:', error.message);
-          resolve();
-        },
-      );
-    });
+    await showWindowsNotification({
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('assets/icon128.png'),
+      title: 'QTS Generation',
+      message: notice.message,
+    }, `qts-generation-${Date.now()}`);
   }
 
   /**
@@ -4437,62 +4457,27 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     }
   }
 
-  /**
-   * A real Enter, then a real click on Send, through Chrome's debugger: for a ChatGPT version that
-   * ignores simulated input. True when the prompt left the box or ChatGPT started answering.
-   */
+  /** Sends through the page's own composer and button events, with no Chrome debugger attachment. */
   async function sendPromptWithRealInput(tabId) {
     const target = { tabId };
-    const state = async () => (await chrome.scripting.executeScript({
+    const [result] = await chrome.scripting.executeScript({
       target,
       func: () => {
         const composer = globalThis.__qtsChatGptComposerHandoff;
         const editor = composer?.findUnifiedComposerEditor?.();
-        editor?.focus();
-        const scope = editor?.closest('form') || document;
+        if (!editor) return false;
+        editor.focus();
+        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        const scope = editor.closest('form') || document;
         const send = [...scope.querySelectorAll('button')].find((button) => button.getClientRects().length && !button.disabled
           && /send|submit/i.test(`${button.getAttribute('aria-label') || ''} ${button.getAttribute('data-testid') || ''} ${button.type || ''}`)
           && !/dictat|voice|record|listen/i.test(button.getAttribute('aria-label') || ''));
-        const box = send?.getBoundingClientRect();
-        return {
-          left: editor ? String(composer.readEditorText(editor) || '').trim().length : 0,
-          generating: Boolean(composer?.isGenerating?.()),
-          send: box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null,
-        };
+        send?.click();
+        return Boolean(composer?.isGenerating?.()) || !String(composer.readEditorText(editor) || '').trim();
       },
-    }).catch(() => []))[0]?.result || { left: 0, generating: false, send: null };
-    // Looked at every 0.1 s for 3 s (2026-11-29: every 0.3 s): a sent prompt is noticed at once.
-    const sentSoon = async () => {
-      for (let check = 0; check < 30; check += 1) {
-        await sleep(100);
-        const now = await state();
-        if (!now.left || now.generating) return true;
-      }
-      return false;
-    };
-    let attached = false;
-    try {
-      const before = await state();
-      if (!before.left) return before.generating;
-      await chrome.debugger.attach(target, '1.3');
-      attached = true;
-      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
-      await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r' });
-      await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-      if (await sentSoon()) return true;
-      const now = await state();
-      if (!now.send) return false;
-      const at = { x: now.send.x, y: now.send.y, button: 'left', clickCount: 1 };
-      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
-      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
-      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
-      return await sentSoon();
-    } catch (error) {
-      console.warn('[QTS Generation] A real Send could not be made:', error instanceof Error ? error.message : error);
-      return false;
-    } finally {
-      if (attached) await chrome.debugger.detach(target).catch(() => {});
-    }
+    }).catch(() => []);
+    return result?.result === true;
   }
 
   // fast (Ask AI, 2026-11-29): the quick readiness check, and the 2 s wait for ChatGPT's page code only
@@ -4880,13 +4865,41 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       let responseText = await askGenerationChatGpt(chatTab, generationPrompt, generationId, active);
       markGeneration('answered', lane);
 
+      // A reply that is still arriving (a "continued" message, a late chunk) is read again before it
+      // is called unusable: the Manager may already see the complete JSON on the ChatGPT page.
+      const completeGenerationReply = async (text) => {
+        let reply = String(text || '');
+        const parses = (value) => Boolean(self.__qtsGenerationChatGpt?.extractJsonObject?.(value));
+        if (parses(reply) || !reply.includes('{')) return reply;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          await sleep(2500);
+          await ensureGenerationIsActive(cancellationKey, cancellationToken);
+          const snapshot = await scannerChatGptSnapshot(chatTab.id, generationId, 1);
+          const next = String(snapshot?.text || '').trim();
+          // A complete answer wins even when it is shorter than the broken one it replaces.
+          if (next && (parses(next) || next.length > reply.length)) reply = next;
+          if (parses(reply)) return reply;
+        }
+        return reply;
+      };
+
       // An answer QTS cannot use gets one follow-up in the same chat that says why.
       for (let followUps = 0; ; followUps += 1) {
         active.local();
         await active.server();
+        responseText = await completeGenerationReply(responseText);
         await updateGenerationBrowserState({ phase: 'validating_response' }, lane);
         await showGenerationChatGptStep(chatTab.id, '5/6 · Checking the answer', 'Reading the JSON and saving it to QTS...');
         const responseJson = self.__qtsGenerationChatGpt?.extractJsonObject?.(responseText) || null;
+        if (!responseJson && responseText) {
+          // Diagnosing a reply that visibly held JSON but could not be parsed.
+          console.warn(
+            '[QTS Generation] ChatGPT reply held no document package. First 500 and last 200 characters:',
+            responseText.slice(0, 500),
+            '…',
+            responseText.slice(-200),
+          );
+        }
         const saved = responseJson
           ? await workerApiRequest('POST', '/api/extension/generation/complete', {
             generationId,
@@ -7733,6 +7746,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch(() => sendResponse({ ok: false, jobPage: false }));
     return true;
   }
+  if (msg.type === 'QTS_GET_SHORTCUT_STATE') {
+    Promise.all([
+      shortcutKeys(GET_JD_SHORTCUT_COMMAND),
+      shortcutKeys(HIGHLIGHT_SHORTCUT_COMMAND),
+    ]).then(([getJd, highlight]) => sendResponse({ ok: true, getJd, highlight }))
+      .catch(() => sendResponse({ ok: true, getJd: '', highlight: '' }));
+    return true;
+  }
+  if (msg.type === 'QTS_SHORTCUT_ALT_Q') {
+    if (sender.tab?.id == null || sender.frameId !== 0) {
+      sendResponse({ ok: false, error: 'Alt+Q is available on web pages.' });
+      return false;
+    }
+    runToolbarAction(sender.tab, 'fallback').then(sendResponse, (error) => {
+      sendResponse({ ok: false, error: error?.message || 'QTS could not open on this page.' });
+    });
+    return true;
+  }
   if (msg.type === 'QTS_GET_LAUNCHER_STATE') {
     if (sender.tab?.id == null || sender.frameId !== 0) {
       sendResponse({ ok: true, active: false });
@@ -8878,11 +8909,11 @@ async function sendBrowserHeartbeat() {
 }
 
 async function notifyWorkStopped(message) {
-  await new Promise((resolve) => {
-    chrome.notifications.create(
-      { type: 'basic', iconUrl: chrome.runtime.getURL('assets/icon128.png'), title: 'QTS', message },
-      () => resolve(),
-    );
+  await showWindowsNotification({
+    type: 'basic',
+    iconUrl: chrome.runtime.getURL('assets/icon128.png'),
+    title: 'QTS',
+    message,
   });
 }
 
@@ -9194,31 +9225,41 @@ async function sendToolbarClick(tab) {
   return sendToLauncher(tab, { type: 'QTS_TOOLBAR_ICON_CLICKED' });
 }
 
+const toolbarActionSourcesByTab = new Map();
+async function runToolbarAction(tab, source) {
+  if (tab?.id == null) return { ok: false, error: 'The current tab is unavailable.' };
+  const now = Date.now();
+  const previous = toolbarActionSourcesByTab.get(tab.id);
+  if (previous && previous.source !== source && now - previous.at < 700) return { ok: true, deduplicated: true };
+  toolbarActionSourcesByTab.set(tab.id, { source, at: now });
+  return sendToolbarClick(tab);
+}
+
 // On owned Apply tabs reveal their panel; elsewhere toggle Sign In or the launcher actions.
 chrome.action.onClicked.addListener((tab) => {
   if (tab?.id == null) return;
-  sendToolbarClick(tab)
+  runToolbarAction(tab, 'native')
     .then((response) => {
       if (response?.ok) return;
-      chrome.notifications?.create?.(`qts-toolbar-${Date.now()}`, {
+      showWindowsNotification({
         type: 'basic',
         iconUrl: chrome.runtime.getURL('assets/icon128.png'),
         title: 'QTS_Startup',
         message: response?.excluded
           ? 'QTS is turned off on this page.'
           : 'QTS could not open on this page.',
-      });
+      }, `qts-toolbar-${Date.now()}`);
     })
     .catch(() => {
       // A browser page, the web store, or a page that refused the injected scripts.
-      chrome.notifications?.create?.(`qts-toolbar-${Date.now()}`, {
+      showWindowsNotification({
         type: 'basic',
         iconUrl: chrome.runtime.getURL('assets/icon128.png'),
         title: 'QTS_Startup',
         message: /^https?:/i.test(tab.url || '')
           ? 'Reload this page to use QTS.'
           : 'QTS works on web pages. Open a website and click the icon again.',
-      });
+      }, `qts-toolbar-${Date.now()}`);
     });
 });
 
@@ -9233,12 +9274,12 @@ async function shortcutKeys(commandName) {
 }
 
 function notifyFromShortcut(message) {
-  chrome.notifications?.create?.(`qts-shortcut-${Date.now()}`, {
+  showWindowsNotification({
     type: 'basic',
     iconUrl: chrome.runtime.getURL('assets/icon128.png'),
     title: 'QTS_Startup',
     message,
-  });
+  }, `qts-shortcut-${Date.now()}`);
 }
 
 async function toggleGetJdFromShortcut(tab) {
@@ -9393,9 +9434,7 @@ chrome.webNavigation.onCompleted.addListener((details) => {
   retryEarlyGetJd(details);
 }, WEB_PAGE_EVENTS);
 
-// 2026-12-10 (the user): in manual mode the Get JD panel opens 2 s after a job tab opens, even while
-// the page is still loading (ads, images, slow scripts). Gemini mode waits for the full load. A page not "ready" by then is read as it is; the usual
-// ready event later does nothing more (one check per page).
+// Manual-mode job detection can start while a page is still loading; its existing delay remains 2 s.
 const GET_JD_EARLY_START_MS = 2000;
 // Pages read early (documentId), and early reads that found no job, read again once the page is ready.
 const getJdEarlyStarted = new Set();
@@ -9407,8 +9446,75 @@ function retryEarlyGetJd(details) {
   processGetJdPage(details.tabId, details.url, details.documentId).catch(() => {});
 }
 
+const getJdEarlyUrlCheckByTab = new Map();
+function isLikelyDirectJobUrl(value) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const path = url.pathname.toLowerCase();
+    if (/^(?:[^.]+\.)?(?:linkedin\.com|indeed\.[a-z.]+|greenhouse\.io|greenhouse\.com|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|myworkdayjobs\.com|myworkdaysite\.com)$/.test(host)) {
+      if ([...url.searchParams.keys()].some((key) => /^(?:id|jobid|job_id|job|jid|gh_jid|jk|vjk|currentjobid|posting_id|postingid|reqid|req_id|requisitionid|requisition_id|vacancyid|vacancy_id|position_id|positionid|opening_id|openingid)$/i.test(key))) return true;
+      if (/\/jobs\/view\/[\w-]*\d{6,}|\/jobs\/\d+|[/-](?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/-]|$)/i.test(path)) return true;
+    }
+    if ([...url.searchParams.keys()].some((key) => /^(?:id|jobid|job_id|job|jid|gh_jid|jk|vjk|currentjobid|posting_id|postingid|reqid|req_id|requisitionid|requisition_id|vacancyid|vacancy_id|position_id|positionid|opening_id|openingid)$/i.test(key))) return true;
+    if (/[/-][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/-]|$)|\/(?:job|jobs|position|positions|role|roles|careers?|vacancy|vacancies|opening|openings)[/-][^/?#]+(?:[/-]\d{3,}|\d{6,})/i.test(path)) return true;
+    if (/\/(?:job|jobs|position|positions|role|roles|careers?|vacancy|vacancies|opening|openings)\/[^/?#]*(?:engineer|developer|designer|manager|analyst|specialist|architect|scientist|consultant|administrator|coordinator|officer|director|lead|intern|technician|support)/i.test(path)) return true;
+    return false;
+  } catch { return false; }
+}
+function cancelGetJdEarlyUrlCheck(tabId) {
+  getJdEarlyUrlCheckByTab.delete(tabId);
+}
+function scheduleGetJdEarlyUrlDuplicateCheck(details) {
+  if (!isExtractablePageUrl(details.url) || isChatGptHostUrl(details.url) || isRedirectPage(details.url) || !isLikelyDirectJobUrl(details.url)) return;
+  cancelGetJdEarlyUrlCheck(details.tabId);
+  const normalizedUrl = self.__qtsJobPageDetection.normalizeIdentityUrl(details.url);
+  const key = `${details.documentId || details.url}:${normalizedUrl}`;
+  getJdEarlyUrlCheckByTab.set(details.tabId, key);
+  (async () => {
+    const tab = await getTab(details.tabId);
+    if (!tab?.id || tab.url !== details.url || !(await isGetJdActive())) return;
+    if (await isWorkflowTab(details.tabId, tab) || await isPageBlockedForManager(details.url) || await isGetJdSkipSite(details.url)) return;
+    const precheck = await workerApiRequest('POST', '/api/extension/get-jd/check', {
+      scope: 'global',
+      job: { jobUrl: details.url, jobTitle: '', company: '' },
+    }, { timeoutMs: 20000 });
+    if (getJdEarlyUrlCheckByTab.get(details.tabId) !== key) return;
+    if (!precheck || precheck.success !== true || precheck.skip !== true) {
+      getJdEarlyUrlCheckByTab.delete(details.tabId);
+      return;
+    }
+    const current = await getTab(details.tabId);
+    if (!current?.id || current.url !== details.url || !(await isGetJdActive())) {
+      getJdEarlyUrlCheckByTab.delete(details.tabId);
+      return;
+    }
+    await saveGetJdResult(details.tabId, {
+      tabId: details.tabId,
+      pageUrl: details.url,
+      runId: `early-url:${details.documentId || Date.now()}:${details.tabId}`,
+      pageTitle: current.title || '',
+      sessionOwner: self.__qtsGetJdNotifications.sessionKey(await chrome.storage.local.get(['authExpiresAt', 'qtsSessionUser'])),
+      status: 'duplicate',
+      pageOnly: true,
+      message: 'Already in QTS Jobs or Bids. Skipped.',
+      updatedAt: Date.now(),
+      classification: null,
+    });
+    if (getJdEarlyUrlCheckByTab.get(details.tabId) !== key) return;
+    await showGetJdDone(details.tabId, details.url, 'Already in QTS Jobs or Bids. Skipped.', 'info');
+    if (getJdEarlyUrlCheckByTab.get(details.tabId) !== key) return;
+    getJdEarlyUrlCheckByTab.delete(details.tabId);
+    await closeConfirmedGetJdDuplicate(details.tabId, details.url);
+  })().catch((error) => console.warn('[QTS Get JD] Early URL duplicate check failed:', error));
+}
+
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) return;
+  // Opening or navigating to another page cancels stale Get JD work and pending result close.
+  cancelGetJdEarlyUrlCheck(details.tabId);
+  cancelGetJdClose(details.tabId).catch(() => {});
+  scheduleGetJdEarlyUrlDuplicateCheck(details);
   getJdNavigation.handle('committed', details).catch(() => {});
   if (isExtractablePageUrl(details.url) && details.documentId) {
     setTimeout(() => {
@@ -9440,6 +9546,8 @@ chrome.webNavigation.onCommitted.addListener((details) => {
 
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
   if (details.frameId !== 0) return;
+  cancelGetJdEarlyUrlCheck(details.tabId);
+  scheduleGetJdEarlyUrlDuplicateCheck(details);
   if (!/^https?:/i.test(details.url || '')) return;
   notifyPageUrlAccess(details.tabId, details.url).catch((error) => {
     console.warn('[QTS extension] Could not apply URL exclusions after navigation:', error);
@@ -9459,6 +9567,7 @@ chrome.tabs.onAttached.addListener(() => launcherFocus.sync().catch(() => {}));
 chrome.tabs.onDetached.addListener(() => launcherFocus.sync().catch(() => {}));
 chrome.windows.onRemoved.addListener((windowId) => launcherFocus.removeWindow(windowId).catch(() => {}));
 chrome.tabs.onRemoved.addListener((tabId) => {
+  cancelGetJdEarlyUrlCheck(tabId);
   // The page's Get JD panel (its draft, progress and result) lives only while the tab is open.
   forgetGetJdResult(tabId).catch(() => {});
   getJdNavigation.remove(tabId).catch(() => {});
@@ -9554,6 +9663,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  toolbarActionSourcesByTab.delete(tabId);
   tabOwnership.releaseTab(tabId).catch(() => {});
   chrome.storage.session.get(LAUNCHER_OPEN_TABS_KEY).then((stored) => {
     const tabs = stored[LAUNCHER_OPEN_TABS_KEY];

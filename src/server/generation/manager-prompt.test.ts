@@ -45,6 +45,11 @@ function selector(rows: Array<Array<Record<string, string>>>) {
     require: (id: string) => {
       if (id === "server-only") return {};
       if (id === "@/server/pdf/pdf-templates") return templates;
+      if (id === "@/server/pdf/template-rotation") return {
+        pdfTemplateOrderSettingKey: "pdf_template_order",
+        pdfTemplateRotationSettingKey: "pdf_template_rotation",
+        pdfTemplatesInNumberOrder: [],
+      };
       if (id === "@/server/generation/generation-prompt") return { composeGenerationPrompt };
       if (id === "@/lib/db") return { neonSql: async (sql: TemplateStringsArray, ...values: unknown[]) => {
         calls.push({ sql: sql.join("?"), values });

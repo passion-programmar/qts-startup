@@ -25,36 +25,172 @@
     ].join('\n');
   }
 
-  function extractJsonObject(text) {
-    const source = String(text || '').trim();
-    const candidates = [];
-    for (const match of source.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
-      candidates.push(match[1].trim());
-    }
-    candidates.push(source);
-    for (const candidate of candidates) {
-      const direct = parsePackage(candidate);
-      if (direct) return direct;
-      const start = candidate.indexOf('{');
-      const end = candidate.lastIndexOf('}');
-      if (start >= 0 && end > start) {
-        const sliced = parsePackage(candidate.slice(start, end + 1));
-        if (sliced) return sliced;
+  function isRecord(value) {
+    return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  // ChatGPT's answer can carry invisible characters (a copy button, zero-width marks).
+  function stripInvisible(value) {
+    return String(value || '')
+      .replace(/\uFEFF/g, '')
+      .replace(/[\u200B-\u200D\u2060]/g, '');
+  }
+
+  // ChatGPT sometimes writes a raw line break or tab inside a JSON string, which JSON.parse
+  // rejects, or a non-breaking space between tokens. Escape the line breaks and tabs inside
+  // strings, replace a non-breaking space outside them, and leave every other character as is.
+  function escapeControlsInStrings(value) {
+    let result = '';
+    let inString = false;
+    let escaped = false;
+    for (const character of value) {
+      if (!inString) {
+        if (character === '"') inString = true;
+        // A non-breaking space is not JSON whitespace.
+        result += character === '\u00A0' ? ' ' : character;
+        continue;
       }
+      if (escaped) {
+        result += character;
+        escaped = false;
+        continue;
+      }
+      if (character === '\\') {
+        result += character;
+        escaped = true;
+        continue;
+      }
+      if (character === '"') {
+        result += character;
+        inString = false;
+        continue;
+      }
+      // Any raw control character (a line break, a tab, a form feed) is escaped the way JSON wants it.
+      if (character.charCodeAt(0) < 0x20) {
+        result += JSON.stringify(character).slice(1, -1);
+        continue;
+      }
+      result += character;
+    }
+    return result;
+  }
+
+  // ChatGPT's chat view sometimes swaps the straight quotes around keys and strings for typographic
+  // ones. The reply then holds no straight quote at all, so its typographic quotes are the
+  // delimiters. Only quotes next to JSON punctuation are repaired first (a typographic quote in the
+  // text itself stays as it was written); every double quote is the fallback.
+  function repairsFor(value) {
+    if (value.includes('"')) return [value];
+    const structural = value.replace(/[\u201C\u201D\u201E\u201F]/g, (quote, offset, text) => {
+      const before = text.slice(0, offset).trimEnd().at(-1) || '';
+      const after = text.slice(offset + 1).trimStart()[0] || '';
+      return /[{[:,]/.test(before) || /[}\]:,]/.test(after) ? '"' : quote;
+    });
+    return [structural, value.replace(/[\u201C\u201D\u201E\u201F]/g, '"')];
+  }
+
+  function parseObject(value) {
+    try { return JSON.parse(value); } catch { /* try the repairs below */ }
+    for (const repaired of repairsFor(value)) {
+      const escaped = escapeControlsInStrings(repaired);
+      try { return JSON.parse(escaped); } catch { /* drop a trailing comma */ }
+      try { return JSON.parse(escaped.replace(/,\s*([}\]])/g, '$1')); } catch { /* next repair */ }
     }
     return null;
   }
 
-  function parsePackage(value) {
-    try {
-      const parsed = JSON.parse(value);
-      if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') return null;
-      if (!parsed.resume || Array.isArray(parsed.resume) || typeof parsed.resume !== 'object') return null;
-      if (!parsed.coverLetter || Array.isArray(parsed.coverLetter) || typeof parsed.coverLetter !== 'object') return null;
-      return parsed;
-    } catch {
-      return null;
+  // Every complete {...} object in the text (outermost only), respecting strings and escapes.
+  // The answer may be JSON in a fence, followed by commentary, or split into two objects.
+  function jsonObjectsIn(text) {
+    const objects = [];
+    for (let start = 0; start < text.length; start += 1) {
+      if (text[start] !== '{') continue;
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let index = start; index < text.length; index += 1) {
+        const character = text[index];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (character === '\\') escaped = true;
+          else if (character === '"') inString = false;
+          continue;
+        }
+        if (character === '"') inString = true;
+        else if (character === '{') depth += 1;
+        else if (character === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            objects.push(text.slice(start, index + 1));
+            start = index;
+            break;
+          }
+        }
+      }
     }
+    return objects;
+  }
+
+  // The real text an object holds. An answer may echo the empty output shape (or a short example)
+  // before the documents; the fullest object is the answer, not the longest one.
+  function textWeight(value) {
+    if (typeof value === 'string') return value.trim().length;
+    if (Array.isArray(value)) return value.reduce((total, item) => total + textWeight(item), 0);
+    if (isRecord(value)) return Object.values(value).reduce((total, item) => total + textWeight(item), 0);
+    return 0;
+  }
+
+  function fullest(left, right) {
+    return textWeight(right) > textWeight(left) ? right : left;
+  }
+
+  // The extension's parser must find the document package the server expects (resume and
+  // coverLetter) wherever ChatGPT placed it: inside a fence, after commentary, or in two blocks.
+  function extractJsonObject(text) {
+    const source = stripInvisible(text).trim();
+    if (!source) return null;
+    const candidates = [];
+    for (const match of source.matchAll(/```[a-z0-9_-]*\s*([\s\S]*?)```/gi)) {
+      candidates.push(match[1].trim());
+    }
+    candidates.push(source);
+    const braceStart = source.indexOf('{');
+    if (braceStart >= 0) candidates.push(source.slice(braceStart));
+    const packages = [];
+    const parts = { resume: null, coverLetter: null };
+    for (const candidate of candidates) {
+      for (const piece of jsonObjectsIn(candidate)) {
+        const parsed = parseObject(piece);
+        if (!isRecord(parsed)) continue;
+        const documents = isRecord(parsed.documents)
+          && isRecord(parsed.documents.resume) && isRecord(parsed.documents.coverLetter)
+          ? parsed.documents
+          : parsed;
+        // The fullest résumé and cover letter are kept, even when they arrive in different blocks:
+        // a brief echo before the answer never replaces it, and a block that holds only one of
+        // them still completes the other.
+        if (isRecord(documents.resume)) {
+          parts.resume = parts.resume ? fullest(parts.resume, documents.resume) : documents.resume;
+        }
+        if (isRecord(documents.coverLetter)) {
+          parts.coverLetter = parts.coverLetter ? fullest(parts.coverLetter, documents.coverLetter) : documents.coverLetter;
+        }
+        if (isRecord(documents.resume) && isRecord(documents.coverLetter)) {
+          packages.push({ resume: documents.resume, coverLetter: documents.coverLetter });
+        }
+      }
+    }
+    // The fullest résumé and cover letter found are a package too, even when no block held both.
+    if (parts.resume && parts.coverLetter) {
+      packages.push({ resume: parts.resume, coverLetter: parts.coverLetter });
+    }
+    if (!packages.length) return null;
+    packages.sort((left, right) => (
+      textWeight(right.resume) + textWeight(right.coverLetter)
+      - (textWeight(left.resume) + textWeight(left.coverLetter))
+      || JSON.stringify(right).length - JSON.stringify(left).length
+    ));
+    return packages[0];
   }
 
   global.__qtsGenerationChatGpt = {

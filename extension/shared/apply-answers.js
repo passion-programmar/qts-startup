@@ -27,7 +27,8 @@
   const OPT_IN = /\b(marketing|newsletters?|(future|other|new) (jobs?|roles?|opportunit\w*|vacanc\w*|positions?|openings?)|talent (pool|community|network)|sms|text messages?|updates|offers|promotional|job alerts?|contact me about)\b/i;
   // Questions that use "accept"/"agree"/"confirm" but ask about the candidate, not about terms.
   const NOT_AN_AGREEMENT = /\b(willing|salary|compensation|rea?locat\w*|travel|overtime|lower|shift|weekends?|night)\b/i;
-  // Auto Apply with APIs: declarations with legal weight. QTS and the AI never answer these; the Manager does.
+  // Declarations with legal weight (criminal record, drug test, background check…): the AI is asked on
+  // Auto Apply with APIs, always for the answer most favorable to the candidate (2026-11-17); see planApiFields.
   // Auto Apply with APIs: facts Super Admin writes in the prompt, by the name a missing fact goes by.
   // An answer about one of these is taken when the prompt covers its topic; QTS cannot check it further.
   const PROMPT_TOPICS = {
@@ -1226,7 +1227,8 @@
       if (fitted) return { value: fitted, source: 'documents' };
       // A box too small even for its first sentence: the letter cut at the last whole word that fits, by QTS
       // itself (2026-12-07, the Manager: the cover letter is never sent to the AI).
-      const cut = letter && field.maxLength ? letter.slice(0, field.maxLength).replace(/\s+\S*$/, '').trim() : '';
+      const partial = letter && field.maxLength ? letter.slice(0, field.maxLength) : '';
+      const cut = /\s/.test(partial) ? partial.replace(/\s+\S*$/, '').trim() : '';
       if (cut) return { value: cut, source: 'documents' };
       return null;
     }
@@ -1323,6 +1325,15 @@
     if (field.kind === 'checkbox' && !hasOptions(field) && /\b(i'?m |i am )?creat\w* (an |my |a new )?account\b|\bsign me up\b|\bregister (an |my )?account\b|\bcreate (a )?(candidate )?profile\b/.test(label)) {
       return field.required ? { skip: 'An account would be created.', byHand: `"${field.label}" creates an account: apply as a guest if the site allows it, else tick it yourself.` }
         : { skip: 'No account is created (guest application).' };
+    }
+    // A candidate's own saved answer to future contact wins over the built-in tick (2026-11-26: only
+    // "nothing saved" is ticked; their saved No stays unticked).
+    const ownConsent = field.kind === 'checkbox' && !hasOptions(field)
+      && semantics?.recognize(field.label)?.definition?.id === 'application.futureRecruitmentConsent'
+      && (savedAnswers || []).find((entry) => entry.scope === 'candidate'
+        && semantics.recognize(entry.questionText)?.definition?.id === 'application.futureRecruitmentConsent');
+    if (ownConsent && !/^(yes|true|1|tak|ja|oui|s[ií]|i agree|agree|accept)\b/i.test(String(ownConsent.answer || '').trim())) {
+      return { skip: 'Saved answer: do not consent to future contact.' };
     }
     // Consent to future recruitment in Polish ("Wyrażam zgodę … dla celów przyszłych rekrutacji"):
     // being considered for other jobs, ticked like the English one (2026-11-27).

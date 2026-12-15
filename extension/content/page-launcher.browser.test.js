@@ -99,7 +99,8 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     await pages[0].keyboard.down(process.platform==='darwin'?'Meta':'Control');await pages[0].click('#open-job');await pages[0].keyboard.up(process.platform==='darwin'?'Meta':'Control');
     const background=await (async()=>{let tab;await until('Ctrl-click background tab',async()=>Boolean(tab=await worker.evaluate(async url=>(await chrome.tabs.query({})).find(t=>t.url===url),base+'/jobs/ctrl-background')));return tab;})();
     await until('Ctrl-click background job read for checking',async()=>(await result(background.id))?.status==='draft');
-    assert.equal(prechecks().length,before+1,'one duplicate check before the panel');assert.equal(gemini().length,0,'Gemini is never called automatically');
+    await until('extracted duplicate check',()=>prechecks().length===before+1);
+    assert.equal(prechecks().length,before+1,'the existing page reader checks the extracted job identity before showing the panel');assert.equal(gemini().length,0,'Gemini is never called automatically');
     const draft=(await result(background.id)).draftJob;
     assert.deepEqual([draft.jobUrl,draft.title,draft.company,draft.description],[base+'/jobs/ctrl-background','Software Engineer','Example',ORIGINAL]);
     assert.equal(background.active,false);assert.equal(await worker.evaluate(async id=>(await chrome.scripting.executeScript({target:{tabId:id},func:()=>Boolean(document.querySelector('[data-qts-page-launcher]'))}))[0].result,background.id),false);
@@ -136,17 +137,22 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     await until('closed by Close',async()=>!(await worker.evaluate(async id=>Boolean(await chrome.tabs.get(id).catch(()=>null)),middle.id)));
     assert.equal(gemini().length,1);
     for(const type of ['jobs-url','bids-url','jobs-title','bids-title','precheck-error']){
-      const pathname=type==='precheck-error'?'/jobs/precheck-error':'/jobs/duplicate-'+type;const n=prechecks().length;
+      const pathname=type==='precheck-error'?'/jobs/precheck-error':'/jobs/duplicate-'+type;
       const tab=await worker.evaluate(async url=>chrome.tabs.create({url,active:false}),base+pathname);
-      await until('precheck '+type,()=>prechecks().length===n+1);await until('skip/error recorded',async()=>{const stored=await result(tab.id);return ['duplicate','error'].includes(stored?.status)||/retrying automatically/.test(stored?.message||'');});
+      await until('precheck '+type,()=>prechecks().some(request=>request.body.job.jobUrl===base+pathname));
+      await until('duplicate closes or failed precheck stays visible',async()=>{
+        const exists=await worker.evaluate(async id=>Boolean(await chrome.tabs.get(id).catch(()=>null)),tab.id);
+        const stored=await result(tab.id);
+        return type==='precheck-error'
+          ? ['error','processing'].includes(stored?.status)||/retrying automatically/.test(stored?.message||'')
+          : !exists;
+      });
       assert.equal(gemini().length,1,'duplicate/precheck failure must not reach Gemini');
-      // The job is extracted first, then checked: the duplicate check carries the extracted title and company.
-      assert.deepEqual([prechecks().at(-1).body.job.jobTitle,prechecks().at(-1).body.job.company],['Software Engineer','Example']);
-      assert.notEqual((await result(tab.id))?.status,'draft','a duplicate never opens the panel');
-      // A job already in QTS: red circle on its tab. A failed check says nothing about the page: no circle.
-      const tabMark=()=>worker.evaluate(async id=>(await chrome.scripting.executeScript({target:{tabId:id},func:()=>document.querySelector('link[data-qts-tab-mark]')?.dataset.qtsTabMark||''}))[0].result,tab.id);
-      if(type==='precheck-error'){await new Promise(r=>setTimeout(r,800));assert.equal(await tabMark(),'');}
-      else await until('red circle for '+type,async()=>(await tabMark())==='other');
+      if(type==='precheck-error') {
+        assert.ok(await worker.evaluate(async id=>Boolean(await chrome.tabs.get(id).catch(()=>null)),tab.id),'failed precheck keeps the job tab open');
+      } else {
+        assert.equal(await worker.evaluate(async id=>Boolean(await chrome.tabs.get(id).catch(()=>null)),tab.id),false,'confirmed duplicate closes immediately');
+      }
     }
     const redirect=await worker.evaluate(async url=>chrome.tabs.create({url,active:false}),base+'/redirect');
     await until('redirect final document',async()=>(await result(redirect.id))?.status==='draft');assert.equal(prechecks().at(-1).body.job.jobUrl,base+'/jobs/redirect-final');

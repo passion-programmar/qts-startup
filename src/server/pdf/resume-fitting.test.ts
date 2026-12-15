@@ -55,7 +55,9 @@ function fixture(measure: (state: Snapshot) => number, options: { minimum?: numb
   const context = vm.createContext({
     DOCUMENT: options.document ?? "resume", COVER_LETTER_PAGE_LIMIT: 1,
     FIT_TEXT_PT: 10.5, FIT_LEADING: 1.15, MIN_TEXT_PT: 10, minTextPt: options.minimum ?? 10, fitTarget: options.target ?? "auto",
-    directRenderMode: false, printedPages: count, estimatePages: count, exactText: () => {},
+    FIT_SIDE_MARGIN_MM: 8, directRenderMode: false, printedPages: count, estimatePages: count, exactText: () => {},
+    repeatTitles: true, repeatSectionTitles: () => {}, clearRepeatedTitles: () => {},
+    exactHyphenBreaks: false, hyphenWordsWhole: true,
     tokenNumber: token, keepManagerValues: () => {
       if (options.savedBulletGap !== undefined && options.savedBulletGap < token(null, "--space-bullet")) {
         values.set("--space-bullet", `${options.savedBulletGap}pt`);
@@ -117,7 +119,7 @@ test("overflow keeps the approved reductions on every page without further shrin
     const originalContent = check.article.textContent;
     assert.equal(check.run(), pages);
     assert.deepEqual(check.snapshots.at(-1), { ...afterSmallText, dense: true });
-    assert.equal(check.snapshots.length, 7, "only baseline/reset and the five approved reductions are measured");
+    assert.equal(check.snapshots.length, 9, "only baseline/reset and the seven approved reductions are measured");
     assert.ok(check.snapshots.every(({ compact, body, bullet }) => !compact && body >= 10 && bullet >= 10));
     assert.equal(check.roleSize(), 12, "role headings are not shrunk as an extra step");
     assert.equal(check.article.textContent, originalContent);

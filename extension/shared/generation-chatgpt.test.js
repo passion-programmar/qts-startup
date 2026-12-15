@@ -23,6 +23,106 @@ test('extracts the resume and cover letter JSON package', () => {
 test('rejects JSON without both document objects', () => {
   const helper = loadHelper();
   assert.equal(helper.extractJsonObject('{"resume":{}}'), null);
+  assert.equal(helper.extractJsonObject('ChatGPT wrote no JSON at all.'), null);
+});
+
+test('finds the package after commentary that itself contains braces', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    'Here is the document package:\n```json\n{"resume":{"name":"A"},"coverLetter":{"body":"B"}}\n```\nUse {"resume":{}} only as a key list.',
+  );
+  assert.equal(result.resume.name, 'A');
+  assert.equal(result.coverLetter.body, 'B');
+});
+
+test('reads a package split into two code blocks', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '```json\n{"resume":{"name":"A"}}\n```\n\n```json\n{"coverLetter":{"body":"B"}}\n```',
+  );
+  assert.equal(result.resume.name, 'A');
+  assert.equal(result.coverLetter.body, 'B');
+});
+
+test('repairs raw line breaks inside JSON strings', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '{"resume":{"name":"A","summary":"first line\nsecond line"},"coverLetter":{"body":"B"}}',
+  );
+  assert.equal(result.resume.summary, 'first line\nsecond line');
+});
+test('repairs any raw control character inside a JSON string', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '{"resume":{"name":"A","summary":"one\u000Btwo"},"coverLetter":{"body":"B"}}',
+  );
+  assert.equal(result.resume.summary, 'one\u000Btwo');
+});
+
+
+
+test('ignores a copy-code label and invisible characters around the package', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '\u200B\nCopy code\n{"resume":{"name":"A"},"coverLetter":{"body":"B"}}\nCopy code',
+  );
+  assert.equal(result.resume.name, 'A');
+});
+
+test('takes the complete package when ChatGPT repeats a partial object', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '{"resume":{"name":"A"},"coverLetter":{"body":"B"}}\nAnd again, briefly: {"resume":{"name":"A"}}',
+  );
+  assert.equal(result.coverLetter.body, 'B');
+});
+
+test('an empty output shape echoed before the answer does not win over the documents', () => {
+  const helper = loadHelper();
+  const shape = '{"resume":{"targetCompany":"","applyJobTitle":"","name":"","title":'
+    + '"contact":{"location":"","email":"","linkedin":"","phone":""},"summary":"",'
+    + '"skills":[{"category":"","items":""}],'
+    + '"experience":[{"company":"","location":"","role":"","dates":"","bullets":[""]}],'
+    + '"education":[{"institution":"","location":"","degree":"","field":"","dates":""}]},'
+    + '"coverLetter":{"candidate":{"fullName":"","email":"","phone":"","location":"","linkedinUrl":""},'
+    + '"targetRole":"","targetCompany":"","recipient":{"name":"","title":"","company":"","address":[]},'
+    + '"subject":"","salutation":"","bodyParagraphs":[""],"closing":"","signatureName":""}}';
+  const result = helper.extractJsonObject(
+    `Here is the shape:\n\`\`\`json\n${shape}\n\`\`\`\nThe documents:\n`
+    + '```json\n{"resume":{"name":"Real"},"coverLetter":{"body":"B"}}\n```',
+  );
+  assert.equal(result.resume.name, 'Real');
+  assert.equal(result.coverLetter.body, 'B');
+});
+
+test('a brief résumé echoed before the answer does not replace the full one', () => {
+  const helper = loadHelper();
+  const result = helper.extractJsonObject(
+    '```json\n{"resume":{"name":"Brief"}}\n```\n'
+    + '```json\n{"resume":{"name":"Real","summary":"Full details here"}}\n```\n'
+    + '```json\n{"coverLetter":{"body":"B"}}\n```',
+  );
+  assert.equal(result.resume.name, 'Real');
+  assert.equal(result.resume.summary, 'Full details here');
+  assert.equal(result.coverLetter.body, 'B');
+});
+
+test('repairs typographic quotes around keys and non-breaking spaces between tokens', () => {
+  const helper = loadHelper();
+  const typographic = helper.extractJsonObject(
+    '{\u201Cresume\u201D:{\u201Cname\u201D:\u201CA\u201D},\u201CcoverLetter\u201D:{\u201Cbody\u201D:\u201CB\u201D}}',
+  );
+  assert.equal(typographic.resume.name, 'A');
+  assert.equal(typographic.coverLetter.body, 'B');
+  // Ordinary JSON keeps the typographic quotes that are its content.
+  const content = helper.extractJsonObject(
+    '{"resume":{"name":"A","summary":"He said \u201Chi\u201D"},"coverLetter":{"body":"B"}}',
+  );
+  assert.equal(content.resume.summary, 'He said \u201Chi\u201D');
+  const spaced = helper.extractJsonObject(
+    '{"resume":\u00A0{"name":"A"},\u00A0"coverLetter":{"body":"B"}}',
+  );
+  assert.equal(spaced.resume.name, 'A');
 });
 
 test('refuses a legacy server contract before a Generation prompt is sent', () => {
@@ -89,3 +189,61 @@ test('Generation keeps the existing ChatGPT conversation for jobs within the tab
   assert.equal(context.chatTab.jobs, 1, 'a tab is counted only after the job is delivered');
   assert.deepEqual(calls.map(([type]) => type), ['show', 'state', 'ready']);
 });
+
+function loadCompleteReply(source, helper, snapshots) {
+  const start = source.indexOf('      const completeGenerationReply = async');
+  const end = source.indexOf('      // An answer QTS cannot use gets one follow-up', start);
+  if (start < 0 || end <= start) throw new Error('completeGenerationReply not found in service-worker.js');
+  const reads = { count: 0 };
+  const context = vm.createContext({
+    self: { __qtsGenerationChatGpt: helper },
+    chatTab: { id: 7 },
+    generationId: '807bc8f8-64c3-4072-936a-598ffe85af8b',
+    cancellationKey: 'job',
+    cancellationToken: 1,
+    sleep: async () => {},
+    ensureGenerationIsActive: () => {},
+    scannerChatGptSnapshot: async () => {
+      const text = snapshots[Math.min(reads.count, snapshots.length - 1)];
+      reads.count += 1;
+      return { text };
+    },
+  });
+  const complete = vm.runInContext(
+    `(async () => { ${source.slice(start, end)} return completeGenerationReply; })()`,
+    context,
+  );
+  return { complete, reads };
+}
+
+test('a reply that is still arriving is read again before it is called unusable', async () => {
+  const helper = loadHelper();
+  const source = fs.readFileSync(path.join(__dirname, '../background/service-worker.js'), 'utf8');
+  const { complete, reads } = loadCompleteReply(source, helper, [
+    '{"resume":{"name":"A"},"coverLetter":{"body":"B"}}',
+  ]);
+  const settled = await (await complete)('{"resume":{"name":"A"');
+  assert.equal(JSON.parse(settled).coverLetter.body, 'B');
+  assert.equal(reads.count, 1);
+});
+
+test('a reply that already holds the package is used without another read', async () => {
+  const helper = loadHelper();
+  const source = fs.readFileSync(path.join(__dirname, '../background/service-worker.js'), 'utf8');
+  const reply = '{"resume":{"name":"A"},"coverLetter":{"body":"B"}}';
+  const { complete, reads } = loadCompleteReply(source, helper, ['']);
+  assert.equal(await (await complete)(reply), reply);
+  assert.equal(reads.count, 0);
+});
+
+test('a complete shorter answer replaces a longer broken one on the re-read', async () => {
+  const helper = loadHelper();
+  const source = fs.readFileSync(path.join(__dirname, '../background/service-worker.js'), 'utf8');
+  const broken = '{"resume":{"name":"A","summary":"' + 'x'.repeat(400) + '"';
+  const fixed = '{"resume":{"name":"A"},"coverLetter":{"body":"B"}}';
+  const { complete, reads } = loadCompleteReply(source, helper, [fixed]);
+  const settled = await (await complete)(broken);
+  assert.equal(JSON.parse(settled).coverLetter.body, 'B');
+  assert.equal(reads.count, 1);
+});
+

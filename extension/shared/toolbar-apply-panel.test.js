@@ -13,8 +13,12 @@ function fixture(owned, missingLauncher = false) {
     chrome: { tabs: { sendMessage: async (id, message) => { events.push(['launcher', id, message.type]); if (missingLauncher) { missingLauncher = false; throw new Error('No content script'); } return { ok: true }; } },
       scripting: { executeScript: async () => { events.push(['inject-launcher']); } } },
   };
-  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.click = sendToolbarClick;`, context);
-  return { events, click: () => context.click({ id: 7, url: 'https://employer.test/apply' }) };
+  vm.runInNewContext(`${source.slice(start, end)}\nglobalThis.click = sendToolbarClick; globalThis.run = runToolbarAction;`, context);
+  return {
+    events,
+    click: () => context.click({ id: 7, url: 'https://employer.test/apply' }),
+    run: (source) => context.run({ id: 7, url: 'https://employer.test/apply' }, source),
+  };
 }
 
 test('toolbar (Alt+Q) shows or hides the owned Apply panel instead of the launcher hidden behind it', async () => {
@@ -27,4 +31,13 @@ test('unowned pages retain the existing launcher action and missing-script recov
   assert.deepEqual(f.events, [['apply', 7], ['launcher', 7, 'QTS_TOOLBAR_ICON_CLICKED']]);
   const missing = fixture(false, true); assert.equal((await missing.click()).ok, true);
   assert.deepEqual(missing.events.map(([kind]) => kind), ['apply', 'launcher', 'inject-launcher', 'launcher']);
+});
+
+test('native action and Alt+Q fallback for one press do not toggle the toolbar twice', async () => {
+  const f = fixture(false);
+  assert.equal((await f.run('fallback')).ok, true);
+  const duplicate = await f.run('native');
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.deduplicated, true);
+  assert.deepEqual(f.events, [['apply', 7], ['launcher', 7, 'QTS_TOOLBAR_ICON_CLICKED']]);
 });

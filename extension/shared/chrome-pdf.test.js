@@ -93,24 +93,13 @@ function fakeChrome({ renderState = 'ready', printFails = false, resumePages = 3
 
 const job = { template: 'qts-standard', data: { candidate: { name: 'Anna </script> Kowalska' } } };
 
-test('prints both documents in a hidden tab with the data, then closes it', async () => {
+test('local printing falls back without opening a tab or attaching a debugger', async () => {
   const { calls, state } = fakeChrome();
   try {
-    const printed = await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', windowId: 3 });
-    assert.equal((await PDFDocument.load(printed.resume)).getPageCount(), 3);
-    assert.equal((await PDFDocument.load(printed['cover-letter'])).getPageCount(), 1);
-    assert.deepEqual(calls[0], ['create', { url: 'about:blank', active: false, windowId: 3 }]);
-    // Marked as printing before any page loads, so the QTS button stays off it.
-    assert.deepEqual(calls[1], ['attach', 7, true]);
-    const injected = calls.find(([method]) => method === 'Page.addScriptToEvaluateOnNewDocument')[1].source;
-    assert.equal(injected, `window.RESUME_DATA = ${JSON.stringify(job.data)};`);
-    // The window size is set before the first page loads, and every print uses the server's settings.
-    const order = calls.map(([method]) => method);
-    assert.ok(order.indexOf('Emulation.setDeviceMetricsOverride') < order.indexOf('Page.navigate'));
-    assert.ok(calls.filter(([method]) => method === 'Page.printToPDF').every(([, params]) => params === chromePdf.PRINT_TO_PDF));
+    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', windowId: 3 }), null);
+    assert.equal(calls.length, 0);
     assert.equal(state.tabs.size, 0);
     assert.equal(state.attached.size, 0);
-    assert.equal(chromePdf.isPrintTab(7), false);
   } finally {
     delete global.chrome;
   }
@@ -138,14 +127,11 @@ test('any failure gives null so the server prints, and the tab still closes', as
   }
 });
 
-test('rejects an actual oversized cover letter without returning downloadable files, and cleans up', async () => {
+test('oversized cover-letter checks stay on the server fallback path', async () => {
   const { state, calls } = fakeChrome({ coverPages: 2 });
   try {
-    await assert.rejects(chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), {
-      name: 'DocumentPageLimitError',
-      message: 'The cover letter exceeds one A4 page. Shorten its paragraphs.',
-    });
-    assert.equal(calls.filter(([method]) => method === 'Page.printToPDF').length, 2);
+    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
+    assert.equal(calls.length, 0);
     assert.equal(state.tabs.size, 0);
     assert.equal(state.attached.size, 0);
   } finally {
@@ -153,11 +139,11 @@ test('rejects an actual oversized cover letter without returning downloadable fi
   }
 });
 
-test('a résumé longer than 3 pages is printed, never rejected (the template already reduced it)', async () => {
-  const { state } = fakeChrome({ resumePages: 6 });
+test('a long résumé uses server printing instead of local debugger printing', async () => {
+  const { state, calls } = fakeChrome({ resumePages: 6 });
   try {
-    const printed = await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' });
-    assert.ok(printed && printed.resume && printed['cover-letter']);
+    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
+    assert.equal(calls.length, 0);
     assert.equal(state.tabs.size, 0);
   } finally {
     delete global.chrome;
@@ -178,15 +164,11 @@ test('the packaged PDF validator reads compressed PDF page trees', async () => {
   assert.throws(() => chromePdf.validatePageCount(count, 'cover-letter'), { name: 'DocumentPageLimitError' });
 });
 
-test('the PDF library runs in the printing tab, once per printed page, never in the worker', async () => {
+test('the PDF library is not loaded by a local printing tab', async () => {
   const { calls } = fakeChrome();
   try {
-    assert.ok(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }));
-    const scripting = calls.filter(([kind]) => kind === 'executeScript');
-    assert.deepEqual(scripting, [
-      ['executeScript', 7, [chromePdf.PDF_LIBRARY_FILE]], ['executeScript', 7, 'countPdfPagesInPage'],
-      ['executeScript', 7, [chromePdf.PDF_LIBRARY_FILE]], ['executeScript', 7, 'countPdfPagesInPage'],
-    ]);
+    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
+    assert.equal(calls.some(([kind]) => kind === 'executeScript'), false);
   } finally {
     delete global.chrome;
   }

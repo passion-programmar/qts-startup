@@ -95,6 +95,8 @@ async function syncApplyQueueAlarm() {
 }
 
 async function notifyApply(message) {
+  const stored = await chrome.storage.local.get('qtsWindowsNotificationsEnabled');
+  if (stored.qtsWindowsNotificationsEnabled !== true) return;
   await new Promise((resolve) => {
     chrome.notifications.create(
       { type: 'basic', iconUrl: chrome.runtime.getURL('assets/icon128.png'), title: 'QTS Apply', message: String(message).slice(0, 300) },
@@ -507,7 +509,6 @@ async function fillAccountDetails(tabId, application) {
       const value = detail === 'fullName' ? fullName : values[detail];
       if (value) await realTypeBox(tabId, id, value).catch(() => null);
     }
-    await releaseDebugger(tabId).catch(() => {});
     account = await fill();
     diag('account-real-typed', { boxes: account?.typeReal?.length ?? 0, ok: Boolean(account?.ok) });
   }
@@ -543,7 +544,6 @@ async function fillAccountDetails(tabId, application) {
     const again = await inForm(tabId, () => globalThis.__qtsApplyForm.tickAccountAgreements()).catch(() => null);
     agreed = [...agreed, ...account.agreeLeft.map((box) => box.label).filter((label) => !(again?.left || []).some((left) => left.label === label))];
     notTicked = (again?.left || []).map((box) => box.label);
-    await releaseDebugger(tabId).catch(() => {});
   }
   return { ok: Boolean(account?.ok), reason: account?.reason || 'QTS could not fill this account page.', pageType: account?.pageType || null, agreed, notTicked, emailFirst: Boolean(account?.emailFirst) };
 }
@@ -1458,41 +1458,8 @@ async function pageStop(tabId, otherwise) {
   return new ApplyStop(reasons[page?.type] || otherwise, { pageType: page?.type || null });
 }
 
-// Real input through Chrome's debugger, for dropdowns that ignore simulated events (Greenhouse's
-// React Select, BambooHR's menus). Attached once per application tab while it is filled; Chrome
-// shows its "being debugged" bar meanwhile. Detached when the application ends.
-const debuggerTabs = new Set();
-chrome.debugger?.onDetach?.addListener((source) => debuggerTabs.delete(source.tabId));
-// A site's own alert box ("You have successfully uploaded your resume.", Veralto's Phenom 2026-12-08): while it
-// shows, nothing on the page can be read, and QTS waited until the run timed out. An alert has only OK: pressed at
-// once. (A question box, confirm or prompt, is never answered by QTS.)
-chrome.debugger?.onEvent?.addListener((source, method, params) => {
-  if (method !== 'Page.javascriptDialogOpening' || params?.type !== 'alert' || !debuggerTabs.has(source.tabId)) return;
-  diag('page-alert-ok', { text: String(params.message || '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>').slice(0, 120) });
-  chrome.debugger.sendCommand({ tabId: source.tabId }, 'Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
-});
-
-async function debuggerSend(tabId, method, params = {}) {
-  if (!debuggerTabs.has(tabId)) {
-    await chrome.debugger.attach({ tabId }, '1.3');
-    debuggerTabs.add(tabId);
-    // (The page's alert boxes are heard from here on, above.)
-    await chrome.debugger.sendCommand({ tabId }, 'Page.enable').catch(() => {});
-    // Attached again (the Manager closed Chrome's debugging bar): a job tab kept at full speed is again.
-    if (awakeTabs.has(tabId) && method !== 'Emulation.setFocusEmulationEnabled') {
-      await chrome.debugger.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-    }
-  }
-  if (!method.startsWith('Input.')) return chrome.debugger.sendCommand({ tabId }, method, params);
-  // Debugger input is trusted too. Suppress only its immediate events, never the
-  // waits for suggestions or AI replies, so real edits during those waits count.
-  const mark = (delta) => pageScript({ target: { tabId }, func: (change) => {
-    globalThis.__qtsAutomatedInputDepth = Math.max(0, (globalThis.__qtsAutomatedInputDepth || 0) + change);
-  }, args: [delta] });
-  await mark(1);
-  try { return await chrome.debugger.sendCommand({ tabId }, method, params); }
-  finally { await mark(-1).catch(() => {}); }
-}
+// Job-tab automation uses page-side DOM input and native events. This keeps Chrome free of the
+// extension-attached debugging banner and avoids low-level debugger attachment.
 
 /**
  * Auto Apply's job tabs open in the background (2026-11-25), where Chrome slows a page down (its timers
@@ -1500,32 +1467,26 @@ async function debuggerSend(tabId, method, params = {}) {
  * Chrome treats it as shown and focused (focus emulation, through the debugger QTS already uses for
  * real clicks); it ends with the application, when the debugger is let go. Never fails the application.
  */
-const awakeTabs = new Set();
-async function keepTabAwake(tabId) {
-  if (tabId == null || (awakeTabs.has(tabId) && debuggerTabs.has(tabId))) return;
-  try {
-    await debuggerSend(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true });
-    awakeTabs.add(tabId);
-  } catch { /* A page the debugger cannot reach (Chrome's own pages): it just runs as Chrome lets it. */ }
-}
-chrome.tabs.onRemoved.addListener((tabId) => awakeTabs.delete(tabId));
-
-async function releaseDebugger(tabId) {
-  awakeTabs.delete(tabId);
-  if (debuggerTabs.delete(tabId)) await chrome.debugger.detach({ tabId }).catch(() => {});
-}
 
 async function realClick(tabId, { x, y }) {
-  const at = { x, y, button: 'left', clickCount: 1 };
-  await debuggerSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-  await debuggerSend(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...at });
-  await debuggerSend(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...at });
+  await inForm(tabId, (point) => {
+    const element = [...document.elementsFromPoint(point.x, point.y)].find((node) => node instanceof HTMLElement);
+    if (!element) return false;
+    element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    element.click();
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+    return true;
+  }, [{ x, y }]).catch(() => false);
 }
 
 async function realEscape(tabId) {
-  const key = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 };
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', ...key }).catch(() => {});
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key }).catch(() => {});
+  await inForm(tabId, () => {
+    const target = document.activeElement || document;
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+  }).catch(() => {});
 }
 
 /** Opens a dropdown with a real click (typing into a search list first); false when it cannot. */
@@ -1556,11 +1517,9 @@ async function realOpen(tabId, field, typed = '') {
     // Text left by an earlier simulated attempt would join what is typed ("NoNo"): select it all and delete it.
     const selectAll = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 };
     const backspace = { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
-    for (const key of [selectAll, backspace]) {
-      await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', ...key });
-      await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-    }
-    await debuggerSend(tabId, 'Input.insertText', { text: typed });
+    await realKey(tabId, selectAll);
+    await realKey(tabId, backspace);
+    await realPasteText(tabId, typed);
     // (The search's results are looked for right after, every 0.1 s: was a fixed 0.9 s here.)
     await sleep(250);
   }
@@ -1807,29 +1766,34 @@ const REAL_KEYS = {
   tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
 };
 async function realKey(tabId, key) {
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', ...key });
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  await inForm(tabId, (eventKey) => {
+    const target = document.activeElement || document;
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: eventKey.key, code: eventKey.code, modifiers: eventKey.modifiers || 0, bubbles: true, cancelable: true }));
+    target.dispatchEvent(new KeyboardEvent('keyup', { key: eventKey.key, code: eventKey.code, modifiers: eventKey.modifiers || 0, bubbles: true, cancelable: true }));
+  }, [key]).catch(() => {});
 }
-/** One real key press that types a character (keyDown with its text, then keyUp). */
+/** One key press that types a character. */
 async function realCharacter(tabId, character) {
-  const upper = character.toUpperCase();
-  const letter = /^[A-Z]$/.test(upper);
-  const digit = /^[0-9]$/.test(character);
-  const code = letter ? `Key${upper}` : digit ? `Digit${character}` : '';
-  const virtual = letter || digit ? upper.charCodeAt(0) : 0;
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyDown', key: character, code, windowsVirtualKeyCode: virtual, text: character, unmodifiedText: character });
-  await debuggerSend(tabId, 'Input.dispatchKeyEvent', { type: 'keyUp', key: character, code, windowsVirtualKeyCode: virtual });
+  await inForm(tabId, (text) => {
+    const target = document.activeElement;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) || target.readOnly || target.disabled) return;
+    const start = target.selectionStart ?? target.value.length;
+    const end = target.selectionEnd ?? start;
+    target.setRangeText(text, start, end, 'end');
+    target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }));
+  }, [character]).catch(() => {});
 }
-/** The box emptied, then the whole text pasted in as real input, then Backspace and its last letter. */
+/** The box emptied, then the whole text inserted and input/change events fired. */
 async function realPasteText(tabId, text) {
-  await realKey(tabId, REAL_KEYS.selectAll);
-  await realKey(tabId, REAL_KEYS.backspace);
-  await debuggerSend(tabId, 'Input.insertText', { text });
-  const last = [...text].pop();
-  if (last && last.trim()) {
-    await realKey(tabId, REAL_KEYS.backspace);
-    await realCharacter(tabId, last);
-  }
+  await inForm(tabId, (value) => {
+    const target = document.activeElement;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) || target.readOnly || target.disabled) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    setter?.call(target, value);
+    target.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }));
+    target.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  }, [text]).catch(() => false);
 }
 // Up to the first space, comma or bracket: "C1(Fluent)" searches "C1" (Pinpoint lists "C1 (Fluent)").
 const firstWordOf = (text) => String(text).trim().split(/[\s,;/()[\]]+/).filter(Boolean)[0] || '';
@@ -3952,56 +3916,14 @@ async function healLostAnswers(tabId, step, filled, done) {
  * on this PC (QTS_Resume's root + the job's saved path), then read back by the form engine. { ok } | null.
  */
 async function realFileUpload(tabId, fieldId, file) {
-  const root = typeof qtsResumeRoot === 'function' ? await qtsResumeRoot().catch(() => null) : null;
-  if (!root) return null;
-  const rest = String(file.localPath).replace(/\\/g, '/').replace(/^QTS_Resume\/?/i, '');
-  const fullPath = `${String(root).replace(/[\\/]+$/, '')}\\${rest.replace(/\//g, '\\')}`;
-  const found = await debuggerSend(tabId, 'Runtime.evaluate', {
-    expression: `(() => { const el = document.querySelector('[data-qts-apply-field="${String(fieldId).replace(/[^\w-]/g, '')}"]');
-      return el && (el.matches('input[type=file]') ? el : el.querySelector('input[type=file]')); })()`,
-  });
-  const objectId = found?.result?.objectId;
-  // The file's name on the page before: a name shown only after is the site taking it, also where the site
-  // swaps its file box for a new one on taking it (SoftServe, 2026-12-04).
-  const namedOnPage = () => inForm(tabId, (name) => String(document.body?.innerText || '').includes(name), [file.filename]).catch(() => false);
-  const namedBefore = file.filename ? await namedOnPage() : true;
-  // Greenhouse's uploader needs its upload setup ("presigned_fields") from the server first: a file given
-  // before it arrives breaks the box ("reading 'uploadFile'", Nebius 2026-12-06), so up to 10 s are waited.
-  if (/(^|\.)greenhouse\.io$/i.test(await siteOfTab(tabId))) {
-    for (let waited = 0; waited < 10000; waited += 300) {
-      const ready = await debuggerSend(tabId, 'Runtime.evaluate', {
-        expression: `performance.getEntriesByType('resource').some((entry) => /presigned_fields/.test(entry.name))`, returnByValue: true,
-      }).catch(() => null);
-      if (ready?.result?.value !== false) break;
-      await sleep(300);
-    }
-  }
-  if (objectId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], objectId });
-  else {
-    // An upload that is only a button making its file box when clicked (HiBob's "Add file", 2026-12-01): the
-    // file picker its real click opens is caught by Chrome's debugger and handed the PDF (no window shows).
-    const box = await inForm(tabId, (id) => globalThis.__qtsApplyForm.boxOf(id), [fieldId]).catch(() => null);
-    if (!box) return null;
-    await debuggerSend(tabId, 'Page.enable').catch(() => {});
-    await debuggerSend(tabId, 'Page.setInterceptFileChooserDialog', { enabled: true }).catch(() => {});
-    let listener = null;
-    const opened = new Promise((resolve) => {
-      listener = (source, method, params) => { if (source.tabId === tabId && method === 'Page.fileChooserOpened') resolve(params); };
-      chrome.debugger.onEvent.addListener(listener);
-      setTimeout(() => resolve(null), 3000);
-    });
-    await realClick(tabId, box).catch(() => {});
-    const chooser = await opened;
-    chrome.debugger.onEvent.removeListener(listener);
-    if (chooser?.backendNodeId) await debuggerSend(tabId, 'DOM.setFileInputFiles', { files: [fullPath], backendNodeId: chooser.backendNodeId }).catch(() => {});
-    await debuggerSend(tabId, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
-    if (!chooser?.backendNodeId) return null;
-  }
-  diag('real-file-upload', { field: fieldId });
+  if (!file?.base64 || !file?.filename) return null;
   for (let waited = 0; waited < 4000; waited += 500) {
+    const result = await inForm(tabId, async (id, given) => {
+      const field = await globalThis.__qtsApplyForm?.fillField?.(id, null, given);
+      return field;
+    }, [fieldId, file]).catch(() => null);
+    if (result?.ok) return { ok: true, value: file.filename };
     await sleep(500);
-    const look = await inForm(tabId, (id, given) => globalThis.__qtsApplyForm.uploadAccepted?.(id, given) || globalThis.__qtsApplyForm.uploadHolds?.(id), [fieldId, { filename: file.filename }]).catch(() => false);
-    if (look || (!namedBefore && await namedOnPage())) return { ok: true, value: file.filename };
   }
   return null;
 }
@@ -4132,7 +4054,7 @@ async function fillAndCheckField(tabId, field, answer, file, seen) {
         if (!loaded) await sleep(500);
       }
       if (!loaded) {
-        await debuggerSend(tabId, 'Runtime.evaluate', { expression: `window.dispatchEvent(new Event('load'))` }).catch(() => {});
+        await inForm(tabId, () => window.dispatchEvent(new Event('load'))).catch(() => {});
         await sleep(2000);
       }
     }
@@ -5180,6 +5102,8 @@ async function notifyManager(review, kind, text) {
   const id = `qts-apply-${review.attemptId}`;
   const title = kind === 'confirm' ? 'Submitted successfully?' : kind === 'problem' ? 'Needs you' : 'Ready for review';
   await chrome.notifications.clear(id).catch(() => {});
+  const settingStored = await chrome.storage.local.get('qtsWindowsNotificationsEnabled');
+  if (settingStored.qtsWindowsNotificationsEnabled !== true) return;
   await new Promise((resolve) => {
     chrome.notifications.create(id, {
       type: 'basic',
@@ -5933,7 +5857,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     tab = opened;
     review.tabId = opened.id;
     // Auto Apply: the application's tab runs at full speed even behind the Manager's tab.
-    if (auto) keepTabAwake(opened.id).catch(() => {});
+
   };
   // Auto Apply: the answers of every page the application left (their tabs closed), for the bid.
   review.closedAnswers = [...(resume?.closedAnswers || [])];
@@ -6384,7 +6308,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       await chrome.tabs.update(leftover.id, { url: recipe.formUrl, autoDiscardable: false });
     }
     tab = resumedTab || leftover || await openApplyTab(recipe.formUrl, { active: false });
-    if (auto) keepTabAwake(tab.id).catch(() => {});
+
     // (A stopped panel that was on this tab gives way to the application going on in it.)
     if (auto && resumedTab) await globalThis.__qtsAutoApplyStopped?.forget?.(resumedTab.id);
     review.tabId = tab.id;
@@ -7174,7 +7098,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
       // (A stopped application keeps its panel: Submitted and Give back.)
       if (!keptStopped) await removeReviewPanel(tab.id);
       // The "being debugged" bar goes away with the application.
-      await releaseDebugger(tab.id);
+
     }
     // Auto Apply: every end in the local log (the last 50), so a tab that "closed by itself" can be checked.
     if (auto) {
@@ -8049,7 +7973,6 @@ async function answerStoppedAutoTab(msg, sender) {
   const close = async (reason) => {
     await forgetStoppedAutoTab(tabId);
     await logAutoApplyStop({ ...entry, reason, tabClosed: true });
-    await releaseDebugger(tabId).catch(() => {});
     await chrome.tabs.remove(tabId).catch(() => {});
   };
   const showAgain = async (notice) => {

@@ -88,15 +88,18 @@ test('Normal Apply fills what the profile settles, before any saved answer', () 
   assert.equal(solve('Are you legally authorized to work in the country this position is posted?').answers.f.provenance.operation, 'derived');
 });
 
-test('EU work rights only for an EU/EEA national and a job in the EU/EEA; never for combined questions', () => {
+test('EU work rights: every candidate may work in the EU; outside it only in their own country', () => {
   const value = (label, extra = {}, who = candidate) => answers.resolveFields([{ id: 'f', label, kind: 'select', options: ['Yes', 'No'], required: true }], who, [], { ...context, ...extra }).answers.f?.value;
+  // The Manager, 2026-11-27: every candidate is authorised to work in the EU, whatever the nationality.
   assert.equal(value('Are you authorized to work in Germany?'), 'Yes');
   assert.equal(value('Are you eligible to work in the EU?'), 'Yes');
-  assert.equal(value('Do you have the right to work in the United Kingdom?'), undefined);
-  assert.equal(value('Are you legally authorized to work in the country this position is posted?', { jobLocation: 'Remote' }), undefined);
-  assert.equal(value('Are you authorized to work in Germany or will you require sponsorship?'), undefined);
   assert.equal(value('Are you authorized to work in Germany without sponsorship?'), 'Yes');
-  assert.equal(value('Are you authorized to work in Germany?', {}, { ...candidate, nationality: 'Indian' }), undefined);
+  assert.equal(value('Are you authorized to work in Germany?', {}, { ...candidate, nationality: 'Indian' }), 'Yes');
+  // The job's own country comes from the form's location, and is read as the EU when it names it.
+  assert.equal(value('Are you legally authorized to work in the country this position is posted?', { jobLocation: 'Remote' }), 'Yes');
+  assert.equal(value('Are you authorized to work in Germany or will you require sponsorship?'), 'Yes');
+  // A country outside the EU that is not the candidate's (the UK): no right to work there, sponsorship needed.
+  assert.equal(value('Do you have the right to work in the United Kingdom?'), 'No');
 });
 
 test('similar wording is offered, not filled; guarded topics and code never answer', () => {

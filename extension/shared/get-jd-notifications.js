@@ -66,7 +66,7 @@
     && (result?.classification?.isJobPage === false || result?.classification?.isRemote === false);
 
   function recordResult(current, result, tabId, now = Date.now()) {
-    if (result?.pageOnly === true && !PAGE_ONLY_FINAL.has(result?.status)) return { state: current, changed: false };
+    if (result?.pageOnly === true) return { state: current, changed: false };
     const status = notAJob(result) ? 'skipped' : classifyResult(result);
     if (!status || !result?.runId) return { state: current, changed: false };
 

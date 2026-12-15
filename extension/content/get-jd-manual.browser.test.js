@@ -85,8 +85,9 @@ test('manual review selects categories and individuals, displays filled Labels a
     fieldsOrder: getComputedStyle(root.querySelector('.details')).order,
    };
   });
-  // Manual review is a page of the QTS panel: its header shows, the old panel heading does not.
-  assert.deepEqual(layout, { categorySelectionPosition: 'sticky', branding: 'grid', header: 'none', accountHeading: 'none', actions: ['Save', 'Cancel'], listOrder: '0', fieldsOrder: '1' });
+  // Manual review is a page of the QTS panel: no brand header (2026-12-10: Get JD's own views show none),
+  // and the old panel heading does not show.
+  assert.deepEqual(layout, { categorySelectionPosition: 'sticky', branding: 'none', header: 'none', accountHeading: 'none', actions: ['Save', 'Cancel'], listOrder: '0', fieldsOrder: '1' });
   // "‹ QTS" goes back to the QTS panel and keeps the ticks; the launcher brings the review back.
   const ticked = await page.evaluate(() => [...window.testRoot.querySelectorAll('[data-profile-id]:checked')].map(e => e.dataset.profileId));
   await page.evaluate(() => window.testRoot.querySelector('.review-back').click());

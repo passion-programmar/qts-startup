@@ -1,0 +1,11 @@
+
+> qts-job-system@0.1.0 build
+> next build
+
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.ts took 185ms
+- Cache Components enabled
+- Partial Prefetching enabled
+
+  Creating an optimized production build ...

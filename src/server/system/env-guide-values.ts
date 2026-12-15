@@ -100,10 +100,10 @@ export const ENV_VAR_GUIDE: EnvVarGuide[] = [
   {
     name: "QTS_ANSWER_IDENTITY_V1",
     place: "vercel",
-    need: "optional",
+    need: "unused",
     secret: false,
-    purpose: "Matching saved answers by the meaning of a question is on unless this is 0.",
-    note: "Leave it unset. Set 0 only to turn the matching off while checking a problem.",
+    purpose: "Legacy rollout flag no longer read by the current server code.",
+    note: "Remove it from Vercel. Current answer identity rollout uses the runtime session override.",
   },
   {
     name: "PDF_CHROME_EXECUTABLE_PATH",

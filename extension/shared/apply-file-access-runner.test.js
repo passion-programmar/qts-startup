@@ -5,7 +5,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../background/apply-runner.js'), 'utf8');
 const start = source.indexOf('async function fetchApplyDocuments(');
-const end = source.indexOf('\n\n/**\n * Fills one field', start);
+const fillComment = source.indexOf('Fills one field', start);
+const end = source.lastIndexOf('/**', fillComment);
 const documents = { resumePath: 'QTS_Resume/Run/Resume (1).pdf', coverLetterPath: 'QTS_Resume/Run/Cover (2).pdf' };
 const config = { mode: 'file-url', rootPath: 'C:\\Downloads\\QTS_Resume' };
 
@@ -27,7 +28,12 @@ function fixture({ direct = config, response = { success: true, documents }, rea
 
 test('direct mode reads only after server authorization and does not access the saved picker handle', async () => {
   const f = fixture(); const result = await f.read();
-  assert.equal(result.resume, f.expected.resume); assert.equal(result.coverLetter, f.expected.coverLetter);
+  assert.equal(result.resume.filename, f.expected.resume.filename);
+  assert.equal(result.resume.base64, f.expected.resume.base64);
+  assert.equal(result.resume.localPath, documents.resumePath);
+  assert.equal(result.coverLetter.filename, f.expected.coverLetter.filename);
+  assert.equal(result.coverLetter.base64, f.expected.coverLetter.base64);
+  assert.equal(result.coverLetter.localPath, documents.coverLetterPath);
   assert.deepEqual(f.events.map(([kind]) => kind), ['authorization', 'setting', 'direct']);
   assert.deepEqual(f.events[2].slice(1), [config, documents]);
   assert.equal(f.events[0][3], undefined, 'paths and bytes are never added to authorization request');

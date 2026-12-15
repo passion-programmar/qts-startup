@@ -215,9 +215,10 @@ test("every template prints Experience first, then Projects, Skills and Educatio
   const parsed = parsePdfPackage(JSON.stringify(generatedPackage));
   for (const template of pdfTemplateValues) {
     const adapted = toResumeTemplateData(parsed, template);
+    const order = templateSectionOrders[template];
     // Career Highlights are in the JSON but no template prints them.
-    assert.deepEqual(adapted.resume.sections.map((section) => section.id), ["experience", "projects", "skills", "education"], template);
-    assert.deepEqual(adapted.theme.sectionOrder, ["summary", "experience", "projects", "skills", "education"], template);
+    assert.deepEqual(adapted.resume.sections.map((section) => section.id), order, template);
+    assert.deepEqual(adapted.theme.sectionOrder, ["summary", ...order], template);
   }
   const executive = toResumeTemplateData(parsed, "executive");
   // Layout options are no longer forced; the template's own design applies.
@@ -231,8 +232,8 @@ test("every supported template preserves its Experience, Projects, Skills and Ed
     assert.ok(sectionOrders.includes(order as (typeof sectionOrders)[number]), template);
     assert.deepEqual([...order].sort(), ["education", "experience", "projects", "skills"], template);
     assert.equal(order[0], "experience", template);
-    assert.equal(order.at(-1), "education", template);
     assert.equal(order.indexOf("projects"), order.indexOf("experience") + 1, template);
+    assert.deepEqual(order, templateSectionOrders[template], template);
   }
 });
 

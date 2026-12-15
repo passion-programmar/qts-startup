@@ -39,7 +39,7 @@ test('actual Normal Apply fill body excludes AI, cached answers and legacy memor
   assert.ok(fills.some(([id, value]) => id === 'name' && value === 'Ana'));
   assert.ok(fills.some(([id, value]) => id === 'saved' && value === 'Video'));
   assert.ok(fills.some(([id, value]) => id === 'policy' && value === false));
-  assert.ok(!fills.some(([id]) => ['missing', 'letter'].includes(id)));
+  assert.ok(!fills.some(([id]) => ['missing', 'letter'].includes(id)), JSON.stringify(fills));
   assert.ok(result.problems.some((entry) => entry.fieldId === 'rejected'));
 });
 

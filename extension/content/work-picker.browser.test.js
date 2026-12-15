@@ -119,7 +119,7 @@ test('account job pickers show compact links, full URL tooltips, independent sel
       const select = window.testRoot.querySelector(C);
       select.blur(); select.focus();
     }, C);
-    await page.waitForFunction(C => window.testRoot.querySelector(C).options[0].textContent === 'Loading accounts…', {}, C);
+    await page.waitForFunction(previous => window.accountFetchCounts.all > previous, {}, accountFetches);
     await page.evaluate(C => { const select = window.testRoot.querySelector(C); select.blur(); select.focus(); }, C);
     assert.equal(await page.evaluate(() => window.accountFetchCounts.all), accountFetches + 1, 'expired cache triggers one coalesced refresh');
     await page.evaluate(() => window.accountResolvers.all());

@@ -369,7 +369,8 @@ async function startPageTextHighlighter() {
 
 function startPageTextHighlighterAfterLoad() {
   startPageTextHighlighter().catch((error) => {
-    if (/extension context invalidated/i.test(String(error?.message || error))) return;
+    if (/extension context invalidated|could not establish connection|receiving end does not exist|message channel closed before a response was received/i
+      .test(String(error?.message || error))) return;
     console.error('[QTS text highlights] Could not verify page access:', error);
   });
 }

@@ -1,0 +1,3613 @@
+
+> qts-job-system@0.1.0 test:server
+> node scripts/run-tsx-tests.cjs
+
+TAP version 13
+# Subtest: the Overview opens on this week in Japan time; unknown values fall back to it
+ok 1 - the Overview opens on this week in Japan time; unknown values fall back to it
+  ---
+  duration_ms: 17.0043
+  type: 'test'
+  ...
+# Subtest: addresses and window starts for each view
+ok 2 - addresses and window starts for each view
+  ---
+  duration_ms: 1.6317
+  type: 'test'
+  ...
+# Subtest: period labels for each range
+ok 3 - period labels for each range
+  ---
+  duration_ms: 1.3221
+  type: 'test'
+  ...
+# Subtest: a week's span from its Monday
+ok 4 - a week's span from its Monday
+  ---
+  duration_ms: 0.6234
+  type: 'test'
+  ...
+# Subtest: change against the previous period
+ok 5 - change against the previous period
+  ---
+  duration_ms: 4.1666
+  type: 'test'
+  ...
+# Subtest: what each view is compared with
+ok 6 - what each view is compared with
+  ---
+  duration_ms: 0.6275
+  type: 'test'
+  ...
+# Subtest: summary of a series
+ok 7 - summary of a series
+  ---
+  duration_ms: 0.6248
+  type: 'test'
+  ...
+# Subtest: axis ticks are whole, clean steps that reach the maximum
+ok 8 - axis ticks are whole, clean steps that reach the maximum
+  ---
+  duration_ms: 2.5303
+  type: 'test'
+  ...
+# Subtest: a heartbeat moves only a live, own claim's lease forward
+ok 9 - a heartbeat moves only a live, own claim's lease forward # SKIP QTS_TEST_DATABASE_URL is not set
+  ---
+  duration_ms: 2.5718
+  type: 'test'
+  ...
+# Relinked existing Apply PDFs {
+#   attemptId: '11111111-1111-4111-8111-111111111111',
+#   generationId: '22222222-2222-4222-8222-222222222222',
+#   managerId: 'manager',
+#   browserId: 'browser'
+# }
+# Subtest: all route authorization refusals precede recovery reads/writes; malformed/content payloads cannot save
+ok 10 - all route authorization refusals precede recovery reads/writes; malformed/content payloads cannot save
+  ---
+  duration_ms: 3891.521
+  type: 'test'
+  ...
+# Subtest: recovery details are opt-in and no-store; generic missing documents cannot enable relinking
+ok 11 - recovery details are opt-in and no-store; generic missing documents cannot enable relinking
+  ---
+  duration_ms: 42.4012
+  type: 'test'
+  ...
+# Subtest: metadata save uses server identity and reports conflicts without retrying or returning document content
+ok 12 - metadata save uses server identity and reports conflicts without retrying or returning document content
+  ---
+  duration_ms: 21.1842
+  type: 'test'
+  ...
+# Subtest: the HTTP driver receives one serializable transaction with locks before update and never auto-retries conflicts
+ok 13 - the HTTP driver receives one serializable transaction with locks before update and never auto-retries conflicts
+  ---
+  duration_ms: 127.3687
+  type: 'test'
+  ...
+# Subtest: relink input preserves exact independent suffixes and requires both roles and old-path preconditions
+ok 14 - relink input preserves exact independent suffixes and requires both roles and old-path preconditions
+  ---
+  duration_ms: 22.8273
+  type: 'test'
+  ...
+# Subtest: relink paths reject traversal, absolute paths, ambiguous Windows entries and oversized inputs
+ok 15 - relink paths reject traversal, absolute paths, ambiguous Windows entries and oversized inputs
+  ---
+  duration_ms: 6.2958
+  type: 'test'
+  ...
+# Subtest: actual PostgreSQL relink statements enforce authorization, lifecycle, CAS and idempotence
+ok 16 - actual PostgreSQL relink statements enforce authorization, lifecycle, CAS and idempotence # SKIP Install the isolated PGlite test engine or set QTS_TEST_PGLITE_PATH (no production connection)
+  ---
+  duration_ms: 0.3629
+  type: 'test'
+  ...
+# Subtest: extension versions compare numerically
+ok 17 - extension versions compare numerically
+  ---
+  duration_ms: 15.1956
+  type: 'test'
+  ...
+# Subtest: only current extensions take Generation or Apply work
+ok 18 - only current extensions take Generation or Apply work
+  ---
+  duration_ms: 1.025
+  type: 'test'
+  ...
+# Subtest: browser headers need a well-formed key
+ok 19 - browser headers need a well-formed key
+  ---
+  duration_ms: 95.4771
+  type: 'test'
+  ...
+# Subtest: the same question on different forms shares one key
+ok 20 - the same question on different forms shares one key
+  ---
+  duration_ms: 1.4376
+  type: 'test'
+  ...
+# Subtest: a bid keeps the résumé's folder and one cleaned-up work type
+ok 21 - a bid keeps the résumé's folder and one cleaned-up work type
+  ---
+  duration_ms: 3.5881
+  type: 'test'
+  ...
+# Subtest: the delivered résumé becomes plain text in the PDF's order
+ok 22 - the delivered résumé becomes plain text in the PDF's order
+  ---
+  duration_ms: 3.7234
+  type: 'test'
+  ...
+# Subtest: Version 2 résumé text extraction keeps skills, experience bullets, and education
+ok 23 - Version 2 résumé text extraction keeps skills, experience bullets, and education
+  ---
+  duration_ms: 1.2822
+  type: 'test'
+  ...
+# Subtest: the cover letter becomes plain text for text boxes
+ok 24 - the cover letter becomes plain text for text boxes
+  ---
+  duration_ms: 1.6268
+  type: 'test'
+  ...
+# Subtest: reusable answers are trimmed, keyed by their question, and refused when empty or too long
+ok 25 - reusable answers are trimmed, keyed by their question, and refused when empty or too long
+  ---
+  duration_ms: 4.9417
+  type: 'test'
+  ...
+# Subtest: a run's answers are kept as question, answer, and source; malformed ones are left out
+ok 26 - a run's answers are kept as question, answer, and source; malformed ones are left out
+  ---
+  duration_ms: 1.794
+  type: 'test'
+  ...
+# Subtest: the assistant's job pages (held for the Manager from the start) may fetch their résumé
+ok 27 - the assistant's job pages (held for the Manager from the start) may fetch their résumé
+  ---
+  duration_ms: 3.087
+  type: 'test'
+  ...
+# Subtest: a page address is compared without its \#part and trailing slashes
+ok 28 - a page address is compared without its \#part and trailing slashes
+  ---
+  duration_ms: 1.0796
+  type: 'test'
+  ...
+# Subtest: legacy labels and boolean states normalize without turning ordinary prose or Yes/No into checkboxes
+ok 29 - legacy labels and boolean states normalize without turning ordinary prose or Yes/No into checkboxes
+  ---
+  duration_ms: 14.7026
+  type: 'test'
+  ...
+# Subtest: reusable-answer writes canonicalize both checkbox states, retaining normal text and existing validation
+ok 30 - reusable-answer writes canonicalize both checkbox states, retaining normal text and existing validation
+  ---
+  duration_ms: 11.8721
+  type: 'test'
+  ...
+# Subtest: legacy and canonical reusable answers produce real boolean checkbox actions
+ok 31 - legacy and canonical reusable answers produce real boolean checkbox actions
+  ---
+  duration_ms: 129.6709
+  type: 'test'
+  ...
+# Subtest: legacy and canonical states do not create false conflict warnings
+ok 32 - legacy and canonical states do not create false conflict warnings
+  ---
+  duration_ms: 1.3699
+  type: 'test'
+  ...
+# Subtest: Manager unchecking a previously checked answer is detected for immediate saving as boolean false
+not ok 33 - Manager unchecking a previously checked answer is detected for immediate saving as boolean false
+  ---
+  duration_ms: 19.0782
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\apply\\checkbox-answers.test.ts:42:1'
+  failureType: 'testCodeFailure'
+  error: 'recordRows is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    Object.submittedAnswers (evalmachine.<anonymous>:9:32)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\apply\checkbox-answers.test.ts:52:27)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: checkbox proposal editor displays state, submits explicit false and preserves text answers
+ok 34 - checkbox proposal editor displays state, submits explicit false and preserves text answers
+  ---
+  duration_ms: 38853.2505
+  type: 'test'
+  ...
+# Subtest: the ECB daily file gives rates per 1 EUR
+ok 35 - the ECB daily file gives rates per 1 EUR
+  ---
+  duration_ms: 17.792
+  type: 'test'
+  ...
+# Subtest: a file without rates gives none
+ok 36 - a file without rates gives none
+  ---
+  duration_ms: 0.7575
+  type: 'test'
+  ...
+# Subtest: only what can be shared is learned: no personal facts, documents, or profile answers
+ok 37 - only what can be shared is learned: no personal facts, documents, or profile answers
+  ---
+  duration_ms: 30.0505
+  type: 'test'
+  ...
+# Subtest: a question's row counts answers per candidate and keeps free text out
+ok 38 - a question's row counts answers per candidate and keeps free text out
+  ---
+  duration_ms: 1.5335
+  type: 'test'
+  ...
+# Subtest: a value that did not fit is remembered as the option it became, for that choice list
+ok 39 - a value that did not fit is remembered as the option it became, for that choice list
+  ---
+  duration_ms: 1.6696
+  type: 'test'
+  ...
+# Subtest: a question becomes reusable by itself only when it is safe
+ok 40 - a question becomes reusable by itself only when it is safe
+  ---
+  duration_ms: 12.1218
+  type: 'test'
+  ...
+# Subtest: AI answers are counted as sightings but never make a question reusable
+ok 41 - AI answers are counted as sightings but never make a question reusable
+  ---
+  duration_ms: 1.4985
+  type: 'test'
+  ...
+# Subtest: personal facts are never learned or suggested: identity, location, and work authorization
+ok 42 - personal facts are never learned or suggested: identity, location, and work authorization
+  ---
+  duration_ms: 1.1623
+  type: 'test'
+  ...
+# Subtest: questions each candidate answers differently are never suggested as one reusable answer
+ok 43 - questions each candidate answers differently are never suggested as one reusable answer
+  ---
+  duration_ms: 1.0613
+  type: 'test'
+  ...
+# Subtest: employer-specific legal and consent questions are application-only, not global defaults
+ok 44 - employer-specific legal and consent questions are application-only, not global defaults
+  ---
+  duration_ms: 0.4771
+  type: 'test'
+  ...
+# Subtest: similar questions follow Apply's own matching: most of the shorter question's words
+ok 45 - similar questions follow Apply's own matching: most of the shorter question's words
+  ---
+  duration_ms: 3.4346
+  type: 'test'
+  ...
+# Subtest: an answer is warned about the same question and similar ones, and whether they disagree
+ok 46 - an answer is warned about the same question and similar ones, and whether they disagree
+  ---
+  duration_ms: 12.5116
+  type: 'test'
+  ...
+# Subtest: unknown sources read as Super Admin's own
+ok 47 - unknown sources read as Super Admin's own
+  ---
+  duration_ms: 0.4923
+  type: 'test'
+  ...
+# Subtest: global reusable answers reject facts and preferences that vary by candidate
+ok 48 - global reusable answers reject facts and preferences that vary by candidate
+  ---
+  duration_ms: 18.3616
+  type: 'test'
+  ...
+# Subtest: only approved answers reach Apply; learning and Managers add drafts; review decides
+ok 49 - only approved answers reach Apply; learning and Managers add drafts; review decides # SKIP QTS_TEST_DATABASE_URL is not set
+  ---
+  duration_ms: 3.0585
+  type: 'test'
+  ...
+# Subtest: every approved version that changes is kept and can be restored
+ok 50 - every approved version that changes is kept and can be restored # SKIP QTS_TEST_DATABASE_URL is not set
+  ---
+  duration_ms: 0.3974
+  type: 'test'
+  ...
+# Subtest: the saved password reads back, and is never stored as written
+ok 51 - the saved password reads back, and is never stored as written
+  ---
+  duration_ms: 33.4963
+  type: 'test'
+  ...
+# Subtest: another secret, a changed value, or nothing saved reads as no password
+ok 52 - another secret, a changed value, or nothing saved reads as no password
+  ---
+  duration_ms: 9.1202
+  type: 'test'
+  ...
+# Subtest: site words come from the job addresses and the company, without generic words
+ok 53 - site words come from the job addresses and the company, without generic words
+  ---
+  duration_ms: 8.2832
+  type: 'test'
+  ...
+# Subtest: a sender counts as the job site when its address, name or subject names the site
+ok 54 - a sender counts as the job site when its address, name or subject names the site
+  ---
+  duration_ms: 4.1863
+  type: 'test'
+  ...
+# Subtest: codes: Greenhouse, Workday-style, spaced, alphanumeric; never a year or a phone number
+ok 55 - codes: Greenhouse, Workday-style, spaced, alphanumeric; never a year or a phone number
+  ---
+  duration_ms: 10.7926
+  type: 'test'
+  ...
+# Subtest: HTML mails: the code in a big heading next to its title
+ok 56 - HTML mails: the code in a big heading next to its title
+  ---
+  duration_ms: 2.4313
+  type: 'test'
+  ...
+# Subtest: links: only a verify / confirm link that goes to the job site
+ok 57 - links: only a verify / confirm link that goes to the job site
+  ---
+  duration_ms: 3.1419
+  type: 'test'
+  ...
+# Subtest: the mail to use: addressed to the candidate and from the site, newest first; used codes skipped
+ok 58 - the mail to use: addressed to the candidate and from the site, newest first; used codes skipped
+  ---
+  duration_ms: 1.5041
+  type: 'test'
+  ...
+# Subtest: an unknown sender: a lone code is used, a link never
+ok 59 - an unknown sender: a lone code is used, a link never
+  ---
+  duration_ms: 3.0962
+  type: 'test'
+  ...
+# Subtest: only fresh mail to the candidate counts; the spam folder is read; the mail used is marked read
+ok 60 - only fresh mail to the candidate counts; the spam folder is read; the mail used is marked read
+  ---
+  duration_ms: 12904.0398
+  type: 'test'
+  ...
+# Subtest: a mail that arrives while it waits is found; nothing in time is 'not yet'
+ok 61 - a mail that arrives while it waits is found; nothing in time is 'not yet'
+  ---
+  duration_ms: 4088.4408
+  type: 'test'
+  ...
+# Subtest: a refused login is reported in words, never with the password
+ok 62 - a refused login is reported in words, never with the password
+  ---
+  duration_ms: 13.423
+  type: 'test'
+  ...
+# Subtest: the IMAP server for an address
+ok 63 - the IMAP server for an address
+  ---
+  duration_ms: 1.7776
+  type: 'test'
+  ...
+# Subtest: the app password is sealed under its own key
+ok 64 - the app password is sealed under its own key
+  ---
+  duration_ms: 25.8094
+  type: 'test'
+  ...
+# Subtest: Custom URL prefixes normalize to a domain
+ok 65 - Custom URL prefixes normalize to a domain
+  ---
+  duration_ms: 6.956
+  type: 'test'
+  ...
+# Subtest: Custom URL prefixes reject paths, credentials, ports, invalid hosts, and control characters
+ok 66 - Custom URL prefixes reject paths, credentials, ports, invalid hosts, and control characters
+  ---
+  duration_ms: 0.9154
+  type: 'test'
+  ...
+# Subtest: Custom URL prefixes match the domain and its subdomains only
+ok 67 - Custom URL prefixes match the domain and its subdomains only
+  ---
+  duration_ms: 0.9112
+  type: 'test'
+  ...
+# Subtest: the Bids address falls back to safe defaults
+ok 68 - the Bids address falls back to safe defaults
+  ---
+  duration_ms: 213.4544
+  type: 'test'
+  ...
+# Subtest: one page is read with the Manager's bids only, and the search covers every listed field
+ok 69 - one page is read with the Manager's bids only, and the search covers every listed field
+  ---
+  duration_ms: 14.9254
+  type: 'test'
+  ...
+# Subtest: a page past the end shows the last page
+ok 70 - a page past the end shows the last page
+  ---
+  duration_ms: 2.2816
+  type: 'test'
+  ...
+# Subtest: Job URL search finds a bid from a pasted link however it was copied
+ok 71 - Job URL search finds a bid from a pasted link however it was copied
+  ---
+  duration_ms: 6.1862
+  type: 'test'
+  ...
+# Subtest: Manager ChatGPT URLs accept HTTPS ChatGPT project links
+ok 72 - Manager ChatGPT URLs accept HTTPS ChatGPT project links
+  ---
+  duration_ms: 29.2742
+  type: 'test'
+  ...
+# Subtest: Manager ChatGPT URLs reject unrelated, insecure, credentialed, and oversized URLs
+ok 73 - Manager ChatGPT URLs reject unrelated, insecure, credentialed, and oversized URLs
+  ---
+  duration_ms: 0.649
+  type: 'test'
+  ...
+# Subtest: a delete is checked against its table's rule
+ok 74 - a delete is checked against its table's rule
+  ---
+  duration_ms: 18.7091
+  type: 'test'
+  ...
+# Subtest: keep days and plan limits fall back to safe defaults
+ok 75 - keep days and plan limits fall back to safe defaults
+  ---
+  duration_ms: 5.9031
+  type: 'test'
+  ...
+# Subtest: levels: warning 70%, high 85%, critical 95%, reached at 100%, and configurable
+ok 76 - levels: warning 70%, high 85%, critical 95%, reached at 100%, and configurable
+  ---
+  duration_ms: 0.6697
+  type: 'test'
+  ...
+# Subtest: the banner warns once per condition: again only when a level gets worse
+ok 77 - the banner warns once per condition: again only when a level gets worse
+  ---
+  duration_ms: 3.6577
+  type: 'test'
+  ...
+# Subtest: a monthly forecast uses Neon's counter since the period start, and says when there is too little
+ok 78 - a monthly forecast uses Neon's counter since the period start, and says when there is too little
+  ---
+  duration_ms: 18.4743
+  type: 'test'
+  ...
+# Subtest: a storage forecast needs measurements on two days
+ok 79 - a storage forecast needs measurements on two days
+  ---
+  duration_ms: 305.6307
+  type: 'test'
+  ...
+# Subtest: daily use subtracts each day's last check, starting again in a new billing period
+ok 80 - daily use subtracts each day's last check, starting again in a new billing period
+  ---
+  duration_ms: 22.2654
+  type: 'test'
+  ...
+# Subtest: Neon answers: missing numbers stay null, never zero
+ok 81 - Neon answers: missing numbers stay null, never zero
+  ---
+  duration_ms: 2.1594
+  type: 'test'
+  ...
+# Subtest: quotas: unavailable without Neon, storage named by its source, compute in CU-hours
+ok 82 - quotas: unavailable without Neon, storage named by its source, compute in CU-hours
+  ---
+  duration_ms: 29.6891
+  type: 'test'
+  ...
+# Subtest: recognizes a nested Neon fetch failure as transient
+ok 83 - recognizes a nested Neon fetch failure as transient
+  ---
+  duration_ms: 8.2998
+  type: 'test'
+  ...
+# Subtest: retries one transient read and returns its result
+ok 84 - retries one transient read and returns its result
+  ---
+  duration_ms: 2.8404
+  type: 'test'
+  ...
+# Subtest: does not retry non-network database errors
+ok 85 - does not retry non-network database errors
+  ---
+  duration_ms: 1.602
+  type: 'test'
+  ...
+# Subtest: a normal job uses the best model on the next key and releases it
+ok 86 - a normal job uses the best model on the next key and releases it
+  ---
+  duration_ms: 19.6152
+  type: 'test'
+  ...
+# Subtest: a key already called on this model waits until every key has had a turn
+ok 87 - a key already called on this model waits until every key has had a turn
+  ---
+  duration_ms: 1.605
+  type: 'test'
+  ...
+# Subtest: once every key has been called, the rotation can use a called key again
+ok 88 - once every key has been called, the rotation can use a called key again
+  ---
+  duration_ms: 2.4319
+  type: 'test'
+  ...
+# Subtest: each model keeps its own rotation
+ok 89 - each model keeps its own rotation
+  ---
+  duration_ms: 1.1334
+  type: 'test'
+  ...
+# Subtest: an error tries the same key on the next model, then the next key from the first model
+ok 90 - an error tries the same key on the next model, then the next key from the first model
+  ---
+  duration_ms: 3.0924
+  type: 'test'
+  ...
+# Subtest: the second key also gets both models, and every failure pauses only its own slot
+ok 91 - the second key also gets both models, and every failure pauses only its own slot
+  ---
+  duration_ms: 2.4755
+  type: 'test'
+  ...
+# Subtest: a job tries at most two Gemini keys, then reports busy
+ok 92 - a job tries at most two Gemini keys, then reports busy
+  ---
+  duration_ms: 5.9629
+  type: 'test'
+  ...
+# Subtest: Groq answers when Gemini's tries for this job have failed
+ok 93 - Groq answers when Gemini's tries for this job have failed
+  ---
+  duration_ms: 2.3138
+  type: 'test'
+  ...
+# Subtest: a provider allowlist excludes Gemini
+ok 94 - a provider allowlist excludes Gemini
+  ---
+  duration_ms: 1.9743
+  type: 'test'
+  ...
+# Subtest: Groq answers when Gemini has no free slot, with no Gemini call at all
+ok 95 - Groq answers when Gemini has no free slot, with no Gemini call at all
+  ---
+  duration_ms: 3.2626
+  type: 'test'
+  ...
+# Subtest: a failed Groq key moves on to the next Groq key
+ok 96 - a failed Groq key moves on to the next Groq key
+  ---
+  duration_ms: 4.0369
+  type: 'test'
+  ...
+# Subtest: a job too big for Groq stays with Gemini
+ok 97 - a job too big for Groq stays with Gemini
+  ---
+  duration_ms: 6.9263
+  type: 'test'
+  ...
+# Subtest: a request bigger than every model's limit says too long and calls nothing
+ok 98 - a request bigger than every model's limit says too long and calls nothing
+  ---
+  duration_ms: 1.1103
+  type: 'test'
+  ...
+# Subtest: a broken reply tries the next model with no pause
+ok 99 - a broken reply tries the next model with no pause
+  ---
+  duration_ms: 0.9215
+  type: 'test'
+  ...
+# Subtest: a bad request stops the job and shows the reason
+ok 100 - a bad request stops the job and shows the reason
+  ---
+  duration_ms: 1.3736
+  type: 'test'
+  ...
+# Subtest: a bad key pauses all of that key's models and goes straight to the next key
+ok 101 - a bad key pauses all of that key's models and goes straight to the next key
+  ---
+  duration_ms: 5.3476
+  type: 'test'
+  ...
+# Subtest: a daily limit pauses only that key and model until midnight Pacific
+ok 102 - a daily limit pauses only that key and model until midnight Pacific
+  ---
+  duration_ms: 1.1483
+  type: 'test'
+  ...
+# Subtest: a paused slot is skipped with no call, and the key's other model still works
+ok 103 - a paused slot is skipped with no call, and the key's other model still works
+  ---
+  duration_ms: 1.8378
+  type: 'test'
+  ...
+# Subtest: a finished pause lets the slot be used again
+ok 104 - a finished pause lets the slot be used again
+  ---
+  duration_ms: 1.3648
+  type: 'test'
+  ...
+# Subtest: a slot at its minute or daily limit isn't called
+ok 105 - a slot at its minute or daily limit isn't called
+  ---
+  duration_ms: 0.9961
+  type: 'test'
+  ...
+# Subtest: a daily token limit stops Groq only when the next job wouldn't fit
+ok 106 - a daily token limit stops Groq only when the next job wouldn't fit
+  ---
+  duration_ms: 0.7002
+  type: 'test'
+  ...
+# Subtest: when every slot is out for the day, it says so at once and gives the reset time
+ok 107 - when every slot is out for the day, it says so at once and gives the reset time
+  ---
+  duration_ms: 3.0881
+  type: 'test'
+  ...
+# Subtest: when slots are only briefly unavailable, it waits and then uses one that frees up
+ok 108 - when slots are only briefly unavailable, it waits and then uses one that frees up
+  ---
+  duration_ms: 1.3794
+  type: 'test'
+  ...
+# Subtest: it stops waiting after about 20 seconds and reports busy
+ok 109 - it stops waiting after about 20 seconds and reports busy
+  ---
+  duration_ms: 1.38
+  type: 'test'
+  ...
+# Subtest: no keys at all says it isn't set up
+ok 110 - no keys at all says it isn't set up
+  ---
+  duration_ms: 2.8321
+  type: 'test'
+  ...
+# Subtest: each try is limited to 18 seconds
+ok 111 - each try is limited to 18 seconds
+  ---
+  duration_ms: 0.9861
+  type: 'test'
+  ...
+# Subtest: slow Gemini failures leave Groq one full try inside the time limit
+ok 112 - slow Gemini failures leave Groq one full try inside the time limit
+  ---
+  duration_ms: 1.1594
+  type: 'test'
+  ...
+# Subtest: with no time left it stops rather than overrun
+ok 113 - with no time left it stops rather than overrun
+  ---
+  duration_ms: 1.5571
+  type: 'test'
+  ...
+# Subtest: a call that throws still releases its slot
+ok 114 - a call that throws still releases its slot
+  ---
+  duration_ms: 1.499
+  type: 'test'
+  ...
+# Subtest: each kind of failure gets the agreed pause and next step
+ok 115 - each kind of failure gets the agreed pause and next step
+  ---
+  duration_ms: 3.4152
+  type: 'test'
+  ...
+# Subtest: the starting limits are the agreed ones, safely under the measured quota
+ok 116 - the starting limits are the agreed ones, safely under the measured quota
+  ---
+  duration_ms: 6.866
+  type: 'test'
+  ...
+# Subtest: the Super Admin's limits are all checked before anything is saved
+ok 117 - the Super Admin's limits are all checked before anything is saved
+  ---
+  duration_ms: 2.8482
+  type: 'test'
+  ...
+# Subtest: saved limits fall back per model, so a new model starts from its defaults
+ok 118 - saved limits fall back per model, so a new model starts from its defaults
+  ---
+  duration_ms: 0.8915
+  type: 'test'
+  ...
+# Subtest: a slot id joins a key and a model, and a bare hash has no model
+ok 119 - a slot id joins a key and a model, and a bare hash has no model
+  ---
+  duration_ms: 4.9904
+  type: 'test'
+  ...
+# Subtest: a slot is blocked by its pause and each of its limits, in that order
+ok 120 - a slot is blocked by its pause and each of its limits, in that order
+  ---
+  duration_ms: 2.5697
+  type: 'test'
+  ...
+# Subtest: only daily and permanent problems count as out for the day
+ok 121 - only daily and permanent problems count as out for the day
+  ---
+  duration_ms: 0.5435
+  type: 'test'
+  ...
+# Subtest: keys not yet called come first, keeping the random order within each group
+ok 122 - keys not yet called come first, keeping the random order within each group
+  ---
+  duration_ms: 0.5004
+  type: 'test'
+  ...
+# Subtest: the Super Admin sees each slot's usage and a plain status
+ok 123 - the Super Admin sees each slot's usage and a plain status
+  ---
+  duration_ms: 9.1306
+  type: 'test'
+  ...
+# Subtest: Gemini's successful reply gives its text and the model that answered
+ok 124 - Gemini's successful reply gives its text and the model that answered
+  ---
+  duration_ms: 8.217
+  type: 'test'
+  ...
+# Subtest: Gemini's limits are told apart
+ok 125 - Gemini's limits are told apart
+  ---
+  duration_ms: 6.0416
+  type: 'test'
+  ...
+# Subtest: Gemini's other errors are told apart
+ok 126 - Gemini's other errors are told apart
+  ---
+  duration_ms: 2.3581
+  type: 'test'
+  ...
+# Subtest: Groq's successful reply gives its text
+ok 127 - Groq's successful reply gives its text
+  ---
+  duration_ms: 1.4168
+  type: 'test'
+  ...
+# Subtest: Groq's limits are told apart from its message and wait time
+ok 128 - Groq's limits are told apart from its message and wait time
+  ---
+  duration_ms: 1.8233
+  type: 'test'
+  ...
+# Subtest: Groq's other errors are told apart
+ok 129 - Groq's other errors are told apart
+  ---
+  duration_ms: 0.8122
+  type: 'test'
+  ...
+# Subtest: no HTTP reply is a timeout or a network error, and keeps no message
+ok 130 - no HTTP reply is a timeout or a network error, and keeps no message
+  ---
+  duration_ms: 0.7131
+  type: 'test'
+  ...
+# Subtest: Groq's request maps the conversation and asks for JSON
+ok 131 - Groq's request maps the conversation and asks for JSON
+  ---
+  duration_ms: 1.0338
+  type: 'test'
+  ...
+# Subtest: Groq's token estimate errs about 15% high
+ok 132 - Groq's token estimate errs about 15% high
+  ---
+  duration_ms: 1.0876
+  type: 'test'
+  ...
+# Subtest: passes the saved evaluation prompt and input data without API-side evaluation rules
+ok 133 - passes the saved evaluation prompt and input data without API-side evaluation rules
+  ---
+  duration_ms: 2.5856
+  type: 'test'
+  ...
+# Subtest: a prompt with slots is the whole request: QTS fills them and adds nothing
+ok 134 - a prompt with slots is the whole request: QTS fills them and adds nothing
+  ---
+  duration_ms: 3.4448
+  type: 'test'
+  ...
+# Subtest: slots are filled in one pass, unknown ones stay, and empty extension values stay empty
+ok 135 - slots are filled in one pass, unknown ones stay, and empty extension values stay empty
+  ---
+  duration_ms: 0.4814
+  type: 'test'
+  ...
+# Subtest: a prompt without {{job_description}} (older saved prompts) keeps the data added at the end
+ok 136 - a prompt without {{job_description}} (older saved prompts) keeps the data added at the end
+  ---
+  duration_ms: 0.43
+  type: 'test'
+  ...
+# Subtest: the career timeline sends only the title, company and months; isCurrent only on the current job
+ok 137 - the career timeline sends only the title, company and months; isCurrent only on the current job
+  ---
+  duration_ms: 4.9326
+  type: 'test'
+  ...
+# Subtest: Gemini API limits accept positive bounded integer values
+ok 138 - Gemini API limits accept positive bounded integer values
+  ---
+  duration_ms: 4.4267
+  type: 'test'
+  ...
+# Subtest: Gemini API limits reject missing, fractional, non-positive, and excessive values
+ok 139 - Gemini API limits reject missing, fractional, non-positive, and excessive values
+  ---
+  duration_ms: 0.7773
+  type: 'test'
+  ...
+# Subtest: estimates Gemini input locally from prompt and generation configuration
+ok 140 - estimates Gemini input locally from prompt and generation configuration
+  ---
+  duration_ms: 3.3487
+  type: 'test'
+  ...
+# Subtest: uses the larger word-based estimate for short English words
+ok 141 - uses the larger word-based estimate for short English words
+  ---
+  duration_ms: 0.7404
+  type: 'test'
+  ...
+# Subtest: counts non-ASCII code points conservatively
+ok 142 - counts non-ASCII code points conservatively
+  ---
+  duration_ms: 0.5245
+  type: 'test'
+  ...
+# Subtest: page-text estimates land about 15% above Google's CountTokens result
+ok 143 - page-text estimates land about 15% above Google's CountTokens result
+  ---
+  duration_ms: 11.5909
+  type: 'test'
+  ...
+# Subtest: saved Get JD prompt defines remote eligibility, extraction, and an explanation reason
+ok 144 - saved Get JD prompt defines remote eligibility, extraction, and an explanation reason
+  ---
+  duration_ms: 2.5801
+  type: 'test'
+  ...
+# Subtest: database migrations replace stale URL handling and install the result reason prompt
+ok 145 - database migrations replace stale URL handling and install the result reason prompt
+  ---
+  duration_ms: 1.4229
+  type: 'test'
+  ...
+# Subtest: the location-only migration asks Gemini for location with the country and no country field
+ok 146 - the location-only migration asks Gemini for location with the country and no country field
+  ---
+  duration_ms: 0.9318
+  type: 'test'
+  ...
+# Subtest: Gemini HTTP failures get their specific Manager message
+ok 147 - Gemini HTTP failures get their specific Manager message
+  ---
+  duration_ms: 2.7387
+  type: 'test'
+  ...
+# Subtest: other failures get the general message
+ok 148 - other failures get the general message
+  ---
+  duration_ms: 0.6933
+  type: 'test'
+  ...
+# Subtest: small images count as one 258-token unit
+ok 149 - small images count as one 258-token unit
+  ---
+  duration_ms: 2.542
+  type: 'test'
+  ...
+# Subtest: larger images count 258 tokens per 768 px tile
+ok 150 - larger images count 258 tokens per 768 px tile
+  ---
+  duration_ms: 0.3881
+  type: 'test'
+  ...
+# Subtest: unknown dimensions fall back to one unit
+ok 151 - unknown dimensions fall back to one unit
+  ---
+  duration_ms: 0.2802
+  type: 'test'
+  ...
+# Subtest: Get JD response schema requires remote eligibility, page validation, job details, and candidate matches
+ok 152 - Get JD response schema requires remote eligibility, page validation, job details, and candidate matches
+  ---
+  duration_ms: 7.0835
+  type: 'test'
+  ...
+# Subtest: Get JD accepts only valid primary job pages that pass the saved remote policy
+ok 153 - Get JD accepts only valid primary job pages that pass the saved remote policy
+  ---
+  duration_ms: 0.4317
+  type: 'test'
+  ...
+# Subtest: maps Gemini's matching candidate indexes back to trusted account IDs
+ok 154 - maps Gemini's matching candidate indexes back to trusted account IDs
+  ---
+  duration_ms: 3.6798
+  type: 'test'
+  ...
+# Subtest: rejects invalid, duplicate, and out-of-range candidate indexes
+ok 155 - rejects invalid, duplicate, and out-of-range candidate indexes
+  ---
+  duration_ms: 0.495
+  type: 'test'
+  ...
+# Subtest: outside Production nothing runs, even for a Super Admin
+ok 156 - outside Production nothing runs, even for a Super Admin
+  ---
+  duration_ms: 712.5789
+  type: 'test'
+  ...
+# Subtest: only a Super Admin on the same site can use it
+ok 157 - only a Super Admin on the same site can use it
+  ---
+  duration_ms: 6.6181
+  type: 'test'
+  ...
+# Subtest: Start takes between one and three different keys that exist
+ok 158 - Start takes between one and three different keys that exist
+  ---
+  duration_ms: 26.6594
+  type: 'test'
+  ...
+# Subtest: one call sends one Google request to the best model, with Get JD's JSON settings
+ok 159 - one call sends one Google request to the best model, with Get JD's JSON settings
+  ---
+  duration_ms: 12.5899
+  type: 'test'
+  ...
+# Subtest: the API key never appears in a reply
+ok 160 - the API key never appears in a reply
+  ---
+  duration_ms: 4.4376
+  type: 'test'
+  ...
+# Subtest: a call too soon after the last one reaches no Google request
+ok 161 - a call too soon after the last one reaches no Google request
+  ---
+  duration_ms: 5.1134
+  type: 'test'
+  ...
+# Subtest: a daily limit moves that key to the next model
+ok 162 - a daily limit moves that key to the next model
+  ---
+  duration_ms: 12.3832
+  type: 'test'
+  ...
+# Subtest: a per-minute limit waits with no Google request, on the same model
+ok 163 - a per-minute limit waits with no Google request, on the same model
+  ---
+  duration_ms: 8.3306
+  type: 'test'
+  ...
+# Subtest: a timeout is counted as a failed call
+ok 164 - a timeout is counted as a failed call
+  ---
+  duration_ms: 4.4297
+  type: 'test'
+  ...
+# Subtest: a run with every model finished reports done and calls nothing
+ok 165 - a run with every model finished reports done and calls nothing
+  ---
+  duration_ms: 17.5769
+  type: 'test'
+  ...
+# Subtest: a second tab that loses the save makes no Google request
+ok 166 - a second tab that loses the save makes no Google request
+  ---
+  duration_ms: 1.9657
+  type: 'test'
+  ...
+# Subtest: a stale run or a new Pacific day stops the page and calls nothing
+ok 167 - a stale run or a new Pacific day stops the page and calls nothing
+  ---
+  duration_ms: 5.2606
+  type: 'test'
+  ...
+# Subtest: resetting counts while Google is answering doesn't bring them back
+ok 168 - resetting counts while Google is answering doesn't bring them back
+  ---
+  duration_ms: 3.1762
+  type: 'test'
+  ...
+# Subtest: Start the same day continues the counts; on a new day it begins again
+ok 169 - Start the same day continues the counts; on a new day it begins again
+  ---
+  duration_ms: 4.5522
+  type: 'test'
+  ...
+# Subtest: settings are checked before they are saved, and can go back to the defaults
+ok 170 - settings are checked before they are saved, and can go back to the defaults
+  ---
+  duration_ms: 6.1551
+  type: 'test'
+  ...
+# Subtest: a Groq key is called on Groq's model, at Groq's address, with its own header
+ok 171 - a Groq key is called on Groq's model, at Groq's address, with its own header
+  ---
+  duration_ms: 4.245
+  type: 'test'
+  ...
+# Subtest: a Gemini key never gets Groq's model
+ok 172 - a Gemini key never gets Groq's model
+  ---
+  duration_ms: 3.3257
+  type: 'test'
+  ...
+# Subtest: Start takes up to three keys for each provider
+ok 173 - Start takes up to three keys for each provider
+  ---
+  duration_ms: 1.8711
+  type: 'test'
+  ...
+# Subtest: test calls on live models count toward that key and model's usage
+ok 174 - test calls on live models count toward that key and model's usage
+  ---
+  duration_ms: 2.3569
+  type: 'test'
+  ...
+# Subtest: 3.8 Flash isn't a live model, so test calls on it add no usage rows
+ok 175 - 3.8 Flash isn't a live model, so test calls on it add no usage rows
+  ---
+  duration_ms: 4.7281
+  type: 'test'
+  ...
+# Subtest: Reset counts clears the saved run
+ok 176 - Reset counts clears the saved run
+  ---
+  duration_ms: 3.0274
+  type: 'test'
+  ...
+# Subtest: a key works down the models: daily limit moves on, then the cap ends the test
+ok 177 - a key works down the models: daily limit moves on, then the cap ends the test
+  ---
+  duration_ms: 13.4332
+  type: 'test'
+  ...
+# Subtest: unticked models are skipped, and raising a cap lets the same run continue
+ok 178 - unticked models are skipped, and raising a cap lets the same run continue
+  ---
+  duration_ms: 0.7963
+  type: 'test'
+  ...
+# Subtest: failures stay on the model until the setting's count in a row, and a success resets the count
+ok 179 - failures stay on the model until the setting's count in a row, and a success resets the count
+  ---
+  duration_ms: 1.3213
+  type: 'test'
+  ...
+# Subtest: setting failures to 1 moves to the next model after one failure, like the live plan
+ok 180 - setting failures to 1 moves to the next model after one failure, like the live plan
+  ---
+  duration_ms: 0.6597
+  type: 'test'
+  ...
+# Subtest: a per-minute limit waits on the same model, then tries it again
+ok 181 - a per-minute limit waits on the same model, then tries it again
+  ---
+  duration_ms: 1.3142
+  type: 'test'
+  ...
+# Subtest: a per-minute limit with no retry time waits a minute
+ok 182 - a per-minute limit with no retry time waits a minute
+  ---
+  duration_ms: 0.9386
+  type: 'test'
+  ...
+# Subtest: Google's replies are read into the right outcome
+ok 183 - Google's replies are read into the right outcome
+  ---
+  duration_ms: 1.6304
+  type: 'test'
+  ...
+# Subtest: a 429 that names both limits counts as the daily limit, and a token limit is not a count of calls
+ok 184 - a 429 that names both limits counts as the daily limit, and a token limit is not a count of calls
+  ---
+  duration_ms: 0.5703
+  type: 'test'
+  ...
+# Subtest: a limit of 0 finishes the model as having no quota
+ok 185 - a limit of 0 finishes the model as having no quota
+  ---
+  duration_ms: 5.8622
+  type: 'test'
+  ...
+# Subtest: a model Google refuses finishes after one call and the key moves on
+ok 186 - a model Google refuses finishes after one call and the key moves on
+  ---
+  duration_ms: 1.8957
+  type: 'test'
+  ...
+# Subtest: the timeline records only changes and keeps its size
+ok 187 - the timeline records only changes and keeps its size
+  ---
+  duration_ms: 5.9309
+  type: 'test'
+  ...
+# Subtest: repeated failures keep the time the model first became unavailable
+ok 188 - repeated failures keep the time the model first became unavailable
+  ---
+  duration_ms: 0.6757
+  type: 'test'
+  ...
+# Subtest: the cap counts every attempt, so a run always ends
+ok 189 - the cap counts every attempt, so a run always ends
+  ---
+  duration_ms: 0.4073
+  type: 'test'
+  ...
+# Subtest: the page shows left and limit as reported until Google states them
+ok 190 - the page shows left and limit as reported until Google states them
+  ---
+  duration_ms: 1.6266
+  type: 'test'
+  ...
+# Subtest: the page shows when a model is not available and when it comes back
+ok 191 - the page shows when a model is not available and when it comes back
+  ---
+  duration_ms: 5.3194
+  type: 'test'
+  ...
+# Subtest: the test cap is shown when a model stopped because of it
+ok 192 - the test cap is shown when a model stopped because of it
+  ---
+  duration_ms: 0.5789
+  type: 'test'
+  ...
+# Subtest: speed is limited per key, with a little leeway
+ok 193 - speed is limited per key, with a little leeway
+  ---
+  duration_ms: 0.4553
+  type: 'test'
+  ...
+# Subtest: at high speed a key's random place in the round doesn't make it miss a round
+ok 194 - at high speed a key's random place in the round doesn't make it miss a round
+  ---
+  duration_ms: 0.3834
+  type: 'test'
+  ...
+# Subtest: the attempt is counted and the version bumped before Google is called
+ok 195 - the attempt is counted and the version bumped before Google is called
+  ---
+  duration_ms: 0.3676
+  type: 'test'
+  ...
+# Subtest: the total uses Google's stated limits, and says at least while any are unknown
+ok 196 - the total uses Google's stated limits, and says at least while any are unknown
+  ---
+  duration_ms: 0.9892
+  type: 'test'
+  ...
+# Subtest: settings accept the page's text numbers and refuse anything out of range
+ok 197 - settings accept the page's text numbers and refuse anything out of range
+  ---
+  duration_ms: 1.4636
+  type: 'test'
+  ...
+# Subtest: Start on the same day keeps counts and adds newly ticked keys
+ok 198 - Start on the same day keeps counts and adds newly ticked keys
+  ---
+  duration_ms: 0.6107
+  type: 'test'
+  ...
+# Subtest: the daily reset is midnight Pacific, across clock changes
+ok 199 - the daily reset is midnight Pacific, across clock changes
+  ---
+  duration_ms: 0.9893
+  type: 'test'
+  ...
+# Subtest: settings saved before Groq was added still load, and Groq starts from its defaults
+ok 200 - settings saved before Groq was added still load, and Groq starts from its defaults
+  ---
+  duration_ms: 0.3687
+  type: 'test'
+  ...
+# Subtest: a key only ever gets its own provider's models
+ok 201 - a key only ever gets its own provider's models
+  ---
+  duration_ms: 0.4405
+  type: 'test'
+  ...
+# Subtest: a reply that wasn't valid JSON is a retryable failure, not a refusal
+ok 202 - a reply that wasn't valid JSON is a retryable failure, not a refusal
+  ---
+  duration_ms: 0.3753
+  type: 'test'
+  ...
+# Subtest: the total counts each key only on its own provider's models
+ok 203 - the total counts each key only on its own provider's models
+  ---
+  duration_ms: 0.3706
+  type: 'test'
+  ...
+# Subtest: a new run is already counted live, so it's never counted twice
+ok 204 - a new run is already counted live, so it's never counted twice
+  ---
+  duration_ms: 0.2831
+  type: 'test'
+  ...
+# Subtest: the test can only be used on the Production deployment
+ok 205 - the test can only be used on the Production deployment
+  ---
+  duration_ms: 0.3776
+  type: 'test'
+  ...
+# Subtest: stray symbols, HTML, emojis and invisible characters are removed; normal punctuation stays
+ok 206 - stray symbols, HTML, emojis and invisible characters are removed; normal punctuation stays
+  ---
+  duration_ms: 12.9106
+  type: 'test'
+  ...
+# Subtest: placeholders are filled from the job and candidate, or taken out
+ok 207 - placeholders are filled from the job and candidate, or taken out
+  ---
+  duration_ms: 0.5888
+  type: 'test'
+  ...
+# Subtest: cleanup preserves Manager-selected summary emphasis without keyword matching or a bold quota
+ok 208 - cleanup preserves Manager-selected summary emphasis without keyword matching or a bold quota
+  ---
+  duration_ms: 1.8411
+  type: 'test'
+  ...
+# Subtest: the package is cleaned without failing: allowed bold and short bullets stay
+ok 209 - the package is cleaned without failing: allowed bold and short bullets stay
+  ---
+  duration_ms: 3.5322
+  type: 'test'
+  ...
+# Subtest: Version 2 résumé cleaning preserves its JSON shape, all bullets, skills, and Manager-selected bold
+ok 210 - Version 2 résumé cleaning preserves its JSON shape, all bullets, skills, and Manager-selected bold
+  ---
+  duration_ms: 3.9942
+  type: 'test'
+  ...
+# Subtest: release preflight is read-only by default and refuses unrelated or inconsistent migrations
+ok 211 - release preflight is read-only by default and refuses unrelated or inconsistent migrations
+  ---
+  duration_ms: 9.3673
+  type: 'test'
+  ...
+# Subtest: release preflight applies only 0080 atomically and verifies the resulting schema
+ok 212 - release preflight applies only 0080 atomically and verifies the resulting schema
+  ---
+  duration_ms: 0.669
+  type: 'test'
+  ...
+# Subtest: an already recorded and verified 0080 migration performs no writes
+ok 213 - an already recorded and verified 0080 migration performs no writes
+  ---
+  duration_ms: 0.5322
+  type: 'test'
+  ...
+# Subtest: runtime schema verification needs no migration-ledger permissions
+ok 214 - runtime schema verification needs no migration-ledger permissions
+  ---
+  duration_ms: 0.3947
+  type: 'test'
+  ...
+# Subtest: migration checksums retain committed LF hashes on Windows
+ok 215 - migration checksums retain committed LF hashes on Windows
+  ---
+  duration_ms: 107.3524
+  type: 'test'
+  ...
+# Subtest: generated resume path matches the local download filename
+ok 216 - generated resume path matches the local download filename
+  ---
+  duration_ms: 3.0847
+  type: 'test'
+  ...
+# Subtest: application files use the manager, candidate, Japan-time stamp, job, and company folder path
+ok 217 - application files use the manager, candidate, Japan-time stamp, job, and company folder path
+  ---
+  duration_ms: 72.3356
+  type: 'test'
+  ...
+# Subtest: generated resume path safely handles missing and unsafe candidate names
+ok 218 - generated resume path safely handles missing and unsafe candidate names
+  ---
+  duration_ms: 0.4764
+  type: 'test'
+  ...
+# Subtest: the output shape, filled in, passes the strict check every Generation answer must pass
+ok 219 - the output shape, filled in, passes the strict check every Generation answer must pass
+  ---
+  duration_ms: 11.664
+  type: 'test'
+  ...
+# Subtest: the format rules end with the output shape and do not require the old resume sections
+ok 220 - the format rules end with the output shape and do not require the old resume sections
+  ---
+  duration_ms: 1.2545
+  type: 'test'
+  ...
+# Subtest: fixed rules defer content decisions to the Manager without source-fact or ATS restrictions
+ok 221 - fixed rules defer content decisions to the Manager without source-fact or ATS restrictions
+  ---
+  duration_ms: 0.7143
+  type: 'test'
+  ...
+# Subtest: new generation contract is V2 with dynamic skills and no legacy content restrictions
+ok 222 - new generation contract is V2 with dynamic skills and no legacy content restrictions
+  ---
+  duration_ms: 0.5411
+  type: 'test'
+  ...
+# Subtest: the format rules say what to do when the job has no company
+ok 223 - the format rules say what to do when the job has no company
+  ---
+  duration_ms: 0.6856
+  type: 'test'
+  ...
+# Subtest: accepts schema-valid documents with matching identity and target
+ok 224 - accepts schema-valid documents with matching identity and target
+  ---
+  duration_ms: 49.5572
+  type: 'test'
+  ...
+# Subtest: both documents use city-country; a run from before the change may keep the full letter address
+ok 225 - both documents use city-country; a run from before the change may keep the full letter address
+  ---
+  duration_ms: 13.9113
+  type: 'test'
+  ...
+# Subtest: Manager-controlled headline, skills, ATS wording and experience are not source-matched
+ok 226 - Manager-controlled headline, skills, ATS wording and experience are not source-matched
+  ---
+  duration_ms: 3.8928
+  type: 'test'
+  ...
+# Subtest: additional and rewritten experience and education pass without source-fact matching
+ok 227 - additional and rewritten experience and education pass without source-fact matching
+  ---
+  duration_ms: 0.9928
+  type: 'test'
+  ...
+# Subtest: essential saved identity and target checks remain enforced
+ok 228 - essential saved identity and target checks remain enforced
+  ---
+  duration_ms: 13.3482
+  type: 'test'
+  ...
+# Subtest: optional saved contacts cannot be filled with unrelated contact information
+ok 229 - optional saved contacts cannot be filled with unrelated contact information
+  ---
+  duration_ms: 1.1963
+  type: 'test'
+  ...
+# Subtest: V2 schema, email format and cover-letter validation still reject invalid documents
+ok 230 - V2 schema, email format and cover-letter validation still reject invalid documents
+  ---
+  duration_ms: 13.1397
+  type: 'test'
+  ...
+# Subtest: a job with no company: documents with no company pass, a made-up company does not
+ok 231 - a job with no company: documents with no company pass, a made-up company does not
+  ---
+  duration_ms: 1.069
+  type: 'test'
+  ...
+# Subtest: a résumé and cover letter that name different companies are still rejected
+ok 232 - a résumé and cover letter that name different companies are still rejected
+  ---
+  duration_ms: 6.7234
+  type: 'test'
+  ...
+# Subtest: generation job accepts and preserves salary and work details
+ok 233 - generation job accepts and preserves salary and work details
+  ---
+  duration_ms: 13.5169
+  type: 'test'
+  ...
+# Subtest: assembles writing instructions, protected contract, and reference data once
+ok 234 - assembles writing instructions, protected contract, and reference data once
+  ---
+  duration_ms: 4.0313
+  type: 'test'
+  ...
+# Subtest: explicit Manager prompt selection keeps the selected version and rotating template
+not ok 235 - explicit Manager prompt selection keeps the selected version and rotating template
+  ---
+  duration_ms: 426.8375
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\generation\\manager-prompt.test.ts:61:1'
+  failureType: 'testCodeFailure'
+  error: 'Unexpected import: @/server/pdf/template-rotation'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    require (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:55:13)
+    evalmachine.<anonymous>:28:32
+    Script.runInContext (node:vm:149:12)
+    Script.runInNewContext (node:vm:154:17)
+    Object.runInNewContext (node:vm:310:38)
+    selector (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:43:6)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:62:28)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+  ...
+# Subtest: invalid explicit selection fails without default-prompt or template fallback
+not ok 236 - invalid explicit selection fails without default-prompt or template fallback
+  ---
+  duration_ms: 39.2264
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\generation\\manager-prompt.test.ts:73:1'
+  failureType: 'testCodeFailure'
+  error: 'Unexpected import: @/server/pdf/template-rotation'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    require (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:55:13)
+    evalmachine.<anonymous>:28:32
+    Script.runInContext (node:vm:149:12)
+    Script.runInNewContext (node:vm:154:17)
+    Object.runInNewContext (node:vm:310:38)
+    selector (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:43:6)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:74:28)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+  ...
+# Subtest: automatic selection rotates Manager groups and uses the default only when needed
+not ok 237 - automatic selection rotates Manager groups and uses the default only when needed
+  ---
+  duration_ms: 23.4252
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\generation\\manager-prompt.test.ts:79:1'
+  failureType: 'testCodeFailure'
+  error: 'Unexpected import: @/server/pdf/template-rotation'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    require (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:55:13)
+    evalmachine.<anonymous>:28:32
+    Script.runInContext (node:vm:149:12)
+    Script.runInNewContext (node:vm:154:17)
+    Object.runInNewContext (node:vm:310:38)
+    selector (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:43:6)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\generation\manager-prompt.test.ts:80:15)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+  ...
+# Subtest: removes legacy context placeholders instead of duplicating injected data
+ok 238 - removes legacy context placeholders instead of duplicating injected data
+  ---
+  duration_ms: 4.195
+  type: 'test'
+  ...
+# Subtest: null technical descriptions keep Manager JD-first writing and V2 categorization intact
+ok 239 - null technical descriptions keep Manager JD-first writing and V2 categorization intact
+  ---
+  duration_ms: 7.6455
+  type: 'test'
+  ...
+# Subtest: an answer with experience outside resume.sections says where everything is
+ok 240 - an answer with experience outside resume.sections says where everything is
+  ---
+  duration_ms: 4.4532
+  type: 'test'
+  ...
+# Subtest: sections as an object, or no resume at all, are named
+ok 241 - sections as an object, or no resume at all, are named
+  ---
+  duration_ms: 0.4529
+  type: 'test'
+  ...
+# Subtest: generated resume location contains only city and country
+ok 242 - generated resume location contains only city and country
+  ---
+  duration_ms: 4.7476
+  type: 'test'
+  ...
+# Subtest: generated resume location excludes street, province, and postal code for any candidate
+ok 243 - generated resume location excludes street, province, and postal code for any candidate
+  ---
+  duration_ms: 0.8455
+  type: 'test'
+  ...
+# Subtest: missing city or country is omitted
+ok 244 - missing city or country is omitted
+  ---
+  duration_ms: 2.574
+  type: 'test'
+  ...
+# Get JD classification failed (code: gemini_invalid_job_field).
+# Get JD classification failed (code: ai_busy).
+# Get JD classification failed (code: ai_quota_used_up).
+# Get JD classification failed (code: ai_too_large).
+# Get JD classification failed (code: ai_bad_request).
+# Subtest: Gemini matching keeps the saved prompt, sends the career timeline, and saves the complete original JD without a final lookup
+ok 245 - Gemini matching keeps the saved prompt, sends the career timeline, and saves the complete original JD without a final lookup
+  ---
+  duration_ms: 992.2585
+  type: 'test'
+  ...
+# Subtest: Gemini gets only the JD and the candidates: no page URL or page title
+ok 246 - Gemini gets only the JD and the candidates: no page URL or page title
+  ---
+  duration_ms: 8.7259
+  type: 'test'
+  ...
+# Subtest: the job is saved under Gemini's title and company, after Jobs/Bids are checked with them
+ok 247 - the job is saved under Gemini's title and company, after Jobs/Bids are checked with them
+  ---
+  duration_ms: 11.5125
+  type: 'test'
+  ...
+# Subtest: a job Jobs/Bids already have under Gemini's title and company is skipped, and nothing is saved
+ok 248 - a job Jobs/Bids already have under Gemini's title and company is skipped, and nothing is saved
+  ---
+  duration_ms: 4.1152
+  type: 'test'
+  ...
+# Subtest: when Gemini leaves the title or company empty, the extension's value is used and only the URL counts
+ok 249 - when Gemini leaves the title or company empty, the extension's value is used and only the URL counts
+  ---
+  duration_ms: 13.3873
+  type: 'test'
+  ...
+# Subtest: a saved prompt with slots gets them filled and nothing added, and Gemini's empty title or company is saved empty
+ok 250 - a saved prompt with slots gets them filled and nothing added, and Gemini's empty title or company is saved empty
+  ---
+  duration_ms: 11.3043
+  type: 'test'
+  ...
+# Subtest: the page check is keyed on the checked title, company and JD, so an edited job is checked again
+ok 251 - the page check is keyed on the checked title, company and JD, so an edited job is checked again
+  ---
+  duration_ms: 3.7776
+  type: 'test'
+  ...
+# Subtest: an answer without a job description is accepted and the original JD is saved
+ok 252 - an answer without a job description is accepted and the original JD is saved
+  ---
+  duration_ms: 7.3209
+  type: 'test'
+  ...
+# Subtest: an answer without jobUrl is accepted and the result keeps the real page URL
+ok 253 - an answer without jobUrl is accepted and the result keeps the real page URL
+  ---
+  duration_ms: 14.9877
+  type: 'test'
+  ...
+# Subtest: an invalid page with an empty reason is reported as not a job, and nothing is saved
+ok 254 - an invalid page with an empty reason is reported as not a job, and nothing is saved
+  ---
+  duration_ms: 6.9249
+  type: 'test'
+  ...
+# Subtest: a real job with an empty reason is still an unusable answer
+ok 255 - a real job with an empty reason is still an unusable answer
+  ---
+  duration_ms: 4.9733
+  type: 'test'
+  ...
+# Subtest: missing/invalid precheck or missing/oversized original JD never reaches Gemini
+ok 256 - missing/invalid precheck or missing/oversized original JD never reaches Gemini
+  ---
+  duration_ms: 10.2134
+  type: 'test'
+  ...
+# Subtest: existing remote eligibility rejection still prevents saving
+ok 257 - existing remote eligibility rejection still prevents saving
+  ---
+  duration_ms: 2.9033
+  type: 'test'
+  ...
+# Subtest: when the AI providers are busy, the extension is told to retry by itself and nothing is saved
+ok 258 - when the AI providers are busy, the extension is told to retry by itself and nothing is saved
+  ---
+  duration_ms: 11.2392
+  type: 'test'
+  ...
+# Subtest: a used-up quota tells the extension when to retry
+ok 259 - a used-up quota tells the extension when to retry
+  ---
+  duration_ms: 13.5599
+  type: 'test'
+  ...
+# Subtest: a page too long or a refused request gets a reason and no automatic retry
+ok 260 - a page too long or a refused request gets a reason and no automatic retry
+  ---
+  duration_ms: 14.8906
+  type: 'test'
+  ...
+# Subtest: Get JD matches only candidates Generation can use: a name, an email and at least three experience records
+ok 261 - Get JD matches only candidates Generation can use: a name, an email and at least three experience records
+  ---
+  duration_ms: 27.8328
+  type: 'test'
+  ...
+# Subtest: precheck accepts URL-only identity without inventing missing title/company
+ok 262 - precheck accepts URL-only identity without inventing missing title/company
+  ---
+  duration_ms: 4.6594
+  type: 'test'
+  ...
+# Subtest: one boolean SQL statement over THIS Manager's Jobs and Bids only (never another Manager's), no candidate filter
+ok 263 - one boolean SQL statement over THIS Manager's Jobs and Bids only (never another Manager's), no candidate filter
+  ---
+  duration_ms: 18.0068
+  type: 'test'
+  ...
+# Subtest: blank title/company never become a meaningful global title match
+ok 264 - blank title/company never become a meaningful global title match
+  ---
+  duration_ms: 2.3789
+  type: 'test'
+  ...
+# Subtest: Bids URL patterns recognize supported platform IDs across tracking/route variants
+ok 265 - Bids URL patterns recognize supported platform IDs across tracking/route variants
+  ---
+  duration_ms: 14.3435
+  type: 'test'
+  ...
+# Subtest: precheck tickets are signed, Manager-bound and job-bound
+ok 266 - precheck tickets are signed, Manager-bound and job-bound
+  ---
+  duration_ms: 185.7354
+  type: 'test'
+  ...
+# Subtest: one key per job link, whatever the tracking tags
+ok 267 - one key per job link, whatever the tracking tags
+  ---
+  duration_ms: 9.6044
+  type: 'test'
+  ...
+# Subtest: query parameters that identify the job are kept
+ok 268 - query parameters that identify the job are kept
+  ---
+  duration_ms: 102.7091
+  type: 'test'
+  ...
+# Subtest: the same job text shares a key; an edited title, company or JD gets a new one
+ok 269 - the same job text shares a key; an edited title, company or JD gets a new one
+  ---
+  duration_ms: 4.2395
+  type: 'test'
+  ...
+# Subtest: global duplicate returns only skip, without another Manager's confidential details
+ok 270 - global duplicate returns only skip, without another Manager's confidential details
+  ---
+  duration_ms: 1976.0857
+  type: 'test'
+  ...
+# Subtest: new job returns a precheck ticket after exactly one database statement
+ok 271 - new job returns a precheck ticket after exactly one database statement
+  ---
+  duration_ms: 6.9801
+  type: 'test'
+  ...
+# Subtest: precheck errors fail closed with a retryable response
+ok 272 - precheck errors fail closed with a retryable response
+  ---
+  duration_ms: 19.6731
+  type: 'test'
+  ...
+# Subtest: unauthenticated requests never query global records
+ok 273 - unauthenticated requests never query global records
+  ---
+  duration_ms: 1.5318
+  type: 'test'
+  ...
+# Subtest: a site is kept as host and optional path: no scheme, www, query or capitals
+ok 274 - a site is kept as host and optional path: no scheme, www, query or capitals
+  ---
+  duration_ms: 3.2042
+  type: 'test'
+  ...
+# Subtest: the Settings box is one site per line; blank lines and repeats are dropped, a bad line is named
+ok 275 - the Settings box is one site per line; blank lines and repeats are dropped, a bad line is named
+  ---
+  duration_ms: 4.365
+  type: 'test'
+  ...
+# Subtest: a saved list is read back cleanly; anything else counts as not saved
+ok 276 - a saved list is read back cleanly; anything else counts as not saved
+  ---
+  duration_ms: 0.6327
+  type: 'test'
+  ...
+# Subtest: the starting list is valid and never lists a whole site that hosts its own careers pages
+ok 277 - the starting list is valid and never lists a whole site that hosts its own careers pages
+  ---
+  duration_ms: 0.8716
+  type: 'test'
+  ...
+# Subtest: next step runs Intro → Tech → Final → Offer, then stops
+ok 278 - next step runs Intro → Tech → Final → Offer, then stops
+  ---
+  duration_ms: 9.8781
+  type: 'test'
+  ...
+# Subtest: times are 24-hour HH:MM
+ok 279 - times are 24-hour HH:MM
+  ---
+  duration_ms: 0.819
+  type: 'test'
+  ...
+# Subtest: dates must be real calendar days
+ok 280 - dates must be real calendar days
+  ---
+  duration_ms: 1.5895
+  type: 'test'
+  ...
+# Subtest: meeting links: empty is none, web addresses only
+ok 281 - meeting links: empty is none, web addresses only
+  ---
+  duration_ms: 0.9702
+  type: 'test'
+  ...
+# Subtest: today's rounds: done when their end has come, first not done is next
+ok 282 - today's rounds: done when their end has come, first not done is next
+  ---
+  duration_ms: 9.5611
+  type: 'test'
+  ...
+# Subtest: interviewers: several choices in one line, each with an optional name
+ok 283 - interviewers: several choices in one line, each with an optional name
+  ---
+  duration_ms: 4.8072
+  type: 'test'
+  ...
+# Subtest: settings: unknown values fall back to CET, no second zone, 60 minutes
+ok 284 - settings: unknown values fall back to CET, no second zone, 60 minutes
+  ---
+  duration_ms: 110.2794
+  type: 'test'
+  ...
+# Subtest: settings: the main zone is always CET, even when another one was saved earlier
+ok 285 - settings: the main zone is always CET, even when another one was saved earlier
+  ---
+  duration_ms: 3.2231
+  type: 'test'
+  ...
+# Subtest: zone wall clock ↔ moment, summer time included
+ok 286 - zone wall clock ↔ moment, summer time included
+  ---
+  duration_ms: 12.6187
+  type: 'test'
+  ...
+# Subtest: calendar day sums
+ok 287 - calendar day sums
+  ---
+  duration_ms: 2.1341
+  type: 'test'
+  ...
+# Subtest: a track: latest round per step (repeats counted) and the latest round overall
+ok 288 - a track: latest round per step (repeats counted) and the latest round overall
+  ---
+  duration_ms: 33.372
+  type: 'test'
+  ...
+# Subtest: time lists like Google Calendar: starts every 15 min, ends with their length
+ok 289 - time lists like Google Calendar: starts every 15 min, ends with their length
+  ---
+  duration_ms: 34.8652
+  type: 'test'
+  ...
+# Subtest: typed times are read loosely; the end keeps the length when the start moves
+ok 290 - typed times are read loosely; the end keeps the length when the start moves
+  ---
+  duration_ms: 2.462
+  type: 'test'
+  ...
+# Subtest: zone short names: CET/CEST, JST, EET, US names from the browser
+ok 291 - zone short names: CET/CEST, JST, EET, US names from the browser
+  ---
+  duration_ms: 9.3753
+  type: 'test'
+  ...
+# Subtest: countdown: fills over the last day, colours by how close, live progress, then done
+ok 292 - countdown: fills over the last day, colours by how close, live progress, then done
+  ---
+  duration_ms: 2.6024
+  type: 'test'
+  ...
+# Subtest: AM / PM: shown in 12-hour, typed either way, stored as 24-hour
+ok 293 - AM / PM: shown in 12-hour, typed either way, stored as 24-hour
+  ---
+  duration_ms: 19.7662
+  type: 'test'
+  ...
+# Subtest: same company: case, spaces, punctuation and a company-form word at the end do not matter
+ok 294 - same company: case, spaces, punctuation and a company-form word at the end do not matter
+  ---
+  duration_ms: 9.7254
+  type: 'test'
+  ...
+# Subtest: blocked URL rules normalize literal fragments
+ok 295 - blocked URL rules normalize literal fragments
+  ---
+  duration_ms: 4.1974
+  type: 'test'
+  ...
+# Subtest: blocked URL rules reject control characters
+ok 296 - blocked URL rules reject control characters
+  ---
+  duration_ms: 0.4136
+  type: 'test'
+  ...
+# Subtest: selected jobs are deleted in one statement, only the Manager's own and only those allowed
+ok 297 - selected jobs are deleted in one statement, only the Manager's own and only those allowed
+  ---
+  duration_ms: 266.8756
+  type: 'test'
+  ...
+# Subtest: jobs that stay are read once to say why: generating, applied, or not found
+ok 298 - jobs that stay are read once to say why: generating, applied, or not found
+  ---
+  duration_ms: 4.0569
+  type: 'test'
+  ...
+# Subtest: nothing selected deletes nothing and asks nothing
+ok 299 - nothing selected deletes nothing and asks nothing
+  ---
+  duration_ms: 0.733
+  type: 'test'
+  ...
+# Subtest: the message says what was deleted and why any job was kept
+ok 300 - the message says what was deleted and why any job was kept
+  ---
+  duration_ms: 1.1722
+  type: 'test'
+  ...
+# Subtest: the deleted jobs' PDFs under QTS_Resume are returned for the page to delete on this PC
+ok 301 - the deleted jobs' PDFs under QTS_Resume are returned for the page to delete on this PC
+  ---
+  duration_ms: 2.344
+  type: 'test'
+  ...
+# Subtest: account states lock applied and running accounts and mark saved ones
+ok 302 - account states lock applied and running accounts and mark saved ones
+  ---
+  duration_ms: 3.0557
+  type: 'test'
+  ...
+# Subtest: the summary counts each state and says when nothing is left to add
+ok 303 - the summary counts each state and says when nothing is left to add
+  ---
+  duration_ms: 0.9973
+  type: 'test'
+  ...
+# Subtest: a candidate who has worked at the company is counted apart
+ok 304 - a candidate who has worked at the company is counted apart
+  ---
+  duration_ms: 0.5313
+  type: 'test'
+  ...
+# Subtest: a separately sent country is kept inside location once
+ok 305 - a separately sent country is kept inside location once
+  ---
+  duration_ms: 2.6102
+  type: 'test'
+  ...
+# Subtest: extension job saves preserve the extracted description
+ok 306 - extension job saves preserve the extracted description
+  ---
+  duration_ms: 6.0826
+  type: 'test'
+  ...
+# Subtest: extension job saves default optional job details to null
+ok 307 - extension job saves default optional job details to null
+  ---
+  duration_ms: 0.6874
+  type: 'test'
+  ...
+# Subtest: extension job saves reject an oversized Gemini eligibility reason
+ok 308 - extension job saves reject an oversized Gemini eligibility reason
+  ---
+  duration_ms: 0.5051
+  type: 'test'
+  ...
+# Subtest: extension job saves reject a missing or oversized description
+ok 309 - extension job saves reject a missing or oversized description
+  ---
+  duration_ms: 1.9715
+  type: 'test'
+  ...
+# Subtest: page text is kept, and lets a save without a description through
+ok 310 - page text is kept, and lets a save without a description through
+  ---
+  duration_ms: 1.7365
+  type: 'test'
+  ...
+# Subtest: platform job IDs give one key across URL variants
+ok 311 - platform job IDs give one key across URL variants
+  ---
+  duration_ms: 9.0347
+  type: 'test'
+  ...
+# Subtest: only tracking parameters are removed from cleaned URLs
+ok 312 - only tracking parameters are removed from cleaned URLs
+  ---
+  duration_ms: 46.3185
+  type: 'test'
+  ...
+# Subtest: a canonical URL is used only when it points at one job
+ok 313 - a canonical URL is used only when it points at one job
+  ---
+  duration_ms: 1.3424
+  type: 'test'
+  ...
+# Subtest: generic careers URLs get title and company so different jobs stay apart
+ok 314 - generic careers URLs get title and company so different jobs stay apart
+  ---
+  duration_ms: 6.1867
+  type: 'test'
+  ...
+# Subtest: title and company keys ignore case, punctuation, legal suffixes and remote tags
+ok 315 - title and company keys ignore case, punctuation, legal suffixes and remote tags
+  ---
+  duration_ms: 0.88
+  type: 'test'
+  ...
+# Subtest: unparseable URLs have no key
+ok 316 - unparseable URLs have no key
+  ---
+  duration_ms: 0.4807
+  type: 'test'
+  ...
+# Subtest: company names match without case, punctuation, or legal endings
+ok 317 - company names match without case, punctuation, or legal endings
+  ---
+  duration_ms: 0.7658
+  type: 'test'
+  ...
+# Subtest: job record time zones are valid, unique and include Japan, Romania and the default
+ok 318 - job record time zones are valid, unique and include Japan, Romania and the default
+  ---
+  duration_ms: 81.9277
+  type: 'test'
+  ...
+# Subtest: rows with the same URL key share one relation across accounts and Managers
+ok 319 - rows with the same URL key share one relation across accounts and Managers
+  ---
+  duration_ms: 9.1433
+  type: 'test'
+  ...
+# Subtest: a title and company match joins the same job saved from another site
+ok 320 - a title and company match joins the same job saved from another site
+  ---
+  duration_ms: 1.6484
+  type: 'test'
+  ...
+# Subtest: grouping is transitive across URL and title matches
+ok 321 - grouping is transitive across URL and title matches
+  ---
+  duration_ms: 5.8382
+  type: 'test'
+  ...
+# Subtest: different jobs get different relations
+ok 322 - different jobs get different relations
+  ---
+  duration_ms: 1.1619
+  type: 'test'
+  ...
+# Subtest: the same account twice in one job is reported, and an existing relation_id is kept
+ok 323 - the same account twice in one job is reported, and an existing relation_id is kept
+  ---
+  duration_ms: 0.8345
+  type: 'test'
+  ...
+# Subtest: Jobs tick boxes: one, a Shift range, all on the page, and Delete selected sends exactly the ticked jobs
+ok 324 - Jobs tick boxes: one, a Shift range, all on the page, and Delete selected sends exactly the ticked jobs
+  ---
+  duration_ms: 17763.7362
+  type: 'test'
+  ...
+# Subtest: Applied cannot be set by hand; only the Manager's Yes in Apply sets it
+ok 325 - Applied cannot be set by hand; only the Manager's Yes in Apply sets it
+  ---
+  duration_ms: 2.9574
+  type: 'test'
+  ...
+# Subtest: an Applied job keeps its status while other details are edited
+ok 326 - an Applied job keeps its status while other details are edited
+  ---
+  duration_ms: 0.4661
+  type: 'test'
+  ...
+# Subtest: other statuses are free to change
+ok 327 - other statuses are free to change
+  ---
+  duration_ms: 0.4115
+  type: 'test'
+  ...
+# Subtest: job URLs use one fragment-free trailing-slash identity
+ok 328 - job URLs use one fragment-free trailing-slash identity
+  ---
+  duration_ms: 4.5649
+  type: 'test'
+  ...
+# Subtest: job business dates change at Pacific midnight
+ok 329 - job business dates change at Pacific midnight
+  ---
+  duration_ms: 62.5613
+  type: 'test'
+  ...
+# Subtest: job business dates follow the chosen time zone
+ok 330 - job business dates follow the chosen time zone
+  ---
+  duration_ms: 1.9233
+  type: 'test'
+  ...
+# Subtest: an empty or unknown address is the default view
+ok 331 - an empty or unknown address is the default view
+  ---
+  duration_ms: 8.6963
+  type: 'test'
+  ...
+# Subtest: known values are read from the address
+ok 332 - known values are read from the address
+  ---
+  duration_ms: 0.8333
+  type: 'test'
+  ...
+# Subtest: links leave out defaults and go back to page 1 unless the page is what changed
+ok 333 - links leave out defaults and go back to page 1 unless the page is what changed
+  ---
+  duration_ms: 5.1561
+  type: 'test'
+  ...
+# Subtest: filter params keep only the tab and filters
+ok 334 - filter params keep only the tab and filters
+  ---
+  duration_ms: 0.6393
+  type: 'test'
+  ...
+# Subtest: date filters cover the right days, across month ends
+ok 335 - date filters cover the right days, across month ends
+  ---
+  duration_ms: 3.4418
+  type: 'test'
+  ...
+# Subtest: tab counts add up their stages
+ok 336 - tab counts add up their stages
+  ---
+  duration_ms: 0.8558
+  type: 'test'
+  ...
+# Subtest: search words are matched as typed
+ok 337 - search words are matched as typed
+  ---
+  duration_ms: 1.4685
+  type: 'test'
+  ...
+# Subtest: a page becomes its site's main address, never a posting
+ok 338 - a page becomes its site's main address, never a posting
+  ---
+  duration_ms: 9.429
+  type: 'test'
+  ...
+# Subtest: a job link's source tag names the board it came from
+ok 339 - a job link's source tag names the board it came from
+  ---
+  duration_ms: 2.5562
+  type: 'test'
+  ...
+# Subtest: the source is the page it was opened from, else the link's tag, else the job's own site
+ok 340 - the source is the page it was opened from, else the link's tag, else the job's own site
+  ---
+  duration_ms: 0.7629
+  type: 'test'
+  ...
+# Subtest: only real job board domains count as boards
+ok 341 - only real job board domains count as boards
+  ---
+  duration_ms: 0.6178
+  type: 'test'
+  ...
+# Subtest: today's URLs come from the Jobs page and the Bids page together, newest first
+ok 342 - today's URLs come from the Jobs page and the Bids page together, newest first
+  ---
+  duration_ms: 189.5226
+  type: 'test'
+  ...
+# Subtest: a malformed day reads nothing
+ok 343 - a malformed day reads nothing
+  ---
+  duration_ms: 1.9474
+  type: 'test'
+  ...
+# Subtest: one click saves one .txt file of today's job and bid URLs, each once
+not ok 344 - one click saves one .txt file of today's job and bid URLs, each once
+  ---
+  duration_ms: 12171.1216
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\jobs\\urls-added-on-day.test.ts:65:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'No category (3)\r\n' +
+    +   'https://jobs.test/a\r\n' +
+    +   'https://jobs.test/b#apply\r\n' +
+    +   'https://jobs.test/c?id=1\r\n'
+    - 'https://jobs.test/a\r\nhttps://jobs.test/b#apply\r\nhttps://jobs.test/c?id=1\r\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    https://jobs.test/a
+    https://jobs.test/b#apply
+    https://jobs.test/c?id=1
+    
+  actual: |-
+    No category (3)
+    https://jobs.test/a
+    https://jobs.test/b#apply
+    https://jobs.test/c?id=1
+    
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\jobs\urls-added-on-day.test.ts:106:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# X [ERROR] No matching export in "fixture:@/app/settings/actions" for import "updateManagerServerUrlAction"
+#     src/app/settings/manager-settings.tsx:12:2:
+#       12 │   updateManagerServerUrlAction,
+#          ╵   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Subtest: each Manager switch sends its opposite value, and Apply-dependent ones wait for Apply
+not ok 345 - each Manager switch sends its opposite value, and Apply-dependent ones wait for Apply
+  ---
+  duration_ms: 7206.072
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\manager-settings-switches.test.ts:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Build failed with 1 error:
+    src/app/settings/manager-settings.tsx:12:2: ERROR: No matching export in "fixture:@/app/settings/actions" for import "updateManagerServerUrlAction"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: job-page detection keywords normalize case and whitespace
+ok 346 - job-page detection keywords normalize case and whitespace
+  ---
+  duration_ms: 2.5733
+  type: 'test'
+  ...
+# Subtest: job-page detection keywords reject short and control-character values
+ok 347 - job-page detection keywords reject short and control-character values
+  ---
+  duration_ms: 0.434
+  type: 'test'
+  ...
+# Subtest: PDF document data accepts one resume and cover-letter JSON object
+ok 348 - PDF document data accepts one resume and cover-letter JSON object
+  ---
+  duration_ms: 6.8074
+  type: 'test'
+  ...
+# Subtest: Version 1 saved résumé identity must continue to match the cover letter
+ok 349 - Version 1 saved résumé identity must continue to match the cover letter
+  ---
+  duration_ms: 2.1858
+  type: 'test'
+  ...
+# Subtest: Version 2 résumé normalizes for every existing template without projects
+ok 350 - Version 2 résumé normalizes for every existing template without projects
+  ---
+  duration_ms: 6.3437
+  type: 'test'
+  ...
+# Subtest: Version 2 résumé rejects unknown fields and mismatched cover-letter identity
+ok 351 - Version 2 résumé rejects unknown fields and mismatched cover-letter identity
+  ---
+  duration_ms: 0.9353
+  type: 'test'
+  ...
+# Subtest: sections get their fixed ids; languages, volunteering and empty sections are dropped
+ok 352 - sections get their fixed ids; languages, volunteering and empty sections are dropped
+  ---
+  duration_ms: 2.0495
+  type: 'test'
+  ...
+# Subtest: generated JSON must have the summary and the skills, experience, projects and education sections
+ok 353 - generated JSON must have the summary and the skills, experience, projects and education sections
+  ---
+  duration_ms: 5.0176
+  type: 'test'
+  ...
+# Subtest: a required section whose entries print nothing counts as missing
+ok 354 - a required section whose entries print nothing counts as missing
+  ---
+  duration_ms: 2.6058
+  type: 'test'
+  ...
+# Subtest: every template prints Experience first, then Projects, Skills and Education, with its own layout
+not ok 355 - every template prints Experience first, then Projects, Skills and Education, with its own layout
+  ---
+  duration_ms: 4.1959
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\document-data.test.ts:214:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    elegant
+    + actual - expected
+    
+      [
+        'experience',
+        'projects',
+    +   'education',
+        'skills',
+    -   'education'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'experience'
+    1: 'projects'
+    2: 'skills'
+    3: 'education'
+  actual:
+    0: 'experience'
+    1: 'projects'
+    2: 'education'
+    3: 'skills'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\document-data.test.ts:219:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: every supported template preserves its Experience, Projects, Skills and Education order
+not ok 356 - every supported template preserves its Experience, Projects, Skills and Education order
+  ---
+  duration_ms: 2.3504
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\document-data.test.ts:228:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    elegant
+    + actual - expected
+    
+    + 'skills'
+    - 'education'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'education'
+  actual: 'skills'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\document-data.test.ts:234:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: career highlights and certifications are read but never printed
+ok 357 - career highlights and certifications are read but never printed
+  ---
+  duration_ms: 1.7792
+  type: 'test'
+  ...
+# Subtest: the supplied full template sample parses and retains its content
+ok 358 - the supplied full template sample parses and retains its content
+  ---
+  duration_ms: 4.6115
+  type: 'test'
+  ...
+# Subtest: the template adapter omits portfolio contact links but keeps other contact websites
+ok 359 - the template adapter omits portfolio contact links but keeps other contact websites
+  ---
+  duration_ms: 0.772
+  type: 'test'
+  ...
+# Subtest: the template adapter removes links from project sections but preserves other section links
+ok 360 - the template adapter removes links from project sections but preserves other section links
+  ---
+  duration_ms: 0.817
+  type: 'test'
+  ...
+# Subtest: every template prints projects as name, technologies and bullets, education without bullets, and skills without details
+ok 361 - every template prints projects as name, technologies and bullets, education without bullets, and skills without details
+  ---
+  duration_ms: 1.5597
+  type: 'test'
+  ...
+# Subtest: PDF document data rejects missing document sections
+ok 362 - PDF document data rejects missing document sections
+  ---
+  duration_ms: 0.4494
+  type: 'test'
+  ...
+# Subtest: every fallback template uses the new normal sizes and keeps all overflow text at the last fitting stage
+not ok 363 - every fallback template uses the new normal sizes and keeps all overflow text at the last fitting stage
+  ---
+  duration_ms: 7714.673
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\fallback-fitting.test.ts:57:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    elegant
+    + actual - expected
+    
+    + undefined
+    - 10.5
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 10.5
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\fallback-fitting.test.ts:61:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: fallback respects saved sizes, scaling, paper, and separate margins
+ok 364 - fallback respects saved sizes, scaling, paper, and separate margins
+  ---
+  duration_ms: 540.4703
+  type: 'test'
+  ...
+# Subtest: fallback stops reducing once the selected page target fits
+ok 365 - fallback stops reducing once the selected page target fits
+  ---
+  duration_ms: 1414.2691
+  type: 'test'
+  ...
+# Subtest: fitting stages preserve smaller saved values and never shrink below the approved font floor
+ok 366 - fitting stages preserve smaller saved values and never shrink below the approved font floor
+  ---
+  duration_ms: 2.788
+  type: 'test'
+  ...
+# Subtest: section rules do not cross text after reducing title and section spacing
+ok 367 - section rules do not cross text after reducing title and section spacing
+  ---
+  duration_ms: 1251.3561
+  type: 'test'
+  ...
+# Subtest: resume fitting and saved resume styles do not alter the cover letter
+ok 368 - resume fitting and saved resume styles do not alter the cover letter
+  ---
+  duration_ms: 414.0872
+  type: 'test'
+  ...
+# Subtest: layout settings are checked: valid values pass, values that break printing are refused
+ok 369 - layout settings are checked: valid values pass, values that break printing are refused
+  ---
+  duration_ms: 13.8395
+  type: 'test'
+  ...
+# Subtest: the Resume page form sends only the settings that were changed and valid
+ok 370 - the Resume page form sends only the settings that were changed and valid
+  ---
+  duration_ms: 1.9299
+  type: 'test'
+  ...
+# Subtest: the server keeps the settings in the document and hands them to the template page
+ok 371 - the server keeps the settings in the document and hands them to the template page
+  ---
+  duration_ms: 12.7389
+  type: 'test'
+  ...
+# Subtest: the setting choices are exactly the template page's options and fonts
+ok 372 - the setting choices are exactly the template page's options and fonts
+  ---
+  duration_ms: 4.8039
+  type: 'test'
+  ...
+# Subtest: the template page applies every number setting with the same limits
+ok 373 - the template page applies every number setting with the same limits
+  ---
+  duration_ms: 10.0398
+  type: 'test'
+  ...
+# Subtest: every supported template renders a valid resume and cover letter PDF
+ok 374 - every supported template renders a valid resume and cover letter PDF
+  ---
+  duration_ms: 3749.7082
+  type: 'test'
+  ...
+# Subtest: active templates are renumbered in rotation order and removed templates are no longer accepted
+ok 375 - active templates are renumbered in rotation order and removed templates are no longer accepted
+  ---
+  duration_ms: 1.9726
+  type: 'test'
+  ...
+# Subtest: full resume sections and bullets fit without exceeding three pages
+ok 376 - full resume sections and bullets fit without exceeding three pages
+  ---
+  duration_ms: 1080.5166
+  type: 'test'
+  ...
+# Subtest: template matrix assigns varied section and skills layouts
+not ok 377 - template matrix assigns varied section and skills layouts
+  ---
+  duration_ms: 27.6305
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\pdf-renderer.test.ts:147:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The expression evaluated to a falsy value:
+    
+      assert.ok(sectionLayouts.has("centered-rules"))
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\pdf-renderer.test.ts:156:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: flat skills render through the safe inline fallback
+ok 378 - flat skills render through the safe inline fallback
+  ---
+  duration_ms: 13.6189
+  type: 'test'
+  ...
+# Subtest: all templates render Romanian characters in both documents
+ok 379 - all templates render Romanian characters in both documents
+  ---
+  duration_ms: 6932.6162
+  type: 'test'
+  ...
+# Subtest: the fallback prints a résumé longer than three pages in full, without rejecting it
+ok 380 - the fallback prints a résumé longer than three pages in full, without rejecting it
+  ---
+  duration_ms: 3493.7399
+  type: 'test'
+  ...
+# Subtest: the contact line always fits on one line inside the margins
+ok 381 - the contact line always fits on one line inside the margins
+  ---
+  duration_ms: 0.907
+  type: 'test'
+  ...
+# Subtest: centred-header templates separate contact items with bullets; the others use a bar
+ok 382 - centred-header templates separate contact items with bullets; the others use a bar
+  ---
+  duration_ms: 0.7453
+  type: 'test'
+  ...
+# Subtest: every template renders a very long contact line
+ok 383 - every template renders a very long contact line
+  ---
+  duration_ms: 734.2112
+  type: 'test'
+  ...
+# Subtest: server template printing keeps the cover letter to one page, never rejects a long résumé, and closes pages
+ok 384 - server template printing keeps the cover letter to one page, never rejects a long résumé, and closes pages
+  ---
+  duration_ms: 418.0425
+  type: 'test'
+  ...
+# Subtest: server fallback handles technical failures but never hides page-limit errors
+ok 385 - server fallback handles technical failures but never hides page-limit errors
+  ---
+  duration_ms: 20.0218
+  type: 'test'
+  ...
+# Subtest: two-page resumes keep normal text and spacing
+not ok 386 - two-page resumes keep normal text and spacing
+  ---
+  duration_ms: 7.9198
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:79:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:81:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: body and bullets shrink before spacing, and fitting stops immediately at two pages
+not ok 387 - body and bullets shrink before spacing, and fitting stops immediately at two pages
+  ---
+  duration_ms: 1.3743
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:85:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:87:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: section gaps shrink after text, stopping before line height or margins change
+not ok 388 - section gaps shrink after text, stopping before line height or margins change
+  ---
+  duration_ms: 1.0705
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:92:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:94:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: line height shrinks only after section gaps fail, keeping 1pt bullet gaps
+not ok 389 - line height shrinks only after section gaps fail, keeping 1pt bullet gaps
+  ---
+  duration_ms: 1.089
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:99:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:101:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: text and dates drop to 10pt only after the line height fails, before the margins change
+not ok 390 - text and dates drop to 10pt only after the line height fails, before the margins change
+  ---
+  duration_ms: 1.0361
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:107:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:109:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: overflow keeps the approved reductions on every page without further shrinking or content changes
+not ok 391 - overflow keeps the approved reductions on every page without further shrinking or content changes
+  ---
+  duration_ms: 1.2519
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:114:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:118:24)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a smaller saved bullet gap cannot undo the 1pt gap during automatic spacing reduction
+not ok 392 - a smaller saved bullet gap cannot undo the 1pt gap during automatic spacing reduction
+  ---
+  duration_ms: 1.785
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:129:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:131:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: side margins change only after font and spacing reductions, then fitting stops
+not ok 393 - side margins change only after font and spacing reductions, then fitting stops
+  ---
+  duration_ms: 4.6077
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:137:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:139:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: side fitting synchronizes preview and print margins, preserves smaller saved margins, and resets
+ok 394 - side fitting synchronizes preview and print margins, preserves smaller saved margins, and resets
+  ---
+  duration_ms: 4.5185
+  type: 'test'
+  ...
+# Subtest: the first reduction respects a higher minimum and compensates for font scale
+not ok 395 - the first reduction respects a higher minimum and compensates for font scale
+  ---
+  duration_ms: 1.8337
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:175:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:179:24)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: explicit page targets and normal density remain respected
+not ok 396 - explicit page targets and normal density remain respected
+  ---
+  duration_ms: 1.3825
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:185:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:187:23)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: overflow does not activate the old compact template font scaling
+not ok 397 - overflow does not activate the old compact template font scaling
+  ---
+  duration_ms: 1.8831
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:194:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:196:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: overflow honors a higher saved text minimum and reports the selected page target
+not ok 398 - overflow honors a higher saved text minimum and reports the selected page target
+  ---
+  duration_ms: 1.6468
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:202:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:204:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: a smaller saved fitting minimum never takes text under 10pt on overflow
+not ok 399 - a smaller saved fitting minimum never takes text under 10pt on overflow
+  ---
+  duration_ms: 5.2072
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:210:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:212:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: cover-letter fitting does not reduce its font sizes
+not ok 400 - cover-letter fitting does not reduce its font sizes
+  ---
+  duration_ms: 1.708
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\pdf\\resume-fitting.test.ts:218:1'
+  failureType: 'testCodeFailure'
+  error: 'repeatTitles is not defined'
+  code: 'ERR_TEST_FAILURE'
+  name: 'ReferenceError'
+  stack: |-
+    countPages (evalmachine.<anonymous>:7:32)
+    Object.fitToPages (evalmachine.<anonymous>:12:17)
+    Object.run (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:75:40)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\pdf\resume-fitting.test.ts:220:22)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: the extension accepts all supported templates, including hidden saved templates
+ok 401 - the extension accepts all supported templates, including hidden saved templates
+  ---
+  duration_ms: 3.2297
+  type: 'test'
+  ...
+# Subtest: the browser's new-template selector matches the Generation rotation order
+ok 402 - the browser's new-template selector matches the Generation rotation order
+  ---
+  duration_ms: 7.2375
+  type: 'test'
+  ...
+# Subtest: the extension accepts what the Resume page sends for every supported template
+ok 403 - the extension accepts what the Resume page sends for every supported template
+  ---
+  duration_ms: 12.8165
+  type: 'test'
+  ...
+# Subtest: data prepared for one template is refused for another
+ok 404 - data prepared for one template is refused for another
+  ---
+  duration_ms: 3.1982
+  type: 'test'
+  ...
+# Subtest: serves template pages, styles, scripts, and fonts from public/resume-templates
+ok 405 - serves template pages, styles, scripts, and fonts from public/resume-templates
+  ---
+  duration_ms: 4.4815
+  type: 'test'
+  ...
+# Subtest: blocks other hosts, path traversal, and unexpected file types
+ok 406 - blocks other hosts, path traversal, and unexpected file types
+  ---
+  duration_ms: 0.5319
+  type: 'test'
+  ...
+# Subtest: every font in css/fonts.css is a bundled file the render page may load
+ok 407 - every font in css/fonts.css is a bundled file the render page may load
+  ---
+  duration_ms: 57.622
+  type: 'test'
+  ...
+# Subtest: every template font stack starts with a bundled font
+ok 408 - every template font stack starts with a bundled font
+  ---
+  duration_ms: 7.0223
+  type: 'test'
+  ...
+# Subtest: saved styles keep only current templates and valid settings
+ok 409 - saved styles keep only current templates and valid settings
+  ---
+  duration_ms: 8.0901
+  type: 'test'
+  ...
+# Subtest: a style applies only to its own template
+ok 410 - a style applies only to its own template
+  ---
+  duration_ms: 5.4452
+  type: 'test'
+  ...
+# Subtest: Generation prints with the Manager's saved style for the run's template
+ok 411 - Generation prints with the Manager's saved style for the run's template
+  ---
+  duration_ms: 360.9257
+  type: 'test'
+  ...
+# Subtest: Generation without a saved style for the template prints exactly as before
+ok 412 - Generation without a saved style for the template prints exactly as before
+  ---
+  duration_ms: 18.8108
+  type: 'test'
+  ...
+# Subtest: every environment variable the code reads is in the System guide
+ok 413 - every environment variable the code reads is in the System guide
+  ---
+  duration_ms: 250.2406
+  type: 'test'
+  ...
+# Subtest: every variable in the System guide is read by the code, except the one marked unused
+not ok 414 - every variable in the System guide is read by the code, except the one marked unused
+  ---
+  duration_ms: 179.2006
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\system\\env-guide-values.test.ts:60:1'
+  failureType: 'testCodeFailure'
+  error: 'QTS_ANSWER_IDENTITY_V1 is listed but no code reads it'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\system\env-guide-values.test.ts:64:17)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: every name in .env.example is explained in the System guide
+ok 415 - every name in .env.example is explained in the System guide
+  ---
+  duration_ms: 1.8165
+  type: 'test'
+  ...
+# Subtest: the status check gives safe facts only, never a value
+ok 416 - the status check gives safe facts only, never a value
+  ---
+  duration_ms: 1.7267
+  type: 'test'
+  ...
+# Subtest: the status check flags the owner on the live site, a short secret and missing required ones
+ok 417 - the status check flags the owner on the live site, a short secret and missing required ones
+  ---
+  duration_ms: 4.6656
+  type: 'test'
+  ...
+# Subtest: a database address gives only its user name, and a broken one gives nothing
+ok 418 - a database address gives only its user name, and a broken one gives nothing
+  ---
+  duration_ms: 0.4831
+  type: 'test'
+  ...
+# Subtest: Romania time follows summer and winter time
+ok 419 - Romania time follows summer and winter time
+  ---
+  duration_ms: 91.3117
+  type: 'test'
+  ...
+# Subtest: a useful prompt needs a title and text within the limits
+ok 420 - a useful prompt needs a title and text within the limits
+  ---
+  duration_ms: 107.3818
+  type: 'test'
+  ...
+# Subtest: useful prompts group by key with the newest version current
+ok 421 - useful prompts group by key with the newest version current
+  ---
+  duration_ms: 3.1078
+  type: 'test'
+  ...
+# Subtest: a form without the facts section leaves the facts unchanged
+ok 422 - a form without the facts section leaves the facts unchanged
+  ---
+  duration_ms: 78.1535
+  type: 'test'
+  ...
+# Subtest: the static facts are parsed and normalized
+ok 423 - the static facts are parsed and normalized
+  ---
+  duration_ms: 2.3878
+  type: 'test'
+  ...
+# Subtest: invalid facts are refused with a reason
+ok 424 - invalid facts are refused with a reason
+  ---
+  duration_ms: 0.8254
+  type: 'test'
+  ...
+# Subtest: category color accepts no color or one of the visible presets
+ok 425 - category color accepts no color or one of the visible presets
+  ---
+  duration_ms: 2.0433
+  type: 'test'
+  ...
+# User action failed while updating a candidate profile (code: Error).
+# User action failed while updating a candidate profile (code: Error).
+# Subtest: Manager creates inactive accounts and saves arbitrary category labels and colors
+ok 426 - Manager creates inactive accounts and saves arbitrary category labels and colors
+  ---
+  duration_ms: 389.0588
+  type: 'test'
+  ...
+# Subtest: Manager cannot save a category color outside the preset palette
+ok 427 - Manager cannot save a category color outside the preset palette
+  ---
+  duration_ms: 1.8523
+  type: 'test'
+  ...
+# Subtest: clicking Inactive reactivates a candidate, but deleted candidates cannot be reactivated
+ok 428 - clicking Inactive reactivates a candidate, but deleted candidates cannot be reactivated
+  ---
+  duration_ms: 8.9536
+  type: 'test'
+  ...
+# Subtest: Manager edits only their candidate label, leaving the global category untouched
+ok 429 - Manager edits only their candidate label, leaving the global category untouched
+  ---
+  duration_ms: 2.3005
+  type: 'test'
+  ...
+# Subtest: managers can assign a Super Admin catalog category when creating and editing candidates without a Get JD mode check
+ok 430 - managers can assign a Super Admin catalog category when creating and editing candidates without a Get JD mode check
+  ---
+  duration_ms: 1.4069
+  type: 'test'
+  ...
+# Subtest: category assignment rejects nonexistent categories and malformed IDs
+ok 431 - category assignment rejects nonexistent categories and malformed IDs
+  ---
+  duration_ms: 1.628
+  type: 'test'
+  ...
+# Subtest: profile saves no longer read or write the JD matching note; stored notes stay untouched
+not ok 432 - profile saves no longer read or write the JD matching note; stored notes stay untouched
+  ---
+  duration_ms: 4.1236
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\users\\manager-category.test.ts:97:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input was expected to not match the regular expression /jd_matching/. Input:
+    
+    '\n' +
+      '        update profiles\n' +
+      '        set manager_category = ?,\n' +
+      '          -- A category with a Super Admin colour decides the label colour (2026-11-28).\n' +
+      '          manager_category_color = coalesce(\n' +
+      '            (select color from categories where id = coalesce(?::uuid, profiles.category_id)),\n' +
+      '            ?\n' +
+      '          ),\n' +
+      '          linkedin_status_changed_at = case when ?::text is not null and profiles.linkedin_status is distinct from ?::text then now() else profiles.linkedin_status_changed_at end,\n' +
+      '          linkedin_status = coalesce(?::text, profiles.linkedin_status),\n' +
+      '          djinni_status_changed_at = case when ?::text is not null and profiles.djinni_status is distinct from ?::text then now() else profiles.djinni_status_changed_at end,\n' +
+      '          djinni_status = coalesce(?::text, profiles.djinni_status),\n' +
+      "          linkedin_profile_checks = string_to_array(?::text, ','),\n" +
+      '          category_id = coalesce(?::uuid, category_id),\n' +
+      '          first_name = ?, last_name = ?,\n' +
+      '          birthday = ?::date,\n' +
+      '          pdf_template = ?,\n' +
+      '          candidate_email = ?,\n' +
+      '          phone = ?, headline = ?,\n' +
+      '          jd_matching = case when ? then ? else profiles.jd_matching end,\n' +
+      '          linkedin_url = ?, country = ?,\n' +
+      '          city = ?, province = ?,\n' +
+      '          address_line_1 = ?, postal_code = ?,\n' +
+      '          updated_at = now()\n' +
+      '        where profiles.user_id = ?::uuid\n' +
+      '          and exists (\n' +
+      '            select 1 from users\n' +
+      "            where users.id = profiles.user_id and users.role = 'account'\n" +
+      '              and users.parent_user_id = ?::uuid and users.deleted_at is null\n' +
+      '          )\n' +
+      '        returning profiles.user_id\n' +
+      '      '
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: |-
+    
+            update profiles
+            set manager_category = ?,
+              -- A category with a Super Admin colour decides the label colour (2026-11-28).
+              manager_category_color = coalesce(
+                (select color from categories where id = coalesce(?::uuid, profiles.category_id)),
+                ?
+              ),
+              linkedin_status_changed_at = case when ?::text is not null and profiles.linkedin_status is distinct from ?::text then now() else profiles.linkedin_status_changed_at end,
+              linkedin_status = coalesce(?::text, profiles.linkedin_status),
+              djinni_status_changed_at = case when ?::text is not null and profiles.djinni_status is distinct from ?::text then now() else profiles.djinni_status_changed_at end,
+              djinni_status = coalesce(?::text, profiles.djinni_status),
+              linkedin_profile_checks = string_to_array(?::text, ','),
+              category_id = coalesce(?::uuid, category_id),
+              first_name = ?, last_name = ?,
+              birthday = ?::date,
+              pdf_template = ?,
+              candidate_email = ?,
+              phone = ?, headline = ?,
+              jd_matching = case when ? then ? else profiles.jd_matching end,
+              linkedin_url = ?, country = ?,
+              city = ?, province = ?,
+              address_line_1 = ?, postal_code = ?,
+              updated_at = now()
+            where profiles.user_id = ?::uuid
+              and exists (
+                select 1 from users
+                where users.id = profiles.user_id and users.role = 'account'
+                  and users.parent_user_id = ?::uuid and users.deleted_at is null
+              )
+            returning profiles.user_id
+          
+  operator: 'doesNotMatch'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\src\server\users\manager-category.test.ts:103:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: birthday validation accepts real dates through today
+ok 433 - birthday validation accepts real dates through today
+  ---
+  duration_ms: 6.587
+  type: 'test'
+  ...
+# Subtest: birthday validation rejects impossible and future dates
+ok 434 - birthday validation rejects impossible and future dates
+  ---
+  duration_ms: 0.3563
+  type: 'test'
+  ...
+# Subtest: profile month validation rejects malformed and impossible months
+ok 435 - profile month validation rejects malformed and impossible months
+  ---
+  duration_ms: 0.4969
+  type: 'test'
+  ...
+# Subtest: profile months format from database values and compare chronologically
+ok 436 - profile months format from database values and compare chronologically
+  ---
+  duration_ms: 0.9023
+  type: 'test'
+  ...
+# Subtest: profile history sorts current and newest records before older ones
+ok 437 - profile history sorts current and newest records before older ones
+  ---
+  duration_ms: 2.2743
+  type: 'test'
+  ...
+# Subtest: profile email validation accepts standard addresses and rejects malformed addresses
+ok 438 - profile email validation accepts standard addresses and rejects malformed addresses
+  ---
+  duration_ms: 0.8532
+  type: 'test'
+  ...
+# Subtest: profile phone validation accepts formatted international numbers
+ok 439 - profile phone validation accepts formatted international numbers
+  ---
+  duration_ms: 0.9998
+  type: 'test'
+  ...
+# Subtest: LinkedIn profile input normalizes URLs and plain-text profile paths
+ok 440 - LinkedIn profile input normalizes URLs and plain-text profile paths
+  ---
+  duration_ms: 2.9047
+  type: 'test'
+  ...
+# X [ERROR] No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+#     src/app/api/extension/apply/claim/route.ts:2:31:
+#       2 │ ...claimNextApplication, releaseUnheldAttempts } from "@/server/app...
+#         ╵                          ~~~~~~~~~~~~~~~~~~~~~
+# Subtest: account choices need an active account with experience; there is no matching note
+not ok 441 - account choices need an active account with experience; there is no matching note
+  ---
+  duration_ms: 614.8438
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:53:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Auto Apply accounts need an active account with experience and Auto Apply job eligibility
+not ok 442 - Auto Apply accounts need an active account with experience and Auto Apply job eligibility
+  ---
+  duration_ms: 1.7422
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:63:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: job lists enforce ownership and existing Generation eligibility, return full source URLs
+not ok 443 - job lists enforce ownership and existing Generation eligibility, return full source URLs
+  ---
+  duration_ms: 0.1471
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:74:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Auto Apply shows live claims disabled and has no prior-attempt exclusions
+not ok 444 - Auto Apply shows live claims disabled and has no prior-attempt exclusions
+  ---
+  duration_ms: 0.1541
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:83:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: unowned/inactive account, invalid input and unauthenticated requests cannot expose job lists
+not ok 445 - unowned/inactive account, invalid input and unauthenticated requests cannot expose job lists
+  ---
+  duration_ms: 0.1227
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:98:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Generation claim keeps selected candidate/job filters alongside existing eligibility
+not ok 446 - Generation claim keeps selected candidate/job filters alongside existing eligibility
+  ---
+  duration_ms: 0.1799
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:107:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Concurrent Generation: a Chrome holds up to the Manager's number of jobs; older extensions keep one
+not ok 447 - Concurrent Generation: a Chrome holds up to the Manager's number of jobs; older extensions keep one
+  ---
+  duration_ms: 0.1371
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:116:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: both claim routes reject invalid/empty selections rather than using the whole queue
+not ok 448 - both claim routes reject invalid/empty selections rather than using the whole queue
+  ---
+  duration_ms: 0.1629
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:134:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Apply forwards exact selection to the existing claim helper and preserves unscoped actions
+not ok 449 - Apply forwards exact selection to the existing claim helper and preserves unscoped actions
+  ---
+  duration_ms: 0.58
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:141:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: the shared candidate list returns each account once with every mode's ready count
+not ok 450 - the shared candidate list returns each account once with every mode's ready count
+  ---
+  duration_ms: 0.5434
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:153:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Apply job lists use manual Apply eligibility without the experience gate
+not ok 451 - Apply job lists use manual Apply eligibility without the experience gate
+  ---
+  duration_ms: 0.1214
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:175:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: selected Auto Apply opens the Manager's configured number of jobs at once, without a matching-note gate
+not ok 452 - selected Auto Apply opens the Manager's configured number of jobs at once, without a matching-note gate
+  ---
+  duration_ms: 0.1231
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:190:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: unselected Auto Apply uses the Manager's configured open-job limit
+not ok 453 - unselected Auto Apply uses the Manager's configured open-job limit
+  ---
+  duration_ms: 0.125
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:201:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: unselected Normal Apply skips the Manager's Custom URL domains
+not ok 454 - unselected Normal Apply skips the Manager's Custom URL domains
+  ---
+  duration_ms: 0.1266
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:209:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: explicitly selected Normal Apply jobs are not filtered by Custom URL domains
+not ok 455 - explicitly selected Normal Apply jobs are not filtered by Custom URL domains
+  ---
+  duration_ms: 0.0979
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:219:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: Normal Apply uses the Manager's configured open-job limit, chosen jobs included
+not ok 456 - Normal Apply uses the Manager's configured open-job limit, chosen jobs included
+  ---
+  duration_ms: 0.2297
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:226:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: selected Auto Apply includes the Custom URL domain check for its Gemini override
+not ok 457 - selected Auto Apply includes the Custom URL domain check for its Gemini override
+  ---
+  duration_ms: 0.1299
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:235:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: a concurrent claim outside the selection is released before any application is loaded or returned
+not ok 458 - a concurrent claim outside the selection is released before any application is loaded or returned
+  ---
+  duration_ms: 0.1118
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\src\\server\\work\\work-routes.test.ts:245:1'
+  failureType: 'hookFailed'
+  error: |-
+    Build failed with 1 error:
+    src/app/api/extension/apply/claim/route.ts:2:31: ERROR: No matching export in "fixture:@/server/apply/apply-attempts" for import "releaseUnheldAttempts"
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    failureErrorWithLog (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1467:15)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:926:25
+    runOnEndCallbacks (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:1307:45)
+    buildResponseToResult (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:924:7)
+    C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:951:16
+    responseCallbacks.<computed> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:603:9)
+    handleIncomingPacket (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:658:12)
+    Socket.readFromStdout (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\node_modules\esbuild\lib\main.js:581:7)
+    Socket.emit (node:events:519:28)
+    addChunk (node:internal/streams/readable:561:12)
+  ...
+# Subtest: work selection preserves explicit jobs; absent scope alone preserves the existing whole queue
+ok 459 - work selection preserves explicit jobs; absent scope alone preserves the existing whole queue
+  ---
+  duration_ms: 11.6265
+  type: 'test'
+  ...
+1..459
+# tests 459
+# suites 0
+# pass 411
+# fail 44
+# cancelled 0
+# skipped 4
+# todo 0
+# duration_ms 108393.6334

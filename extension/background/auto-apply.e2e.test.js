@@ -1735,7 +1735,7 @@ test('ChatGPT focus (optional): manual switching, Cancel, Stop all, a ChatGPT pa
       const giveBack = giveBackChatTab;
       self.giveBackChatTab = async (id) => { const r = await giveBack(id); log(`give back ${(id || 'after restart').slice(-3)}: ${r}`); return r; };
       const where = () => (new Error().stack || '').split('\n').slice(3, 6).map((line) => line.trim().replace(/chrome-extension:\/\/[a-z]+\//, '')).join(' < ');
-      for (const [api, name, key] of [[chrome.tabs, 'tabs', 'update'], [chrome.tabs, 'tabs', 'highlight'], [chrome.windows, 'windows', 'update'], [chrome.debugger, 'debugger', 'attach']]) {
+      for (const [api, name, key] of [[chrome.tabs, 'tabs', 'update'], [chrome.tabs, 'tabs', 'highlight'], [chrome.windows, 'windows', 'update']]) {
         const call = api[key].bind(api);
         api[key] = (...args) => { log(`${name}.${key} ${JSON.stringify(args.slice(0, 2)).slice(0, 90)} @ ${where()}`); return call(...args); };
       }

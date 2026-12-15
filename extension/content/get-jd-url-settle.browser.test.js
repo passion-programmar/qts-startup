@@ -21,7 +21,7 @@ const until = async (check, ms = 45000) => {
   }
   return null;
 };
-const DESCRIPTION = Array.from({ length: 14 }, (_, index) => `Responsibility ${index}: build Python services using FastAPI and PostgreSQL, with production engineering experience, for this full-time remote role.`).join(' ');
+const DESCRIPTION = 'Software engineering role at Example. Build production services with Python and FastAPI.';
 const jobPage = (extra = '') => `<html><head><title>Software Engineer at Example</title></head><body>${extra}<main><h1>Software Engineer</h1><span data-testid="company-name">Example</span><section data-testid="job-description"><p>${DESCRIPTION}</p></section></main></body></html>`;
 
 test('every job tab opened shows its Get JD panel, also one that changes its own address on load', { skip: !CHROME, timeout: 300000 }, async () => {

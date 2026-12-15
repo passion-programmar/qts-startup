@@ -41,8 +41,8 @@ test.before(async () => {
   GET = (await bundle("src/app/api/extension/work-items/route.ts")).GET;
   generation = (await bundle("src/app/api/extension/generation/claim/route.ts")).POST;
   apply = (await bundle("src/app/api/extension/apply/claim/route.ts", {
-    "@/server/apply/apply-route-auth": `import {NextResponse} from 'next/server';export const isUuid=v=>typeof v==='string'&&/^[a-f0-9-]{36}$/i.test(v);export const authorizeApplyRequest=async()=>globalThis.__qtsWorkFixture.authenticated?{manager:{id:'${managerId}'},browser:{id:'browser'}}:NextResponse.json({success:false},{status:401});`,
-    "@/server/apply/apply-attempts": `export const claimNextApplication=async(...args)=>{globalThis.__qtsWorkFixture.claims.push(args);return null;};`,
+    "@/server/apply/apply-route-auth": `import {NextResponse} from 'next/server';export const isUuid=v=>typeof v==='string'&&/^[a-f0-9-]{36}$/i.test(v);export const authorizeApplyRequest=async()=>globalThis.__qtsWorkFixture.authenticated?{manager:{id:'${managerId}'},browser:{id:'browser'},applySettings:{applyParallelLimit:2}}:NextResponse.json({success:false},{status:401});`,
+    "@/server/apply/apply-attempts": `export const claimNextApplication=async(...args)=>{globalThis.__qtsWorkFixture.claims.push(args);return null;};export const releaseUnheldAttempts=async()=>0;`,
   })).POST;
   scopedApply = (await bundle("src/server/apply/apply-attempts.ts")).claimNextApplication as unknown as typeof scopedApply;
 });
@@ -143,12 +143,12 @@ test("Apply forwards exact selection to the existing claim helper and preserves 
   // Auto Apply is on for this Manager (the Super Admin switch; off answers 403).
   fixture.rows = [[{ autoApplyApi: true }]];
   assert.equal((await apply(claim(scope, "auto_apply"))).status, 200); assert.deepEqual(fixture.claims[0][3], scope);
-  assert.deepEqual(fixture.claims[0][4], { autoApply: true });
+  assert.deepEqual(fixture.claims[0][4], { autoApply: true, parallelLimit: 2 });
   await apply(claim()); assert.equal(fixture.claims[1][3], undefined);
-  assert.deepEqual(fixture.claims[1][4], { autoApply: false });
+  assert.deepEqual(fixture.claims[1][4], { autoApply: false, parallelLimit: 2 });
   // Manual Apply takes the panel's shared candidate too.
   assert.equal((await apply(claim(scope, "apply"))).status, 200); assert.deepEqual(fixture.claims[2][3], scope);
-  assert.deepEqual(fixture.claims[2][4], { autoApply: false });
+  assert.deepEqual(fixture.claims[2][4], { autoApply: false, parallelLimit: 2 });
 });
 test("the shared candidate list returns each account once with every mode's ready count", async () => {
   fixture.rows = [[
@@ -157,9 +157,9 @@ test("the shared candidate list returns each account once with every mode's read
   ]];
   const body = await (await GET(new Request("http://localhost/api/extension/work-items?mode=all"))).json();
   assert.deepEqual(body, { success: true, accounts: [
-    { id: candidateId, name: "Jordan Taylor", category: "Platform", categoryColor: "#2563eb", categoryName: "Engineering", counts: { generation: 3, apply: 2, auto_apply: 1 } },
+    { id: candidateId, name: "Jordan Taylor", category: "Platform", categoryColor: "#2563eb", categoryName: "Engineering", linkedinStatus: "live", djinniStatus: "none", counts: { generation: 3, apply: 2, auto_apply: 1 } },
     // Without enough experience only manual Apply counts.
-    { id: jobId, name: "Casey", category: "", categoryColor: null, categoryName: "Global", counts: { generation: 0, apply: 5, auto_apply: 0 } },
+    { id: jobId, name: "Casey", category: "", categoryColor: null, categoryName: "Global", linkedinStatus: "live", djinniStatus: "none", counts: { generation: 0, apply: 5, auto_apply: 0 } },
   ] });
   const query = fixture.queries[0].sql;
   assert.match(query, /parent_user_id/); assert.match(query, /blocked_at/);

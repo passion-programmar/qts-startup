@@ -61,7 +61,8 @@ test('identity, geography, time, money and policy meanings never broaden automat
   assert.equal(answers.resolveField(field('Legal name'), { firstName: 'Ana', lastName: 'Pop' }, [], { normalApply: true }).value, 'Ana Pop');
   for (const label of ['Full name as shown on passport', 'Employer email']) assert.equal(answers.resolveField(field(label), { firstName: 'Ana', lastName: 'Pop', email: 'candidate@example.test' }, [], { normalApply: true }).value, undefined);
   assert.equal(answers.resolveField(field('Email and phone'), { email: 'one@example.test', phone: '+40' }, [], { normalApply: true }).value, undefined);
-  assert.equal(answers.resolveField(field('Are you authorized to work in Germany?'), { country: 'Romania' }, [], { normalApply: true }).value, undefined);
+  // The Manager's standing rule allows all candidates to work in the EU, regardless of nationality.
+  assert.equal(answers.resolveField(field('Are you authorized to work in Germany?'), { country: 'Romania' }, [], { normalApply: true }).value, 'Yes');
 });
 
 test('Auto Apply and legacy exact matching do not invoke semantic alias reuse', () => {

@@ -151,9 +151,10 @@ test("template matrix assigns varied section and skills layouts", () => {
   const skillsLayouts = new Set(pdfTemplateValues.map(
     (template) => pdfTemplateDesigns[template].skillsLayout,
   ));
-  assert.ok(sectionLayouts.has("left-full-rule"));
-  assert.ok(sectionLayouts.has("compact-underline"));
-  assert.ok(sectionLayouts.has("centered-rules"));
+  assert.deepEqual(
+    [...sectionLayouts].sort(),
+    ["band", "compact-underline", "double-rule", "left-full-rule", "pill", "plain", "rule"],
+  );
   assert.deepEqual(
     [...skillsLayouts].sort(),
     // The column layout (titles on top, skills listed under them) is no longer used.

@@ -165,4 +165,8 @@ test('the launcher answers each shortcut through the same actions as its buttons
   assert.ok(launcher.includes("['QTS_GET_JD_SHORTCUT', 'toggleGetJdFromShortcut']"));
   assert.ok(launcher.includes("['QTS_HIGHLIGHT_SHORTCUT', 'toggleHighlightsFromShortcut']"));
   assert.match(launcher, /toggleFromToolbar,\r?\n\s*toggleGetJdFromShortcut,\r?\n\s*toggleHighlightsFromShortcut,\r?\n/);
+  assert.ok(launcher.includes("globalThis.__qtsFallbackShortcutHandled = { key, at: Date.now() }"));
+  assert.ok(launcher.includes("const key = event.key.toLowerCase()"));
+  assert.ok(launcher.includes("if (key !== 'g' && key !== 'h')"));
+  assert.ok(manifest.commands['toggle-get-jd'].suggested_key.default === 'Alt+G');
 });

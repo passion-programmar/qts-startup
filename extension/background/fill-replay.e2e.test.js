@@ -242,7 +242,7 @@ async function fill(worker, urlPath) {
     const report = await self.__qtsAutoApplyApi.fillPage(tab.id, app, async () => {}, 1, { noAi: true, onlyEmpty: false, again: false, stop: async () => false });
     const ms = Date.now() - started;
     // The application ends here: its real-input debugger is let go, as a finished run does.
-    await releaseDebugger(tab.id);
+
     return { ms, problems: (report.problems || []).map((entry) => entry.message), timings: report.report?.timingsMs || {} };
   }, APPLICATION, DOCUMENTS, `${BASE}${urlPath}`);
 }

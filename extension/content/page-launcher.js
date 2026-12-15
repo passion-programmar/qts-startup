@@ -10,6 +10,28 @@ function hasValidExtensionContext() {
   }
 }
 
+function transientExtensionMessageError(error) {
+  return /extension context invalidated|could not establish connection|receiving end does not exist|message channel closed before a response was received/i
+    .test(String(error?.message || error));
+}
+
+async function sendLauncherRuntimeMessage(message) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!hasValidExtensionContext()) return null;
+    try {
+      return await chrome.runtime.sendMessage(message);
+    } catch (error) {
+      if (transientExtensionMessageError(error) && attempt === 0 && hasValidExtensionContext()) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+      if (transientExtensionMessageError(error)) return null;
+      throw error;
+    }
+  }
+  return null;
+}
+
 async function initializeQtsPageLauncher() {
   if (!hasValidExtensionContext()) {
     document.querySelectorAll('[data-qts-page-launcher]').forEach((node) => node.remove());
@@ -18,11 +40,11 @@ async function initializeQtsPageLauncher() {
   }
   if (globalThis.__qtsPageLauncher) return;
   const revision = globalThis.__qtsLauncherActivityRevision || 0;
-  const ownership = await chrome.runtime.sendMessage({ type: 'QTS_GET_LAUNCHER_STATE' });
+  const ownership = await sendLauncherRuntimeMessage({ type: 'QTS_GET_LAUNCHER_STATE' });
   if (revision !== (globalThis.__qtsLauncherActivityRevision || 0) && globalThis.__qtsLauncherActive === false) return;
   if (!ownership?.active || document.visibilityState === 'hidden') return;
   globalThis.__qtsLauncherActive = true;
-  const pageAccess = await chrome.runtime.sendMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED', localOnly: true });
+  const pageAccess = await sendLauncherRuntimeMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED', localOnly: true });
   if (!pageAccess?.ok || pageAccess.excluded) {
     globalThis.__qtsPageLauncher = { excluded: true };
     return;
@@ -2997,7 +3019,12 @@ async function initializeQtsPageLauncher() {
         await syncSessionAction();
       } else if (['get_jd', 'generation', 'apply', 'auto_apply', 'cancel_status', 'cancel_get_jd'].includes(resolvedAction)) {
         if (row && response.warning) rowNotes.set(row, [response.message || 'Started with a warning.', 'warn']);
-        if (resolvedAction === 'get_jd' && response.appliedCleanupCount > 0) askAppliedCleanup(response.appliedCleanupCount);
+        if (resolvedAction === 'get_jd') {
+          showToast(response.message || 'Get JD is on. QTS checks each job page you open.', 'success');
+          if (response.appliedCleanupCount > 0) askAppliedCleanup(response.appliedCleanupCount);
+        } else if (resolvedAction === 'cancel_get_jd') {
+          showToast('Get JD is off.', 'info');
+        }
         await syncModeActions();
       }
     } catch (error) {
@@ -3287,6 +3314,45 @@ const SHORTCUT_RUNS = new Map([
   ['QTS_GET_JD_SHORTCUT', 'toggleGetJdFromShortcut'],
   ['QTS_HIGHLIGHT_SHORTCUT', 'toggleHighlightsFromShortcut'],
 ]);
+
+// Direct fallback for the Chrome command keys. Chrome can deliver the command, deliver no
+// command, or change the binding; the same action is deduplicated by the timestamp below.
+if (!globalThis.__qtsFallbackShortcutKeydown) {
+  globalThis.__qtsFallbackShortcutKeydown = true;
+  document.addEventListener('keydown', (event) => {
+    if (event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.metaKey) return;
+    if (!event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'q' && key !== 'g' && key !== 'h') return;
+    if (key === 'q') {
+      event.preventDefault();
+      chrome.runtime.sendMessage({ type: 'QTS_SHORTCUT_ALT_Q' }).then((response) => {
+        if (!response?.ok) globalThis.__qtsPageToast?.show(response?.error || 'QTS could not open on this page.', { type: 'error' });
+      }).catch(() => {});
+      return;
+    }
+    event.preventDefault();
+    globalThis.__qtsFallbackShortcutHandled = { key, at: Date.now() };
+    if (key === 'g') {
+      chrome.storage.local.get('qtsGetJdOn').then((stored) => {
+        const turnOn = stored.qtsGetJdOn !== true;
+        return chrome.runtime.sendMessage({ type: 'QTS_PAGE_ACTION', action: turnOn ? 'get_jd' : 'cancel_get_jd' });
+      }).then((response) => {
+        if (!response?.ok) throw new Error(response?.error || 'Could not switch Get JD.');
+        const turnOn = response.status === 'get_jd';
+        globalThis.__qtsPageToast?.show(turnOn
+          ? 'Get JD is on. QTS checks each job page you open. Press Alt+G to turn it off.'
+          : 'Get JD is off. Press Alt+G to turn it on again.', { type: turnOn ? 'success' : 'info' });
+        globalThis.__qtsPageLauncher?.syncModeActions?.();
+      }).catch((error) => {
+        globalThis.__qtsPageToast?.show(error?.message || 'Could not switch Get JD.', { type: 'error' });
+      });
+    } else {
+      const run = globalThis.__qtsPageLauncher?.toggleHighlightsFromShortcut;
+      if (typeof run === 'function') run('Alt+H');
+    }
+  });
+}
 // These listeners outlive any one launcher so a disabled launcher can come back.
 if (!globalThis.__qtsPageLauncherNavigationListener) {
   globalThis.__qtsPageLauncherNavigationListener = true;
@@ -3320,6 +3386,12 @@ if (!globalThis.__qtsPageLauncherNavigationListener) {
     }
     const shortcutRun = SHORTCUT_RUNS.get(message?.type);
     if (shortcutRun) {
+      const fallback = globalThis.__qtsFallbackShortcutHandled;
+      const fallbackKey = message.type === 'QTS_GET_JD_SHORTCUT' ? 'g' : 'h';
+      if (fallback?.key === fallbackKey && Date.now() - fallback.at < 700) {
+        sendResponse({ ok: true });
+        return true;
+      }
       // Started like the toolbar icon. Without a launcher here (QTS turned off on this page), the
       // service worker answers instead: it switches Get JD itself, or says Highlight cannot open here.
       refreshPageLauncherActivity()
@@ -3392,7 +3464,7 @@ function launcherContextGone(error) {
 async function refreshPageLauncherActivity() {
   if (launcherContextGone()) return;
   const revision = globalThis.__qtsLauncherActivityRevision || 0;
-  const result = await chrome.runtime.sendMessage({ type: 'QTS_GET_LAUNCHER_STATE' });
+  const result = await sendLauncherRuntimeMessage({ type: 'QTS_GET_LAUNCHER_STATE' });
   if (revision !== (globalThis.__qtsLauncherActivityRevision || 0)) return;
   updatePageLauncherActivity(result?.active === true);
 }

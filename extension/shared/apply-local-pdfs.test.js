@@ -155,7 +155,8 @@ test('repeated Apply steps reuse documents already loaded into the application s
 test('Apply reads local PDFs without Chrome or server rendering and fails when unavailable', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'background', 'apply-runner.js'), 'utf8');
   const start = source.indexOf('async function fetchApplyDocuments(');
-  const end = source.indexOf('\n\n/**\n * Fills one field', start);
+  const fillComment = source.indexOf('Fills one field', start);
+  const end = source.lastIndexOf('/**', fillComment);
   assert.ok(start >= 0 && end > start);
   const fetchFunction = source.slice(start, end);
 

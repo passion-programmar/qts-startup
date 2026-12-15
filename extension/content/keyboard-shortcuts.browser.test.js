@@ -36,6 +36,7 @@ async function openLauncherPage(browser) {
         sendMessage: async (message) => {
           window.calls.push(message);
           if (message.type === 'QTS_GET_LAUNCHER_STATE') return { ok: true, active: true };
+          if (message.type === 'QTS_SHORTCUT_ALT_Q') return { ok: true };
           if (message.type === 'CHECK_EXTENSION_PAGE_ALLOWED') return { ok: true, excluded: window.excluded === true };
           if (message.type === 'GET_MANAGER_EXTENSION_FEATURES') return { ok: true, tabId: 5, canManageTextHighlights: window.canHighlight };
           if (message.type === 'QTS_PAGE_ACTION' && message.action === 'get_jd') {
@@ -106,6 +107,29 @@ test('Alt+G turns Get JD on and off with a toast each time, and asks sign-in fir
     await page.evaluate(() => { window.excluded = true; window.__qtsPageLauncher.disable(); });
     assert.deepEqual(await press(), { ok: false, excluded: true });
     assert.deepEqual(await page.evaluate(() => window.pageActions()), ['get_jd', 'cancel_get_jd', 'get_jd']);
+  } finally { await browser.close(); }
+});
+
+test('Alt+G fallback keydown toggles Get JD directly', { skip: !CHROME, timeout: 60000 }, async () => {
+  const browser = await require('puppeteer-core').launch({ executablePath: CHROME, headless: true, pipe: true });
+  try {
+    const page = await openLauncherPage(browser);
+    const pageErrors = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', altKey: true, bubbles: true, cancelable: true })));
+    await page.waitForFunction(() => window.pageActions().at(-1) === 'get_jd');
+    assert.equal((await page.evaluate(() => window.toasts())).at(-1), 'Get JD is on. QTS checks each job page you open. Press Alt+G to turn it off.');
+    assert.deepEqual(pageErrors, []);
+  } finally { await browser.close(); }
+});
+
+test('Alt+Q fallback invokes the toolbar action when Chrome has no shortcut binding', { skip: !CHROME, timeout: 60000 }, async () => {
+  const browser = await require('puppeteer-core').launch({ executablePath: CHROME, headless: true, pipe: true });
+  try {
+    const page = await openLauncherPage(browser);
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', altKey: true, bubbles: true, cancelable: true })));
+    await page.waitForFunction(() => window.calls.some((message) => message.type === 'QTS_SHORTCUT_ALT_Q'));
+    assert.equal(await page.evaluate(() => window.calls.some((message) => message.type === 'QTS_GET_SHORTCUT_STATE')), false);
   } finally { await browser.close(); }
 });
 

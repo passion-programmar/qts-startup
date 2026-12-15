@@ -94,12 +94,20 @@ test("category assignment rejects nonexistent categories and malformed IDs", asy
   }
 });
 
-test("profile saves no longer read or write the JD matching note; stored notes stay untouched", async () => {
+test("profile saves Matching Keywords and preserves stored keywords when the field is absent", async () => {
   const data = form("Remote only", "#2563eb");
-  data.set("jdMatching", "Backend roles");
+  data.set("matchingKeywords", "Backend roles");
   data.set("candidateCategoryId", "22222222-2222-4222-8222-222222222222");
   fixture.selectRows = [[{ id: "22222222-2222-4222-8222-222222222222" }]];
   assert.equal((await actions.updateCandidateProfileAction({ error: null, success: null }, data)).error, null);
-  assert.doesNotMatch(fixture.queries[0].sql, /jd_matching/);
-  assert.equal(fixture.queries[0].params.includes("Backend roles"), false);
+  assert.match(fixture.queries[0].sql, /jd_matching/);
+  assert.equal(fixture.queries[0].params.includes("Backend roles"), true);
+
+  fixture.queries = [];
+  const withoutKeywords = form("Remote only", "#2563eb");
+  withoutKeywords.set("candidateCategoryId", "22222222-2222-4222-8222-222222222222");
+  fixture.selectRows = [[{ id: "22222222-2222-4222-8222-222222222222" }]];
+  assert.equal((await actions.updateCandidateProfileAction({ error: null, success: null }, withoutKeywords)).error, null);
+  assert.match(fixture.queries[0].sql, /jd_matching/);
+  assert.equal(fixture.queries[0].params.includes(false), true);
 });

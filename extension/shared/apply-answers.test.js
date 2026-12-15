@@ -40,11 +40,13 @@ test('Normal Apply keeps an explicitly saved answer for the same policy context,
   assert.equal(answers.resolveField(f, candidate, [legacy], { normalApply: true }).value, true);
 });
 
-test('Normal Apply protects authoritative contact facts and does not invent missing notice information', () => {
+test('Normal Apply protects authoritative contact facts and keeps the built-in notice default', () => {
   const row = { scope: 'manager', questionText: 'Phone', questionKey: 'phone', answer: 'wrong' };
   assert.equal(answers.resolveField(field('Phone'), candidate, [row], { normalApply: true }).value, candidate.phone);
+  // No notice period saved is available immediately (the Manager, 2026-11-26), never another value.
   const result = answers.resolveFields([field('Notice period')], { ...candidate, noticePeriod: null }, [], { normalApply: true });
-  assert.equal(result.answers['Notice period'], undefined);
+  assert.equal(result.answers['Notice period'].value, 'Immediately');
+  assert.equal(result.answers['Notice period'].source, 'profile');
 });
 
 test('safety rollout preserves legacy results, protects candidate authority and rejects unverifiable transformations', () => {
@@ -119,14 +121,16 @@ test('salary is worked out for the period and currency each question asks', () =
     field('Salary expectations'),
     field('Expected salary', { kind: 'number' }),
   ], monthly, [], { exchangeRates });
-  assert.equal(resolved['Expected hourly rate'].value, '2.88');
+  // Every figure is written the way people write salaries (2026-11-26): 2.88 → 5, 23.08 → 25, 6480 → 6500.
+  assert.equal(resolved['Expected hourly rate'].value, '5');
   assert.equal(resolved['Annual salary expectation'].value, '6000');
-  assert.equal(resolved['Daily rate'].value, '23.08 EUR per day');
+  assert.equal(resolved['Daily rate'].value, '25 EUR per day');
   assert.equal(resolved['Expected monthly salary in USD'].value, '540');
-  assert.equal(resolved['Salary expectation in PLN (gross, per year)'].value, '25800 PLN per year');
+  assert.equal(resolved['Salary expectation in PLN (gross, per year)'].value, '26000 PLN per year');
   assert.equal(resolved['Salary expectations'].value, '500 EUR per month');
-  // A bare number with no period is left to the AI, which picks from the worked-out figures.
-  assert.deepEqual(open.map((entry) => entry.id), ['Expected salary']);
+  // A number box naming no period takes the saved figure in its own period.
+  assert.equal(resolved['Expected salary'].value, '500');
+  assert.deepEqual(open, []);
 });
 
 test('salary ranges, period choices, and currency choices take the matching option', () => {
@@ -188,8 +192,8 @@ test('the AI gets the salary in every period and the currencies the page uses', 
     today: new Date(2026, 9, 26),
   });
   assert.match(prompt, /"salaryExpectation":"500 EUR per month"/);
-  assert.match(prompt, /"EUR":\{"year":6000,"month":500,"day":23.08,"hour":2.88\}/);
-  assert.match(prompt, /"USD":\{"year":6480,"month":540/);
+  assert.match(prompt, /"EUR":\{"year":6000,"month":500,"day":25,"hour":5\}/);
+  assert.match(prompt, /"USD":\{"year":6500,"month":540/);
   assert.match(prompt, /"noticePeriod":"1 week","earliestStartDate":"2026-11-02"/);
 });
 
@@ -290,7 +294,9 @@ test('a notice slider counts in its unit, a typed cover letter is Generation\'s,
   assert.equal(resolved.months.value, '1');
   assert.equal(resolved['Cover letter'].value, coverLetterText);
   assert.equal(resolved['Our Hybrid & Remote Working Models * Required'].value, 'I acknowledge this statement');
-  assert.deepEqual(open.map((entry) => entry.id), ['short']);
+  // A box too small gets the letter cut at its last whole word, by QTS itself (the Manager, 2026-12-07).
+  assert.equal(resolved.short.value, 'Dear Hiring');
+  assert.deepEqual(open, []);
 
   const { answers: now } = answers.resolveFields([
     field('What is your current notice period?', { id: 'weeks', kind: 'range', unit: 'weeks', min: 0, max: 25 }),
@@ -333,7 +339,10 @@ test('a form\'s only general upload takes the résumé; other documents never do
   ], candidate, []);
   assert.equal(named.answers.resume.file, 'resume');
   assert.equal(named.answers.attach, undefined);
-  for (const label of ['Additional files', 'Upload a photo', 'Portfolio upload', 'Upload certificates']) {
+  // An extra-documents upload takes the cover letter, never the résumé (Veralto, 2026-11-27).
+  const extra = answers.resolveFields([field('Additional files', { id: 'x', kind: 'file', required: false })], candidate, []);
+  assert.equal(extra.answers.x.file, 'coverLetter');
+  for (const label of ['Upload a photo', 'Portfolio upload', 'Upload certificates']) {
     const other = answers.resolveFields([field(label, { id: 'x', kind: 'file', required: false })], candidate, []);
     assert.equal(other.answers.x, undefined, label);
   }
@@ -388,16 +397,17 @@ test('optional Message, Comment, and Cover Letter fields use the generated cover
   assert.deepEqual(open, []);
 });
 
-test('a short message field adapts the generated cover letter to its character limit', () => {
+test('a short message field takes the generated cover letter cut to its character limit', () => {
   const coverLetterText = 'Dear Hiring Team, I am applying for this role.';
   const { answers: resolved, open } = answers.resolveFields([
     field('Message', { id: 'message', kind: 'text', required: false, maxLength: 20 }),
   ], candidate, [], { coverLetterText });
 
-  assert.equal(resolved.message, undefined);
-  assert.equal(open.length, 1);
-  assert.match(open[0].hint, /generated cover letter as the source/);
-  assert.match(open[0].hint, /20 characters/);
+  // The letter is never sent to the AI (the Manager, 2026-12-07): QTS cuts it at the last whole word that fits.
+  assert.equal(resolved.message.source, 'documents');
+  assert.ok(resolved.message.value.length <= 20);
+  assert.match(resolved.message.value, /^Dear Hiring Team/);
+  assert.deepEqual(open, []);
 });
 
 test('a salutation comes from the profile\'s gender in any language; never guessed, never a job title', () => {
@@ -429,7 +439,8 @@ test('personal facts come from the profile, before any reusable answer; a birthd
     field('Last', { id: 'last' }),
     field('Complete Address*', { id: 'address' }),
   ], daniel, saved);
-  assert.equal(resolved.location.value, 'Cluj-Napoca, Romania');
+  // A city search box gets the whole place: "City, Province, Country" (the Manager, 2026-12-01).
+  assert.equal(resolved.location.value, 'Cluj-Napoca, Cluj, Romania');
   assert.equal(resolved.location.source, 'profile');
   assert.equal(resolved.birthday.value, '1994-06-07');
   assert.equal(resolved.dob.value, '07/06/1994');
@@ -494,9 +505,14 @@ test('a tick box takes only yes/no facts, and a non-yes/no list goes to the AI i
     field('Arden University can use my phone number for recruiting-related communication via SMS.', { kind: 'checkbox', required: false }),
     field('Please select what right to work you hold: Some roles may not meet the requirement for a sponsored visa.', { id: 'visa', kind: 'menu', options: ['British Passport', 'Skilled Worker Visa'] }),
   ], candidate, []);
-  assert.deepEqual(resolved, {});
-  assert.deepEqual(missing, []);
+  // The consent box is ticked (the Manager, 2026-11-26: contact about the application); the list of documents
+  // is not a yes/no fact, so it goes to the AI with the profile's missing fact instead of stopping.
+  const [consent] = Object.values(resolved);
+  assert.equal(consent.value, true);
+  assert.equal(consent.source, 'consent');
   assert.deepEqual(open.map((entry) => entry.id), ['visa']);
+  // The profile knows the fact (needsSponsorship: false): nothing is missing, the AI has the Yes/No to pick with.
+  assert.deepEqual(missing, []);
 });
 
 test('a currency and a frequency dropdown next to the salary take the candidate\'s own', () => {
@@ -523,7 +539,9 @@ test('required agreements and attestations are accepted; optional opt-ins stay e
   assert.equal(resolved['I certify that the information provided is true and accurate'].value, true, 'an existing false saved answer cannot leave a required agreement unchecked');
   assert.equal(resolved['I certify that the information provided is true and accurate'].source, 'consent');
   assert.equal(resolved.marketing, undefined);
-  assert.equal(resolved.pool, undefined);
+  // Being kept for future opportunities is wanted (the Manager, 2026-11-26): ticked with nothing saved.
+  assert.equal(resolved.pool.value, true);
+  assert.equal(resolved.pool.note, 'future recruitment');
 });
 
 test('required agreement choices use a single clear affirmative option, otherwise remain for review', () => {
@@ -557,11 +575,14 @@ test('years of experience as choices take the highest one the candidate reaches'
   assert.equal(resolved.ranges.value, '8-10 years');
 });
 
-test('a box about future job opportunities stays unticked even when it mentions privacy', () => {
+test('a box about future job opportunities is ticked even when it mentions privacy', () => {
   const { answers: resolved } = answers.resolveFields([
     field('Yes, XTB can contact me about future job opportunities for up to 1 year, in line with the privacy notice', { kind: 'checkbox', required: false }),
   ], candidate, []);
-  assert.deepEqual(resolved, {});
+  // Being contacted about JOB opportunities is wanted (the Manager, 2026-11-26).
+  const [consent] = Object.values(resolved);
+  assert.equal(consent.value, true);
+  assert.equal(consent.note, 'contact about job opportunities');
 });
 
 test('a personal fact the profile lacks is left for the Manager; one in another language is the same fact; a missing policy goes to the AI', () => {
@@ -680,7 +701,7 @@ test('candidate-specific salary, notice, and sponsorship answers come from this 
   assert.deepEqual(open, []);
   assert.equal(resolved['Desired Pay'].value, '70000 EUR per year');
   assert.equal(resolved['Desired Pay'].source, 'profile');
-  assert.equal(resolved['Expected hourly rate'].value, '33.65');
+  assert.equal(resolved['Expected hourly rate'].value, '35');
   assert.equal(resolved['Date Available'].value, '2026-11-02');
   assert.equal(resolved.notice.value, '1 week');
   assert.equal(resolved.sponsor.value, 'Yes');
@@ -712,9 +733,9 @@ test('candidate-scoped relocation and notice answers stay reusable for that cand
     field('When can you start?', { id: 'choice', kind: 'select', options: ['Immediately', '1 week', '2 weeks', '1 month'] }),
     field('Will you require visa sponsorship?', { kind: 'radio', options: ['Yes', 'No'] }),
   ], staticProfile, [], { today: new Date(2026, 9, 26) });
-  assert.equal(usual['Notice period'].value, '1 week');
-  assert.equal(usual['Date available'].value, '2026-11-02');
-  assert.equal(usual.choice.value, '1 week');
+  assert.equal(usual['Notice period'].value, 'Immediately');
+  assert.equal(usual['Date available'].value, '2026-10-26');
+  assert.equal(usual.choice.value, 'Immediately');
   assert.deepEqual(missing.map((entry) => entry.fact), ['visa sponsorship']);
   assert.deepEqual(open.map((entry) => entry.id), ['Will you require visa sponsorship?']);
 });
@@ -1109,14 +1130,15 @@ test('Auto Apply\'s prompt leaves out contact and diversity facts and shortens t
   assert.match(minimal, /Why Acme\?/);
 });
 
-test('Auto Apply: no built-in notice default; the assisted Apply keeps it', () => {
+test('Auto Apply: the built-in notice default answers in both Applies', () => {
   const person = { firstName: 'Ana', lastName: 'Test', country: 'Romania', city: 'Cluj-Napoca' };
   const fields = [{ id: 'n', label: 'Notice Period', kind: 'text', required: true }, { id: 's', label: 'When can you start? *', kind: 'text', required: true }];
   const assisted = answers.resolveFields(fields, person, [], { today: new Date('2026-10-29') });
-  assert.equal(assisted.answers.n.value, '1 week');
+  // No notice period saved is available immediately (the Manager, 2026-11-26), in both Applies.
+  assert.equal(assisted.answers.n.value, 'Immediately');
   const auto = answers.resolveFields(fields, person, [], { today: new Date('2026-10-29'), autoApply: true });
-  assert.equal(auto.answers.n, undefined);
-  assert.deepEqual(auto.open.map((entry) => entry.id), ['n', 's']);
+  assert.equal(auto.answers.n.value, 'Immediately');
+  assert.deepEqual(auto.open, []);
   assert.deepEqual(auto.byHand, []);
   // A notice Super Admin approved is used.
   const approved = answers.resolveFields(fields, person, [{ questionKey: 'what is your notice period', questionText: 'What is your notice period?', answer: '2 weeks', scope: 'everyone' }], { today: new Date('2026-10-29'), autoApply: true });
@@ -1173,14 +1195,20 @@ test('Normal Apply: required marks, full-name placeholders and country questions
 
 
 test('required unknown, supporting, and combined document uploads never default to resume', () => {
-  for (const entry of [
-    { label: 'Supporting document' }, { label: 'Portfolio', section: 'Resume' },
-    { label: 'Resume / Cover letter' }, { label: 'Upload file', section: 'Resume and Cover Letter' },
-    { label: 'Upload file', section: 'Certificates' }, { label: 'Proof of eligibility' },
-  ]) {
+  // An extra-documents upload takes the cover letter (2026-11-27); one naming both documents on a page with no
+  // résumé upload of its own takes the résumé; anything else is the Manager's.
+  const cases = [
+    [{ label: 'Supporting document' }, 'coverLetter'],
+    [{ label: 'Resume / Cover letter' }, 'resume'],
+    [{ label: 'Portfolio', section: 'Resume' }, undefined],
+    [{ label: 'Upload file', section: 'Resume and Cover Letter' }, undefined],
+    [{ label: 'Upload file', section: 'Certificates' }, undefined],
+    [{ label: 'Proof of eligibility' }, undefined],
+  ];
+  for (const [entry, file] of cases) {
     const result = answers.resolveFields([{ id: 'upload', kind: 'file', required: true, ...entry }], candidate, []);
-    assert.equal(result.answers.upload, undefined, JSON.stringify(entry));
-    assert.equal(result.byHand.length, 1, JSON.stringify(entry));
+    assert.equal(result.answers.upload?.file, file, JSON.stringify(entry));
+    assert.equal(result.byHand.length, file ? 0 : 1, JSON.stringify(entry));
   }
 });
 
@@ -1195,7 +1223,8 @@ test('two generic uploads are ambiguous; named resume and cover remain independe
   ], candidate, []);
   assert.equal(named.answers.resume.file, 'resume');
   assert.equal(named.answers.letter.file, 'coverLetter');
-  assert.equal(named.answers.support, undefined);
+  // An extra-documents upload takes the cover letter (2026-11-27), never the résumé a second time.
+  assert.equal(named.answers.support.file, 'coverLetter');
 });
 
 test('current company and job title come from the profile\'s current job; "most recent" falls back to the latest', () => {

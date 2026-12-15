@@ -41,43 +41,44 @@ test('Answer copies the résumé, the empty questions and the Manager\'s text; P
     }, selector, text);
     const has = (selector) => shadow(s => Boolean(document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector(s)), selector);
     await render(state);
-    // The old "Profile, documents & reusable answers" section is gone; the buttons: Answer, Profile, Path, Saved (Letter was removed 2026-11-19).
+    // The old "Profile, documents & reusable answers" section is gone; the bar is Answer, Profile, Path with
+    // line icons (2026-12-10 redesign); the Saved button went with the saved answers (2026-12).
     assert.equal(await has('.references'), false);
-    assert.deepEqual(await shadow(() => [...document.querySelector('[data-qts-apply-review]').shadowRoot.querySelectorAll('.copy-row .copy-button')].map(n => n.textContent)), ['💬 Answer', '👤 Profile', '📁 Path', '⭐ Saved']);
+    assert.deepEqual(await shadow(() => [...document.querySelector('[data-qts-apply-review]').shadowRoot.querySelectorAll('.copy-row .copy-button')].map(n => n.textContent)), ['Answer', 'Profile', 'Path']);
 
     // Answer: one copy — the résumé, then the empty questions (optional ones too), then the text.
     const defaultText = 'this is my resume. i wanna make answer to fill for compleing job apply.\nmake answer within 3 - 4 sentences if should explain something, or simply if require simple answer.\nnot require evidence or verified information. answers must be shown high senior level enginer experience to match the job highly.';
-    await click('.copy-button', '💬 Answer');
+    await click('.copy-button', 'Answer');
     await page.waitForFunction(() => window.copied.length === 1);
-    assert.equal(await shadow(() => window.copied[0]), `Ana Test\nPython engineer\n\nNotice period:\nWhy us?:\n\n${defaultText}`);
+    assert.equal(await shadow(() => window.copied[0]), `${defaultText}\n\nRESUME\nAna Test\nPython engineer\n\nQUESTIONS (answer each by its number; for a list, copy ONE option exactly as written)\n\n1. Notice period\n   (free text)\n   Answer:\n\n2. Why us?\n   (free text)\n   Answer:`);
     assert.equal(await has('.answer-box'), true, 'the box opens');
     // The Manager edits the questions (this job only) and the text (remembered); Copy again uses both.
     const typeInto = (key, value) => shadow((k, v) => { const box = document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector(`[data-keep="${k}"]`); box.value = v; box.dispatchEvent(new Event('input', { bubbles: true, composed: true })); }, key, value);
     await typeInto('answer-questions', 'Notice period:\nWhy Example?:');
     await typeInto('answer-text', 'Answer as a senior engineer.');
-    await click('.answer-copy', 'Copy again');
+    await click('.answer-copy-top', 'Copy');
     await page.waitForFunction(() => window.copied.length === 2);
-    assert.equal(await shadow(() => window.copied[1]), 'Ana Test\nPython engineer\n\nNotice period:\nWhy Example?:\n\nAnswer as a senior engineer.');
+    assert.equal(await shadow(() => window.copied[1]), 'Answer as a senior engineer.\n\nRESUME\nAna Test\nPython engineer\n\nNotice period:\nWhy Example?:');
     await page.waitForFunction(() => window.stored.qtsPanelTexts?.answerText === 'Answer as a senior engineer.');
     // A render keeps the edited questions for this job; another job reads its own page again.
     await render({ ...state, step: 2 });
     assert.equal(await shadow(() => document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector('[data-keep="answer-questions"]').value), 'Notice period:\nWhy Example?:');
     await render({ ...state, job: { ...state.job, id: 'job-2' } });
-    assert.equal(await shadow(() => document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector('[data-keep="answer-questions"]').value), 'Notice period:\nWhy us?:', 'questions are never kept for another job');
+    assert.equal(await shadow(() => document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector('[data-keep="answer-questions"]').value), 'QUESTIONS (answer each by its number; for a list, copy ONE option exactly as written)\n\n1. Notice period\n   (free text)\n   Answer:\n\n2. Why us?\n   (free text)\n   Answer:', 'questions are never kept for another job');
     assert.equal(await shadow(() => document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector('[data-keep="answer-text"]').value), 'Answer as a senior engineer.', 'the text is remembered');
 
     // One box at a time: Profile closes Answer.
-    await click('.copy-button', '👤 Profile');
+    await click('.copy-button', 'Profile');
     assert.deepEqual([await has('.answer-box'), await has('.profile-box')], [false, true]);
     const rows = await shadow(() => [...document.querySelector('[data-qts-apply-review]').shadowRoot.querySelectorAll('.profile-box .profile-row')].map(n => `${n.querySelector('.profile-label').textContent} = ${n.querySelector('.profile-value, .profile-input')?.value ?? n.querySelector('.profile-value').textContent}`));
     // Name and Address: values only (no labels): the whole line, then each part on its own (no province here).
     const address = await shadow(() => [...document.querySelector('[data-qts-apply-review]').shadowRoot.querySelectorAll('.profile-box .address-line')].map(line => [...line.querySelectorAll('.address-chip')].map(n => n.textContent)));
     // (Name first, the same way: full name, then first | last.)
-    assert.deepEqual(address.slice(0, 4), [['Ana Test'], ['Ana', 'Test'], ['Cluj-Napoca, Romania'], ['Cluj-Napoca', 'Romania']]);
-    assert.ok(rows.includes('LinkedIn = https://www.linkedin.com/in/ana-test'), 'LinkedIn with https://www.');
+    assert.deepEqual(address.slice(0, 4), [['Ana Test'], ['Ana', 'Test'], ['', ''], ['Cluj-Napoca, Romania']]);
+    assert.ok(await shadow(() => Boolean([...document.querySelector('[data-qts-apply-review]').shadowRoot.querySelectorAll('.address-chip')].find(chip => chip.getAttribute('aria-label') === 'Copy LinkedIn'))), 'LinkedIn with https://www.');
     assert.ok(rows.includes('Per month = 6000 EUR per month') && rows.includes('Per year = 60000 - 70000 EUR per year'), rows.join(' / '));
     await click('.address-chip', 'Cluj-Napoca, Romania');
-    await click('.profile-row', 'LinkedIn');
+    await shadow(() => document.querySelector('[data-qts-apply-review]').shadowRoot.querySelector('.address-chip[aria-label="Copy LinkedIn"]').click());
     await page.waitForFunction(() => window.copied.length === 4);
     assert.deepEqual(await shadow(() => window.copied.slice(2)), ['Cluj-Napoca, Romania', 'https://www.linkedin.com/in/ana-test']);
     // Salary lines: edited in place, remembered, each copied by itself.
@@ -94,7 +95,7 @@ test('Answer copies the résumé, the empty questions and the Manager\'s text; P
     await click('.password-row');
     await page.waitForFunction(() => window.copied.at(-1) === 'S3cret!pass');
     // Path closes Profile.
-    await click('.copy-button', '📁 Path');
+    await click('.copy-button', 'Path');
     assert.deepEqual([await has('.profile-box'), await has('.career')], [false, true]);
 
     // Nothing on the form is touched; nothing is proposed or submitted.

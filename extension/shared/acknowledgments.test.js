@@ -28,12 +28,15 @@ test('acknowledgments from real sites are accepted automatically', () => {
   assert.equal(reddit.value, 'I agree');
 });
 
-test('marketing and future-contact opt-ins stay unticked', () => {
+test('marketing opt-ins stay unticked; being contacted about job opportunities is wanted', () => {
   for (const label of [
     "I would like to get updates on hot vacancies, company's news, events, and more", // SoftServe
-    'WorkWave has my consent to contact me about future job opportunities.', // Lever
     'I agree to receive marketing emails',
   ]) assert.equal(fill(label).value, undefined, label);
+  // Being contacted about JOB opportunities is wanted (the Manager, 2026-11-26): ticked with nothing saved.
+  const future = fill('WorkWave has my consent to contact me about future job opportunities.'); // Lever
+  assert.equal(future.value, true);
+  assert.equal(future.source, 'consent');
 });
 
 test('questions that only use "accept" or "agree" about the candidate are not agreements', () => {
@@ -48,7 +51,7 @@ test('an agreement list with no single clear yes is left for the Manager', () =>
   assert.match(unclear.byHand, /yourself/);
 });
 
-test('future-recruitment consent is a reusable answer: a saved Yes ticks it, required or not; none or No leaves it', () => {
+test('future-recruitment consent is a reusable answer: a saved Yes ticks it, a candidate\'s No leaves it; nothing saved ticks it too', () => {
   const saved = (answer, scope = 'manager') => [{ id: 's', scope, questionText: 'Consent to future recruitment', questionKey: 'consent to future recruitment', answer }];
   // Workable (Sunscrapers): a required one-option radio.
   const workable = { kind: 'radio', options: ['YES'], required: true };
@@ -58,10 +61,11 @@ test('future-recruitment consent is a reusable answer: a saved Yes ticks it, req
   const resolve = (label, extra, rows) => answers.resolveField({ id: 'f', kind: 'checkbox', label, ...extra }, {}, rows, { normalApply: true });
   assert.equal(resolve(sunscrapers, workable, saved('Yes')).value, 'YES');
   assert.equal(resolve(laminar, { required: false }, saved('Yes')).value, true, 'optional, still ticked');
-  // A candidate's own No wins over the Manager's Yes.
+  // A candidate's own No wins over the Manager's Yes, and over the built-in tick.
   assert.equal(resolve(laminar, {}, [...saved('Yes'), ...saved('No', 'candidate')]).value, undefined);
-  // Nothing saved: left unticked, as before.
-  assert.equal(resolve(laminar, {}, []).value, undefined);
+  // Nothing saved: ticked, as for every job opportunity (the Manager, 2026-11-26).
+  assert.equal(resolve(laminar, {}, []).value, true);
+  // A radio whose only choice is "YES" has no saved answer and nothing to tick without one.
   assert.equal(resolve(sunscrapers, workable, []).value, undefined);
   // Marketing stays out even with the saved Yes.
   assert.equal(resolve("I would like to get updates on hot vacancies, company's news, events, and more", {}, saved('Yes')).value, undefined);

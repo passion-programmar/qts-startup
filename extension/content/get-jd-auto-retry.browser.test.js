@@ -17,7 +17,7 @@ const until = async (label, check) => {
   throw Error(`Timed out: ${label}`);
 };
 
-const DESCRIPTION = Array.from({ length: 14 }, (_, index) => 'Responsibility ' + index + ': build Python services using FastAPI and PostgreSQL, with production engineering experience, for this full-time remote role.').join(' ');
+const DESCRIPTION = 'Software engineering role at Example. Build production services with Python and FastAPI.';
 const page = '<html><head><title>Software Engineer at Example</title></head><body><main><h1>Software Engineer</h1><span data-testid="company-name">Example</span><section data-testid="job-description"><p>' + DESCRIPTION + '</p></section></main></body></html>';
 
 test('a busy AI provider never needs Try again: the job waits and retries by itself', { skip: !CHROME, timeout: 420000 }, async () => {

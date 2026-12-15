@@ -2583,7 +2583,7 @@ test('suggestion boxes (city, school, country, skills) get the whole text as rea
       results.country = await fill('Country', 'Romania');
       results.skills = await fill('Skills', ['JavaScript', 'Python']);
       results.tool = await fill('Favourite tool', 'Screwdriver Pro');
-      await releaseDebugger(tab.id);
+
       return results;
     }, `${BASE}/suggest`);
     assert.equal(outcomes.city.ok, true, JSON.stringify(outcomes.city));

@@ -3257,6 +3257,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error('[QTS Generation] Could not dismiss the Manager notice:', error);
     }
   });
+  const windowsNotificationsToggle = document.getElementById('windows-notifications-toggle');
+  if (windowsNotificationsToggle) {
+    const stored = await chrome.storage.local.get('qtsWindowsNotificationsEnabled');
+    windowsNotificationsToggle.checked = stored.qtsWindowsNotificationsEnabled === true;
+    windowsNotificationsToggle.addEventListener('change', async () => {
+      await chrome.storage.local.set({ qtsWindowsNotificationsEnabled: windowsNotificationsToggle.checked });
+      document.getElementById('windows-notifications-setting')?.classList.toggle('is-on', windowsNotificationsToggle.checked);
+    });
+    document.getElementById('windows-notifications-setting')?.classList.toggle('is-on', windowsNotificationsToggle.checked);
+  }
   targetTabId = getQueryTabId() || await resolveTargetTabOnLoad();
   if (targetTabId) {
     try {

@@ -65,7 +65,7 @@ const chrome = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/b
 test("one click saves one .txt file of today's job and bid URLs, each once", { skip: !chrome, timeout: 60000 }, async () => {
   // The server action is replaced: it answers with window.answer, dated with the day it was asked for.
   const mocks: Record<string, string> = {
-    "@/app/components/export-urls-action": "export const urlsAddedOnDayAction=async(day)=>{window.askedDay=day;return window.answer.map((url)=>({url,date:day}));};",
+    "@/app/components/export-urls-action": "export const urlsAddedOnDayAction=async(day)=>{window.askedDay=day;return window.answer.map((url)=>({url,date:day,category:'Platform'}));};",
   };
   const result = await build({
     absWorkingDir: process.cwd(), tsconfig: resolve("tsconfig.json"), bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic",
@@ -103,8 +103,8 @@ test("one click saves one .txt file of today's job and bid URLs, each once", { s
     assert.match(day, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(file.name, `jobs-and-bids-urls_${day}.txt`);
     // One URL per line, each job once (case, www, a trailing slash and #fragment do not make a new one).
-    assert.equal(file.text, "https://jobs.test/a\r\nhttps://jobs.test/b#apply\r\nhttps://jobs.test/c?id=1\r\n");
-    await page.waitForFunction(() => /Saved 3 unique URLs from Jobs and Bids\./.test(document.body.textContent ?? ""));
+    assert.equal(file.text, "Platform (3)\r\nhttps://jobs.test/a\r\nhttps://jobs.test/b#apply\r\nhttps://jobs.test/c?id=1\r\n");
+    await page.waitForFunction(() => /Saved 3 unique URLs in 1 category\./.test(document.body.textContent ?? ""));
 
     // A day with nothing added saves no file and says so.
     await page.evaluate(() => { (window as unknown as { answer: string[] }).answer = []; });

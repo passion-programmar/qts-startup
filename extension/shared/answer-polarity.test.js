@@ -82,8 +82,8 @@ test('the profile answers age, sanctions and a former employer without any saved
   assert.equal(answerOf(akamai, []), 'I have never worked for Akamai Technologies');
   // Worked there: which of the four "yes" choices is not known, so it is left.
   assert.equal(answerOf(akamai, [], candidate, { ...context, experiences: [{ company: 'Akamai' }] }), null);
-  // No birthday or nationality in the profile: nothing is guessed.
-  assert.equal(answerOf(yesNo('Are you over 18?'), [], { firstName: 'X' }), null);
+  // No birthday or nationality in the profile: an adult is assumed (the Manager, 2026-11-29: "at least 18?" Yes).
+  assert.equal(answerOf(yesNo('Are you over 18?'), [], { firstName: 'X' }), 'Yes');
 });
 
 test('options in the list\'s own words, a lone tick box, and what is never answered', () => {

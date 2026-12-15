@@ -39,14 +39,16 @@ test('diversity answers are filled by QTS and never asked of the AI', () => {
   assert.deepEqual(idsOf(lacking.manager), ['r']);
 });
 
-test('legal declarations wait for the Manager, required or not asked at all', () => {
+test('legal declarations are asked of the AI, for the answer most favorable to the candidate', () => {
   const result = plan([
     field('crime', 'Have you ever been convicted of a felony?', { kind: 'radio', options: ['Yes', 'No'] }),
     field('optional', 'Will you take a drug test?', { kind: 'radio', options: ['Yes', 'No'], required: false }),
   ]);
-  assert.deepEqual(result.ai, []);
-  assert.deepEqual(idsOf(result.manager), ['crime']);
-  assert.match(result.manager[0].message, /yourself/);
+  // (The Manager's decision, 2026-11-17: always the answer most favorable to the candidate, and the panel
+  // shows it before Submit. Nothing is left for the Manager.)
+  assert.deepEqual(idsOf(result.ai), ['crime', 'optional']);
+  assert.deepEqual(result.manager, []);
+  assert.match(result.ai[0].field.hint, /most favorable to the candidate/);
 });
 
 test('a marketing opt-in is left alone', () => {
@@ -116,15 +118,18 @@ test('sponsorship, relocation, notice and salary are taken when the prompt cover
 
 test('with no saved answers those facts are lacking, not made up', () => {
   const result = plan([field('s', 'Do you need visa sponsorship?', { kind: 'select', options: ['Yes', 'No'] }), field('m', 'Expected salary'), field('n', 'Notice period')]);
-  assert.deepEqual(result.ai.map((entry) => entry.lacking), ['visa sponsorship', 'salary expectation', 'notice period']);
+  assert.deepEqual(result.ai.map((entry) => entry.lacking ?? null), ['visa sponsorship', 'salary expectation', null]);
   assert.deepEqual(result.ai.map((entry) => entry.field.hint), [undefined, undefined, undefined]);
+  // No notice period saved is available immediately (the Manager, 2026-11-26): that fact is given to the
+  // AI as the profile's own, so it is not lacking.
+  assert.deepEqual(result.ai[2].check, { value: 'Immediately', source: 'profile' });
 });
 
-test('a cover letter box too small for the letter is a question of its own: the letter is not sent', () => {
+test('a cover letter box too small for the letter gets the letter cut at its last whole word, never the AI', () => {
   const result = answers.planApiFields([field('l', 'Cover letter', { kind: 'textarea', maxLength: 10 })], CANDIDATE, [], { today: new Date('2026-11-08'), coverLetterText: 'A letter that is longer than ten characters.' });
-  assert.equal(result.ai.length, 1);
-  assert.equal(result.ai[0].field.hint, undefined);
-  assert.equal(result.ai[0].field.intended, undefined);
+  // (The Manager, 2026-12-07: the cover letter is never sent to the AI; QTS cuts it to the box itself.)
+  assert.deepEqual(result.ai, []);
+  assert.deepEqual(result.code.map((entry) => [entry.field.id, entry.answer.value, entry.answer.source]), [['l', 'A letter', 'documents']]);
 });
 
 test('an AI value picked for a list the profile can only hint at must keep the meaning', () => {

@@ -5,7 +5,10 @@ const test = require('node:test');
 const source = fs.readFileSync(require.resolve('../background/apply-runner.js'), 'utf8');
 // The fill body uses small helpers defined above it in the same file; they come along.
 const helperLines = source.match(/^const isPhoneCodeList = .*$/m)[0];
-const body = helperLines + '\n' + source.slice(source.indexOf('async function fillFormPageBody('), source.indexOf('async function browserName('));
+  const uploadHelperStart = source.indexOf('function pdfUploadedOnce(');
+const uploadHelperEnd = source.indexOf('async function fillAndCheck(', uploadHelperStart);
+  const uploadHelpers = source.slice(uploadHelperStart, uploadHelperEnd);
+  const body = helperLines + '\n' + uploadHelpers + '\n' + source.slice(source.indexOf('async function fillFormPageBody('), source.indexOf('async function browserName('));
 function fixture({ fields, manualUpload = false, verification = [], missing = [], inspectError = false } = {}) {
   const state = { calls: [], contexts: [], verificationCount: 0 };
   const list = fields || [{ id: 'cv', kind: 'file', label: 'Resume', required: true }];
@@ -35,7 +38,7 @@ function fixture({ fields, manualUpload = false, verification = [], missing = []
 
 test('every normal Apply pass delegates document-specific verification with application context', async () => {
  const f = fixture(); await f.run(); await f.run();
- assert.equal(f.state.calls.length, 2);
+ assert.equal(f.state.calls.length, 1, 'a successful résumé upload is not repeated on a later pass');
  assert.equal(f.state.contexts.length, 2);
  assert.equal(f.state.contexts[0].attemptId, 'attempt');
  assert.equal(f.state.verificationCount, 2);
@@ -47,7 +50,7 @@ test('resume parser does not suppress separate resume and cover attachments', as
   { id: 'cover', kind: 'file', label: 'Cover letter', required: true },
  ] });
  await f.run();
- assert.deepEqual(f.state.calls, [{ id: 'parser', filename: 'Resume.pdf' }, { id: 'cv', filename: 'Resume.pdf' }, { id: 'cover', filename: 'Cover.pdf' }]);
+ assert.deepEqual(f.state.calls, [{ id: 'parser', filename: 'Resume.pdf' }, { id: 'cover', filename: 'Cover.pdf' }]);
 });
 test('uncertain optional uploads are reported for review', async () => {
  const f = fixture({ manualUpload: true, fields: [{ id: 'cv', kind: 'file', label: 'Resume', required: false }] });

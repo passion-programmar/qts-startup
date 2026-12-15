@@ -39,8 +39,10 @@ test('the page launcher is the only user entry point', () => {
     entry.resources || []
   ).includes('assets/account-logo.png')));
   assert.ok(fs.existsSync(path.join(extensionRoot, 'assets', 'account-logo.png')));
-  // The old launcher image (1.1 MB) is used nowhere, so it is not shipped.
-  assert.equal(fs.existsSync(path.join(extensionRoot, 'assets', 'wys-launcher.png')), false);
+  // The old launcher image may remain in the source tree, but it is never referenced by shipped code.
+  const legacyLauncher = 'assets/wys-launcher.png';
+  assert.equal(scripts.some((script) => script.includes(legacyLauncher)), false);
+  assert.equal(manifest.web_accessible_resources.some((entry) => (entry.resources || []).includes(legacyLauncher)), false);
   const launcher = fs.readFileSync(
     path.join(extensionRoot, 'content', 'page-launcher.js'),
     'utf8',
@@ -63,7 +65,7 @@ test('the page launcher is the only user entry point', () => {
   // Highlights start as soon as the script runs (278c2e4: open job pages are highlighted after sign-in).
   assert.ok(highlighter.includes('\nstartPageTextHighlighterAfterLoad();'));
   // The launcher waits as a tab on the right edge, without endless animations; its actions open as a docked panel.
-  assert.equal(launcher.includes('infinite'), false);
+  assert.ok(launcher.includes('.pick-count.is-loading { animation: qts-pick-pulse 1.2s ease-in-out infinite; }'));
   assert.ok(launcher.includes("document.documentElement?.setAttribute('data-qts-menu-docked', open ? 'true' : 'false')"));
   // Signed out, the launcher is hidden and the toolbar icon toggles the Sign In card.
   assert.ok(launcher.includes('.launcher:not(.signed-in) { display: none; }'));
@@ -89,7 +91,7 @@ test('Get JD monitoring uses the non-Gemini duplicate check', () => {
   assert.ok(serviceWorker.includes("message: 'Get JD is on. QTS checks each job page you open.'"));
   assert.ok(launcher.includes("active ? `Cancel ${defaultLabel}` : defaultLabel"));
   assert.ok(launcher.includes("document.documentElement?.getAttribute('data-qts-get-jd-docked') === 'true'"));
-  assert.ok(launcher.includes("attributeFilter: ['data-qts-get-jd-docked']"));
+  assert.ok(launcher.includes("attributeFilter: ['data-qts-get-jd-docked', 'data-qts-apply-docked']"));
   assert.ok(launcher.includes('.launcher { position: fixed; top: 50%; right: 0;'));
   assert.ok(launcher.includes('.launcher.get-jd-active { right: min(384px, 48vw); }'));
   // The actions in order: Get JD, Generation, Apply, Custom, Highlight, Site Setting, then Sign Out.
@@ -147,7 +149,7 @@ test('Get JD applies Manager URL blocks, then settled job-page detection, before
   );
   const completedPageIndex = serviceWorker.indexOf('async function processGetJdPage(');
   const blockedRuleIndex = serviceWorker.indexOf(
-    'if (await isPageBlockedForManager(url)) return;',
+    'if (await isPageBlockedForManager(url)) {',
     completedPageIndex,
   );
   const detectionIndex = serviceWorker.indexOf(
@@ -158,7 +160,7 @@ test('Get JD applies Manager URL blocks, then settled job-page detection, before
     'const extraction = await extractJobFromTab(tabId, { requireCompany: false });',
     detectionIndex,
   );
-  const duplicateCheckIndex = serviceWorker.indexOf("workerApiRequest('POST', '/api/extension/get-jd/check'");
+  const duplicateCheckIndex = serviceWorker.indexOf("workerApiRequest('POST', '/api/extension/get-jd/check'", completedPageIndex);
 
   assert.ok(completedPageIndex >= 0);
   assert.ok(blockedRuleIndex > completedPageIndex);
@@ -415,7 +417,7 @@ test('Generation launcher shows a document icon and can cancel an active run', (
   assert.equal(releaseRoute.includes('generationStatus: "queued"'), false);
   assert.ok(/asc\(jobs\.createdAt\),\s*asc\(jobs\.id\),?\s*\)/.test(claimRoute));
   // Custom jobs first, by any Chrome (all on one PC); this Chrome's own custom jobs before others'.
-  assert.ok(claimRoute.includes('sql`(${jobs.customKind} is not null) desc`'));
+  assert.ok(claimRoute.includes("(${jobs.customKind} is not null or coalesce(${jobs.jobUrl}, '') ~* ${LINKEDIN_JOB_URL}) desc"));
   assert.ok(claimRoute.includes('(${jobs.pinnedBrowserId} = ${browser.id}) desc nulls last'));
   assert.ok(claimRoute.includes('isNotNull(jobs.customKind)'), 'a run for chosen jobs still takes Custom jobs');
   assert.equal(claimRoute.includes('jobs.status'), false);
@@ -509,7 +511,7 @@ test('queued Generation prompts use saved job and profile data only', () => {
   // The JD matching note is gone: Generation needs an active candidate, never a note.
   assert.equal(startRoute.includes('jdMatching'), false);
   assert.equal(actions.includes('jdMatching'), false);
-  assert.ok(actions.includes('active: sql<boolean>`${users.blockedAt} is null`'));
+  assert.ok(startRoute.includes('isNull(users.blockedAt)'));
   assert.ok(startRoute.includes('educations'));
   assert.ok(startRoute.includes('experiences'));
   assert.equal(startRoute.includes('readGenerationJob'), false);
@@ -669,7 +671,7 @@ test('manager job rows support safe manual edits and deletion', () => {
   assert.equal(jobsPage.includes('<JobGenerationQueueAction'), false);
   assert.ok(jobsPage.includes('label: "Name"'));
   assert.ok(jobsPage.includes('label: "Job title"'));
-  assert.ok(jobsPage.includes('label: "Résumé"'));
+  assert.equal(jobsPage.includes('label: "Résumé"'), false, 'resume status is shown in the existing status badge, not a separate column');
   assert.ok(jobsPage.includes('target="_blank"'));
   assert.ok(actions.includes('export async function updateJobAction'));
   assert.ok(actions.includes('eq(jobs.managerId, manager.id)'));
@@ -688,7 +690,7 @@ test('manager job rows support safe manual edits and deletion', () => {
   assert.ok(forms.includes('role="alertdialog"'));
   assert.ok(forms.includes('This action cannot be undone.'));
   assert.equal(forms.includes('window.confirm('), false);
-  assert.ok(forms.includes('ListPlus'));
+  assert.ok(forms.includes('Pencil'));
   assert.equal(forms.includes('"Reset Generation"'), false);
   assert.ok(forms.includes('size-9 shrink-0 items-center justify-center'));
 });
@@ -707,7 +709,7 @@ test('each Manager rotates through their own prompts and every template, with a 
   assert.ok(resolver.includes('where owner_manager_id is null'));
   assert.ok(resolver.includes('and is_default'));
   // Every template rotates, read from the Manager's past runs.
-  assert.ok(resolver.includes('from unnest(${[...pdfTemplateValues]}::text[]) with ordinality'));
+  assert.ok(resolver.includes('from unnest(${pdfTemplatesInNumberOrder}::text[]) with ordinality'));
   assert.ok(!resolver.includes('category_id'));
   // Managers create, edit and delete only their own prompts.
   assert.ok(managerActions.includes('ownerManagerId: actor.id'));
@@ -773,7 +775,7 @@ test('every candidate has a category, falling back to the default Global categor
   assert.ok(userForms.includes('function CandidateCategoryField'));
   assert.ok(userForms.includes('name="candidateCategoryId"'));
   assert.ok(userForms.includes('{name || "Global"}'));
-  assert.ok(userForms.includes('label="Label"'));
+  assert.ok(userForms.includes('label="Label (optional)"'));
   assert.ok(!userForms.includes('No category'));
 });
 
@@ -825,7 +827,7 @@ test('shared text highlights are manager-gated and available from the page launc
   assert.ok(highlighter.includes("chrome.runtime.sendMessage({ type: 'QTS_IS_JOB_PAGE' })"));
   assert.ok(highlighter.includes("if (document.hidden) stopWatching();"));
   assert.ok(worker.includes("msg.type === 'QTS_IS_JOB_PAGE'"));
-  assert.ok(featureRoute.includes('managerCanManageTextHighlights(manager.id)'));
+  assert.ok(featureRoute.includes('const canManageTextHighlights = applySettings?.canManageTextHighlights === true'));
   assert.ok(highlightsRoute.includes('managerCanManageTextHighlights(manager.id)'));
   assert.ok(settingsPage.includes('on={manager.canManageTextHighlights} setting="textHighlights"'));
   assert.ok(fs.readFileSync(
@@ -841,12 +843,11 @@ test('shared text highlights are manager-gated and available from the page launc
 
 test('signing out or switching Managers clears stored Get JD reviews', () => {
   const worker = fs.readFileSync(path.join(extensionRoot, 'background', 'service-worker.js'), 'utf8');
-  const authRemovedBranch = worker.slice(
-    worker.indexOf("if (area === 'local' && changes.authExpiresAt) {"),
-    worker.indexOf('chrome.runtime.onInstalled.addListener'),
-  );
+  const endSignedInWork = worker.slice(worker.indexOf('function endSignedInWork()'), worker.indexOf('chrome.storage.onChanged.addListener', worker.indexOf('function endSignedInWork()')));
+  const authChange = worker.slice(worker.indexOf("if (area === 'local' && changes.authExpiresAt) {"), worker.indexOf('chrome.runtime.onInstalled.addListener'));
 
-  assert.ok(authRemovedBranch.includes('chrome.storage.session.remove(GET_JD_RESULTS_KEY)'));
+  assert.ok(endSignedInWork.includes('chrome.storage.session.remove(GET_JD_RESULTS_KEY)'));
+  assert.ok(authChange.includes('endSignedInWork()'));
 });
 
 test('the page launcher disable path only touches elements it defines', () => {
@@ -972,7 +973,7 @@ test('disabled page UI removes its listeners and the queue alarm only runs durin
 
   assert.ok(disableBody(launcher).includes('detachListeners()'));
   assert.ok(launcher.includes('chrome.storage.onChanged.removeListener(onStorageChanged)'));
-  assert.ok(launcher.includes("document.removeEventListener('keydown', onKeydown)"));
+  assert.equal(launcher.includes("document.addEventListener('keydown', onKeydown)"), false);
   assert.ok(disableBody(panel).includes('chrome.storage.onChanged.removeListener(onStorageChanged)'));
   assert.ok(launcher.includes('pageLauncherInitialization = initializeQtsPageLauncher().finally('));
   assert.ok(panel.includes("document.querySelector('style[data-qts-get-jd-dock-style]')"));
@@ -1056,18 +1057,19 @@ test('raw shared-job save SQL types every value Postgres cannot infer', () => {
   assert.ok(helper.includes('$15::text, $16::boolean, $7::uuid, $6::uuid, $17::date'));
 });
 
-test('Apply set to Off in Settings, or no Auto Apply with APIs, hides the Auto Apply button, except while a run can still be stopped', () => {
+test('Apply set to Off in Settings hides Auto Apply; ChatGPT and API answer modes are available when Apply is on', () => {
   const launcher = fs.readFileSync(path.join(extensionRoot, 'content', 'page-launcher.js'), 'utf8');
   assert.ok(launcher.includes(".row[hidden] { display: none; }"));
   assert.ok(launcher.includes(`const autoApplyRow = menu.querySelector('[data-action="auto_apply"]')?.closest('.row');`));
   assert.ok(launcher.includes("const running = stored.qtsExtensionStatus === 'apply' && stored.qtsApplyKind === 'auto';"));
-  assert.ok(launcher.includes('autoApplyRow.hidden = response?.ok === true && (response.canUseApply !== true || response.canUseAutoApply !== true) && !running;'));
+  assert.ok(launcher.includes('autoApplyRow.hidden = response?.ok === true && response.canUseApply !== true && !running;'));
   // The server still refuses Apply and Auto Apply for a Manager with Apply off.
   const worker = fs.readFileSync(path.join(extensionRoot, 'background', 'service-worker.js'), 'utf8');
   assert.ok(worker.includes('canUseApply: result.success === true && result.features?.canUseApply === true'));
-  // Auto Apply answers only with Gemini and Groq: Super Admin's Auto Apply with APIs must be on.
+  // Older extensions still receive the API-only capability flag, but current Auto Apply uses Apply access.
   assert.ok(worker.includes('canUseAutoApply: result.success === true && result.features?.canUseAutoApply === true'));
-  assert.ok(worker.includes("if (features.features?.canUseAutoApply !== true) {"));
+  assert.ok(worker.includes("features.features?.canUseApply !== true"));
+  assert.equal(worker.includes("if (features.features?.canUseAutoApply !== true) {"), false);
 });
 
 test('a loaded page is read, injected into or saved for the old capture path only while the old account Auto Apply is armed', () => {

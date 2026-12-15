@@ -1,0 +1,81 @@
+not ok 72 - Answer copies the résumé, the empty questions and the Manager's text; Profile and Path copy one item each; one box at a time; nothing is filled or sent
+not ok 84 - Auto Apply uses the same branding in a full-height sidebar with complete review content and controls
+not ok 127 - a busy AI provider never needs Try again: the job waits and retries by itself
+not ok 130 - manual review selects categories and individuals, displays filled Labels and saves edited fields
+not ok 132 - every job tab opened shows its Get JD panel, also one that changes its own address on load
+not ok 137 - active launcher, new background tabs/reloads, one global precheck and original JD preservation
+not ok 152 - account job pickers show compact links, full URL tooltips, independent selections and fail closed
+not ok 189 - marketing and future-contact opt-ins stay unticked
+not ok 192 - future-recruitment consent is a reusable answer: a saved Yes ticks it, required or not; none or No leaves it
+not ok 203 - EU work rights only for an EU/EEA national and a job in the EU/EEA; never for combined questions
+not ok 214 - the profile answers age, sanctions and a former employer without any saved answer
+not ok 225 - salary requires explicit units, basis and conversion evidence; zero is not missing
+not ok 252 - legal declarations wait for the Manager, required or not asked at all
+not ok 262 - with no saved answers those facts are lacking, not made up
+not ok 263 - a cover letter box too small for the letter is a question of its own: the letter is not sent
+not ok 274 - Normal Apply protects authoritative contact facts and does not invent missing notice information
+not ok 278 - salary is worked out for the period and currency each question asks
+not ok 282 - the AI gets the salary in every period and the currencies the page uses
+not ok 290 - a notice slider counts in its unit, a typed cover letter is Generation's, a lone acknowledgement is ticked
+not ok 292 - a form's only general upload takes the résumé; other documents never do
+not ok 295 - a short message field adapts the generated cover letter to its character limit
+not ok 297 - personal facts come from the profile, before any reusable answer; a birthday is never guessed
+not ok 301 - a tick box takes only yes/no facts, and a non-yes/no list goes to the AI instead of stopping
+not ok 303 - required agreements and attestations are accepted; optional opt-ins stay empty
+not ok 307 - a box about future job opportunities stays unticked even when it mentions privacy
+not ok 314 - candidate-specific salary, notice, and sponsorship answers come from this profile
+not ok 316 - candidate-scoped relocation and notice answers stay reusable for that candidate
+not ok 341 - Auto Apply: no built-in notice default; the assisted Apply keeps it
+not ok 345 - required unknown, supporting, and combined document uploads never default to resume
+not ok 346 - two generic uploads are ambiguous; named resume and cover remain independent
+not ok 350 - direct mode reads only after server authorization and does not access the saved picker handle
+not ok 351 - denied authorization and missing PDF metadata cause zero local settings or file reads
+not ok 352 - direct read failure remains actionable ApplyStop without fallback, rerender or implicit retry
+not ok 353 - disabling direct mode selects the preserved picker handle without invoking the direct reader
+not ok 366 - Apply reads local PDFs without Chrome or server rendering and fails when unavailable
+not ok 373 - an already-loaded child application tab gets its owned panel without waiting for another load event
+not ok 374 - activating an owned tab restores a missing panel but preserves healthy panels and ignores unrelated tabs
+not ok 375 - Cancel during a panel probe cannot restore an ended application
+not ok 376 - Cancel during injection cleans up a late panel without restarting autofill
+not ok 377 - the toolbar explicitly opens only an owned running Apply panel without autofill or unrelated tab adoption
+not ok 378 - a late old injection cannot replace the panel of a newly owned application in the same tab
+not ok 379 - a loaded continuation replaces its parent while two unfinished applications keep both slots
+not ok 380 - a wrong opener is corrected by the real source tab before load, so the other application keeps its page
+not ok 381 - loading, blank and unrelated child pages do not close the original application
+not ok 382 - Cancel or a closed continuation during the handoff keeps the original tab
+not ok 383 - a delayed opener discovered on completion attaches the child before closing its parent
+not ok 384 - an original page stops its navigation before another Apply click after a continuation appears
+not ok 392 - every normal Apply pass delegates document-specific verification with application context
+not ok 393 - resume parser does not suppress separate resume and cover attachments
+not ok 394 - uncertain optional uploads are reported for review
+not ok 395 - normal Apply reports final rejection, missing attachments, and failed inspection
+not ok 396 - explicit Save uses live field metadata, refreshes shared snapshots and never resumes or fills
+not ok 397 - explicit Save approves live format metadata and proves national digits without trusting forged representations
+not ok 398 - save/delete require an owned top frame, paused normal Apply and drained work
+not ok 399 - stale questions, conflicts, concurrent edits and Cancel cannot trigger another save or fill
+not ok 400 - Reload answers refreshes current candidate facts from Profile without changing other candidates or resuming
+not ok 401 - Manager pause persists, drains pending work and resumes explicitly without clearing already filled fields
+not ok 402 - resume waits for the current action to finish and cannot bypass a PDF error
+not ok 403 - pause controls reject foreign tabs/frames, inactive Apply, Auto Apply and ended attempts
+not ok 404 - Cancel during resume persistence cannot restart filling
+not ok 405 - only one concurrent Resume request starts work
+not ok 407 - pausing dropdown discovery prevents fallback clicks and discovery of the next field
+not ok 444 - the alarm re-runs the same page as the next attempt
+not ok 445 - nothing runs if the tab closed, moved on, or Get JD was turned off
+not ok 549 - actual Normal Apply fill body excludes AI, cached answers and legacy memory while preserving saved values
+not ok 579 - the page launcher is the only user entry point
+not ok 580 - Get JD monitoring uses the non-Gemini duplicate check
+not ok 582 - Get JD applies Manager URL blocks, then settled job-page detection, before duplicate checks
+not ok 586 - Generation launcher shows a document icon and can cancel an active run
+not ok 589 - queued Generation prompts use saved job and profile data only
+not ok 592 - manager job rows support safe manual edits and deletion
+not ok 593 - each Manager rotates through their own prompts and every template, with a default fallback
+not ok 596 - every candidate has a category, falling back to the default Global category
+not ok 598 - shared text highlights are manager-gated and available from the page launcher
+not ok 599 - signing out or switching Managers clears stored Get JD reviews
+not ok 607 - disabled page UI removes its listeners and the queue alarm only runs during Generation
+not ok 612 - Apply set to Off in Settings, or no Auto Apply with APIs, hides the Auto Apply button, except while a run can still be stopped
+not ok 631 - 5000 EUR monthly fills every real salary box in the asked currency and period
+not ok 633 - a candidate's own salary wins; net is left for the Manager; a bare number with no period is left
+not ok 80 - extension\\shared\\save-prompt-rules.test.js
+not ok 663 - identity, geography, time, money and policy meanings never broaden automatically

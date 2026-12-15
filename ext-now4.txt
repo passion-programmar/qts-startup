@@ -1,0 +1,4221 @@
+﻿
+> qts-job-system@0.1.0 test:extension
+> node --test extension/shared/*.test.js extension/content/*.test.js extension/content/extractors/*.test.js extension/popup/*.test.js extension/settings/*.test.js
+
+TAP version 13
+# Subtest: an old attached file is removed; this candidate's own stays
+ok 1 - an old attached file is removed; this candidate's own stays
+  ---
+  duration_ms: 6488.3681
+  type: 'test'
+  ...
+# Subtest: Normal Apply's cleaning still leaves attached files alone
+ok 2 - Normal Apply's cleaning still leaves attached files alone
+  ---
+  duration_ms: 1433.3486
+  type: 'test'
+  ...
+# Subtest: a file with no way to remove it is reported
+ok 3 - a file with no way to remove it is reported
+  ---
+  duration_ms: 1266.5747
+  type: 'test'
+  ...
+# Subtest: a page shows who is signed in
+ok 4 - a page shows who is signed in
+  ---
+  duration_ms: 3479.3967
+  type: 'test'
+  ...
+# Subtest: words in a job description and a contact address are not a login
+ok 5 - words in a job description and a contact address are not a login
+  ---
+  duration_ms: 481.1514
+  type: 'test'
+  ...
+# Subtest: the email in the form is read only when someone is signed in
+ok 6 - the email in the form is read only when someone is signed in
+  ---
+  duration_ms: 751.5811
+  type: 'test'
+  ...
+# Subtest: a tracking code already on the form is marked to stay; an empty one is a question
+ok 7 - a tracking code already on the form is marked to stay; an empty one is a question
+  ---
+  duration_ms: 821.7363
+  type: 'test'
+  ...
+# Subtest: a "Preferred" question is emptied; a real referral code stays
+ok 8 - a "Preferred" question is emptied; a real referral code stays
+  ---
+  duration_ms: 1672.2025
+  type: 'test'
+  ...
+# Subtest: Normal Apply's cleaning treats "Preferred" boxes as before
+ok 9 - Normal Apply's cleaning treats "Preferred" boxes as before
+  ---
+  duration_ms: 527.175
+  type: 'test'
+  ...
+# Subtest: a dropdown at its own start is not reported; one showing another choice is
+ok 10 - a dropdown at its own start is not reported; one showing another choice is
+  ---
+  duration_ms: 1589.07
+  type: 'test'
+  ...
+# Subtest: a start control drawn without a real button is found only when asked for
+ok 11 - a start control drawn without a real button is found only when asked for
+  ---
+  duration_ms: 1357.2307
+  type: 'test'
+  ...
+# Subtest: a drawn control is clicked at its innermost element, so the handler is reached either way
+ok 12 - a drawn control is clicked at its innermost element, so the handler is reached either way
+  ---
+  duration_ms: 490.7472
+  type: 'test'
+  ...
+# Subtest: a drawn Continue or Apply as guest counts too
+ok 13 - a drawn Continue or Apply as guest counts too
+  ---
+  duration_ms: 743.838
+  type: 'test'
+  ...
+# Subtest: a long answer is read back from the page in full
+ok 14 - a long answer is read back from the page in full
+  ---
+  duration_ms: 670.9797
+  type: 'test'
+  ...
+# Subtest: the API flow reads a question's whole help text; every other flow keeps its limit
+ok 15 - the API flow reads a question's whole help text; every other flow keeps its limit
+  ---
+  duration_ms: 494.5949
+  type: 'test'
+  ...
+# Subtest: more start words count only for the API flow
+ok 16 - more start words count only for the API flow
+  ---
+  duration_ms: 1280.2778
+  type: 'test'
+  ...
+# Subtest: a failure report names the application controls on the page
+ok 17 - a failure report names the application controls on the page
+  ---
+  duration_ms: 538.1097
+  type: 'test'
+  ...
+# Subtest: the wait for a page says whether it went quiet
+ok 18 - the wait for a page says whether it went quiet
+  ---
+  duration_ms: 1740.3682
+  type: 'test'
+  ...
+# Subtest: other drawn text is not taken for a start control
+ok 19 - other drawn text is not taken for a start control
+  ---
+  duration_ms: 1845.277
+  type: 'test'
+  ...
+# Subtest: uploads holding someone else's file are named
+ok 20 - uploads holding someone else's file are named
+  ---
+  duration_ms: 1397.2909
+  type: 'test'
+  ...
+# Subtest: the wait for a page ends when it stops changing, and never runs past its limit
+ok 21 - the wait for a page ends when it stops changing, and never runs past its limit
+  ---
+  duration_ms: 1883.6222
+  type: 'test'
+  ...
+# Subtest: attachment cleanup preserves existing answers and profile sections before direct replacement
+ok 22 - attachment cleanup preserves existing answers and profile sections before direct replacement
+  ---
+  duration_ms: 1334.5004
+  type: 'test'
+  ...
+# Subtest: Normal Apply policy context changes with inline terms and refuses linked documents
+ok 23 - Normal Apply policy context changes with inline terms and refuses linked documents
+  ---
+  duration_ms: 6276.2464
+  type: 'test'
+  ...
+# Subtest: shared semantic definitions fill equivalent profile and saved-choice labels through real controls
+ok 24 - shared semantic definitions fill equivalent profile and saved-choice labels through real controls
+  ---
+  duration_ms: 2277.2007
+  type: 'test'
+  ...
+# Subtest: typed representations are accepted by real date, phone, number, radio and multiselect controls
+ok 25 - typed representations are accepted by real date, phone, number, radio and multiselect controls
+  ---
+  duration_ms: 2694.425
+  type: 'test'
+  ...
+# Subtest: repeated PDF fills and a redrawn empty input do not duplicate an accepted attachment
+ok 26 - repeated PDF fills and a redrawn empty input do not duplicate an accepted attachment
+  ---
+  duration_ms: 2302.4258
+  type: 'test'
+  ...
+# Subtest: an asynchronously cleared upload without acceptance evidence is not dispatched repeatedly
+ok 27 - an asynchronously cleared upload without acceptance evidence is not dispatched repeatedly
+  ---
+  duration_ms: 6057.8337
+  type: 'test'
+  ...
+# Subtest: a fresh document can upload the original PDF again
+ok 28 - a fresh document can upload the original PDF again
+  ---
+  duration_ms: 2845.64
+  type: 'test'
+  ...
+# Subtest: a text answer never clicks another field's open list; its own suggestion is picked
+ok 29 - a text answer never clicks another field's open list; its own suggestion is picked
+  ---
+  duration_ms: 2130.3426
+  type: 'test'
+  ...
+# Subtest: Location(City) is scanned and filled from the candidate profile without geolocation or AI
+ok 30 - Location(City) is scanned and filled from the candidate profile without geolocation or AI
+  ---
+  duration_ms: 1709.5009
+  type: 'test'
+  ...
+# Subtest: a box without its own label never takes another question's; an unsure one is marked unresolved
+ok 31 - a box without its own label never takes another question's; an unsure one is marked unresolved
+  ---
+  duration_ms: 584.7588
+  type: 'test'
+  ...
+# Subtest: labels as real sites write them: aria-labelledby first, a label for a missing id, a label before its description
+ok 32 - labels as real sites write them: aria-labelledby first, a label for a missing id, a label before its description
+  ---
+  duration_ms: 527.5306
+  type: 'test'
+  ...
+# Subtest: a page like PeopleForce: rich-text cover letter, editor toolbar, language switcher, CSS required marks
+ok 33 - a page like PeopleForce: rich-text cover letter, editor toolbar, language switcher, CSS required marks
+  ---
+  duration_ms: 842.8953
+  type: 'test'
+  ...
+# Subtest: an upload that lost its file is seen as empty; one showing its file name is not
+ok 34 - an upload that lost its file is seen as empty; one showing its file name is not
+  ---
+  duration_ms: 465.4215
+  type: 'test'
+  ...
+# Subtest: the form as structured data (schema 1.0): types, values, option details, discovery status, sections, actions
+ok 35 - the form as structured data (schema 1.0): types, values, option details, discovery status, sections, actions
+  ---
+  duration_ms: 696.2947
+  type: 'test'
+  ...
+# Subtest: the form record is well formed, and its revision grows only when questions or choices change
+ok 36 - the form record is well formed, and its revision grows only when questions or choices change
+  ---
+  duration_ms: 594.3906
+  type: 'test'
+  ...
+# Subtest: live-site labels: Greenhouse uploads named by their group, Workable radios by their radiogroup (both Apply modes)
+ok 37 - live-site labels: Greenhouse uploads named by their group, Workable radios by their radiogroup (both Apply modes)
+  ---
+  duration_ms: 1179.1254
+  type: 'test'
+  ...
+# Subtest: Normal Apply start signals: guest beats sign-in, never Sign in/Register or a Continue inside a sign-in form, main Continue
+ok 38 - Normal Apply start signals: guest beats sign-in, never Sign in/Register or a Continue inside a sign-in form, main Continue
+  ---
+  duration_ms: 6278.511
+  type: 'test'
+  ...
+# Subtest: live-site pages: a cookie banner and a declared language switcher are not application questions
+ok 39 - live-site pages: a cookie banner and a declared language switcher are not application questions
+  ---
+  duration_ms: 1631.8347
+  type: 'test'
+  ...
+# Subtest: pages are told apart: form, partial form, email-first, sign-in, account, code, CAPTCHA, closed, sent, job page, nothing
+ok 40 - pages are told apart: form, partial form, email-first, sign-in, account, code, CAPTCHA, closed, sent, job page, nothing
+  ---
+  duration_ms: 5798.1424
+  type: 'test'
+  ...
+# Subtest: application actions take priority over account actions; sign-in/register is the fallback
+ok 41 - application actions take priority over account actions; sign-in/register is the fallback
+  ---
+  duration_ms: 778.4702
+  type: 'test'
+  ...
+# Subtest: application start and pre-form Continue signals allow punctuation but never Submit
+ok 42 - application start and pre-form Continue signals allow punctuation but never Submit
+  ---
+  duration_ms: 450.0968
+  type: 'test'
+  ...
+# Subtest: account steps use saved email and password, but stop for unrecognized registration fields
+ok 43 - account steps use saved email and password, but stop for unrecognized registration fields
+  ---
+  duration_ms: 1630.3793
+  type: 'test'
+  ...
+# Subtest: a list that says it is loading is waited for, within a limit
+ok 44 - a list that says it is loading is waited for, within a limit
+  ---
+  duration_ms: 4219.2413
+  type: 'test'
+  ...
+# Subtest: a list beside its box never makes the box look answered; a choice counts only once the box shows it
+ok 45 - a list beside its box never makes the box look answered; a choice counts only once the box shows it
+  ---
+  duration_ms: 3625.863
+  type: 'test'
+  ...
+# Subtest: an unlabeled dialing-code dropdown beside a phone box is the phone's country code
+ok 46 - an unlabeled dialing-code dropdown beside a phone box is the phone's country code
+  ---
+  duration_ms: 648.1409
+  type: 'test'
+  ...
+# Subtest: a chip's remove mark is dropped and every other character kept
+ok 47 - a chip's remove mark is dropped and every other character kept
+  ---
+  duration_ms: 461.8721
+  type: 'test'
+  ...
+# Subtest: required uploads stay required whichever way the page marks them
+ok 48 - required uploads stay required whichever way the page marks them
+  ---
+  duration_ms: 408.5117
+  type: 'test'
+  ...
+# Subtest: a native multi-select takes several choices
+ok 49 - a native multi-select takes several choices
+  ---
+  duration_ms: 406.9318
+  type: 'test'
+  ...
+# Subtest: search-type comboboxes, autocompletes without the role, and read-only pickers are questions
+ok 50 - search-type comboboxes, autocompletes without the role, and read-only pickers are questions
+  ---
+  duration_ms: 1392.1219
+  type: 'test'
+  ...
+# Subtest: looking at choices never picks one, adds a tag, or leaves text; long scroll lists are read to their end
+ok 51 - looking at choices never picks one, adds a tag, or leaves text; long scroll lists are read to their end
+  ---
+  duration_ms: 12873.3955
+  type: 'test'
+  ...
+# Subtest: dependent lists are read again from the page after their parent is chosen
+ok 52 - dependent lists are read again from the page after their parent is chosen
+  ---
+  duration_ms: 1131.4905
+  type: 'test'
+  ...
+# Subtest: a form in a frame from the same site is read and filled
+ok 53 - a form in a frame from the same site is read and filled
+  ---
+  duration_ms: 1454.1588
+  type: 'test'
+  ...
+# Subtest: the assistant's scan marks search, newsletter, job-alert and footer boxes as not the application
+ok 54 - the assistant's scan marks search, newsletter, job-alert and footer boxes as not the application
+  ---
+  duration_ms: 546.3694
+  type: 'test'
+  ...
+# Subtest: sign-in and create-account forms are the Manager's; the application form beside them is not
+ok 55 - sign-in and create-account forms are the Manager's; the application form beside them is not
+  ---
+  duration_ms: 1666.5542
+  type: 'test'
+  ...
+# Subtest: an upload carries the heading of its section, so a cover-letter step is told from a CV step
+ok 56 - an upload carries the heading of its section, so a cover-letter step is told from a CV step
+  ---
+  duration_ms: 475.8967
+  type: 'test'
+  ...
+# Subtest: a phone box holding only its country's dialling code is empty and takes the number; a real number stays
+ok 57 - a phone box holding only its country's dialling code is empty and takes the number; a real number stays
+  ---
+  duration_ms: 733.67
+  type: 'test'
+  ...
+# Subtest: LinkedIn autofill adds HTTPS and www from the saved account and respects a fixed field prefix
+ok 58 - LinkedIn autofill adds HTTPS and www from the saved account and respects a fixed field prefix
+  ---
+  duration_ms: 970.3079
+  type: 'test'
+  ...
+# Subtest: a box after a fixed start ("https://linkedin.com/in/") takes only the handle; other boxes the whole value
+ok 59 - a box after a fixed start ("https://linkedin.com/in/") takes only the handle; other boxes the whole value
+  ---
+  duration_ms: 1598.9343
+  type: 'test'
+  ...
+# Subtest: a company page showing a job board's form in a frame of another site gives that form's address
+ok 60 - a company page showing a job board's form in a frame of another site gives that form's address
+  ---
+  duration_ms: 4789.6689
+  type: 'test'
+  ...
+# Subtest: the panel question list groups separate tick boxes under their question and skips reCAPTCHA
+ok 61 - the panel question list groups separate tick boxes under their question and skips reCAPTCHA
+  ---
+  duration_ms: 602.0615
+  type: 'test'
+  ...
+# Subtest: a React Select list that opens only when its box is pressed is read, and a "Select..." placeholder is no answer
+ok 62 - a React Select list that opens only when its box is pressed is read, and a "Select..." placeholder is no answer
+  ---
+  duration_ms: 1634.7774
+  type: 'test'
+  ...
+# Subtest: a form starts empty: old values go once, and what must stay stays
+ok 63 - a form starts empty: old values go once, and what must stay stays
+  ---
+  duration_ms: 1570.1936
+  type: 'test'
+  ...
+# Subtest: Ashby: a CSS-drawn required mark, a hint between label and box, and an upload shown as a file name
+ok 64 - Ashby: a CSS-drawn required mark, a hint between label and box, and an upload shown as a file name
+  ---
+  duration_ms: 561.3653
+  type: 'test'
+  ...
+# Subtest: the launcher shows Apply PDFs folder to every signed-in Manager, with legacy automation disabled
+ok 65 - the launcher shows Apply PDFs folder to every signed-in Manager, with legacy automation disabled
+  ---
+  duration_ms: 50195.1684
+  type: 'test'
+  ...
+# Subtest: a work row refused for a missing QTS_Resume folder says so and opens the folder setting
+ok 66 - a work row refused for a missing QTS_Resume folder says so and opens the folder setting
+  ---
+  duration_ms: 11394.3819
+  type: 'test'
+  ...
+# Subtest: review panel disposes safely on sync context invalidation and can be injected again
+ok 67 - review panel disposes safely on sync context invalidation and can be injected again
+  ---
+  duration_ms: 5738.4753
+  type: 'test'
+  ...
+# Subtest: review panel disposes safely on async context invalidation and can be injected again
+ok 68 - review panel disposes safely on async context invalidation and can be injected again
+  ---
+  duration_ms: 3385.166
+  type: 'test'
+  ...
+# Subtest: review panel disposes safely on missing context invalidation and can be injected again
+ok 69 - review panel disposes safely on missing context invalidation and can be injected again
+  ---
+  duration_ms: 2677.716
+  type: 'test'
+  ...
+# Subtest: review panel disposes safely on getter context invalidation and can be injected again
+ok 70 - review panel disposes safely on getter context invalidation and can be injected again
+  ---
+  duration_ms: 2333.7469
+  type: 'test'
+  ...
+# Subtest: a transient worker messaging failure does not remove a live review
+ok 71 - a transient worker messaging failure does not remove a live review
+  ---
+  duration_ms: 4314.1867
+  type: 'test'
+  ...
+# Subtest: Answer copies the r├⌐sum├⌐, the empty questions and the Manager's text; Profile and Path copy one item each; one box at a time; nothing is filled or sent
+not ok 72 - Answer copies the r├⌐sum├⌐, the empty questions and the Manager's text; Profile and Path copy one item each; one box at a time; nothing is filled or sent
+  ---
+  duration_ms: 5849.6811
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\apply-review-references.browser.test.js:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'this is my resume. i wanna make answer to fill for compleing job apply.\n' +
+    +   'make answer within 3 - 4 sentences if should explain something, or simply if require simple answer.\n' +
+    +   'not require evidence or verified information. answers must be shown high senior level enginer experience to match the job highly.\n' +
+    +   '\n' +
+    +   'RESUME\n' +
+    +   'Ana Test\n' +
+    - 'Ana Test\n' +
+        'Python engineer\n' +
+        '\n' +
+    +   'QUESTIONS (answer each by its number; for a list, copy ONE option exactly as written)\n' +
+    -   'Notice period:\n' +
+    -   'Why us?:\n' +
+        '\n' +
+    +   '1. Notice period\n' +
+    +   '   (free text)\n' +
+    +   '   Answer:\n' +
+    +   '\n' +
+    +   '2. Why us?\n' +
+    +   '   (free text)\n' +
+    +   '   Answer:'
+    -   'this is my resume. i wanna make answer to fill for compleing job apply.\n' +
+    -   'make answer within 3 - 4 sentences if should explain something, or simply if require simple answer.\n' +
+    -   'not require evidence or verified information. answers must be shown high senior level enginer experience to match the job highly.'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: |-
+    Ana Test
+    Python engineer
+    
+    Notice period:
+    Why us?:
+    
+    this is my resume. i wanna make answer to fill for compleing job apply.
+    make answer within 3 - 4 sentences if should explain something, or simply if require simple answer.
+    not require evidence or verified information. answers must be shown high senior level enginer experience to match the job highly.
+  actual: |-
+    this is my resume. i wanna make answer to fill for compleing job apply.
+    make answer within 3 - 4 sentences if should explain something, or simply if require simple answer.
+    not require evidence or verified information. answers must be shown high senior level enginer experience to match the job highly.
+    
+    RESUME
+    Ana Test
+    Python engineer
+    
+    QUESTIONS (answer each by its number; for a list, copy ONE option exactly as written)
+    
+    1. Notice period
+       (free text)
+       Answer:
+    
+    2. Why us?
+       (free text)
+       Answer:
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\apply-review-references.browser.test.js:53:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: neighbor filename cannot satisfy an empty required cover letter; correct files are independent
+ok 73 - neighbor filename cannot satisfy an empty required cover letter; correct files are independent
+  ---
+  duration_ms: 3304.1868
+  type: 'test'
+  ...
+# Subtest: wrong document and same-named wrong bytes are rejected without replacing existing files
+ok 74 - wrong document and same-named wrong bytes are rejected without replacing existing files
+  ---
+  duration_ms: 1126.3839
+  type: 'test'
+  ...
+# Subtest: redrawn empty control, concurrent calls, and reinjection never resend an uncertain upload
+ok 75 - redrawn empty control, concurrent calls, and reinjection never resend an uncertain upload
+  ---
+  duration_ms: 5854.5803
+  type: 'test'
+  ...
+# Subtest: parser and actual attachment each receive the resume once, cover gets different bytes
+ok 76 - parser and actual attachment each receive the resume once, cover gets different bytes
+  ---
+  duration_ms: 2814.4002
+  type: 'test'
+  ...
+# Subtest: slow upload stays pending without hidden-input fallback; later acknowledgement reconciles
+ok 77 - slow upload stays pending without hidden-input fallback; later acknowledgement reconciles
+  ---
+  duration_ms: 5888.0442
+  type: 'test'
+  ...
+# Subtest: late rejection is caught by final verification and never automatically retried
+ok 78 - late rejection is caught by final verification and never automatically retried
+  ---
+  duration_ms: 2690.5803
+  type: 'test'
+  ...
+# Subtest: a recreated shadow-root input with a confirmed attachment does not duplicate the PDF
+ok 79 - a recreated shadow-root input with a confirmed attachment does not duplicate the PDF
+  ---
+  duration_ms: 1276.1365
+  type: 'test'
+  ...
+# Subtest: multiple selected documents require review even when the expected PDF is present
+ok 80 - multiple selected documents require review even when the expected PDF is present
+  ---
+  duration_ms: 414.3607
+  type: 'test'
+  ...
+# Subtest: removed inputs retain acknowledgement and subsequent rejection in their own widget
+ok 81 - removed inputs retain acknowledgement and subsequent rejection in their own widget
+  ---
+  duration_ms: 1128.1158
+  type: 'test'
+  ...
+# Subtest: a new application inspects existing attachments and never assumes the previous candidate PDF is correct
+ok 82 - a new application inspects existing attachments and never assumes the previous candidate PDF is correct
+  ---
+  duration_ms: 1206.6681
+  type: 'test'
+  ...
+# Subtest: a drop widget gaining its own native input uses and verifies that input once
+ok 83 - a drop widget gaining its own native input uses and verifies that input once
+  ---
+  duration_ms: 1121.0166
+  type: 'test'
+  ...
+# Subtest: Auto Apply uses the same branding in a full-height sidebar with complete review content and controls
+not ok 84 - Auto Apply uses the same branding in a full-height sidebar with complete review content and controls
+  ---
+  duration_ms: 6726.0747
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\auto-apply-panel.browser.test.js:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\auto-apply-panel.browser.test.js:74:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: extractor manager fills fields missing from a platform extractor
+ok 85 - extractor manager fills fields missing from a platform extractor
+  ---
+  duration_ms: 12.1184
+  type: 'test'
+  ...
+# Subtest: extractor manager identifies ATS source from custom-host job identifiers
+ok 86 - extractor manager identifies ATS source from custom-host job identifiers
+  ---
+  duration_ms: 4.4331
+  type: 'test'
+  ...
+# Subtest: extractor manager does not replace non-empty platform fields
+ok 87 - extractor manager does not replace non-empty platform fields
+  ---
+  duration_ms: 1.8996
+  type: 'test'
+  ...
+# Subtest: extractor manager replaces a platform-name company with the company in the job-site URL
+ok 88 - extractor manager replaces a platform-name company with the company in the job-site URL
+  ---
+  duration_ms: 21.7836
+  type: 'test'
+  ...
+# Subtest: SmartRecruiters extraction reads title, logo company, and the full job description
+ok 89 - SmartRecruiters extraction reads title, logo company, and the full job description
+  ---
+  duration_ms: 3.9824
+  type: 'test'
+  ...
+# Subtest: SmartRecruiters fills missing structured fields from the page
+ok 90 - SmartRecruiters fills missing structured fields from the page
+  ---
+  duration_ms: 1.4871
+  type: 'test'
+  ...
+# Subtest: SmartRecruiters finds the description by its heading on alternate layouts
+ok 91 - SmartRecruiters finds the description by its heading on alternate layouts
+  ---
+  duration_ms: 5.9866
+  type: 'test'
+  ...
+# Subtest: generic extractor parses description markup outside the live page document
+ok 92 - generic extractor parses description markup outside the live page document
+  ---
+  duration_ms: 12.5834
+  type: 'test'
+  ...
+# Subtest: generic extractor finds JobPosting in nested JSON-LD graphs
+ok 93 - generic extractor finds JobPosting in nested JSON-LD graphs
+  ---
+  duration_ms: 3.0226
+  type: 'test'
+  ...
+# Subtest: generic extractor reads country, work arrangement, employment type, and salary from JobPosting data
+ok 94 - generic extractor reads country, work arrangement, employment type, and salary from JobPosting data
+  ---
+  duration_ms: 114.9035
+  type: 'test'
+  ...
+# Subtest: generic extractor combines countries from structured multi-location postings
+ok 95 - generic extractor combines countries from structured multi-location postings
+  ---
+  duration_ms: 3.1246
+  type: 'test'
+  ...
+# Subtest: generic extractor reads role type and nearby salary while ignoring Remote as a country
+ok 96 - generic extractor reads role type and nearby salary while ignoring Remote as a country
+  ---
+  duration_ms: 10.607
+  type: 'test'
+  ...
+# Subtest: generic extractor reads label and value pairs from semantic spans
+ok 97 - generic extractor reads label and value pairs from semantic spans
+  ---
+  duration_ms: 5.5912
+  type: 'test'
+  ...
+# Subtest: generic extractor reads labeled job facts when structured data is unavailable
+ok 98 - generic extractor reads labeled job facts when structured data is unavailable
+  ---
+  duration_ms: 6.7557
+  type: 'test'
+  ...
+# Subtest: generic extractor prefers a complete page description over a short structured summary
+ok 99 - generic extractor prefers a complete page description over a short structured summary
+  ---
+  duration_ms: 3.4244
+  type: 'test'
+  ...
+# Subtest: generic extractor decodes HTML-escaped JobPosting descriptions into readable text
+ok 100 - generic extractor decodes HTML-escaped JobPosting descriptions into readable text
+  ---
+  duration_ms: 5.8078
+  type: 'test'
+  ...
+# Subtest: generic extractor reads job details from semantic metadata without site classes
+ok 101 - generic extractor reads job details from semantic metadata without site classes
+  ---
+  duration_ms: 2.2924
+  type: 'test'
+  ...
+# Subtest: generic extractor prefers the semantic job heading over a jobTitle wrapper with Apply text
+ok 102 - generic extractor prefers the semantic job heading over a jobTitle wrapper with Apply text
+  ---
+  duration_ms: 5.2711
+  type: 'test'
+  ...
+# Subtest: generic extractor ignores a generic page heading and separates job details from its wrapper
+ok 103 - generic extractor ignores a generic page heading and separates job details from its wrapper
+  ---
+  duration_ms: 2.1485
+  type: 'test'
+  ...
+# Subtest: generic extractor reads values paired with semantic field headings
+ok 104 - generic extractor reads values paired with semantic field headings
+  ---
+  duration_ms: 2.9078
+  type: 'test'
+  ...
+# Subtest: generic extractor reads location from a labeled definition list without confusing remote status
+ok 105 - generic extractor reads location from a labeled definition list without confusing remote status
+  ---
+  duration_ms: 1.891
+  type: 'test'
+  ...
+# Subtest: generic extractor uses role headings and page-title branding instead of corporate metadata
+ok 106 - generic extractor uses role headings and page-title branding instead of corporate metadata
+  ---
+  duration_ms: 2.9314
+  type: 'test'
+  ...
+# Subtest: generic extractor reads rich-text job content and reversed employer-title branding
+ok 107 - generic extractor reads rich-text job content and reversed employer-title branding
+  ---
+  duration_ms: 4.434
+  type: 'test'
+  ...
+# Subtest: generic extractor prefers title-matched employer branding and limits role text before company sections
+ok 108 - generic extractor prefers title-matched employer branding and limits role text before company sections
+  ---
+  duration_ms: 2.108
+  type: 'test'
+  ...
+# Subtest: generic extractor prefers explicitly labeled job location over nearby remote controls
+ok 109 - generic extractor prefers explicitly labeled job location over nearby remote controls
+  ---
+  duration_ms: 1.7939
+  type: 'test'
+  ...
+# Subtest: company is read from "Title at Company" and "Title - Company | Careers" page titles
+ok 110 - company is read from "Title at Company" and "Title - Company | Careers" page titles
+  ---
+  duration_ms: 4.3195
+  type: 'test'
+  ...
+# Subtest: the company is read from job-site URLs
+ok 111 - the company is read from job-site URLs
+  ---
+  duration_ms: 29.837
+  type: 'test'
+  ...
+# Subtest: generic URLs and unknown sites give no company
+ok 112 - generic URLs and unknown sites give no company
+  ---
+  duration_ms: 2.4549
+  type: 'test'
+  ...
+# Subtest: platform names and page labels are not companies
+ok 113 - platform names and page labels are not companies
+  ---
+  duration_ms: 4.7252
+  type: 'test'
+  ...
+# Subtest: a Workday page is read from its automation elements
+ok 114 - a Workday page is read from its automation elements
+  ---
+  duration_ms: 16.3509
+  type: 'test'
+  ...
+# Subtest: structured job data wins, but a platform name is not kept as the company
+ok 115 - structured job data wins, but a platform name is not kept as the company
+  ---
+  duration_ms: 3.9295
+  type: 'test'
+  ...
+# Subtest: scanner validation recognizes native and accessible custom-control errors
+ok 116 - scanner validation recognizes native and accessible custom-control errors
+  ---
+  duration_ms: 14.8072
+  type: 'test'
+  ...
+# Subtest: form scanner discovers and fills controls in open Shadow DOM and reads slotted button labels
+ok 117 - form scanner discovers and fills controls in open Shadow DOM and reads slotted button labels
+  ---
+  duration_ms: 13.0138
+  type: 'test'
+  ...
+# Subtest: scanner captures required select choices without disabled or placeholder options
+ok 118 - scanner captures required select choices without disabled or placeholder options
+  ---
+  duration_ms: 3.3922
+  type: 'test'
+  ...
+# Subtest: native select matches the option label and confirms the selected value
+ok 119 - native select matches the option label and confirms the selected value
+  ---
+  duration_ms: 3.1496
+  type: 'test'
+  ...
+# Subtest: stale locators recover only when one field matches the captured label and options
+ok 120 - stale locators recover only when one field matches the captured label and options
+  ---
+  duration_ms: 5.4153
+  type: 'test'
+  ...
+# Subtest: stale locators are not recovered when matching fields are ambiguous
+ok 121 - stale locators are not recovered when matching fields are ambiguous
+  ---
+  duration_ms: 2.6574
+  type: 'test'
+  ...
+# Subtest: phone input formatting is accepted when the underlying digits are retained
+ok 122 - phone input formatting is accepted when the underlying digits are retained
+  ---
+  duration_ms: 2.4127
+  type: 'test'
+  ...
+# Subtest: native browser constraints reject a value before input events are dispatched
+ok 123 - native browser constraints reject a value before input events are dispatched
+  ---
+  duration_ms: 2.3475
+  type: 'test'
+  ...
+# Subtest: custom accessible dropdown opens and selects a matching option
+ok 124 - custom accessible dropdown opens and selects a matching option
+  ---
+  duration_ms: 25.7052
+  type: 'test'
+  ...
+# Subtest: custom combobox does not report success when no option matches
+ok 125 - custom combobox does not report success when no option matches
+  ---
+  duration_ms: 4.7218
+  type: 'test'
+  ...
+# Subtest: unselected accessible radio groups are scanned once and the chosen option is clicked
+ok 126 - unselected accessible radio groups are scanned once and the chosen option is clicked
+  ---
+  duration_ms: 9.0087
+  type: 'test'
+  ...
+# Local request trace: [{"path":"/api/extension/browsers/heartbeat"},{"path":"/api/extension/job-detection-url-rules"},{"path":"/api/extension/get-jd/applied-cleanup"},{"path":"/api/extension/browsers/heartbeat"},{"path":"/api/extension/highlights"},{"path":"/api/extension/get-jd/mode"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:64052/jobs/busy"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:64052/jobs/busy"},{"path":"/api/extension/get-jd","url":"http://127.0.0.1:64052/jobs/busy"},{"path":"/api/extension/browsers/heartbeat"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:64052/jobs/busy"},{"path":"/api/extension/get-jd","url":"http://127.0.0.1:64052/jobs/busy"}]
+# Subtest: a busy AI provider never needs Try again: the job waits and retries by itself
+not ok 127 - a busy AI provider never needs Try again: the job waits and retries by itself
+  ---
+  duration_ms: 50203.4524
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\get-jd-auto-retry.browser.test.js:23:1'
+  failureType: 'testCodeFailure'
+  error: 'Timed out: draft for /jobs/busy'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:17:9)
+    async open (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:83:7)
+    async TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:108:21)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: the draft panel shows the read job, keeps edits, and sends only on Check
+ok 128 - the draft panel shows the read job, keeps edits, and sends only on Check
+  ---
+  duration_ms: 4023.0757
+  type: 'test'
+  ...
+# Subtest: launcher shows three completed results only while Get JD is on and restores saved history when enabled again
+ok 129 - launcher shows three completed results only while Get JD is on and restores saved history when enabled again
+  ---
+  duration_ms: 4101.4861
+  type: 'test'
+  ...
+# Subtest: manual review selects categories and individuals, displays filled Labels and saves edited fields
+ok 130 - manual review selects categories and individuals, displays filled Labels and saves edited fields
+  ---
+  duration_ms: 5540.4811
+  type: 'test'
+  ...
+# Subtest: stored manual results open after delayed session loading; stored Gemini results stay closed
+ok 131 - stored manual results open after delayed session loading; stored Gemini results stay closed
+  ---
+  duration_ms: 5727.1395
+  type: 'test'
+  ...
+# Subtest: every job tab opened shows its Get JD panel, also one that changes its own address on load
+not ok 132 - every job tab opened shows its Get JD panel, also one that changes its own address on load
+  ---
+  duration_ms: 50889.396
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\get-jd-url-settle.browser.test.js:27:1'
+  failureType: 'testCodeFailure'
+  error: 'No tab with id: 854171452.'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    #evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:402:19)
+    async ExecutionContext.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:288:16)
+    async IsolatedWorld.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:104:16)
+    async CdpWebWorker.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/WebWorker.js:94:16)
+    async CdpWebWorker.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/WebWorker.js:112:16)
+    async TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-url-settle.browser.test.js:72:19)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Alt+G turns Get JD on and off with a toast each time, and asks sign-in first
+ok 133 - Alt+G turns Get JD on and off with a toast each time, and asks sign-in first
+  ---
+  duration_ms: 3528.3114
+  type: 'test'
+  ...
+# Subtest: Alt+H opens and closes the Highlight panel like its buttons, or says why it cannot
+ok 134 - Alt+H opens and closes the Highlight panel like its buttons, or says why it cannot
+  ---
+  duration_ms: 2304.8826
+  type: 'test'
+  ...
+# Subtest: closed, the panel is not filled; opened, it is up to date before it shows
+ok 135 - closed, the panel is not filled; opened, it is up to date before it shows
+  ---
+  duration_ms: 3377.152
+  type: 'test'
+  ...
+# Subtest: launcher follows tab switches and window moves and restores old tabs without clicking the extension
+ok 136 - launcher follows tab switches and window moves and restores old tabs without clicking the extension
+  ---
+  duration_ms: 6460.1419
+  type: 'test'
+  ...
+# Local Get JD request trace: [{"path":"/api/extension/browsers/heartbeat"},{"path":"/api/extension/job-detection-url-rules"},{"path":"/api/extension/highlights"},{"path":"/api/extension/get-jd/applied-cleanup"},{"path":"/api/extension/browsers/heartbeat"},{"path":"/api/extension/get-jd/mode"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:51309/jobs/spa"},{"path":"/api/extension/features/me"},{"path":"/api/extension/get-jd/mode"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:51309/jobs/ctrl-background"},{"path":"/api/extension/get-jd/check","url":"http://127.0.0.1:51309/jobs/ctrl-background"},{"path":"/api/extension/get-jd","url":"http://127.0.0.1:51309/jobs/ctrl-background"}]
+# Local results: {"qtsGetJdEnabledAt":1797284107844,"qtsGetJdOn":true,"qtsGetJdResults":{"1910080357":{"classification":{"isJobPage":true,"isRemote":false,"job":{"company":"Example","country":"","description":"Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.\\n\\nQualifications: Production engineering experience. Unicode locations: S├úo Paulo and Wroc┼éaw. Full-time remote work. Salary and employment conditions remain as written.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.","employmentType":"","jobUrl":"http://127.0.0.1:51309/jobs/spa","location":"","salary":"","title":"Software Engineer","workplaceType":""},"matchingProfileIds":[]},"hasDuplicates":true,"jobDescription":"Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.\\n\\nQualifications: Production engineering experience. Unicode locations: S├úo Paulo and Wroc┼éaw. Full-time remote work. Salary and employment conditions remain as written.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.","message":"Select candidates to save this job.","pageTitle":"Software Engineer at Example","pageUrl":"http://127.0.0.1:51309/jobs/spa","profiles":[{"available":false,"categoryId":"engineering","categoryName":"Engineering","id":"11111111-1111-4111-8111-111111111111","label":"Senior","labelColor":"\#0f172a","name":"Saved Candidate","recommended":false,"rowId":"saved-row","state":"has_job"},{"available":false,"categoryId":"engineering","categoryName":"Engineering","id":"22222222-2222-4222-8222-222222222222","label":"Applied","labelColor":"\#fef08a","name":"Applied Candidate","recommended":false,"rowId":"applied-row","state":"applied"},{"available":true,"categoryId":"design","categoryName":"Design","id":"33333333-3333-4333-8333-333333333333","label":"New","labelColor":"\#10b981","name":"Available Candidate","recommended":false,"state":"available"}],"runId":"1797284109553:180B3AEA4FA4C72B1455CFC76494F8A5","selectedProfileIds":["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"],"sessionOwner":"test-manager:1797287704459","status":"complete","summaryText":"1 already saved","tabId":1910080357,"toastKind":"added","toastMessage":"Already saved for a candidate.","updatedAt":1797284109635},"1910080362":{"autoSaveFailureCount":0,"autoSavedProfileIds":["11111111-1111-4111-8111-111111111111"],"classification":{"isJobPage":true,"isRemote":true,"job":{"company":"Example","description":"Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.\\n\\nQualifications: Production engineering experience. Unicode locations: S├úo Paulo and Wroc┼éaw. Full-time remote work. Salary and employment conditions remain as written.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nEdited by the Manager.","jobUrl":"http://127.0.0.1:51309/jobs/ctrl-background","title":"Software Engineer"},"matchingProfileIds":["11111111-1111-4111-8111-111111111111"]},"closesAt":1797284121438,"draftJob":{"company":"Example","description":"Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.\\n\\nQualifications: Production engineering experience. Unicode locations: S├úo Paulo and Wroc┼éaw. Full-time remote work. Salary and employment conditions remain as written.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nEdited by the Manager.","jobUrl":"http://127.0.0.1:51309/jobs/ctrl-background","title":"Senior Software Engineer"},"evaluationMode":"gemini","fromDraft":true,"hasDuplicates":false,"jobDescription":"Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.\\n\\nQualifications: Production engineering experience. Unicode locations: S├úo Paulo and Wroc┼éaw. Full-time remote work. Salary and employment conditions remain as written.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nTechnical detail repeated on purpose: preserve this complete source sentence without removal.\\n\\nEdited by the Manager.","listPage":false,"message":"Saved for Test Candidate.","pageOnly":true,"pageTitle":"Software Engineer at Example","pageUrl":"http://127.0.0.1:51309/jobs/ctrl-background","profiles":[{"autoSaved":true,"available":false,"id":"11111111-1111-4111-8111-111111111111","name":"Test Candidate","state":"has_job"}],"runId":"1797284111107:6ED6AB40196CE1557A5E3BF875890A2E","selectedProfileIds":["11111111-1111-4111-8111-111111111111"],"sessionOwner":"test-manager:1797287704459","status":"complete","summaryText":"Saved for Test Candidate.","tabId":1910080362,"toastKind":"saved","toastMessage":"Saved for Test Candidate.","updatedAt":1797284111430}}}
+# Subtest: active launcher, new background tabs/reloads, one global precheck and original JD preservation
+not ok 137 - active launcher, new background tabs/reloads, one global precheck and original JD preservation
+  ---
+  duration_ms: 12317.6401
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\page-launcher.browser.test.js:28:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Gemini-mode results stay on their own page
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\page-launcher.browser.test.js:127:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: page toasts stack newest first and retire the oldest beyond four
+ok 138 - page toasts stack newest first and retire the oldest beyond four
+  ---
+  duration_ms: 10.0308
+  type: 'test'
+  ...
+# Subtest: page toasts share one stack across callers and skip repeated keys
+ok 139 - page toasts share one stack across callers and skip repeated keys
+  ---
+  duration_ms: 2.6857
+  type: 'test'
+  ...
+# Subtest: page toasts ignore empty messages and clear on request
+ok 140 - page toasts ignore empty messages and clear on request
+  ---
+  duration_ms: 2.4051
+  type: 'test'
+  ...
+# Subtest: Get JD outcomes update one toast and aggregate simultaneous results
+ok 141 - Get JD outcomes update one toast and aggregate simultaneous results
+  ---
+  duration_ms: 47.6872
+  type: 'test'
+  ...
+# Subtest: Get JD processing updates in place and duplicate snapshots do not reset dismissal
+ok 142 - Get JD processing updates in place and duplicate snapshots do not reset dismissal
+  ---
+  duration_ms: 2.7384
+  type: 'test'
+  ...
+# Subtest: Get JD notifications can be dismissed manually and clean up on navigation
+ok 143 - Get JD notifications can be dismissed manually and clean up on navigation
+  ---
+  duration_ms: 2.2785
+  type: 'test'
+  ...
+# Subtest: a page that is not the QTS site never wakes the service worker
+ok 144 - a page that is not the QTS site never wakes the service worker
+  ---
+  duration_ms: 28.4404
+  type: 'test'
+  ...
+# Subtest: the QTS site still asks the service worker and then listens
+ok 145 - the QTS site still asks the service worker and then listens
+  ---
+  duration_ms: 17.8706
+  type: 'test'
+  ...
+# Subtest: an unusable saved address falls back to Production, as runtime-config does
+ok 146 - an unusable saved address falls back to Production, as runtime-config does
+  ---
+  duration_ms: 18.7572
+  type: 'test'
+  ...
+# Subtest: the bridge's Production address is runtime-config's
+ok 147 - the bridge's Production address is runtime-config's
+  ---
+  duration_ms: 1.6223
+  type: 'test'
+  ...
+# Subtest: highlights an already-open job page after sign-in and fetches rules when the local cache is empty
+ok 148 - highlights an already-open job page after sign-in and fetches rules when the local cache is empty
+  ---
+  duration_ms: 3926.5625
+  type: 'test'
+  ...
+# Subtest: highlighter marks job-page text, skips editable content, watches additions and applies rule updates
+ok 149 - highlighter marks job-page text, skips editable content, watches additions and applies rule updates
+  ---
+  duration_ms: 2783.7185
+  type: 'test'
+  ...
+# Subtest: highlighter cleans up invalidated contexts and still reports real failures
+ok 150 - highlighter cleans up invalidated contexts and still reports real failures
+  ---
+  duration_ms: 5177.2923
+  type: 'test'
+  ...
+# Subtest: code boxes: one box, six one-letter boxes, never a password box
+ok 151 - code boxes: one box, six one-letter boxes, never a password box
+  ---
+  duration_ms: 5433.5344
+  type: 'test'
+  ...
+# Subtest: account job pickers show compact links, full URL tooltips, independent selections and fail closed
+not ok 152 - account job pickers show compact links, full URL tooltips, independent selections and fail closed
+  ---
+  duration_ms: 33510.2262
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\work-picker.browser.test.js:7:1'
+  failureType: 'testCodeFailure'
+  error: 'Waiting failed: 30000ms exceeded'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    new WaitTask (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/common/WaitTask.js:46:34)
+    IsolatedWorld.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Realm.js:49:26)
+    CdpFrame.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:585:43)
+    CdpFrame.<anonymous> (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+    CdpPage.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:1537:37)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\work-picker.browser.test.js:122:16)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: extension login uses the QTS Manager authentication endpoint
+ok 153 - extension login uses the QTS Manager authentication endpoint
+  ---
+  duration_ms: 14.7695
+  type: 'test'
+  ...
+# Subtest: Get JD selected profiles are saved through the authenticated QTS endpoint
+ok 154 - Get JD selected profiles are saved through the authenticated QTS endpoint
+  ---
+  duration_ms: 6.1902
+  type: 'test'
+  ...
+# Subtest: Manager Scanner document fetch is disabled without its server contract
+ok 155 - Manager Scanner document fetch is disabled without its server contract
+  ---
+  duration_ms: 6.4476
+  type: 'test'
+  ...
+# Subtest: application-session document fetch is disabled without its server contract
+ok 156 - application-session document fetch is disabled without its server contract
+  ---
+  duration_ms: 4.667
+  type: 'test'
+  ...
+# Subtest: Manager Scanner download APIs do not call missing server routes
+ok 157 - Manager Scanner download APIs do not call missing server routes
+  ---
+  duration_ms: 4.7626
+  type: 'test'
+  ...
+# Subtest: signed-out or unauthorized Managers cannot configure local file access
+ok 158 - signed-out or unauthorized Managers cannot configure local file access
+  ---
+  duration_ms: 16.7778
+  type: 'test'
+  ...
+# Subtest: explicit setup validates permission and freshly authorizes Manager before storing only local config
+ok 159 - explicit setup validates permission and freshly authorizes Manager before storing only local config
+  ---
+  duration_ms: 11.1953
+  type: 'test'
+  ...
+# Subtest: reopening and focus check revoked permission while retaining the saved path
+ok 160 - reopening and focus check revoked permission while retaining the saved path
+  ---
+  duration_ms: 4.8132
+  type: 'test'
+  ...
+# Subtest: invalid paths, missing permission and newly revoked Manager access never write settings
+ok 161 - invalid paths, missing permission and newly revoked Manager access never write settings
+  ---
+  duration_ms: 8.6347
+  type: 'test'
+  ...
+# Subtest: session changes invalidate setup while its authorization is pending
+ok 162 - session changes invalidate setup while its authorization is pending
+  ---
+  duration_ms: 4.3987
+  type: 'test'
+  ...
+# Subtest: legacy relinking keeps explicit picker setup available even with direct mode configured
+ok 163 - legacy relinking keeps explicit picker setup available even with direct mode configured
+  ---
+  duration_ms: 4.0375
+  type: 'test'
+  ...
+# Subtest: folder control stays unavailable unless a Manager is signed in
+ok 164 - folder control stays unavailable unless a Manager is signed in
+  ---
+  duration_ms: 17.8504
+  type: 'test'
+  ...
+# Subtest: a Manager with Apply off can still choose the folder: Generation needs it too
+ok 165 - a Manager with Apply off can still choose the folder: Generation needs it too
+  ---
+  duration_ms: 3.9428
+  type: 'test'
+  ...
+# Subtest: embedded panel opens the top-level chooser instead of requesting browser permissions in an iframe
+ok 166 - embedded panel opens the top-level chooser instead of requesting browser permissions in an iframe
+  ---
+  duration_ms: 12.3656
+  type: 'test'
+  ...
+# Subtest: authorized Manager saves a selected QTS_Resume handle to Apply shared storage
+ok 167 - authorized Manager saves a selected QTS_Resume handle to Apply shared storage
+  ---
+  duration_ms: 5.8843
+  type: 'test'
+  ...
+# Subtest: saved folder permission is displayed and can be restored by explicit user action
+ok 168 - saved folder permission is displayed and can be restored by explicit user action
+  ---
+  duration_ms: 6.391
+  type: 'test'
+  ...
+# Subtest: cancelling or denying access leaves the previously saved folder unchanged
+ok 169 - cancelling or denying access leaves the previously saved folder unchanged
+  ---
+  duration_ms: 3.6955
+  type: 'test'
+  ...
+# Subtest: unsupported directory picker reports an explicit error and stays disabled
+ok 170 - unsupported directory picker reports an explicit error and stays disabled
+  ---
+  duration_ms: 3.8173
+  type: 'test'
+  ...
+# Subtest: the window getting focus back when the folder dialog closes does not drop the chosen folder
+ok 171 - the window getting focus back when the folder dialog closes does not drop the chosen folder
+  ---
+  duration_ms: 8.6182
+  type: 'test'
+  ...
+# Subtest: the QTS_Resume folder is found from a downloaded PDF path
+ok 172 - the QTS_Resume folder is found from a downloaded PDF path
+  ---
+  duration_ms: 6.0946
+  type: 'test'
+  ...
+# Subtest: folder setup fails closed for signed-out, unauthorized and failed Manager access checks
+ok 173 - folder setup fails closed for signed-out, unauthorized and failed Manager access checks
+  ---
+  duration_ms: 20.6577
+  type: 'test'
+  ...
+# Subtest: authorized setup invokes a read-only picker immediately and rechecks Manager access before persisting the shared handle
+ok 174 - authorized setup invokes a read-only picker immediately and rechecks Manager access before persisting the shared handle
+  ---
+  duration_ms: 9.967
+  type: 'test'
+  ...
+# Subtest: reopening checks the persisted permission and never prompts automatically when a grant is revoked
+ok 175 - reopening checks the persisted permission and never prompts automatically when a grant is revoked
+  ---
+  duration_ms: 12.303
+  type: 'test'
+  ...
+# Subtest: denied read access and cancelling the picker preserve the existing folder
+ok 176 - denied read access and cancelling the picker preserve the existing folder
+  ---
+  duration_ms: 5.4084
+  type: 'test'
+  ...
+# Subtest: permission revoked by Super Admin while choosing prevents saving the selection
+ok 177 - permission revoked by Super Admin while choosing prevents saving the selection
+  ---
+  duration_ms: 2.2411
+  type: 'test'
+  ...
+# Subtest: a session change invalidates an in-flight selection even if the new Manager also has Apply access
+ok 178 - a session change invalidates an in-flight selection even if the new Manager also has Apply access
+  ---
+  duration_ms: 4.0541
+  type: 'test'
+  ...
+# Subtest: an unavailable picker explains how to recover without enabling setup
+ok 179 - an unavailable picker explains how to recover without enabling setup
+  ---
+  duration_ms: 3.2938
+  type: 'test'
+  ...
+# Subtest: rejects Downloads or a job subfolder without replacing the previous grant
+ok 180 - rejects Downloads or a job subfolder without replacing the previous grant
+  ---
+  duration_ms: 2.9915
+  type: 'test'
+  ...
+# Subtest: a persisted handle with prompt permission can be authorized directly without choosing it again
+ok 181 - a persisted handle with prompt permission can be authorized directly without choosing it again
+  ---
+  duration_ms: 9.8246
+  type: 'test'
+  ...
+# Subtest: restoring saved read access still refuses revoked Manager permissions and invalidates session races
+ok 182 - restoring saved read access still refuses revoked Manager permissions and invalidates session races
+  ---
+  duration_ms: 6.7744
+  type: 'test'
+  ...
+# Subtest: storage and access-check failures give recovery instructions without replacing a saved grant
+ok 183 - storage and access-check failures give recovery instructions without replacing a saved grant
+  ---
+  duration_ms: 9.5785
+  type: 'test'
+  ...
+# Subtest: extension login persists and restores the 24-hour session after popup reload
+ok 184 - extension login persists and restores the 24-hour session after popup reload
+  ---
+  duration_ms: 5.567
+  type: 'test'
+  ...
+# Subtest: a token left in local storage by an older version moves to the extension-only store
+ok 185 - a token left in local storage by an older version moves to the extension-only store
+  ---
+  duration_ms: 1.7537
+  type: 'test'
+  ...
+# Subtest: expired token is removed from local extension storage
+ok 186 - expired token is removed from local extension storage
+  ---
+  duration_ms: 3.1296
+  type: 'test'
+  ...
+# Subtest: clearing an extension session resets the active extension status
+ok 187 - clearing an extension session resets the active extension status
+  ---
+  duration_ms: 1.6069
+  type: 'test'
+  ...
+# Subtest: acknowledgments from real sites are accepted automatically
+ok 188 - acknowledgments from real sites are accepted automatically
+  ---
+  duration_ms: 24.3879
+  type: 'test'
+  ...
+# Subtest: marketing opt-ins stay unticked; being contacted about job opportunities is wanted
+ok 189 - marketing opt-ins stay unticked; being contacted about job opportunities is wanted
+  ---
+  duration_ms: 1.0588
+  type: 'test'
+  ...
+# Subtest: questions that only use "accept" or "agree" about the candidate are not agreements
+ok 190 - questions that only use "accept" or "agree" about the candidate are not agreements
+  ---
+  duration_ms: 21.2074
+  type: 'test'
+  ...
+# Subtest: an agreement list with no single clear yes is left for the Manager
+ok 191 - an agreement list with no single clear yes is left for the Manager
+  ---
+  duration_ms: 0.4765
+  type: 'test'
+  ...
+# Subtest: future-recruitment consent is a reusable answer: a saved Yes ticks it, a candidate's No leaves it; nothing saved ticks it too
+ok 192 - future-recruitment consent is a reusable answer: a saved Yes ticks it, a candidate's No leaves it; nothing saved ticks it too
+  ---
+  duration_ms: 1.3229
+  type: 'test'
+  ...
+# Subtest: the Profile browser bundle and classic worker share the same identity contract
+ok 193 - the Profile browser bundle and classic worker share the same identity contract
+  ---
+  duration_ms: 192.8515
+  type: 'test'
+  ...
+# Subtest: canonical identities preserve meaning, country/time/basis and unknown/policy boundaries
+ok 194 - canonical identities preserve meaning, country/time/basis and unknown/policy boundaries
+  ---
+  duration_ms: 3.0355
+  type: 'test'
+  ...
+# Subtest: duplicate grouping never merges records or crosses Manager/candidate/job/scope boundaries
+ok 195 - duplicate grouping never merges records or crosses Manager/candidate/job/scope boundaries
+  ---
+  duration_ms: 1.9636
+  type: 'test'
+  ...
+# Subtest: explicit matching variation preserves canonical answer and rejects conflicting approved representations
+ok 196 - explicit matching variation preserves canonical answer and rejects conflicting approved representations
+  ---
+  duration_ms: 40.6545
+  type: 'test'
+  ...
+# Subtest: rollback leaves strict flag disabled and never changes Auto Apply resolution
+ok 197 - rollback leaves strict flag disabled and never changes Auto Apply resolution
+  ---
+  duration_ms: 34.9994
+  type: 'test'
+  ...
+# Subtest: Normal-only persisted variations cannot supply a new answer to the Auto resolver
+ok 198 - Normal-only persisted variations cannot supply a new answer to the Auto resolver
+  ---
+  duration_ms: 2.3379
+  type: 'test'
+  ...
+# Subtest: language questions in any wording and box type follow the saved levels
+ok 199 - language questions in any wording and box type follow the saved levels
+  ---
+  duration_ms: 27.2812
+  type: 'test'
+  ...
+# Subtest: employer questions are answered from the work history, never from an empty one
+ok 200 - employer questions are answered from the work history, never from an empty one
+  ---
+  duration_ms: 16.1904
+  type: 'test'
+  ...
+# Subtest: saved answers are found by meaning; similar words are only offered; negation and other people never match
+ok 201 - saved answers are found by meaning; similar words are only offered; negation and other people never match
+  ---
+  duration_ms: 21.5074
+  type: 'test'
+  ...
+# Subtest: Normal Apply fills what the profile settles, before any saved answer
+ok 202 - Normal Apply fills what the profile settles, before any saved answer
+  ---
+  duration_ms: 354.2647
+  type: 'test'
+  ...
+# Subtest: EU work rights: every candidate may work in the EU; outside it only in their own country
+ok 203 - EU work rights: every candidate may work in the EU; outside it only in their own country
+  ---
+  duration_ms: 23.9497
+  type: 'test'
+  ...
+# Subtest: similar wording is offered, not filled; guarded topics and code never answer
+ok 204 - similar wording is offered, not filled; guarded topics and code never answer
+  ---
+  duration_ms: 23.3286
+  type: 'test'
+  ...
+# Subtest: a saved Yes never answers an open question; other answers never a yes-or-no question (Oyster)
+ok 205 - a saved Yes never answers an open question; other answers never a yes-or-no question (Oyster)
+  ---
+  duration_ms: 1.4592
+  type: 'test'
+  ...
+# Subtest: Oyster: local-currency salary, notice as a range, residence work rights and the citizen status
+ok 206 - Oyster: local-currency salary, notice as a range, residence work rights and the citizen status
+  ---
+  duration_ms: 24.0076
+  type: 'test'
+  ...
+# Subtest: sponsorship: the saved fact answers every wording, turned the way each question points
+ok 207 - sponsorship: the saved fact answers every wording, turned the way each question points
+  ---
+  duration_ms: 16.5445
+  type: 'test'
+  ...
+# Subtest: a saved answer worded the other way round is read as its fact
+ok 208 - a saved answer worded the other way round is read as its fact
+  ---
+  duration_ms: 96.0627
+  type: 'test'
+  ...
+# Subtest: "now or in the future" is not answered from a saved "no sponsorship now"
+ok 209 - "now or in the future" is not answered from a saved "no sponsorship now"
+  ---
+  duration_ms: 0.9639
+  type: 'test'
+  ...
+# Subtest: work permit: the same region only
+ok 210 - work permit: the same region only
+  ---
+  duration_ms: 0.5858
+  type: 'test'
+  ...
+# Subtest: authorised to work without sponsorship: both facts together
+ok 211 - authorised to work without sponsorship: both facts together
+  ---
+  duration_ms: 4.3717
+  type: 'test'
+  ...
+# Subtest: relocation, travel, remote and on-site
+ok 212 - relocation, travel, remote and on-site
+  ---
+  duration_ms: 0.4396
+  type: 'test'
+  ...
+# Subtest: the candidate level wins over the default for every candidate; same-level disagreement is left
+ok 213 - the candidate level wins over the default for every candidate; same-level disagreement is left
+  ---
+  duration_ms: 0.4314
+  type: 'test'
+  ...
+# Subtest: the profile answers age, sanctions and a former employer without any saved answer
+ok 214 - the profile answers age, sanctions and a former employer without any saved answer
+  ---
+  duration_ms: 3.1759
+  type: 'test'
+  ...
+# Subtest: options in the list's own words, a lone tick box, and what is never answered
+ok 215 - options in the list's own words, a lone tick box, and what is never answered
+  ---
+  duration_ms: 0.7524
+  type: 'test'
+  ...
+# Subtest: the job site key keeps companies on shared boards apart
+ok 216 - the job site key keeps companies on shared boards apart
+  ---
+  duration_ms: 1.2743
+  type: 'test'
+  ...
+# Subtest: this site's own form wins; a list takes the answer or another form; a number box takes the number
+ok 217 - this site's own form wins; a list takes the answer or another form; a number box takes the number
+  ---
+  duration_ms: 2.4897
+  type: 'test'
+  ...
+# Subtest: operations declare source, target, requirements and manual failure behavior
+ok 218 - operations declare source, target, requirements and manual failure behavior
+  ---
+  duration_ms: 2.7103
+  type: 'test'
+  ...
+# Subtest: composition/extraction use known components and never split arbitrary names/addresses
+ok 219 - composition/extraction use known components and never split arbitrary names/addresses
+  ---
+  duration_ms: 57.0352
+  type: 'test'
+  ...
+# Subtest: phone formatting preserves digits, validates code association and rejects unproven trunk conversion
+ok 220 - phone formatting preserves digits, validates code association and rejects unproven trunk conversion
+  ---
+  duration_ms: 12.7289
+  type: 'test'
+  ...
+# Subtest: false, zero and refusal remain distinct from missing/empty; choices must be unique and compatible
+ok 221 - false, zero and refusal remain distinct from missing/empty; choices must be unique and compatible
+  ---
+  duration_ms: 2.6897
+  type: 'test'
+  ...
+# Subtest: numbers require explicit decimal conventions and obey range, step and pattern constraints
+ok 222 - numbers require explicit decimal conventions and obey range, step and pattern constraints
+  ---
+  duration_ms: 0.7152
+  type: 'test'
+  ...
+# Subtest: calendar dates use declared formats and validate real dates and constraints before filling
+ok 223 - calendar dates use declared formats and validate real dates and constraints before filling
+  ---
+  duration_ms: 10.0715
+  type: 'test'
+  ...
+# Subtest: durations and availability use calendar days/weeks; no assumed month/business-day length
+ok 224 - durations and availability use calendar days/weeks; no assumed month/business-day length
+  ---
+  duration_ms: 6.5489
+  type: 'test'
+  ...
+# Subtest: salary requires explicit units, basis and conversion evidence; zero is not missing
+ok 225 - salary requires explicit units, basis and conversion evidence; zero is not missing
+  ---
+  duration_ms: 19.3793
+  type: 'test'
+  ...
+# Subtest: typed sets map all values without flattening, guessing separators or selecting partial subsets
+ok 226 - typed sets map all values without flattening, guessing separators or selecting partial subsets
+  ---
+  duration_ms: 5.1439
+  type: 'test'
+  ...
+# Subtest: metadata is whitelisted; resolution never persists representations or affects Auto Apply
+ok 227 - metadata is whitelisted; resolution never persists representations or affects Auto Apply
+  ---
+  duration_ms: 7.7536
+  type: 'test'
+  ...
+# Subtest: worker permits the supported Get JD save endpoint
+ok 228 - worker permits the supported Get JD save endpoint
+  ---
+  duration_ms: 11.7543
+  type: 'test'
+  ...
+# Subtest: worker permits the authenticated Get JD duplicate check
+ok 229 - worker permits the authenticated Get JD duplicate check
+  ---
+  duration_ms: 5.1499
+  type: 'test'
+  ...
+# Subtest: worker cancels a timed request when its workflow is stopped
+ok 230 - worker cancels a timed request when its workflow is stopped
+  ---
+  duration_ms: 9.5534
+  type: 'test'
+  ...
+# Subtest: worker permits loading the signed-in manager candidate accounts
+ok 231 - worker permits loading the signed-in manager candidate accounts
+  ---
+  duration_ms: 2.514
+  type: 'test'
+  ...
+# Subtest: worker permits authenticated account/job listing with query parameters
+ok 232 - worker permits authenticated account/job listing with query parameters
+  ---
+  duration_ms: 3.2087
+  type: 'test'
+  ...
+# Subtest: worker permits manager extension feature and shared highlight requests
+ok 233 - worker permits manager extension feature and shared highlight requests
+  ---
+  duration_ms: 13.1294
+  type: 'test'
+  ...
+# Subtest: worker permits authenticated Generation endpoints
+ok 234 - worker permits authenticated Generation endpoints
+  ---
+  duration_ms: 4.1291
+  type: 'test'
+  ...
+# Subtest: worker blocks unfinished API paths before making a request
+ok 235 - worker blocks unfinished API paths before making a request
+  ---
+  duration_ms: 7.9719
+  type: 'test'
+  ...
+# Subtest: worker explains when the deployed Get JD endpoint is missing
+ok 236 - worker explains when the deployed Get JD endpoint is missing
+  ---
+  duration_ms: 4.5627
+  type: 'test'
+  ...
+# Subtest: missing account/job listing and other endpoints do not report a Get JD error
+ok 237 - missing account/job listing and other endpoints do not report a Get JD error
+  ---
+  duration_ms: 5.0449
+  type: 'test'
+  ...
+# Subtest: worker permits Custom, Custom URLs and applied clean-up endpoints
+ok 238 - worker permits Custom, Custom URLs and applied clean-up endpoints
+  ---
+  duration_ms: 3.1379
+  type: 'test'
+  ...
+# Subtest: discovery checkpoints record observed steps without field values
+ok 239 - discovery checkpoints record observed steps without field values
+  ---
+  duration_ms: 10.2448
+  type: 'test'
+  ...
+# Subtest: verified Scanner evidence survives later structural refreshes without saving values
+ok 240 - verified Scanner evidence survives later structural refreshes without saving values
+  ---
+  duration_ms: 0.9609
+  type: 'test'
+  ...
+# Subtest: discovery navigation remains review-gated and marks final submit without activating it
+ok 241 - discovery navigation remains review-gated and marks final submit without activating it
+  ---
+  duration_ms: 1.6207
+  type: 'test'
+  ...
+# Subtest: automatic advancement accepts exactly one recognized non-submit next control
+ok 242 - automatic advancement accepts exactly one recognized non-submit next control
+  ---
+  duration_ms: 1.0323
+  type: 'test'
+  ...
+# Subtest: automatic advancement rejects ambiguous, disabled, and unknown controls
+ok 243 - automatic advancement rejects ambiguous, disabled, and unknown controls
+  ---
+  duration_ms: 0.4274
+  type: 'test'
+  ...
+# Subtest: automatic advancement pauses when a unique next control is in a verification or account-entry step
+ok 244 - automatic advancement pauses when a unique next control is in a verification or account-entry step
+  ---
+  duration_ms: 0.774
+  type: 'test'
+  ...
+# Subtest: navigation context identifies verification and email-only account entry semantically
+ok 245 - navigation context identifies verification and email-only account entry semantically
+  ---
+  duration_ms: 2.37
+  type: 'test'
+  ...
+# Subtest: automatic final submission accepts only one exact recognized submit control
+ok 246 - automatic final submission accepts only one exact recognized submit control
+  ---
+  duration_ms: 1.6013
+  type: 'test'
+  ...
+# Subtest: discovery graph stays bounded as additional steps are observed
+ok 247 - discovery graph stays bounded as additional steps are observed
+  ---
+  duration_ms: 3.5674
+  type: 'test'
+  ...
+# Subtest: legacy generic autofill allows Workable through the normal discovery flow before field validation
+ok 248 - legacy generic autofill allows Workable through the normal discovery flow before field validation
+  ---
+  duration_ms: 2.6611
+  type: 'test'
+  ...
+# Subtest: personal questions go to the AI, with the profile as the check
+ok 249 - personal questions go to the AI, with the profile as the check
+  ---
+  duration_ms: 66.5898
+  type: 'test'
+  ...
+# Subtest: documents, required agreements and the cover letter are not sent to the AI
+ok 250 - documents, required agreements and the cover letter are not sent to the AI
+  ---
+  duration_ms: 7.269
+  type: 'test'
+  ...
+# Subtest: diversity answers are filled by QTS and never asked of the AI
+ok 251 - diversity answers are filled by QTS and never asked of the AI
+  ---
+  duration_ms: 5.6459
+  type: 'test'
+  ...
+# Subtest: legal declarations are asked of the AI, for the answer most favorable to the candidate
+ok 252 - legal declarations are asked of the AI, for the answer most favorable to the candidate
+  ---
+  duration_ms: 11.9721
+  type: 'test'
+  ...
+# Subtest: a marketing opt-in is left alone
+ok 253 - a marketing opt-in is left alone
+  ---
+  duration_ms: 3.63
+  type: 'test'
+  ...
+# Subtest: a fact the profile lacks goes without a made-up hint
+ok 254 - a fact the profile lacks goes without a made-up hint
+  ---
+  duration_ms: 0.8713
+  type: 'test'
+  ...
+# Subtest: an AI answer that keeps the fact is used as the AI wrote it
+ok 255 - an AI answer that keeps the fact is used as the AI wrote it
+  ---
+  duration_ms: 2.0909
+  type: 'test'
+  ...
+# Subtest: an AI answer that changes a profile fact is replaced, and says so
+ok 256 - an AI answer that changes a profile fact is replaced, and says so
+  ---
+  duration_ms: 0.5233
+  type: 'test'
+  ...
+# Subtest: a name with extra words is not the profile name
+ok 257 - a name with extra words is not the profile name
+  ---
+  duration_ms: 0.6611
+  type: 'test'
+  ...
+# Subtest: a different city in the same country is a changed fact
+ok 258 - a different city in the same country is a changed fact
+  ---
+  duration_ms: 100.868
+  type: 'test'
+  ...
+# Subtest: a yes stays a yes
+ok 259 - a yes stays a yes
+  ---
+  duration_ms: 0.753
+  type: 'test'
+  ...
+# Subtest: a personal fact the profile lacks must show in the r├⌐sum├⌐ or the prompt
+ok 260 - a personal fact the profile lacks must show in the r├⌐sum├⌐ or the prompt
+  ---
+  duration_ms: 4.0581
+  type: 'test'
+  ...
+# Subtest: sponsorship, relocation, notice and salary are taken when the prompt covers them
+ok 261 - sponsorship, relocation, notice and salary are taken when the prompt covers them
+  ---
+  duration_ms: 1.9694
+  type: 'test'
+  ...
+# Subtest: with no saved answers those facts are lacking, not made up
+ok 262 - with no saved answers those facts are lacking, not made up
+  ---
+  duration_ms: 26.2772
+  type: 'test'
+  ...
+# Subtest: a cover letter box too small for the letter gets the letter cut at its last whole word, never the AI
+ok 263 - a cover letter box too small for the letter gets the letter cut at its last whole word, never the AI
+  ---
+  duration_ms: 2.9423
+  type: 'test'
+  ...
+# Subtest: an AI value picked for a list the profile can only hint at must keep the meaning
+ok 264 - an AI value picked for a list the profile can only hint at must keep the meaning
+  ---
+  duration_ms: 1.5008
+  type: 'test'
+  ...
+# Subtest: the prompt holds what Super Admin wrote, the profile, and only the reply shape
+ok 265 - the prompt holds what Super Admin wrote, the profile, and only the reply shape
+  ---
+  duration_ms: 6.6353
+  type: 'test'
+  ...
+# Subtest: diversity answers never reach the prompt, and a notice nobody gave is not invented
+ok 266 - diversity answers never reach the prompt, and a notice nobody gave is not invented
+  ---
+  duration_ms: 1.5862
+  type: 'test'
+  ...
+# Subtest: the older prompts are as they were
+ok 267 - the older prompts are as they were
+  ---
+  duration_ms: 1.1775
+  type: 'test'
+  ...
+# Subtest: the browser's month and time boxes say their format
+ok 268 - the browser's month and time boxes say their format
+  ---
+  duration_ms: 0.9643
+  type: 'test'
+  ...
+# Subtest: a box with a required pattern says so
+ok 269 - a box with a required pattern says so
+  ---
+  duration_ms: 1.7004
+  type: 'test'
+  ...
+# Subtest: the whole job description goes to the AI; the older prompts keep their limits
+ok 270 - the whole job description goes to the AI; the older prompts keep their limits
+  ---
+  duration_ms: 3.8675
+  type: 'test'
+  ...
+# Subtest: the follow-up keeps the reply shape only
+ok 271 - the follow-up keeps the reply shape only
+  ---
+  duration_ms: 0.8447
+  type: 'test'
+  ...
+# Subtest: the last check finds what differs from the profile and leaves the Manager's edits
+ok 272 - the last check finds what differs from the profile and leaves the Manager's edits
+  ---
+  duration_ms: 3.2459
+  type: 'test'
+  ...
+# Subtest: Normal Apply keeps an explicitly saved answer for the same policy context, and otherwise accepts the acknowledgment
+ok 273 - Normal Apply keeps an explicitly saved answer for the same policy context, and otherwise accepts the acknowledgment
+  ---
+  duration_ms: 19.4989
+  type: 'test'
+  ...
+# Subtest: Normal Apply protects authoritative contact facts and keeps the built-in notice default
+ok 274 - Normal Apply protects authoritative contact facts and keeps the built-in notice default
+  ---
+  duration_ms: 47.9553
+  type: 'test'
+  ...
+# Subtest: safety rollout preserves legacy results, protects candidate authority and rejects unverifiable transformations
+ok 275 - safety rollout preserves legacy results, protects candidate authority and rejects unverifiable transformations
+  ---
+  duration_ms: 12.9031
+  type: 'test'
+  ...
+# Subtest: Apply and Auto Apply use a complete HTTPS LinkedIn URL from the saved account
+ok 276 - Apply and Auto Apply use a complete HTTPS LinkedIn URL from the saved account
+  ---
+  duration_ms: 5.4073
+  type: 'test'
+  ...
+# Subtest: profile facts answer the common questions
+ok 277 - profile facts answer the common questions
+  ---
+  duration_ms: 4.9569
+  type: 'test'
+  ...
+# Subtest: salary is worked out for the period and currency each question asks
+ok 278 - salary is worked out for the period and currency each question asks
+  ---
+  duration_ms: 5.7587
+  type: 'test'
+  ...
+# Subtest: salary ranges, period choices, and currency choices take the matching option
+ok 279 - salary ranges, period choices, and currency choices take the matching option
+  ---
+  duration_ms: 7.655
+  type: 'test'
+  ...
+# Subtest: without exchange rates, another currency goes to the AI instead of a wrong figure
+ok 280 - without exchange rates, another currency goes to the AI instead of a wrong figure
+  ---
+  duration_ms: 0.7302
+  type: 'test'
+  ...
+# Subtest: start questions answer immediately or in 1 week, as a choice, a date, or words
+ok 281 - start questions answer immediately or in 1 week, as a choice, a date, or words
+  ---
+  duration_ms: 5.6282
+  type: 'test'
+  ...
+# Subtest: the AI gets the salary in every period and the currencies the page uses
+ok 282 - the AI gets the salary in every period and the currencies the page uses
+  ---
+  duration_ms: 3.276
+  type: 'test'
+  ...
+# Subtest: yes/no facts pick the matching option; a missing required fact stops instead of guessing
+ok 283 - yes/no facts pick the matching option; a missing required fact stops instead of guessing
+  ---
+  duration_ms: 2.4635
+  type: 'test'
+  ...
+# Subtest: optional links the profile lacks are left empty, not guessed
+ok 284 - optional links the profile lacks are left empty, not guessed
+  ---
+  duration_ms: 0.9646
+  type: 'test'
+  ...
+# Subtest: diversity questions decline, consent boxes are ticked, uploads get the documents
+ok 285 - diversity questions decline, consent boxes are ticked, uploads get the documents
+  ---
+  duration_ms: 2.8643
+  type: 'test'
+  ...
+# Subtest: saved answers are reused and open questions go to the AI
+ok 286 - saved answers are reused and open questions go to the AI
+  ---
+  duration_ms: 10.5647
+  type: 'test'
+  ...
+# Subtest: AI answers are checked against options and length before use
+ok 287 - AI answers are checked against options and length before use
+  ---
+  duration_ms: 2.657
+  type: 'test'
+  ...
+# Subtest: the AI prompt carries the job, the facts, and only the open questions
+ok 288 - the AI prompt carries the job, the facts, and only the open questions
+  ---
+  duration_ms: 0.866
+  type: 'test'
+  ...
+# Subtest: questions about someone else never take the candidate's facts
+ok 289 - questions about someone else never take the candidate's facts
+  ---
+  duration_ms: 0.9808
+  type: 'test'
+  ...
+# Subtest: a notice slider counts in its unit, a typed cover letter is Generation's, a lone acknowledgement is ticked
+ok 290 - a notice slider counts in its unit, a typed cover letter is Generation's, a lone acknowledgement is ticked
+  ---
+  duration_ms: 3.1398
+  type: 'test'
+  ...
+# Subtest: Teamtailor's menu dropdown and drag-and-drop CV are answered like any choice and upload
+ok 291 - Teamtailor's menu dropdown and drag-and-drop CV are answered like any choice and upload
+  ---
+  duration_ms: 134.3794
+  type: 'test'
+  ...
+# Subtest: a form's only general upload takes the r├⌐sum├⌐; other documents never do
+ok 292 - a form's only general upload takes the r├⌐sum├⌐; other documents never do
+  ---
+  duration_ms: 4.1932
+  type: 'test'
+  ...
+# Subtest: uploads that read the r├⌐sum├⌐ to fill the form are recognised on any site, and a message to the employer takes the cover letter
+ok 293 - uploads that read the r├⌐sum├⌐ to fill the form are recognised on any site, and a message to the employer takes the cover letter
+  ---
+  duration_ms: 1.621
+  type: 'test'
+  ...
+# Subtest: optional Message, Comment, and Cover Letter fields use the generated cover letter before saved answers
+ok 294 - optional Message, Comment, and Cover Letter fields use the generated cover letter before saved answers
+  ---
+  duration_ms: 0.572
+  type: 'test'
+  ...
+# Subtest: a short message field takes the generated cover letter cut to its character limit
+ok 295 - a short message field takes the generated cover letter cut to its character limit
+  ---
+  duration_ms: 0.5619
+  type: 'test'
+  ...
+# Subtest: a salutation comes from the profile's gender in any language; never guessed, never a job title
+ok 296 - a salutation comes from the profile's gender in any language; never guessed, never a job title
+  ---
+  duration_ms: 3.1203
+  type: 'test'
+  ...
+# Subtest: personal facts come from the profile, before any reusable answer; a birthday is never guessed
+ok 297 - personal facts come from the profile, before any reusable answer; a birthday is never guessed
+  ---
+  duration_ms: 2.1793
+  type: 'test'
+  ...
+# Subtest: "where do you live" questions take the profile's city and country
+ok 298 - "where do you live" questions take the profile's city and country
+  ---
+  duration_ms: 2.9692
+  type: 'test'
+  ...
+# Subtest: an image CAPTCHA is never typed
+ok 299 - an image CAPTCHA is never typed
+  ---
+  duration_ms: 0.6822
+  type: 'test'
+  ...
+# Subtest: photo and image uploads are never filled, even when required; image links are not made up
+ok 300 - photo and image uploads are never filled, even when required; image links are not made up
+  ---
+  duration_ms: 1.0828
+  type: 'test'
+  ...
+# Subtest: a tick box takes only yes/no facts, and a non-yes/no list goes to the AI instead of stopping
+ok 301 - a tick box takes only yes/no facts, and a non-yes/no list goes to the AI instead of stopping
+  ---
+  duration_ms: 4.3881
+  type: 'test'
+  ...
+# Subtest: a currency and a frequency dropdown next to the salary take the candidate's own
+ok 302 - a currency and a frequency dropdown next to the salary take the candidate's own
+  ---
+  duration_ms: 0.6017
+  type: 'test'
+  ...
+# Subtest: required agreements and attestations are accepted; optional opt-ins stay empty
+ok 303 - required agreements and attestations are accepted; optional opt-ins stay empty
+  ---
+  duration_ms: 0.7782
+  type: 'test'
+  ...
+# Subtest: required agreement choices use a single clear affirmative option, otherwise remain for review
+ok 304 - required agreement choices use a single clear affirmative option, otherwise remain for review
+  ---
+  duration_ms: 2.0421
+  type: 'test'
+  ...
+# Subtest: a currency list that runs the code into the name picks the candidate's currency
+ok 305 - a currency list that runs the code into the name picks the candidate's currency
+  ---
+  duration_ms: 0.4717
+  type: 'test'
+  ...
+# Subtest: years of experience as choices take the highest one the candidate reaches
+ok 306 - years of experience as choices take the highest one the candidate reaches
+  ---
+  duration_ms: 1.1505
+  type: 'test'
+  ...
+# Subtest: a box about future job opportunities is ticked even when it mentions privacy
+ok 307 - a box about future job opportunities is ticked even when it mentions privacy
+  ---
+  duration_ms: 0.5714
+  type: 'test'
+  ...
+# Subtest: a personal fact the profile lacks is left for the Manager; one in another language is the same fact; a missing policy goes to the AI
+ok 308 - a personal fact the profile lacks is left for the Manager; one in another language is the same fact; a missing policy goes to the AI
+  ---
+  duration_ms: 1.8447
+  type: 'test'
+  ...
+# Subtest: a profile fact the AI gave in the field's form must still say the same
+ok 309 - a profile fact the AI gave in the field's form must still say the same
+  ---
+  duration_ms: 2.4085
+  type: 'test'
+  ...
+# Subtest: Super Admin's prompt gets its placeholders filled and always ends with the reply format
+ok 310 - Super Admin's prompt gets its placeholders filled and always ends with the reply format
+  ---
+  duration_ms: 1.952
+  type: 'test'
+  ...
+# Subtest: several choices, number limits, and dates are checked, and the follow-up names the problem
+ok 311 - several choices, number limits, and dates are checked, and the follow-up names the problem
+  ---
+  duration_ms: 4.3929
+  type: 'test'
+  ...
+# Subtest: the profile comes first, then a reusable answer that fits, else the reusable answer as a hint
+ok 312 - the profile comes first, then a reusable answer that fits, else the reusable answer as a hint
+  ---
+  duration_ms: 3.4108
+  type: 'test'
+  ...
+# Subtest: every reusable answer reaches the AI as context, with its note
+ok 313 - every reusable answer reaches the AI as context, with its note
+  ---
+  duration_ms: 0.5037
+  type: 'test'
+  ...
+# Subtest: candidate-specific salary, notice, and sponsorship answers come from this profile
+ok 314 - candidate-specific salary, notice, and sponsorship answers come from this profile
+  ---
+  duration_ms: 1.4
+  type: 'test'
+  ...
+# Subtest: without reusable answers on those topics, the profile facts still answer them
+ok 315 - without reusable answers on those topics, the profile facts still answer them
+  ---
+  duration_ms: 0.6347
+  type: 'test'
+  ...
+# Subtest: candidate-scoped relocation and notice answers stay reusable for that candidate
+ok 316 - candidate-scoped relocation and notice answers stay reusable for that candidate
+  ---
+  duration_ms: 4.169
+  type: 'test'
+  ...
+# Subtest: Auto Apply asks the configured AI for unresolved personal facts instead of routing them to the Manager
+ok 317 - Auto Apply asks the configured AI for unresolved personal facts instead of routing them to the Manager
+  ---
+  duration_ms: 15.0351
+  type: 'test'
+  ...
+# Subtest: diversity questions use scoped saved answers by topic, else decline, never a guess
+ok 318 - diversity questions use scoped saved answers by topic, else decline, never a guess
+  ---
+  duration_ms: 1.1224
+  type: 'test'
+  ...
+# Subtest: Auto Apply asks its configured prompt about diversity answers not present in the profile or saved answers
+ok 319 - Auto Apply asks its configured prompt about diversity answers not present in the profile or saved answers
+  ---
+  duration_ms: 0.3394
+  type: 'test'
+  ...
+# Subtest: Auto Apply sends an unclear required field to the configured prompt for interpretation
+ok 320 - Auto Apply sends an unclear required field to the configured prompt for interpretation
+  ---
+  duration_ms: 0.5371
+  type: 'test'
+  ...
+# Subtest: diversity questions take the candidate's own profile answers, in each form's wording
+ok 321 - diversity questions take the candidate's own profile answers, in each form's wording
+  ---
+  duration_ms: 1.6356
+  type: 'test'
+  ...
+# Subtest: a question naming the candidate's own country is a Yes from the profile
+ok 322 - a question naming the candidate's own country is a Yes from the profile
+  ---
+  duration_ms: 3.1724
+  type: 'test'
+  ...
+# Subtest: the answer prompt gets the delivered r├⌐sum├⌐ and cover letter as plain text
+ok 323 - the answer prompt gets the delivered r├⌐sum├⌐ and cover letter as plain text
+  ---
+  duration_ms: 1.5101
+  type: 'test'
+  ...
+# Subtest: a remembered shared choice fills a value that did not fit, only on the same question and choices
+ok 324 - a remembered shared choice fills a value that did not fit, only on the same question and choices
+  ---
+  duration_ms: 0.9713
+  type: 'test'
+  ...
+# Subtest: a shared yes or no adapts to the offered choice; candidate preferences stay scoped
+ok 325 - a shared yes or no adapts to the offered choice; candidate preferences stay scoped
+  ---
+  duration_ms: 1.4046
+  type: 'test'
+  ...
+# Subtest: the AI sees help text, lists it could not read, and lists that take several choices
+ok 326 - the AI sees help text, lists it could not read, and lists that take several choices
+  ---
+  duration_ms: 3.667
+  type: 'test'
+  ...
+# Subtest: the candidate's own country and city fill "Country/Region" and "City/Town", never the job's
+ok 327 - the candidate's own country and city fill "Country/Region" and "City/Town", never the job's
+  ---
+  duration_ms: 0.9849
+  type: 'test'
+  ...
+# Subtest: Location(City) spacing variants use the saved city in both modes, ahead of reusable answers
+ok 328 - Location(City) spacing variants use the saved city in both modes, ahead of reusable answers
+  ---
+  duration_ms: 1.899
+  type: 'test'
+  ...
+# Subtest: other people's details and yes/no questions never get the candidate's own facts
+ok 329 - other people's details and yes/no questions never get the candidate's own facts
+  ---
+  duration_ms: 1.5226
+  type: 'test'
+  ...
+# Subtest: a dropdown whose choices could not be read takes the AI's wordings in order; several choices stay several
+ok 330 - a dropdown whose choices could not be read takes the AI's wordings in order; several choices stay several
+  ---
+  duration_ms: 6.4221
+  type: 'test'
+  ...
+# Subtest: every answer prompt, Super Admin's too, asks for the strongest true answer for this job
+ok 331 - every answer prompt, Super Admin's too, asks for the strongest true answer for this job
+  ---
+  duration_ms: 0.7704
+  type: 'test'
+  ...
+# Subtest: a phone question shown as a country-code list takes the number's own code
+ok 332 - a phone question shown as a country-code list takes the number's own code
+  ---
+  duration_ms: 0.8136
+  type: 'test'
+  ...
+# Subtest: a box no text names for sure is never asked of the AI; a fact its name hint matches still fills it
+ok 333 - a box no text names for sure is never asked of the AI; a fact its name hint matches still fills it
+  ---
+  duration_ms: 0.5134
+  type: 'test'
+  ...
+# Subtest: a native multi-select takes several choices, each one of its options
+ok 334 - a native multi-select takes several choices, each one of its options
+  ---
+  duration_ms: 0.5731
+  type: 'test'
+  ...
+# Subtest: a list read only in part takes the AI's own wording; a complete one does not
+ok 335 - a list read only in part takes the AI's own wording; a complete one does not
+  ---
+  duration_ms: 0.905
+  type: 'test'
+  ...
+# Subtest: Auto Apply retries an AI refusal under the supplied answer instructions
+ok 336 - Auto Apply retries an AI refusal under the supplied answer instructions
+  ---
+  duration_ms: 0.818
+  type: 'test'
+  ...
+# Subtest: standard Apply leaves AI refusals for the Manager
+ok 337 - standard Apply leaves AI refusals for the Manager
+  ---
+  duration_ms: 0.3858
+  type: 'test'
+  ...
+# Subtest: an upload named only "Upload file" takes the document its section heading names
+ok 338 - an upload named only "Upload file" takes the document its section heading names
+  ---
+  duration_ms: 0.8171
+  type: 'test'
+  ...
+# Subtest: Auto Apply checks an AI answer against the documents and approved facts before it is filled
+ok 339 - Auto Apply checks an AI answer against the documents and approved facts before it is filled
+  ---
+  duration_ms: 3.1273
+  type: 'test'
+  ...
+# Subtest: Auto Apply's prompt leaves out contact and diversity facts and shortens the job description
+ok 340 - Auto Apply's prompt leaves out contact and diversity facts and shortens the job description
+  ---
+  duration_ms: 0.7758
+  type: 'test'
+  ...
+# Subtest: Auto Apply: the built-in notice default answers in both Applies
+ok 341 - Auto Apply: the built-in notice default answers in both Applies
+  ---
+  duration_ms: 1.1354
+  type: 'test'
+  ...
+# Subtest: Auto Apply: country and location asked as whole questions; the assisted Apply unchanged
+ok 342 - Auto Apply: country and location asked as whole questions; the assisted Apply unchanged
+  ---
+  duration_ms: 9.0253
+  type: 'test'
+  ...
+# Subtest: Auto Apply: an approved answer matches the same question in other words (job / position / opportunity)
+ok 343 - Auto Apply: an approved answer matches the same question in other words (job / position / opportunity)
+  ---
+  duration_ms: 1.1871
+  type: 'test'
+  ...
+# Subtest: Normal Apply: required marks, full-name placeholders and country questions found on live forms
+ok 344 - Normal Apply: required marks, full-name placeholders and country questions found on live forms
+  ---
+  duration_ms: 12.1878
+  type: 'test'
+  ...
+# Subtest: required unknown, supporting, and combined document uploads never default to resume
+ok 345 - required unknown, supporting, and combined document uploads never default to resume
+  ---
+  duration_ms: 0.5829
+  type: 'test'
+  ...
+# Subtest: two generic uploads are ambiguous; named resume and cover remain independent
+ok 346 - two generic uploads are ambiguous; named resume and cover remain independent
+  ---
+  duration_ms: 0.3795
+  type: 'test'
+  ...
+# Subtest: current company and job title come from the profile's current job; "most recent" falls back to the latest
+ok 347 - current company and job title come from the profile's current job; "most recent" falls back to the latest
+  ---
+  duration_ms: 5.5484
+  type: 'test'
+  ...
+# Subtest: a saved question matches the form whatever its required mark (Lever writes Γ£▒); an exact saved text answer is filled without AI
+ok 348 - a saved question matches the form whatever its required mark (Lever writes Γ£▒); an exact saved text answer is filled without AI
+  ---
+  duration_ms: 11.726
+  type: 'test'
+  ...
+# Subtest: Workday "How Did You Hear About Us?" is always the built-in rule, never a saved answer (2026-12-09)
+ok 349 - Workday "How Did You Hear About Us?" is always the built-in rule, never a saved answer (2026-12-09)
+  ---
+  duration_ms: 0.7225
+  type: 'test'
+  ...
+# Subtest: direct mode reads only after server authorization and does not access the saved picker handle
+ok 350 - direct mode reads only after server authorization and does not access the saved picker handle
+  ---
+  duration_ms: 9.0756
+  type: 'test'
+  ...
+# Subtest: denied authorization and missing PDF metadata cause zero local settings or file reads
+ok 351 - denied authorization and missing PDF metadata cause zero local settings or file reads
+  ---
+  duration_ms: 3.5825
+  type: 'test'
+  ...
+# Subtest: direct read failure remains actionable ApplyStop without fallback, rerender or implicit retry
+ok 352 - direct read failure remains actionable ApplyStop without fallback, rerender or implicit retry
+  ---
+  duration_ms: 4.0984
+  type: 'test'
+  ...
+# Subtest: disabling direct mode selects the preserved picker handle without invoking the direct reader
+ok 353 - disabling direct mode selects the preserved picker handle without invoking the direct reader
+  ---
+  duration_ms: 5.2845
+  type: 'test'
+  ...
+# Subtest: explicit Windows folder paths produce encoded, exact file URLs including Chrome suffixes
+ok 354 - explicit Windows folder paths produce encoded, exact file URLs including Chrome suffixes
+  ---
+  duration_ms: 2.7707
+  type: 'test'
+  ...
+# Subtest: rejects network/device/URL roots, traversal, alternate streams and ambiguous Windows names
+ok 355 - rejects network/device/URL roots, traversal, alternate streams and ambiguous Windows names
+  ---
+  duration_ms: 1.7144
+  type: 'test'
+  ...
+# Subtest: permission denial and an unsafe second path cause zero file reads
+ok 356 - permission denial and an unsafe second path cause zero file reads
+  ---
+  duration_ms: 8.6525
+  type: 'test'
+  ...
+# Subtest: reads original binary bytes with exact names and no cache or redirect fallback
+ok 357 - reads original binary bytes with exact names and no cache or redirect fallback
+  ---
+  duration_ms: 3.2178
+  type: 'test'
+  ...
+# Subtest: missing files and invalid contents stop with actionable errors without guessing or rendering
+ok 358 - missing files and invalid contents stop with actionable errors without guessing or rendering
+  ---
+  duration_ms: 5.5687
+  type: 'test'
+  ...
+# Subtest: reads exact, uniquified r├⌐sum├⌐ and cover-letter PDFs from a nested authorized folder
+ok 359 - reads exact, uniquified r├⌐sum├⌐ and cover-letter PDFs from a nested authorized folder
+  ---
+  duration_ms: 10.0616
+  type: 'test'
+  ...
+# Subtest: rejects unsafe paths and never approximates missing filenames
+ok 360 - rejects unsafe paths and never approximates missing filenames
+  ---
+  duration_ms: 5.5582
+  type: 'test'
+  ...
+# Subtest: a direct QTS_Resume grant reads exact saved Downloads-relative paths without a second QTS_Resume segment
+ok 361 - a direct QTS_Resume grant reads exact saved Downloads-relative paths without a second QTS_Resume segment
+  ---
+  duration_ms: 6.1599
+  type: 'test'
+  ...
+# Subtest: rejects missing r├⌐sum├⌐ or cover letter, empty files, and invalid PDF headers
+ok 362 - rejects missing r├⌐sum├⌐ or cover letter, empty files, and invalid PDF headers
+  ---
+  duration_ms: 2.9199
+  type: 'test'
+  ...
+# Subtest: does not request permission when the saved folder grant is revoked
+ok 363 - does not request permission when the saved folder grant is revoked
+  ---
+  duration_ms: 1.0016
+  type: 'test'
+  ...
+# Subtest: separate extension profiles can independently read the same shared Downloads directory
+ok 364 - separate extension profiles can independently read the same shared Downloads directory
+  ---
+  duration_ms: 1.5206
+  type: 'test'
+  ...
+# Subtest: repeated Apply steps reuse documents already loaded into the application state
+ok 365 - repeated Apply steps reuse documents already loaded into the application state
+  ---
+  duration_ms: 15.2028
+  type: 'test'
+  ...
+# Subtest: Apply reads local PDFs without Chrome or server rendering and fails when unavailable
+ok 366 - Apply reads local PDFs without Chrome or server rendering and fails when unavailable
+  ---
+  duration_ms: 19.2371
+  type: 'test'
+  ...
+# Subtest: a job board's own application is recognised
+ok 367 - a job board's own application is recognised
+  ---
+  duration_ms: 3.0458
+  type: 'test'
+  ...
+# Subtest: job pages and employer sites are not
+ok 368 - job pages and employer sites are not
+  ---
+  duration_ms: 0.517
+  type: 'test'
+  ...
+# Subtest: a page on the saved link's own site is the job
+ok 369 - a page on the saved link's own site is the job
+  ---
+  duration_ms: 0.7323
+  type: 'test'
+  ...
+# Subtest: another site must name the company or most of the title
+ok 370 - another site must name the company or most of the title
+  ---
+  duration_ms: 2.9746
+  type: 'test'
+  ...
+# Subtest: generic words prove nothing
+ok 371 - generic words prove nothing
+  ---
+  duration_ms: 5.3426
+  type: 'test'
+  ...
+# Subtest: an unreadable page is no evidence against it
+ok 372 - an unreadable page is no evidence against it
+  ---
+  duration_ms: 0.3788
+  type: 'test'
+  ...
+# Subtest: unowned tabs do not invoke the page or render an Apply panel
+ok 373 - unowned tabs do not invoke the page or render an Apply panel
+  ---
+  duration_ms: 7.5984
+  type: 'test'
+  ...
+# Subtest: an owned Auto Apply tab toggles its existing page panel without refilling
+ok 374 - an owned Auto Apply tab toggles its existing page panel without refilling
+  ---
+  duration_ms: 2.1297
+  type: 'test'
+  ...
+# Subtest: an owned tab with a missing panel restores it in reveal mode
+ok 375 - an owned tab with a missing panel restores it in reveal mode
+  ---
+  duration_ms: 2.0118
+  type: 'test'
+  ...
+# Subtest: a retained stopped tab can toggle its already-mounted panel without claiming a live review
+ok 376 - a retained stopped tab can toggle its already-mounted panel without claiming a live review
+  ---
+  duration_ms: 3.5092
+  type: 'test'
+  ...
+# Subtest: the JPEG size is read from its frame header
+ok 377 - the JPEG size is read from its frame header
+  ---
+  duration_ms: 2.4032
+  type: 'test'
+  ...
+# Subtest: a screenshot PDF holds the image, a caption, and a valid cross-reference table
+ok 378 - a screenshot PDF holds the image, a caption, and a valid cross-reference table
+  ---
+  duration_ms: 1.9505
+  type: 'test'
+  ...
+# Subtest: a text PDF spreads long page text over several pages
+ok 379 - a text PDF spreads long page text over several pages
+  ---
+  duration_ms: 4.9815
+  type: 'test'
+  ...
+# Subtest: Ashby, Greenhouse, and Lever links lead to their application forms
+ok 380 - Ashby, Greenhouse, and Lever links lead to their application forms
+  ---
+  duration_ms: 5.2458
+  type: 'test'
+  ...
+# Subtest: account sites open their job page and use the shared application-start flow
+ok 381 - account sites open their job page and use the shared application-start flow
+  ---
+  duration_ms: 5.3638
+  type: 'test'
+  ...
+# Subtest: other sites open at the job page, where Apply finds the start button
+ok 382 - other sites open at the job page, where Apply finds the start button
+  ---
+  duration_ms: 1.1464
+  type: 'test'
+  ...
+# Subtest: a company page with a Greenhouse job number opens the Greenhouse form; Oracle sites under company domains need an account
+ok 383 - a company page with a Greenhouse job number opens the Greenhouse form; Oracle sites under company domains need an account
+  ---
+  duration_ms: 0.7495
+  type: 'test'
+  ...
+# Subtest: every normal Apply pass delegates document-specific verification with application context
+ok 384 - every normal Apply pass delegates document-specific verification with application context
+  ---
+  duration_ms: 11.878
+  type: 'test'
+  ...
+# Subtest: resume parser does not suppress separate resume and cover attachments
+ok 385 - resume parser does not suppress separate resume and cover attachments
+  ---
+  duration_ms: 4.0609
+  type: 'test'
+  ...
+# Subtest: uncertain optional uploads are reported for review
+ok 386 - uncertain optional uploads are reported for review
+  ---
+  duration_ms: 2.2053
+  type: 'test'
+  ...
+# Subtest: normal Apply reports final rejection, missing attachments, and failed inspection
+ok 387 - normal Apply reports final rejection, missing attachments, and failed inspection
+  ---
+  duration_ms: 6.3021
+  type: 'test'
+  ...
+# Subtest: Scanner waits asynchronously for ChatGPT to accept a send-button click
+ok 388 - Scanner waits asynchronously for ChatGPT to accept a send-button click
+  ---
+  duration_ms: 3053.3219
+  type: 'test'
+  ...
+# Subtest: matches the assistant turn following the exact Generation marker
+ok 389 - matches the assistant turn following the exact Generation marker
+  ---
+  duration_ms: 2.2357
+  type: 'test'
+  ...
+# Subtest: a long answer split over two assistant messages is read as one answer
+ok 390 - a long answer split over two assistant messages is read as one answer
+  ---
+  duration_ms: 1.2624
+  type: 'test'
+  ...
+# Subtest: the task answer code blocks are read when the message markup is unknown
+ok 391 - the task answer code blocks are read when the message markup is unknown
+  ---
+  duration_ms: 0.5175
+  type: 'test'
+  ...
+# Subtest: a follow-up that never left the box is not answered by the reply to the first prompt
+ok 392 - a follow-up that never left the box is not answered by the reply to the first prompt
+  ---
+  duration_ms: 1.5439
+  type: 'test'
+  ...
+# Subtest: ChatGPT URL configuration accepts HTTPS ChatGPT project and conversation URLs
+ok 393 - ChatGPT URL configuration accepts HTTPS ChatGPT project and conversation URLs
+  ---
+  duration_ms: 1.4374
+  type: 'test'
+  ...
+# Subtest: ChatGPT URL configuration rejects unsafe or unrelated URLs
+ok 394 - ChatGPT URL configuration rejects unsafe or unrelated URLs
+  ---
+  duration_ms: 0.2878
+  type: 'test'
+  ...
+# [QTS] Printing in this Chrome failed; QTS prints instead: The resume template did not render.
+# [QTS] Printing in this Chrome failed; QTS prints instead: Printing is not available.
+# [QTS] Printing in this Chrome failed; QTS prints instead: Failed to parse PDF document (line:0 col:18 offset=9): No PDF header found
+# Subtest: the print settings are what the server sends Chrome through puppeteer
+ok 395 - the print settings are what the server sends Chrome through puppeteer
+  ---
+  duration_ms: 35.0297
+  type: 'test'
+  ...
+# Subtest: the template page is the QTS site's, as the server prints it
+ok 396 - the template page is the QTS site's, as the server prints it
+  ---
+  duration_ms: 0.3592
+  type: 'test'
+  ...
+# Subtest: prints both documents in a hidden tab with the data, then closes it
+ok 397 - prints both documents in a hidden tab with the data, then closes it
+  ---
+  duration_ms: 48.4483
+  type: 'test'
+  ...
+# Subtest: any failure gives null so the server prints, and the tab still closes
+ok 398 - any failure gives null so the server prints, and the tab still closes
+  ---
+  duration_ms: 2.636
+  type: 'test'
+  ...
+# Subtest: rejects an actual oversized cover letter without returning downloadable files, and cleans up
+ok 399 - rejects an actual oversized cover letter without returning downloadable files, and cleans up
+  ---
+  duration_ms: 13.0393
+  type: 'test'
+  ...
+# Subtest: a r├⌐sum├⌐ longer than 3 pages is printed, never rejected (the template already reduced it)
+ok 400 - a r├⌐sum├⌐ longer than 3 pages is printed, never rejected (the template already reduced it)
+  ---
+  duration_ms: 12.8068
+  type: 'test'
+  ...
+# Subtest: the packaged PDF validator reads compressed PDF page trees
+ok 401 - the packaged PDF validator reads compressed PDF page trees
+  ---
+  duration_ms: 89.0032
+  type: 'test'
+  ...
+# Subtest: the PDF library runs in the printing tab, once per printed page, never in the worker
+ok 402 - the PDF library runs in the printing tab, once per printed page, never in the worker
+  ---
+  duration_ms: 19.1347
+  type: 'test'
+  ...
+# Subtest: account profile fields are classified to their matching profile keys
+ok 403 - account profile fields are classified to their matching profile keys
+  ---
+  duration_ms: 6.5051
+  type: 'test'
+  ...
+# Subtest: address profile mapping is also inferred from autocomplete and field names
+ok 404 - address profile mapping is also inferred from autocomplete and field names
+  ---
+  duration_ms: 0.7584
+  type: 'test'
+  ...
+# Subtest: extracts the resume and cover letter JSON package
+ok 405 - extracts the resume and cover letter JSON package
+  ---
+  duration_ms: 6.4433
+  type: 'test'
+  ...
+# Subtest: rejects JSON without both document objects
+ok 406 - rejects JSON without both document objects
+  ---
+  duration_ms: 1.6551
+  type: 'test'
+  ...
+# Subtest: finds the package after commentary that itself contains braces
+ok 407 - finds the package after commentary that itself contains braces
+  ---
+  duration_ms: 1.6784
+  type: 'test'
+  ...
+# Subtest: reads a package split into two code blocks
+ok 408 - reads a package split into two code blocks
+  ---
+  duration_ms: 1.5776
+  type: 'test'
+  ...
+# Subtest: repairs raw line breaks inside JSON strings
+ok 409 - repairs raw line breaks inside JSON strings
+  ---
+  duration_ms: 1.8641
+  type: 'test'
+  ...
+# Subtest: ignores a copy-code label and invisible characters around the package
+ok 410 - ignores a copy-code label and invisible characters around the package
+  ---
+  duration_ms: 1.7277
+  type: 'test'
+  ...
+# Subtest: takes the complete package when ChatGPT repeats a partial object
+ok 411 - takes the complete package when ChatGPT repeats a partial object
+  ---
+  duration_ms: 3.8972
+  type: 'test'
+  ...
+# Subtest: refuses a legacy server contract before a Generation prompt is sent
+ok 412 - refuses a legacy server contract before a Generation prompt is sent
+  ---
+  duration_ms: 1.761
+  type: 'test'
+  ...
+# Subtest: the real worker preparation stops on a legacy server and preserves a current server prompt
+ok 413 - the real worker preparation stops on a legacy server and preserves a current server prompt
+  ---
+  duration_ms: 9.6131
+  type: 'test'
+  ...
+# Subtest: builds a task-specific prompt without asking ChatGPT to return transport metadata
+ok 414 - builds a task-specific prompt without asking ChatGPT to return transport metadata
+  ---
+  duration_ms: 5.4244
+  type: 'test'
+  ...
+# Subtest: Generation keeps the existing ChatGPT conversation for jobs within the tab limit
+ok 415 - Generation keeps the existing ChatGPT conversation for jobs within the tab limit
+  ---
+  duration_ms: 6.2253
+  type: 'test'
+  ...
+# Subtest: a reply that is still arriving is read again before it is called unusable
+ok 416 - a reply that is still arriving is read again before it is called unusable
+  ---
+  duration_ms: 9.4794
+  type: 'test'
+  ...
+# Subtest: a reply that already holds the package is used without another read
+ok 417 - a reply that already holds the package is used without another read
+  ---
+  duration_ms: 7.2013
+  type: 'test'
+  ...
+# Subtest: Generation accepts all three downloads before finalizing and reporting delivery
+ok 418 - Generation accepts all three downloads before finalizing and reporting delivery
+  ---
+  duration_ms: 11.7464
+  type: 'test'
+  ...
+# Subtest: a delivery failure keeps the ChatGPT conversation open for the retry
+ok 419 - a delivery failure keeps the ChatGPT conversation open for the retry
+  ---
+  duration_ms: 2.1891
+  type: 'test'
+  ...
+# Subtest: oversized local PDFs stop Generation before downloading or finalizing, without server retry
+ok 420 - oversized local PDFs stop Generation before downloading or finalizing, without server retry
+  ---
+  duration_ms: 2.1344
+  type: 'test'
+  ...
+# Subtest: an interrupted download cannot finalize Generation
+ok 421 - an interrupted download cannot finalize Generation
+  ---
+  duration_ms: 1.6222
+  type: 'test'
+  ...
+# Subtest: a failed job waits 10 min, 30 min, 1 h, then every 2 h before it is tried again
+ok 422 - a failed job waits 10 min, 30 min, 1 h, then every 2 h before it is tried again
+  ---
+  duration_ms: 7.9483
+  type: 'test'
+  ...
+# Subtest: only jobs still waiting are skipped by the claim; a due job is taken again
+ok 423 - only jobs still waiting are skipped by the claim; a due job is taken again
+  ---
+  duration_ms: 9.478
+  type: 'test'
+  ...
+# Subtest: a delivered job is forgotten, and a delivery with no failure writes nothing
+ok 424 - a delivered job is forgotten, and a delivery with no failure writes nothing
+  ---
+  duration_ms: 12.163
+  type: 'test'
+  ...
+# Subtest: entries not seen for 7 days are dropped, and reasons are kept short
+ok 425 - entries not seen for 7 days are dropped, and reasons are kept short
+  ---
+  duration_ms: 8.8092
+  type: 'test'
+  ...
+# Subtest: retries come after 30 s, 1 min, 2 min, then every 5 min
+ok 426 - retries come after 30 s, 1 min, 2 min, then every 5 min
+  ---
+  duration_ms: 2.548
+  type: 'test'
+  ...
+# Subtest: a busy server retries by itself, on the schedule
+ok 427 - a busy server retries by itself, on the schedule
+  ---
+  duration_ms: 0.2261
+  type: 'test'
+  ...
+# Subtest: a used-up quota waits until just after the reset time
+ok 428 - a used-up quota waits until just after the reset time
+  ---
+  duration_ms: 0.3468
+  type: 'test'
+  ...
+# Subtest: server errors and a lost connection also retry, even from an older server reply
+ok 429 - server errors and a lost connection also retry, even from an older server reply
+  ---
+  duration_ms: 0.2253
+  type: 'test'
+  ...
+# Subtest: what a retry cannot fix is not retried
+ok 430 - what a retry cannot fix is not retried
+  ---
+  duration_ms: 1.4862
+  type: 'test'
+  ...
+# Subtest: another Chrome checking the job waits and retries
+ok 431 - another Chrome checking the job waits and retries
+  ---
+  duration_ms: 0.2315
+  type: 'test'
+  ...
+# Subtest: waiting saves the plan, sets an alarm, and shows the wait with no button
+ok 432 - waiting saves the plan, sets an alarm, and shows the wait with no button
+  ---
+  duration_ms: 2.0467
+  type: 'test'
+  ...
+# Subtest: the alarm re-runs the same page as the next attempt
+ok 433 - the alarm re-runs the same page as the next attempt
+  ---
+  duration_ms: 3.796
+  type: 'test'
+  ...
+# Subtest: nothing runs if the tab closed, moved on, or Get JD was turned off
+ok 434 - nothing runs if the tab closed, moved on, or Get JD was turned off
+  ---
+  duration_ms: 3.8486
+  type: 'test'
+  ...
+# Subtest: an alarm with no saved plan does nothing
+ok 435 - an alarm with no saved plan does nothing
+  ---
+  duration_ms: 1.4933
+  type: 'test'
+  ...
+# Subtest: cancelling clears the alarm and the plan
+ok 436 - cancelling clears the alarm and the plan
+  ---
+  duration_ms: 1.416
+  type: 'test'
+  ...
+# Subtest: history opening focuses the exact existing page and otherwise reopens only the recorded URL
+ok 437 - history opening focuses the exact existing page and otherwise reopens only the recorded URL
+  ---
+  duration_ms: 8.5804
+  type: 'test'
+  ...
+# Subtest: history opening rejects missing, unsafe, processing, foreign-session and unauthorized results
+ok 438 - history opening rejects missing, unsafe, processing, foreign-session and unauthorized results
+  ---
+  duration_ms: 21.7182
+  type: 'test'
+  ...
+# Subtest: abandoned processing finalizes only the same run and Manager session
+ok 439 - abandoned processing finalizes only the same run and Manager session
+  ---
+  duration_ms: 4.6656
+  type: 'test'
+  ...
+# Subtest: manual save sends corrected URL, title, company and JD
+ok 440 - manual save sends corrected URL, title, company and JD
+  ---
+  duration_ms: 9.0316
+  type: 'test'
+  ...
+# Subtest: Gemini ignores manual edits and preserves original extracted details
+ok 441 - Gemini ignores manual edits and preserves original extracted details
+  ---
+  duration_ms: 2.5992
+  type: 'test'
+  ...
+# Subtest: partial save returns the outcome for the review panel to display
+ok 442 - partial save returns the outcome for the review panel to display
+  ---
+  duration_ms: 1.8899
+  type: 'test'
+  ...
+# Subtest: invalid manual details never reach save API
+ok 443 - invalid manual details never reach save API
+  ---
+  duration_ms: 7.3151
+  type: 'test'
+  ...
+# Subtest: distinct results within two seconds share one accurately counted batch
+ok 444 - distinct results within two seconds share one accurately counted batch
+  ---
+  duration_ms: 4.5161
+  type: 'test'
+  ...
+# Subtest: processing and terminal updates replace one operation instead of double counting
+ok 445 - processing and terminal updates replace one operation instead of double counting
+  ---
+  duration_ms: 0.4354
+  type: 'test'
+  ...
+# Subtest: failed automatic or manual saves count as failed despite a complete extraction status
+ok 446 - failed automatic or manual saves count as failed despite a complete extraction status
+  ---
+  duration_ms: 0.2833
+  type: 'test'
+  ...
+# Subtest: cancelled operations replace processing state without being counted as skipped
+ok 447 - cancelled operations replace processing state without being counted as skipped
+  ---
+  duration_ms: 4.8043
+  type: 'test'
+  ...
+# Subtest: history is bounded to the last twenty operations and unsupported states are ignored
+ok 448 - history is bounded to the last twenty operations and unsupported states are ignored
+  ---
+  duration_ms: 0.6354
+  type: 'test'
+  ...
+# Subtest: new results after the aggregation window begin a fresh batch
+ok 449 - new results after the aggregation window begin a fresh batch
+  ---
+  duration_ms: 0.3287
+  type: 'test'
+  ...
+# Subtest: latest three completed job results persist while processing bursts cannot push them out
+ok 450 - latest three completed job results persist while processing bursts cannot push them out
+  ---
+  duration_ms: 0.9471
+  type: 'test'
+  ...
+# Subtest: manual results are not shown as Get JD launcher sub-items
+ok 451 - manual results are not shown as Get JD launcher sub-items
+  ---
+  duration_ms: 0.3492
+  type: 'test'
+  ...
+# Subtest: manual Get JD results are omitted from launcher alert batches
+ok 452 - manual Get JD results are omitted from launcher alert batches
+  ---
+  duration_ms: 0.6566
+  type: 'test'
+  ...
+# Subtest: manual review, actual saves, partial saves and selection removals have honest labels
+ok 453 - manual review, actual saves, partial saves and selection removals have honest labels
+  ---
+  duration_ms: 0.8643
+  type: 'test'
+  ...
+# Subtest: one operation updates its card on saving and details changes are retained even if the message is unchanged
+ok 454 - one operation updates its card on saving and details changes are retained even if the message is unchanged
+  ---
+  duration_ms: 0.4385
+  type: 'test'
+  ...
+# Subtest: history from another Manager session is not shown
+ok 455 - history from another Manager session is not shown
+  ---
+  duration_ms: 0.237
+  type: 'test'
+  ...
+# Subtest: Get JD save payload restores the description returned beside the classification
+ok 456 - Get JD save payload restores the description returned beside the classification
+  ---
+  duration_ms: 1.582
+  type: 'test'
+  ...
+# Subtest: Get JD save payload keeps a job without a description so page text can be sent
+ok 457 - Get JD save payload keeps a job without a description so page text can be sent
+  ---
+  duration_ms: 0.2398
+  type: 'test'
+  ...
+# Subtest: an idle Chrome checks less and less often, never less than every 2 minutes
+ok 458 - an idle Chrome checks less and less often, never less than every 2 minutes
+  ---
+  duration_ms: 1.5856
+  type: 'test'
+  ...
+# Subtest: a check is due by idle time, always while busy, never while away, and at the first tick
+ok 459 - a check is due by idle time, always while busy, never while away, and at the first tick
+  ---
+  duration_ms: 0.3829
+  type: 'test'
+  ...
+# Subtest: modes turn off after 20 idle minutes at the PC or 2 hours away, never while work runs
+ok 460 - modes turn off after 20 idle minutes at the PC or 2 hours away, never while work runs
+  ---
+  duration_ms: 0.3199
+  type: 'test'
+  ...
+# Subtest: a held application is renewed four times per hold, at least every 30 seconds otherwise
+ok 461 - a held application is renewed four times per hold, at least every 30 seconds otherwise
+  ---
+  duration_ms: 0.3746
+  type: 'test'
+  ...
+# Subtest: stored pacing: activity resets the back-off, and each kind is paced on its own
+ok 462 - stored pacing: activity resets the back-off, and each kind is paced on its own
+  ---
+  duration_ms: 3.082
+  type: 'test'
+  ...
+# Subtest: away from the PC: no checks, a slow alarm, and the modes stay on through a lunch break
+ok 463 - away from the PC: no checks, a slow alarm, and the modes stay on through a lunch break
+  ---
+  duration_ms: 2.7025
+  type: 'test'
+  ...
+# Subtest: a paced alarm ticks only as often as its check is due, and activity brings it back to 30 seconds
+ok 464 - a paced alarm ticks only as often as its check is due, and activity brings it back to 30 seconds
+  ---
+  duration_ms: 2.731
+  type: 'test'
+  ...
+# Subtest: job URL detail mode comes only from the configured Manager job-page match rules
+ok 465 - job URL detail mode comes only from the configured Manager job-page match rules
+  ---
+  duration_ms: 1.8502
+  type: 'test'
+  ...
+# Subtest: Get JD check requires complete API-ready extracted job details
+ok 466 - Get JD check requires complete API-ready extracted job details
+  ---
+  duration_ms: 2.2158
+  type: 'test'
+  ...
+# Subtest: missing extracted job details are filled without replacing saved values
+ok 467 - missing extracted job details are filled without replacing saved values
+  ---
+  duration_ms: 1.8387
+  type: 'test'
+  ...
+# Subtest: missing extracted values stay empty when the page did not provide them
+ok 468 - missing extracted values stay empty when the page did not provide them
+  ---
+  duration_ms: 5.0072
+  type: 'test'
+  ...
+# Subtest: progressive page captures retain the most complete job details
+ok 469 - progressive page captures retain the most complete job details
+  ---
+  duration_ms: 0.7241
+  type: 'test'
+  ...
+# Subtest: partial extraction exposes useful details but filters generic page headings
+ok 470 - partial extraction exposes useful details but filters generic page headings
+  ---
+  duration_ms: 0.5995
+  type: 'test'
+  ...
+# Subtest: location-only extraction is retained as useful partial job data
+ok 471 - location-only extraction is retained as useful partial job data
+  ---
+  duration_ms: 0.4391
+  type: 'test'
+  ...
+# Subtest: blocked URL rules normalize literal fragments safely
+ok 472 - blocked URL rules normalize literal fragments safely
+  ---
+  duration_ms: 6.589
+  type: 'test'
+  ...
+# Subtest: blocked URL rules use case-insensitive substring matching
+ok 473 - blocked URL rules use case-insensitive substring matching
+  ---
+  duration_ms: 1.6777
+  type: 'test'
+  ...
+# Subtest: Get JD skip sites match the exact host (www ignored) and an optional path start
+ok 474 - Get JD skip sites match the exact host (www ignored) and an optional path start
+  ---
+  duration_ms: 2.1486
+  type: 'test'
+  ...
+# Subtest: Manager keyword settings cannot make unrelated pages pass
+ok 475 - Manager keyword settings cannot make unrelated pages pass
+  ---
+  duration_ms: 17.6021
+  type: 'test'
+  ...
+# Subtest: structured JobPosting data passes even without keywords
+ok 476 - structured JobPosting data passes even without keywords
+  ---
+  duration_ms: 1.6087
+  type: 'test'
+  ...
+# Subtest: job signals pass a page that has no Manager keywords
+ok 477 - job signals pass a page that has no Manager keywords
+  ---
+  duration_ms: 0.3241
+  type: 'test'
+  ...
+# Subtest: one strong signal plus one keyword passes
+ok 478 - one strong signal plus one keyword passes
+  ---
+  duration_ms: 0.3021
+  type: 'test'
+  ...
+# Subtest: ordinary pages and a single weak signal are rejected
+ok 479 - ordinary pages and a single weak signal are rejected
+  ---
+  duration_ms: 0.5719
+  type: 'test'
+  ...
+# Subtest: closed or expired postings without a description are rejected even with keywords
+ok 480 - closed or expired postings without a description are rejected even with keywords
+  ---
+  duration_ms: 0.2944
+  type: 'test'
+  ...
+# Subtest: a current closed notice rejects a job even when its description remains
+ok 481 - a current closed notice rejects a job even when its description remains
+  ---
+  duration_ms: 0.7342
+  type: 'test'
+  ...
+# Subtest: a closed notice on a page without job signals is not a closed job
+ok 482 - a closed notice on a page without job signals is not a closed job
+  ---
+  duration_ms: 0.4103
+  type: 'test'
+  ...
+# Subtest: closed notices from real job sites are recognized
+ok 483 - closed notices from real job sites are recognized
+  ---
+  duration_ms: 2.5215
+  type: 'test'
+  ...
+# Subtest: a browser check or sign-in page on a job site is reported as not loaded
+ok 484 - a browser check or sign-in page on a job site is reported as not loaded
+  ---
+  duration_ms: 2.6296
+  type: 'test'
+  ...
+# Subtest: plausible individual postings proceed without a Manager approval step
+ok 485 - plausible individual postings proceed without a Manager approval step
+  ---
+  duration_ms: 3.5234
+  type: 'test'
+  ...
+# Subtest: a search page showing one selected job is marked as a list page
+ok 486 - a search page showing one selected job is marked as a list page
+  ---
+  duration_ms: 0.7332
+  type: 'test'
+  ...
+# Subtest: apply-form pages map to their description pages
+ok 487 - apply-form pages map to their description pages
+  ---
+  duration_ms: 0.8064
+  type: 'test'
+  ...
+# Subtest: a removed posting is rejected
+ok 488 - a removed posting is rejected
+  ---
+  duration_ms: 0.2798
+  type: 'test'
+  ...
+# Subtest: a closed notice that the page does not show does not reject it
+ok 489 - a closed notice that the page does not show does not reject it
+  ---
+  duration_ms: 0.2458
+  type: 'test'
+  ...
+# Subtest: job lists are penalized, but a list with a selected job is judged on that job
+ok 490 - job lists are penalized, but a list with a selected job is judged on that job
+  ---
+  duration_ms: 0.4465
+  type: 'test'
+  ...
+# Subtest: an embedded job board frame counts as a job signal
+ok 491 - an embedded job board frame counts as a job signal
+  ---
+  duration_ms: 0.3423
+  type: 'test'
+  ...
+# Subtest: built-in vocabulary is grouped and ships without remote settings
+ok 492 - built-in vocabulary is grouped and ships without remote settings
+  ---
+  duration_ms: 0.3321
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: custom no structured data
+ok 493 - labeled detector fixture: custom no structured data
+  ---
+  duration_ms: 0.2382
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: custom no Apply control
+ok 494 - labeled detector fixture: custom no Apply control
+  ---
+  duration_ms: 0.1787
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: unusual headings
+ok 495 - labeled detector fixture: unusual headings
+  ---
+  duration_ms: 0.3072
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: healthcare
+ok 496 - labeled detector fixture: healthcare
+  ---
+  duration_ms: 0.5727
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: manufacturing
+ok 497 - labeled detector fixture: manufacturing
+  ---
+  duration_ms: 0.2983
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: retail
+ok 498 - labeled detector fixture: retail
+  ---
+  duration_ms: 0.211
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: hospitality
+ok 499 - labeled detector fixture: hospitality
+  ---
+  duration_ms: 0.1963
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: legal
+ok 500 - labeled detector fixture: legal
+  ---
+  duration_ms: 0.2272
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: remote unknown ATS
+ok 501 - labeled detector fixture: remote unknown ATS
+  ---
+  duration_ms: 0.189
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: Greenhouse
+ok 502 - labeled detector fixture: Greenhouse
+  ---
+  duration_ms: 0.2829
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: Lever
+ok 503 - labeled detector fixture: Lever
+  ---
+  duration_ms: 0.2168
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: Workday
+ok 504 - labeled detector fixture: Workday
+  ---
+  duration_ms: 0.262
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: Indeed
+ok 505 - labeled detector fixture: Indeed
+  ---
+  duration_ms: 0.3052
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: LinkedIn selected job
+ok 506 - labeled detector fixture: LinkedIn selected job
+  ---
+  duration_ms: 0.239
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: current structured metadata
+ok 507 - labeled detector fixture: current structured metadata
+  ---
+  duration_ms: 0.241
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: plain job overview
+ok 508 - labeled detector fixture: plain job overview
+  ---
+  duration_ms: 0.2507
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: qualifications only
+ok 509 - labeled detector fixture: qualifications only
+  ---
+  duration_ms: 0.2943
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: specific plausible role
+ok 510 - labeled detector fixture: specific plausible role
+  ---
+  duration_ms: 0.1791
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: article
+ok 511 - labeled detector fixture: article
+  ---
+  duration_ms: 0.1839
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: career advice
+ok 512 - labeled detector fixture: career advice
+  ---
+  duration_ms: 0.1771
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: career homepage
+ok 513 - labeled detector fixture: career homepage
+  ---
+  duration_ms: 0.1544
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: job list
+ok 514 - labeled detector fixture: job list
+  ---
+  duration_ms: 0.162
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: unrelated
+ok 515 - labeled detector fixture: unrelated
+  ---
+  duration_ms: 0.1664
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: closed primary posting
+ok 516 - labeled detector fixture: closed primary posting
+  ---
+  duration_ms: 0.7068
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: metadata expiry
+ok 517 - labeled detector fixture: metadata expiry
+  ---
+  duration_ms: 0.7539
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: browser challenge
+ok 518 - labeled detector fixture: browser challenge
+  ---
+  duration_ms: 0.6809
+  type: 'test'
+  ...
+# Subtest: labeled detector fixture: loading shell
+ok 519 - labeled detector fixture: loading shell
+  ---
+  duration_ms: 0.4691
+  type: 'test'
+  ...
+# Subtest: the manifest binds Alt+G to Get JD and Alt+H to Highlight, beside Alt+Q
+ok 520 - the manifest binds Alt+G to Get JD and Alt+H to Highlight, beside Alt+Q
+  ---
+  duration_ms: 1.91
+  type: 'test'
+  ...
+# Subtest: each shortcut reaches the page with the keys Chrome has for it now; other commands are ignored
+ok 521 - each shortcut reaches the page with the keys Chrome has for it now; other commands are ignored
+  ---
+  duration_ms: 20.7128
+  type: 'test'
+  ...
+# Subtest: without a launcher the service worker turns Get JD on and keeps the daily clean-up question
+ok 522 - without a launcher the service worker turns Get JD on and keeps the daily clean-up question
+  ---
+  duration_ms: 4.5522
+  type: 'test'
+  ...
+# Subtest: without a launcher a second Get JD press turns it off for that tab
+ok 523 - without a launcher a second Get JD press turns it off for that tab
+  ---
+  duration_ms: 1.3231
+  type: 'test'
+  ...
+# Subtest: a failed Get JD switch says why
+ok 524 - a failed Get JD switch says why
+  ---
+  duration_ms: 1.6629
+  type: 'test'
+  ...
+# Subtest: Highlight opens only through a launcher; elsewhere a notification says why and nothing switches
+ok 525 - Highlight opens only through a launcher; elsewhere a notification says why and nothing switches
+  ---
+  duration_ms: 8.4617
+  type: 'test'
+  ...
+# Subtest: Get JD on asks the daily clean-up question only when a launcher can show it
+ok 526 - Get JD on asks the daily clean-up question only when a launcher can show it
+  ---
+  duration_ms: 1.8025
+  type: 'test'
+  ...
+# Subtest: the launcher answers each shortcut through the same actions as its buttons
+ok 527 - the launcher answers each shortcut through the same actions as its buttons
+  ---
+  duration_ms: 2.4561
+  type: 'test'
+  ...
+# Subtest: Check learns changes and newly answered fields, including checkbox deselection, never unchanged AI or empty clears
+ok 528 - Check learns changes and newly answered fields, including checkbox deselection, never unchanged AI or empty clears
+  ---
+  duration_ms: 3.9634
+  type: 'test'
+  ...
+# Subtest: saved wording adapts between text and dropdown without confusing recruiter and job-post source
+ok 529 - saved wording adapts between text and dropdown without confusing recruiter and job-post source
+  ---
+  duration_ms: 22.5047
+  type: 'test'
+  ...
+# Subtest: Manager shared answers beat legacy global payloads; application and candidate answers stay more specific
+ok 530 - Manager shared answers beat legacy global payloads; application and candidate answers stay more specific
+  ---
+  duration_ms: 125.0876
+  type: 'test'
+  ...
+# Subtest: checkbox corrections preserve false; unknown dropdown variants stay for the Manager
+ok 531 - checkbox corrections preserve false; unknown dropdown variants stay for the Manager
+  ---
+  duration_ms: 0.6013
+  type: 'test'
+  ...
+# Subtest: a Manager default fills relocation, sponsorship and work rights when the candidate has none
+ok 532 - a Manager default fills relocation, sponsorship and work rights when the candidate has none
+  ---
+  duration_ms: 264.8002
+  type: 'test'
+  ...
+# Subtest: the candidate and the application win over the Manager default
+ok 533 - the candidate and the application win over the Manager default
+  ---
+  duration_ms: 3.5351
+  type: 'test'
+  ...
+# Subtest: work rights and sponsorship apply whatever country or employer the wording names, only to choice boxes
+ok 534 - work rights and sponsorship apply whatever country or employer the wording names, only to choice boxes
+  ---
+  duration_ms: 37.7063
+  type: 'test'
+  ...
+# Subtest: identity facts never take a Manager default
+ok 535 - identity facts never take a Manager default
+  ---
+  duration_ms: 3.8147
+  type: 'test'
+  ...
+# Subtest: the fill result marks where the candidate or job answer differs from the Manager default (shown in the panel)
+ok 536 - the fill result marks where the candidate or job answer differs from the Manager default (shown in the panel)
+  ---
+  duration_ms: 14.0676
+  type: 'test'
+  ...
+# Subtest: Ashby (Oyster): "employer sponsorship to work in your country of residence" is the candidate's own work right
+ok 537 - Ashby (Oyster): "employer sponsorship to work in your country of residence" is the candidate's own work right
+  ---
+  duration_ms: 3.8698
+  type: 'test'
+  ...
+# Subtest: actual Normal Apply fill body excludes AI, cached answers and legacy memory while preserving saved values
+ok 538 - actual Normal Apply fill body excludes AI, cached answers and legacy memory while preserving saved values
+  ---
+  duration_ms: 140.4309
+  type: 'test'
+  ...
+# Subtest: AI entry points independently reject Normal Apply and retain Auto Apply execution
+ok 539 - AI entry points independently reject Normal Apply and retain Auto Apply execution
+  ---
+  duration_ms: 3.5954
+  type: 'test'
+  ...
+# Subtest: launcher follows active tab and focused window without any evaluation
+ok 540 - launcher follows active tab and focused window without any evaluation
+  ---
+  duration_ms: 8.4599
+  type: 'test'
+  ...
+# Subtest: launcher refuses helper/restricted tabs and tolerates inaccessible pages
+ok 541 - launcher refuses helper/restricted tabs and tolerates inaccessible pages
+  ---
+  duration_ms: 1.4093
+  type: 'test'
+  ...
+# Subtest: window focus events take precedence over a stale last-focused query
+ok 542 - window focus events take precedence over a stale last-focused query
+  ---
+  duration_ms: 0.9526
+  type: 'test'
+  ...
+# Subtest: a launcher mounted after about:blank is tracked for the next window blur
+ok 543 - a launcher mounted after about:blank is tracked for the next window blur
+  ---
+  duration_ms: 0.9305
+  type: 'test'
+  ...
+# Subtest: closing a background tab or window does not suspend the current launcher
+ok 544 - closing a background tab or window does not suspend the current launcher
+  ---
+  duration_ms: 0.7607
+  type: 'test'
+  ...
+# Subtest: rapid focus changes cannot activate a stale tab
+ok 545 - rapid focus changes cannot activate a stale tab
+  ---
+  duration_ms: 17.7211
+  type: 'test'
+  ...
+# Subtest: an active tab without content scripts is restored without extraction or a toolbar click
+ok 546 - an active tab without content scripts is restored without extraction or a toolbar click
+  ---
+  duration_ms: 0.8532
+  type: 'test'
+  ...
+# Subtest: a tab that loses focus while restoration is pending is left inactive
+ok 547 - a tab that loses focus while restoration is pending is left inactive
+  ---
+  duration_ms: 1.6611
+  type: 'test'
+  ...
+# Subtest: enabling and restoring do not enumerate or evaluate loaded tabs
+ok 548 - enabling and restoring do not enumerate or evaluate loaded tabs
+  ---
+  duration_ms: 2.3192
+  type: 'test'
+  ...
+# Subtest: Ctrl-click new-tab event admits the final loaded destination once
+ok 549 - Ctrl-click new-tab event admits the final loaded destination once
+  ---
+  duration_ms: 5.6525
+  type: 'test'
+  ...
+# Subtest: middle-click new-tab event admits the final loaded destination once
+ok 550 - middle-click new-tab event admits the final loaded destination once
+  ---
+  duration_ms: 2.2693
+  type: 'test'
+  ...
+# Subtest: context menu new-tab event admits the final loaded destination once
+ok 551 - context menu new-tab event admits the final loaded destination once
+  ---
+  duration_ms: 1.4732
+  type: 'test'
+  ...
+# Subtest: about:blank new-tab event admits the final loaded destination once
+ok 552 - about:blank new-tab event admits the final loaded destination once
+  ---
+  duration_ms: 1.4863
+  type: 'test'
+  ...
+# Subtest: Refresh uses Chrome reload metadata, including on old tabs
+ok 553 - Refresh uses Chrome reload metadata, including on old tabs
+  ---
+  duration_ms: 1.7326
+  type: 'test'
+  ...
+# Subtest: F5 uses Chrome reload metadata, including on old tabs
+ok 554 - F5 uses Chrome reload metadata, including on old tabs
+  ---
+  duration_ms: 1.5746
+  type: 'test'
+  ...
+# Subtest: Ctrl+R uses Chrome reload metadata, including on old tabs
+ok 555 - Ctrl+R uses Chrome reload metadata, including on old tabs
+  ---
+  duration_ms: 2.0898
+  type: 'test'
+  ...
+# Subtest: hard refresh uses Chrome reload metadata, including on old tabs
+ok 556 - hard refresh uses Chrome reload metadata, including on old tabs
+  ---
+  duration_ms: 4.907
+  type: 'test'
+  ...
+# Subtest: ordinary navigation, history and SPA changes are not triggers
+ok 557 - ordinary navigation, history and SPA changes are not triggers
+  ---
+  duration_ms: 2.1564
+  type: 'test'
+  ...
+# Subtest: redirect notifications belong to one new-tab opening
+ok 558 - redirect notifications belong to one new-tab opening
+  ---
+  duration_ms: 1.8743
+  type: 'test'
+  ...
+# Subtest: disabled and re-enabled monitors do not reuse old new-tab claims
+ok 559 - disabled and re-enabled monitors do not reuse old new-tab claims
+  ---
+  duration_ms: 6.7186
+  type: 'test'
+  ...
+# Subtest: a pending creation callback from before enable cannot become a new-tab claim
+ok 560 - a pending creation callback from before enable cannot become a new-tab claim
+  ---
+  duration_ms: 0.8472
+  type: 'test'
+  ...
+# Subtest: worker restart preserves a pending eligible document without replaying completed work
+ok 561 - worker restart preserves a pending eligible document without replaying completed work
+  ---
+  duration_ms: 4.8731
+  type: 'test'
+  ...
+# Subtest: subframes, prerenders and closed tabs do not schedule work
+ok 562 - subframes, prerenders and closed tabs do not schedule work
+  ---
+  duration_ms: 2.5864
+  type: 'test'
+  ...
+# Subtest: closing a tab during a request prevents a late queued redirect evaluation
+ok 563 - closing a tab during a request prevents a late queued redirect evaluation
+  ---
+  duration_ms: 3.6045
+  type: 'test'
+  ...
+# Subtest: page matching has no built-in URL blocklist
+ok 564 - page matching has no built-in URL blocklist
+  ---
+  duration_ms: 7.1452
+  type: 'test'
+  ...
+# Subtest: Manager job-page detection keywords normalize case and whitespace
+ok 565 - Manager job-page detection keywords normalize case and whitespace
+  ---
+  duration_ms: 2.4127
+  type: 'test'
+  ...
+# Subtest: a job page requires two distinct configured keywords in visible text
+ok 566 - a job page requires two distinct configured keywords in visible text
+  ---
+  duration_ms: 15.9344
+  type: 'test'
+  ...
+# Subtest: keywords match whole words and phrases, with plurals, across languages
+ok 567 - keywords match whole words and phrases, with plurals, across languages
+  ---
+  duration_ms: 17.1459
+  type: 'test'
+  ...
+# Subtest: the page launcher is the only user entry point
+ok 568 - the page launcher is the only user entry point
+  ---
+  duration_ms: 16.9132
+  type: 'test'
+  ...
+# Subtest: Get JD monitoring uses the non-Gemini duplicate check
+ok 569 - Get JD monitoring uses the non-Gemini duplicate check
+  ---
+  duration_ms: 14.2095
+  type: 'test'
+  ...
+# Subtest: Get JD supports Super-selected manual and Gemini matching flows
+ok 570 - Get JD supports Super-selected manual and Gemini matching flows
+  ---
+  duration_ms: 7.8312
+  type: 'test'
+  ...
+# Subtest: Get JD applies Manager URL blocks, then settled job-page detection, before duplicate checks
+ok 571 - Get JD applies Manager URL blocks, then settled job-page detection, before duplicate checks
+  ---
+  duration_ms: 9.3074
+  type: 'test'
+  ...
+# Subtest: Manager URL rule CRUD is permission-gated and scoped to its owner
+ok 572 - Manager URL rule CRUD is permission-gated and scoped to its owner
+  ---
+  duration_ms: 21.4496
+  type: 'test'
+  ...
+# Subtest: Manager blocked URL rules update UI and workflows across SPA navigation
+ok 573 - Manager blocked URL rules update UI and workflows across SPA navigation
+  ---
+  duration_ms: 12.7215
+  type: 'test'
+  ...
+# Subtest: shared text highlights run independently of site and manager URL exclusions
+ok 574 - shared text highlights run independently of site and manager URL exclusions
+  ---
+  duration_ms: 1.5804
+  type: 'test'
+  ...
+# Subtest: Generation launcher shows a document icon and can cancel an active run
+ok 575 - Generation launcher shows a document icon and can cancel an active run
+  ---
+  duration_ms: 13.8474
+  type: 'test'
+  ...
+# Subtest: Generation records nothing until the files are downloaded: a failed, cancelled or interrupted job stays ready
+ok 576 - Generation records nothing until the files are downloaded: a failed, cancelled or interrupted job stays ready
+  ---
+  duration_ms: 5.5333
+  type: 'test'
+  ...
+# Subtest: queued Generation recovers from restarts, lost finalize responses, and sign-out
+ok 577 - queued Generation recovers from restarts, lost finalize responses, and sign-out
+  ---
+  duration_ms: 8.6366
+  type: 'test'
+  ...
+# Subtest: queued Generation prompts use saved job and profile data only
+ok 578 - queued Generation prompts use saved job and profile data only
+  ---
+  duration_ms: 2.029
+  type: 'test'
+  ...
+# Subtest: Generation distinguishes generated documents from delivered files
+ok 579 - Generation distinguishes generated documents from delivered files
+  ---
+  duration_ms: 1.8577
+  type: 'test'
+  ...
+# Subtest: Get JD review lists candidates and reports per-candidate saves
+ok 580 - Get JD review lists candidates and reports per-candidate saves
+  ---
+  duration_ms: 13.2183
+  type: 'test'
+  ...
+# Subtest: manager job rows support safe manual edits and deletion
+ok 581 - manager job rows support safe manual edits and deletion
+  ---
+  duration_ms: 3.3889
+  type: 'test'
+  ...
+# Subtest: each Manager rotates through their own prompts and every template, with a default fallback
+ok 582 - each Manager rotates through their own prompts and every template, with a default fallback
+  ---
+  duration_ms: 1.72
+  type: 'test'
+  ...
+# Subtest: prompt versions are kept, deleting archives, and an earlier version can be put back in use
+ok 583 - prompt versions are kept, deleting archives, and an earlier version can be put back in use
+  ---
+  duration_ms: 1.7669
+  type: 'test'
+  ...
+# Subtest: the prompt and template flow from the Generation run to the job and its bid
+ok 584 - the prompt and template flow from the Generation run to the job and its bid
+  ---
+  duration_ms: 2.1165
+  type: 'test'
+  ...
+# Subtest: every candidate has a category, falling back to the default Global category
+ok 585 - every candidate has a category, falling back to the default Global category
+  ---
+  duration_ms: 6.1059
+  type: 'test'
+  ...
+# Subtest: the login panel submits completed credentials without a timer or button
+ok 586 - the login panel submits completed credentials without a timer or button
+  ---
+  duration_ms: 7.8038
+  type: 'test'
+  ...
+# Subtest: shared text highlights are manager-gated and available from the page launcher
+ok 587 - shared text highlights are manager-gated and available from the page launcher
+  ---
+  duration_ms: 21.7447
+  type: 'test'
+  ...
+# Subtest: signing out or switching Managers clears stored Get JD reviews
+ok 588 - signing out or switching Managers clears stored Get JD reviews
+  ---
+  duration_ms: 6.1595
+  type: 'test'
+  ...
+# Subtest: the page launcher disable path only touches elements it defines
+ok 589 - the page launcher disable path only touches elements it defines
+  ---
+  duration_ms: 2.6815
+  type: 'test'
+  ...
+# Subtest: page Sign In collects credentials only inside the extension-origin frame
+ok 590 - page Sign In collects credentials only inside the extension-origin frame
+  ---
+  duration_ms: 11.5866
+  type: 'test'
+  ...
+# Subtest: the Get JD panel is injected on demand instead of on every page
+ok 591 - the Get JD panel is injected on demand instead of on every page
+  ---
+  duration_ms: 6.0391
+  type: 'test'
+  ...
+# Subtest: the text highlighter only rescans changed nodes, in batches, and skips ChatGPT
+ok 592 - the text highlighter only rescans changed nodes, in batches, and skips ChatGPT
+  ---
+  duration_ms: 0.637
+  type: 'test'
+  ...
+# Subtest: content scripts never read the bearer token
+ok 593 - content scripts never read the bearer token
+  ---
+  duration_ms: 9.7217
+  type: 'test'
+  ...
+# Subtest: resume PDF downloads remember a user-selected folder without requiring the extension
+ok 594 - resume PDF downloads remember a user-selected folder without requiring the extension
+  ---
+  duration_ms: 1.0765
+  type: 'test'
+  ...
+# Subtest: every page toast goes through the one shared stack
+ok 595 - every page toast goes through the one shared stack
+  ---
+  duration_ms: 5.0365
+  type: 'test'
+  ...
+# Subtest: disabled page UI removes its listeners and the queue alarm only runs during Generation
+ok 596 - disabled page UI removes its listeners and the queue alarm only runs during Generation
+  ---
+  duration_ms: 9.9514
+  type: 'test'
+  ...
+# Subtest: Get JD matching mode is assigned per Manager, not globally
+ok 597 - Get JD matching mode is assigned per Manager, not globally
+  ---
+  duration_ms: 2.2549
+  type: 'test'
+  ...
+# Subtest: Get JD saves use shared job keys, explicit removals, and skip Gemini when nothing is left
+ok 598 - Get JD saves use shared job keys, explicit removals, and skip Gemini when nothing is left
+  ---
+  duration_ms: 1.5627
+  type: 'test'
+  ...
+# Subtest: Local Count never calls CountTokens; Gemini Count records both counts on the request
+ok 599 - Local Count never calls CountTokens; Gemini Count records both counts on the request
+  ---
+  duration_ms: 1.8848
+  type: 'test'
+  ...
+# Subtest: raw shared-job save SQL types every value Postgres cannot infer
+ok 600 - raw shared-job save SQL types every value Postgres cannot infer
+  ---
+  duration_ms: 1.1473
+  type: 'test'
+  ...
+# Subtest: Apply set to Off in Settings hides Auto Apply; ChatGPT and API answer modes are available when Apply is on
+ok 601 - Apply set to Off in Settings hides Auto Apply; ChatGPT and API answer modes are available when Apply is on
+  ---
+  duration_ms: 9.6518
+  type: 'test'
+  ...
+# Subtest: a loaded page is read, injected into or saved for the old capture path only while the old account Auto Apply is armed
+ok 602 - a loaded page is read, injected into or saved for the old capture path only while the old account Auto Apply is armed
+  ---
+  duration_ms: 5.9372
+  type: 'test'
+  ...
+# Subtest: paced alarms follow idle pacing, and navigation events reach the worker only for web pages
+ok 603 - paced alarms follow idle pacing, and navigation events reach the worker only for web pages
+  ---
+  duration_ms: 6.903
+  type: 'test'
+  ...
+# Subtest: the release worker holds every imported file, in order, and imports nothing
+ok 604 - the release worker holds every imported file, in order, and imports nothing
+  ---
+  duration_ms: 743.2501
+  type: 'test'
+  ...
+# Subtest: file text is placed as it is, even "$&" patterns a string replace would expand
+ok 605 - file text is placed as it is, even "$&" patterns a string replace would expand
+  ---
+  duration_ms: 0.6329
+  type: 'test'
+  ...
+# Subtest: a worker whose imports cannot be read safely stops the build
+ok 606 - a worker whose imports cannot be read safely stops the build
+  ---
+  duration_ms: 0.6938
+  type: 'test'
+  ...
+# Subtest: a r├⌐sum├⌐ and cover letter request is accepted and keyed by its template and content
+ok 607 - a r├⌐sum├⌐ and cover letter request is accepted and keyed by its template and content
+  ---
+  duration_ms: 1.8209
+  type: 'test'
+  ...
+# Subtest: a request without usable r├⌐sum├⌐ data is refused, never printed with the sample r├⌐sum├⌐
+ok 608 - a request without usable r├⌐sum├⌐ data is refused, never printed with the sample r├⌐sum├⌐
+  ---
+  duration_ms: 9.6309
+  type: 'test'
+  ...
+# Subtest: only the 18 QTS templates (12 active, 6 retired) are accepted, never a stand-in for an unknown one
+ok 609 - only the 18 QTS templates (12 active, 6 retired) are accepted, never a stand-in for an unknown one
+  ---
+  duration_ms: 0.5891
+  type: 'test'
+  ...
+# Subtest: two identical requests at once print once and both get that print
+ok 610 - two identical requests at once print once and both get that print
+  ---
+  duration_ms: 1.5599
+  type: 'test'
+  ...
+# Subtest: two different requests print separately and each gets its own files
+ok 611 - two different requests print separately and each gets its own files
+  ---
+  duration_ms: 0.4887
+  type: 'test'
+  ...
+# Subtest: a failed print is not kept: the next request prints again
+ok 612 - a failed print is not kept: the next request prints again
+  ---
+  duration_ms: 0.507
+  type: 'test'
+  ...
+# Subtest: a print that never finishes frees its request after the limit
+ok 613 - a print that never finishes frees its request after the limit
+  ---
+  duration_ms: 22.5267
+  type: 'test'
+  ...
+# Subtest: a finished print is never handed to a later request
+ok 614 - a finished print is never handed to a later request
+  ---
+  duration_ms: 1.1198
+  type: 'test'
+  ...
+# Subtest: the Resume page one-time layout settings in the theme are printed, not refused
+ok 615 - the Resume page one-time layout settings in the theme are printed, not refused
+  ---
+  duration_ms: 0.5478
+  type: 'test'
+  ...
+# Subtest: runtime config gives popup and worker callers one normalized server URL
+ok 616 - runtime config gives popup and worker callers one normalized server URL
+  ---
+  duration_ms: 3.688
+  type: 'test'
+  ...
+# Subtest: runtime config rejects unencrypted server URLs outside this machine
+ok 617 - runtime config rejects unencrypted server URLs outside this machine
+  ---
+  duration_ms: 10.4297
+  type: 'test'
+  ...
+# Subtest: sign-in environment selects Hosting by default and the local development server explicitly
+ok 618 - sign-in environment selects Hosting by default and the local development server explicitly
+  ---
+  duration_ms: 3.098
+  type: 'test'
+  ...
+# Subtest: Get JD and assigned Gemini evaluation are enabled while scanner automation stays disabled
+ok 619 - Get JD and assigned Gemini evaluation are enabled while scanner automation stays disabled
+  ---
+  duration_ms: 2.4693
+  type: 'test'
+  ...
+# Subtest: 5000 EUR monthly fills every real salary box in the asked currency and period
+ok 620 - 5000 EUR monthly fills every real salary box in the asked currency and period
+  ---
+  duration_ms: 49.0247
+  type: 'test'
+  ...
+# Subtest: Manatal: amount + currency + period choices are set together to the saved figure
+ok 621 - Manatal: amount + currency + period choices are set together to the saved figure
+  ---
+  duration_ms: 2.1945
+  type: 'test'
+  ...
+# Subtest: a candidate's own salary wins; net is left for the Manager; a number field keeps the saved amount
+ok 622 - a candidate's own salary wins; net is left for the Manager; a number field keeps the saved amount
+  ---
+  duration_ms: 39.4763
+  type: 'test'
+  ...
+# Subtest: new, changed, or unverified fields request a second capture
+ok 623 - new, changed, or unverified fields request a second capture
+  ---
+  duration_ms: 7.6353
+  type: 'test'
+  ...
+# Subtest: verified structural evidence prevents unnecessary repeated capture for ruleless fields
+ok 624 - verified structural evidence prevents unnecessary repeated capture for ruleless fields
+  ---
+  duration_ms: 6.5323
+  type: 'test'
+  ...
+# Subtest: matching captures are verified and retain bounded locator evidence
+ok 625 - matching captures are verified and retain bounded locator evidence
+  ---
+  duration_ms: 1.0501
+  type: 'test'
+  ...
+# Subtest: field snapshots include the locator evidence required by the API schema
+ok 626 - field snapshots include the locator evidence required by the API schema
+  ---
+  duration_ms: 1.9862
+  type: 'test'
+  ...
+# Subtest: one-pass-only fields and meaningful DOM differences remain unresolved
+ok 627 - one-pass-only fields and meaningful DOM differences remain unresolved
+  ---
+  duration_ms: 0.6399
+  type: 'test'
+  ...
+# Subtest: class churn is weak evidence and cannot independently identify a field
+ok 628 - class churn is weak evidence and cannot independently identify a field
+  ---
+  duration_ms: 0.6332
+  type: 'test'
+  ...
+# Subtest: stable semantic locators tolerate class changes, and step keys survive new fields
+ok 629 - stable semantic locators tolerate class changes, and step keys survive new fields
+  ---
+  duration_ms: 0.7522
+  type: 'test'
+  ...
+# Subtest: Manager review records a second observation without claiming it was stable
+ok 630 - Manager review records a second observation without claiming it was stable
+  ---
+  duration_ms: 0.3584
+  type: 'test'
+  ...
+# Subtest: uncertain field identity is trusted only after explicit Manager confirmation
+ok 631 - uncertain field identity is trusted only after explicit Manager confirmation
+  ---
+  duration_ms: 0.8379
+  type: 'test'
+  ...
+# Subtest: captures native validation metadata and detects changed constraints
+ok 632 - captures native validation metadata and detects changed constraints
+  ---
+  duration_ms: 1.0081
+  type: 'test'
+  ...
+# Subtest: reusable answers must fit detected number, pattern, and length validation
+ok 633 - reusable answers must fit detected number, pattern, and length validation
+  ---
+  duration_ms: 1.1616
+  type: 'test'
+  ...
+# Subtest: unsupported date formats are marked uncertain for GPT review
+ok 634 - unsupported date formats are marked uncertain for GPT review
+  ---
+  duration_ms: 0.3857
+  type: 'test'
+  ...
+# Subtest: prompt includes assigned instructions, scoped task context, and package contract
+ok 635 - prompt includes assigned instructions, scoped task context, and package contract
+  ---
+  duration_ms: 5.6509
+  type: 'test'
+  ...
+# Subtest: prompt supplies a safe built-in instruction when no Manager prompt is assigned
+ok 636 - prompt supplies a safe built-in instruction when no Manager prompt is assigned
+  ---
+  duration_ms: 0.2641
+  type: 'test'
+  ...
+# Subtest: prompt uses the Super-managed default when no Manager prompt is assigned
+ok 637 - prompt uses the Super-managed default when no Manager prompt is assigned
+  ---
+  duration_ms: 0.2379
+  type: 'test'
+  ...
+# Subtest: Manager-assigned prompt takes precedence over the Super-managed default
+ok 638 - Manager-assigned prompt takes precedence over the Super-managed default
+  ---
+  duration_ms: 1.2589
+  type: 'test'
+  ...
+# Subtest: prompt tells GPT to normalize reusable answers to observed field validation
+ok 639 - prompt tells GPT to normalize reusable answers to observed field validation
+  ---
+  duration_ms: 0.5001
+  type: 'test'
+  ...
+# Subtest: extracts raw and fenced JSON packages, including braces inside strings
+ok 640 - extracts raw and fenced JSON packages, including braces inside strings
+  ---
+  duration_ms: 1.1337
+  type: 'test'
+  ...
+# Subtest: rejects responses without a valid answers array
+ok 641 - rejects responses without a valid answers array
+  ---
+  duration_ms: 0.7155
+  type: 'test'
+  ...
+# Subtest: rejects an incomplete JSON response while ChatGPT is still generating
+ok 642 - rejects an incomplete JSON response while ChatGPT is still generating
+  ---
+  duration_ms: 0.2092
+  type: 'test'
+  ...
+# Subtest: job context snapshots use saved job and selected Account identifiers
+ok 643 - job context snapshots use saved job and selected Account identifiers
+  ---
+  duration_ms: 6.5765
+  type: 'test'
+  ...
+# Subtest: new job-context snapshots preserve a saved description when the current step has none
+ok 644 - new job-context snapshots preserve a saved description when the current step has none
+  ---
+  duration_ms: 0.3839
+  type: 'test'
+  ...
+# Subtest: job-context snapshots require persisted job and Account identifiers
+ok 645 - job-context snapshots require persisted job and Account identifiers
+  ---
+  duration_ms: 0.8638
+  type: 'test'
+  ...
+# Subtest: Scanner output uses manager, account, and timestamped job folders with requested filenames
+ok 646 - Scanner output uses manager, account, and timestamped job folders with requested filenames
+  ---
+  duration_ms: 3.8099
+  type: 'test'
+  ...
+# Subtest: Scanner output filenames sanitize unsafe path characters
+ok 647 - Scanner output filenames sanitize unsafe path characters
+  ---
+  duration_ms: 0.2848
+  type: 'test'
+  ...
+# Subtest: classic browser script and CommonJS use the identical versioned contract
+ok 648 - classic browser script and CommonJS use the identical versioned contract
+  ---
+  duration_ms: 19.2485
+  type: 'test'
+  ...
+# Subtest: Normal Apply recognizes saved question aliases through existing choice validators without writing records
+ok 649 - Normal Apply recognizes saved question aliases through existing choice validators without writing records
+  ---
+  duration_ms: 68.3804
+  type: 'test'
+  ...
+# Subtest: candidate authority, scope precedence and conflicting aliases remain conservative
+ok 650 - candidate authority, scope precedence and conflicting aliases remain conservative
+  ---
+  duration_ms: 41.4184
+  type: 'test'
+  ...
+# Subtest: identity, geography, time, money and policy meanings never broaden automatically
+ok 651 - identity, geography, time, money and policy meanings never broaden automatically
+  ---
+  duration_ms: 142.5472
+  type: 'test'
+  ...
+# Subtest: Auto Apply and legacy exact matching do not invoke semantic alias reuse
+ok 652 - Auto Apply and legacy exact matching do not invoke semantic alias reuse
+  ---
+  duration_ms: 25.9551
+  type: 'test'
+  ...
+# Subtest: a site is its last two parts, or three under a country ending
+ok 653 - a site is its last two parts, or three under a country ending
+  ---
+  duration_ms: 3.3879
+  type: 'test'
+  ...
+# Subtest: a site never used here, or last used for this candidate, is left alone
+ok 654 - a site never used here, or last used for this candidate, is left alone
+  ---
+  duration_ms: 4.7352
+  type: 'test'
+  ...
+# Subtest: a site last used for someone else names every address of that site to clear
+ok 655 - a site last used for someone else names every address of that site to clear
+  ---
+  duration_ms: 7.6917
+  type: 'test'
+  ...
+# Subtest: Workday signs in per company (2026-11-26): two companies are apart, one company is shared
+ok 656 - Workday signs in per company (2026-11-26): two companies are apart, one company is shared
+  ---
+  duration_ms: 0.8599
+  type: 'test'
+  ...
+# Subtest: a platform nobody signs in to (Workable) is never held or cleared between candidates
+ok 657 - a platform nobody signs in to (Workable) is never held or cleared between candidates
+  ---
+  duration_ms: 0.6481
+  type: 'test'
+  ...
+# Subtest: nobody is ever signed out of mail, LinkedIn, or the like
+ok 658 - nobody is ever signed out of mail, LinkedIn, or the like
+  ---
+  duration_ms: 0.5034
+  type: 'test'
+  ...
+# Subtest: forgetting sites, and old records going by themselves
+ok 659 - forgetting sites, and old records going by themselves
+  ---
+  duration_ms: 0.8995
+  type: 'test'
+  ...
+# Subtest: what the page shows decides who is signed in
+ok 660 - what the page shows decides who is signed in
+  ---
+  duration_ms: 2.8293
+  type: 'test'
+  ...
+# Subtest: an email already in the form tells whose account is signed in
+ok 661 - an email already in the form tells whose account is signed in
+  ---
+  duration_ms: 0.9563
+  type: 'test'
+  ...
+# Subtest: the account the site shows outweighs the email in its form
+ok 662 - the account the site shows outweighs the email in its form
+  ---
+  duration_ms: 1.1995
+  type: 'test'
+  ...
+# Subtest: documents must be named after the candidate
+ok 663 - documents must be named after the candidate
+  ---
+  duration_ms: 1.0498
+  type: 'test'
+  ...
+# Subtest: two candidates never hold one site at once; the same candidate may
+ok 664 - two candidates never hold one site at once; the same candidate may
+  ---
+  duration_ms: 2.3011
+  type: 'test'
+  ...
+# Subtest: a run moving to another site lets the first one go, so two runs cannot wait for each other
+ok 665 - a run moving to another site lets the first one go, so two runs cannot wait for each other
+  ---
+  duration_ms: 1.5009
+  type: 'test'
+  ...
+# Subtest: tabs Generation or Apply open are owned; the Manager's own tabs are not
+ok 666 - tabs Generation or Apply open are owned; the Manager's own tabs are not
+  ---
+  duration_ms: 2.2595
+  type: 'test'
+  ...
+# Subtest: a tab opened from an owned tab, or in an owned window, belongs to the same workflow
+ok 667 - a tab opened from an owned tab, or in an owned window, belongs to the same workflow
+  ---
+  duration_ms: 0.8032
+  type: 'test'
+  ...
+# Subtest: marks survive a service-worker restart and are removed with their tab
+ok 668 - marks survive a service-worker restart and are removed with their tab
+  ---
+  duration_ms: 0.7646
+  type: 'test'
+  ...
+# Subtest: rules are trimmed and keep their selected colors
+ok 669 - rules are trimmed and keep their selected colors
+  ---
+  duration_ms: 7.6813
+  type: 'test'
+  ...
+# Subtest: rules require text and valid six-digit colors
+ok 670 - rules require text and valid six-digit colors
+  ---
+  duration_ms: 0.7658
+  type: 'test'
+  ...
+# Subtest: rule lists reject malformed data and duplicate IDs
+ok 671 - rule lists reject malformed data and duplicate IDs
+  ---
+  duration_ms: 0.7547
+  type: 'test'
+  ...
+# Subtest: storage keys are page-specific and ignore URL fragments
+ok 672 - storage keys are page-specific and ignore URL fragments
+  ---
+  duration_ms: 1.0612
+  type: 'test'
+  ...
+# Subtest: storage keys reject non-web pages
+ok 673 - storage keys reject non-web pages
+  ---
+  duration_ms: 0.9106
+  type: 'test'
+  ...
+# Subtest: global storage key is independent of the current page
+ok 674 - global storage key is independent of the current page
+  ---
+  duration_ms: 2.1312
+  type: 'test'
+  ...
+# Subtest: page-specific rules migrate to global storage and merge duplicate text
+ok 675 - page-specific rules migrate to global storage and merge duplicate text
+  ---
+  duration_ms: 1.2356
+  type: 'test'
+  ...
+# Subtest: legacy migration rejects malformed saved rules
+ok 676 - legacy migration rejects malformed saved rules
+  ---
+  duration_ms: 0.6415
+  type: 'test'
+  ...
+# Subtest: toolbar (Alt+Q) shows or hides the owned Apply panel instead of the launcher hidden behind it
+ok 677 - toolbar (Alt+Q) shows or hides the owned Apply panel instead of the launcher hidden behind it
+  ---
+  duration_ms: 3.3358
+  type: 'test'
+  ...
+# Subtest: unowned pages retain the existing launcher action and missing-script recovery
+ok 678 - unowned pages retain the existing launcher action and missing-script recovery
+  ---
+  duration_ms: 2.5022
+  type: 'test'
+  ...
+1..678
+# tests 678
+# suites 0
+# pass 672
+# fail 6
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 179569.5851

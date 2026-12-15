@@ -1,0 +1,744 @@
+﻿===== BLOCK 432
+not ok 72 - Answer copies the r├⌐sum├⌐, the empty questions and the Manager's text; Profile and Path copy one item each; one box at a time; nothing is filled or sent
+  ---
+  duration_ms: 7434.249
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\apply-review-references.browser.test.js:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+    +   'Answer',
+    +   'Profile',
+    +   'Path'
+    -   '≡ƒÆ¼ Answer',
+    -   '≡ƒæñ Profile',
+    -   '≡ƒôü Path',
+    -   'Γ¡É Saved'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+===== BLOCK 536
+not ok 84 - Auto Apply uses the same branding in a full-height sidebar with complete review content and controls
+  ---
+  duration_ms: 6973.8154
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\auto-apply-panel.browser.test.js:8:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of null (reading 'textContent')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    evaluate (evaluate at TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\auto-apply-panel.browser.test.js:52:31), <anonymous>:4:48)
+    #evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:402:19)
+    runNextTicks (node:internal/process/task_queues:64:5)
+    process.processImmediate (node:internal/timers:452:9)
+    async ExecutionContext.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:288:16)
+    async IsolatedWorld.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:104:16)
+    async CdpFrame.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:364:20)
+    async CdpPage.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:832:20)
+    async TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\auto-apply-panel.browser.test.js:52:20)
+    async Test.run (node:internal/test_runner/test:1054:7)
+  ...
+# Subtest: extractor manager fills fields missing from a platform extractor
+ok 85 - extractor manager fills fields missing from a platform extractor
+===== BLOCK 811
+not ok 127 - a busy AI provider never needs Try again: the job waits and retries by itself
+  ---
+  duration_ms: 54239.7587
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\get-jd-auto-retry.browser.test.js:23:1'
+  failureType: 'testCodeFailure'
+  error: 'Timed out: draft for /jobs/busy'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    until (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:17:9)
+    async open (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:83:7)
+    async TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-auto-retry.browser.test.js:108:21)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: the draft panel shows the read job, keeps edits, and sends only on Check
+ok 128 - the draft panel shows the read job, keeps edits, and sends only on Check
+  ---
+  duration_ms: 9329.4415
+  type: 'test'
+  ...
+# Subtest: launcher shows three completed results only while Get JD is on and restores saved history when enabled again
+ok 129 - launcher shows three completed results only while Get JD is on and restores saved history when enabled again
+===== BLOCK 839
+not ok 130 - manual review selects categories and individuals, displays filled Labels and saves edited fields
+  ---
+  duration_ms: 5643.163
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\get-jd-manual.browser.test.js:6:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+        accountHeading: 'none',
+        actions: [
+          'Save',
+          'Cancel'
+        ],
+    +   branding: 'none',
+    -   branding: 'grid',
+        categorySelectionPosition: 'sticky',
+        fieldsOrder: '1',
+        header: 'none',
+        listOrder: '0'
+      }
+===== BLOCK 900
+not ok 132 - every job tab opened shows its Get JD panel, also one that changes its own address on load
+  ---
+  duration_ms: 60514.4083
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\get-jd-url-settle.browser.test.js:27:1'
+  failureType: 'testCodeFailure'
+  error: 'No tab with id: 1701219875.'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    #evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:402:19)
+    async ExecutionContext.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/ExecutionContext.js:288:16)
+    async IsolatedWorld.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/IsolatedWorld.js:104:16)
+    async CdpWebWorker.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/WebWorker.js:94:16)
+    async CdpWebWorker.evaluate (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/cdp/WebWorker.js:112:16)
+    async TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\get-jd-url-settle.browser.test.js:72:19)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Alt+G turns Get JD on and off with a toast each time, and asks sign-in first
+ok 133 - Alt+G turns Get JD on and off with a toast each time, and asks sign-in first
+  ---
+  duration_ms: 12246.6441
+  type: 'test'
+===== BLOCK 945
+not ok 137 - active launcher, new background tabs/reloads, one global precheck and original JD preservation
+  ---
+  duration_ms: 11579.5416
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\page-launcher.browser.test.js:28:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Gemini-mode results stay on their own page
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\page-launcher.browser.test.js:127:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: page toasts stack newest first and retire the oldest beyond four
+ok 138 - page toasts stack newest first and retire the oldest beyond four
+===== BLOCK 1051
+not ok 152 - account job pickers show compact links, full URL tooltips, independent selections and fail closed
+  ---
+  duration_ms: 34840.315
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\content\\work-picker.browser.test.js:7:1'
+  failureType: 'testCodeFailure'
+  error: 'Waiting failed: 30000ms exceeded'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    new WaitTask (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/common/WaitTask.js:46:34)
+    IsolatedWorld.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Realm.js:49:26)
+    CdpFrame.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Frame.js:585:43)
+    CdpFrame.<anonymous> (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/util/decorators.js:101:27)
+    CdpPage.waitForFunction (file:///C:/Users/MSK/Documents/@%20MSK/Job%20Bot(MSK)/qts-startup/node_modules/puppeteer-core/lib/puppeteer/api/Page.js:1537:37)
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\content\work-picker.browser.test.js:122:16)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: extension login uses the QTS Manager authentication endpoint
+ok 153 - extension login uses the QTS Manager authentication endpoint
+  ---
+  duration_ms: 25.9095
+  type: 'test'
+===== BLOCK 1286
+not ok 189 - marketing and future-contact opt-ins stay unticked
+  ---
+  duration_ms: 8.5098
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\acknowledgments.test.js:31:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    WorkWave has my consent to contact me about future job opportunities.
+    + actual - expected
+    
+    + true
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\acknowledgments.test.js:36:13)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+===== BLOCK 1325
+not ok 192 - future-recruitment consent is a reusable answer: a saved Yes ticks it, required or not; none or No leaves it
+  ---
+  duration_ms: 3.7828
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\acknowledgments.test.js:51:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + true
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\acknowledgments.test.js:62:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+===== BLOCK 1412
+not ok 203 - EU work rights only for an EU/EEA national and a job in the EU/EEA; never for combined questions
+  ---
+  duration_ms: 38.1739
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\answer-meaning.test.js:91:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'No' !== undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual: 'No'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\answer-meaning.test.js:95:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+===== BLOCK 1497
+not ok 214 - the profile answers age, sanctions and a former employer without any saved answer
+  ---
+  duration_ms: 14.7586
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\answer-polarity.test.js:74:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'Yes' !== null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual: 'Yes'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\answer-polarity.test.js:86:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+===== BLOCK 1583
+not ok 225 - salary requires explicit units, basis and conversion evidence; zero is not missing
+  ---
+  duration_ms: 28.0532
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\answer-representations.test.js:86:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '5' !== '5.77'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '5.77'
+  actual: '5'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\answer-representations.test.js:100:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+===== BLOCK 1765
+not ok 252 - legal declarations wait for the Manager, required or not asked at all
+  ---
+  duration_ms: 44.9117
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers-api.test.js:42:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   {
+    +     field: {
+    +       hint: 'A declaration: give the answer most favorable to the candidate. No to convictions, charges, arrests, offences, bankruptcy, debarment, disciplinary action or dismissal; Yes to being willing to take a drug test or a background check, or to obtain a security clearance.',
+    +       id: 'crime',
+    +       kind: 'radio',
+    +       label: 'Have you ever been convicted of a felony?',
+    +       options: [
+    +         'Yes',
+    +         'No'
+    +       ],
+    +       required: true
+    +     }
+===== BLOCK 1894
+not ok 262 - with no saved answers those facts are lacking, not made up
+  ---
+  duration_ms: 67.2096
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers-api.test.js:117:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        'visa sponsorship',
+        'salary expectation',
+    +   undefined
+    -   'notice period'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'visa sponsorship'
+    1: 'salary expectation'
+    2: 'notice period'
+===== BLOCK 1931
+not ok 263 - a cover letter box too small for the letter is a question of its own: the letter is not sent
+  ---
+  duration_ms: 2.0873
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers-api.test.js:123:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers-api.test.js:125:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+===== BLOCK 2017
+not ok 274 - Normal Apply protects authoritative contact facts and does not invent missing notice information
+  ---
+  duration_ms: 116.7132
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:43:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   source: 'profile',
+    +   value: 'Immediately'
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    value: 'Immediately'
+    source: 'profile'
+  operator: 'strictEqual'
+  stack: |-
+===== BLOCK 2067
+not ok 278 - salary is worked out for the period and currency each question asks
+  ---
+  duration_ms: 4.7632
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:112:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '5' !== '2.88'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '2.88'
+  actual: '5'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:122:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+===== BLOCK 2111
+not ok 282 - the AI gets the salary in every period and the currencies the page uses
+  ---
+  duration_ms: 4.8182
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:181:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /"EUR":\{"year":6000,"month":500,"day":23.08,"hour":2.88\}/. Input:
+    
+    'You fill in one page of a job application for the candidate below, to win them an interview for this job. Answer every question in the list.\n' +
+      '\n' +
+      'Sources:\n' +
+      '1. Experience, skills, levels, years, projects, achievements, motivation, and every free-text answer: the r├⌐sum├⌐ (the one sent with this application) and the job description. Every answer agrees with the r├⌐sum├⌐ and fits this job.\n' +
+      '2. Personal facts and policies (contact, location, nationality, salary, notice, sponsorship, relocation, diversity): the candidate facts and the reusable answers below.\n' +
+      `3. A question's "hint": the candidate's profile value or a reusable answer that did not fit the field as written. Keep its meaning; only change the form (pick the matching option, number, or date). Follow any note in the hint.\n` +
+      '\n' +
+      'Rules:\n' +
+      '- Never invent employers, degrees, certifications, dates, numbers, or skills. Requirement questions ("Do you have experience with X?"): Yes when the r├⌐sum├⌐ shows it or closely related experience; No only when it clearly lacks it.\n' +
+      "- Diversity questions (gender, race or ethnicity, veteran, disability, orientation, pronouns): use the candidate's diversityAnswers; if not given, the declining or most neutral option. Never infer from the name, photo, or r├⌐sum├⌐.\n" +
+      `- Country lists ("Are you located in / a citizen of one of the following countries?"): answer from the candidate's location and nationality only.\n` +
+      '- Questions about this company (worked here before, know an employee, referred): No unless the r├⌐sum├⌐ or a reusable answer says otherwise.\n' +
+      '- Options: copy exactly one option character for character (several for checkbox groups, separated by " | "). When the problem says the site rejected a value, choose from the options shown with it.\n' +
+      '- Salary: use salaryEquivalents for the period and currency asked. Notice and start date: noticePeriod and earliestStartDate.\n' +
+===== BLOCK 2284
+not ok 290 - a notice slider counts in its unit, a typed cover letter is Generation's, a lone acknowledgement is ticked
+  ---
+  duration_ms: 6.2952
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:280:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + []
+    - [
+    -   'short'
+    - ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'short'
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:293:10)
+===== BLOCK 2321
+not ok 292 - a form's only general upload takes the r├⌐sum├⌐; other documents never do
+  ---
+  duration_ms: 3.4294
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:313:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Additional files
+    + actual - expected
+    
+    + {
+    +   file: 'coverLetter',
+    +   source: 'documents'
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    file: 'coverLetter'
+    source: 'documents'
+  operator: 'strictEqual'
+  stack: |-
+===== BLOCK 2365
+not ok 295 - a short message field adapts the generated cover letter to its character limit
+  ---
+  duration_ms: 1.1789
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:391:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   source: 'documents',
+    +   value: 'Dear Hiring Team, I'
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    value: 'Dear Hiring Team, I'
+    source: 'documents'
+  operator: 'strictEqual'
+  stack: |-
+===== BLOCK 2403
+not ok 297 - personal facts come from the profile, before any reusable answer; a birthday is never guessed
+  ---
+  duration_ms: 2.5784
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:417:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Cluj-Napoca, Cluj, Romania'
+    - 'Cluj-Napoca, Romania'
+                    ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Cluj-Napoca, Romania'
+  actual: 'Cluj-Napoca, Cluj, Romania'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:432:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+===== BLOCK 2450
+not ok 301 - a tick box takes only yes/no facts, and a non-yes/no list goes to the AI instead of stopping
+  ---
+  duration_ms: 3.2531
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:492:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + {
+    +   'Arden University can use my phone number for recruiting-related communication via SMS.': {
+    +     note: 'contact about job opportunities',
+    +     source: 'consent',
+    +     value: true
+    +   }
+    + }
+    - {}
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+===== BLOCK 2494
+not ok 303 - required agreements and attestations are accepted; optional opt-ins stay empty
+  ---
+  duration_ms: 7.4345
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:512:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   note: 'future recruitment',
+    +   source: 'consent',
+    +   value: true
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    value: true
+    source: 'consent'
+    note: 'future recruitment'
+===== BLOCK 2546
+not ok 307 - a box about future job opportunities stays unticked even when it mentions privacy
+  ---
+  duration_ms: 1.3328
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:560:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + {
+    +   'Yes, XTB can contact me about future job opportunities for up to 1 year, in line with the privacy notice': {
+    +     note: 'contact about job opportunities',
+    +     source: 'consent',
+    +     value: true
+    +   }
+    + }
+    - {}
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+===== BLOCK 2620
+not ok 314 - candidate-specific salary, notice, and sponsorship answers come from this profile
+  ---
+  duration_ms: 2.4126
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:671:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '35' !== '33.65'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '33.65'
+  actual: '35'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:683:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+===== BLOCK 2652
+not ok 316 - candidate-scoped relocation and notice answers stay reusable for that candidate
+  ---
+  duration_ms: 17.4291
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:699:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Immediately'
+    - '1 week'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '1 week'
+  actual: 'Immediately'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:715:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+===== BLOCK 2824
+not ok 341 - Auto Apply: no built-in notice default; the assisted Apply keeps it
+  ---
+  duration_ms: 1.1633
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:1112:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Immediately'
+    - '1 week'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '1 week'
+  actual: 'Immediately'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\MSK\Documents\@ MSK\Job Bot(MSK)\qts-startup\extension\shared\apply-answers.test.js:1116:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+===== BLOCK 2870
+not ok 345 - required unknown, supporting, and combined document uploads never default to resume
+  ---
+  duration_ms: 0.8594
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:1175:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"label":"Supporting document"}
+    + actual - expected
+    
+    + {
+    +   file: 'coverLetter',
+    +   source: 'documents'
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    file: 'coverLetter'
+    source: 'documents'
+  operator: 'strictEqual'
+  stack: |-
+===== BLOCK 2902
+not ok 346 - two generic uploads are ambiguous; named resume and cover remain independent
+  ---
+  duration_ms: 1.1999
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\apply-answers.test.js:1187:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + {
+    +   file: 'coverLetter',
+    +   source: 'documents'
+    + }
+    - undefined
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  actual:
+    file: 'coverLetter'
+    source: 'documents'
+  operator: 'strictEqual'
+  stack: |-
+===== BLOCK 4554
+not ok 78 - extension\\shared\\save-prompt-rules.test.js
+  ---
+  duration_ms: 471.1701
+  type: 'test'
+  location: 'C:\\Users\\MSK\\Documents\\@ MSK\\Job Bot(MSK)\\qts-startup\\extension\\shared\\save-prompt-rules.test.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: new, changed, or unverified fields request a second capture
+ok 615 - new, changed, or unverified fields request a second capture
+  ---
+  duration_ms: 7.0215
+  type: 'test'
+  ...
+# Subtest: verified structural evidence prevents unnecessary repeated capture for ruleless fields
+ok 616 - verified structural evidence prevents unnecessary repeated capture for ruleless fields
+  ---
+  duration_ms: 3.2291
+  type: 'test'
+  ...

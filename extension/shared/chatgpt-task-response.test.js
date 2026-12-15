@@ -61,6 +61,111 @@ test('matches the assistant turn following the exact Generation marker', () => {
   }
 });
 
+test('a long answer split over two assistant messages is read as one answer', () => {
+  const previousDocument = global.document;
+  const previousNode = global.Node;
+  const generationId = '807bc8f8-64c3-4072-936a-598ffe85af8b';
+  const firstPart = {
+    innerText: '{"resume":{"name":"A"}',
+    compareDocumentPosition(node) {
+      return node === secondPart ? 4 : 2;
+    },
+  };
+  const secondPart = {
+    innerText: ',"coverLetter":{"body":"B"}}',
+    compareDocumentPosition() {
+      return 2;
+    },
+  };
+  const prompt = {
+    innerText: `QTS_GENERATION_ID: ${generationId}`,
+    compareDocumentPosition(node) {
+      return node === firstPart || node === secondPart ? 4 : 2;
+    },
+  };
+  global.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+  global.document = {
+    querySelectorAll(selector) {
+      if (selector.includes('assistant')) return [firstPart, secondPart];
+      if (selector.includes('user')) return [prompt];
+      return [];
+    },
+  };
+  try {
+    assert.deepEqual(handoff.findAssistantResponsesForTask(generationId, 1), [firstPart, secondPart]);
+    assert.equal(handoff.findAssistantResponseForTask(generationId, 1), firstPart);
+  } finally {
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
+    if (previousNode === undefined) delete global.Node;
+    else global.Node = previousNode;
+  }
+});
+
+test('the task answer code blocks are read when the message markup is unknown', () => {
+  const previousDocument = global.document;
+  const previousNode = global.Node;
+  const generationId = '807bc8f8-64c3-4072-936a-598ffe85af8b';
+  const prompt = {
+    innerText: `QTS_GENERATION_ID: ${generationId}`,
+    compareDocumentPosition: () => 4,
+  };
+  const block = {
+    innerText: '{"resume":{"name":"A"},"coverLetter":{"body":"B"}}',
+    closest: () => null,
+    compareDocumentPosition: () => 2,
+  };
+  global.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+  global.document = {
+    querySelectorAll(selector) {
+      if (selector.includes('assistant')) return [];
+      if (selector.includes('user')) return [prompt];
+      if (selector === 'pre') return [block];
+      return [];
+    },
+  };
+  try {
+    assert.deepEqual(handoff.findTaskAnswerBlocks(generationId, 1), [block.innerText]);
+  } finally {
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
+    if (previousNode === undefined) delete global.Node;
+    else global.Node = previousNode;
+  }
+});
+test('the prompt’s own code block is not read as the answer', () => {
+  const previousDocument = global.document;
+  const previousNode = global.Node;
+  const generationId = '807bc8f8-64c3-4072-936a-598ffe85af8b';
+  const prompt = {
+    innerText: `QTS_GENERATION_ID: ${generationId}\nUse this output shape.`,
+    compareDocumentPosition: () => 4,
+  };
+  // The prompt shows the output shape inside its own message; the answer is not there yet.
+  const promptBlock = {
+    innerText: '{"resume":{"name":""},"coverLetter":{"bodyParagraphs":[""]}}',
+    closest: (selector) => (selector.includes('data-message-author-role') ? prompt : null),
+    compareDocumentPosition: () => 2,
+  };
+  global.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+  global.document = {
+    querySelectorAll(selector) {
+      if (selector.includes('assistant')) return [];
+      if (selector.includes('user')) return [prompt];
+      if (selector === 'pre') return [promptBlock];
+      return [];
+    },
+  };
+  try {
+    assert.deepEqual(handoff.findTaskAnswerBlocks(generationId, 1), []);
+  } finally {
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
+    if (previousNode === undefined) delete global.Node;
+    else global.Node = previousNode;
+  }
+});
+
 test('a follow-up that never left the box is not answered by the reply to the first prompt', () => {
   const previousDocument = global.document;
   const previousNode = global.Node;

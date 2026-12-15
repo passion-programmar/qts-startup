@@ -1,5 +1,27 @@
 let getJdReviewInitialization = null;
 
+function transientExtensionMessageError(error) {
+  return /extension context invalidated|could not establish connection|receiving end does not exist|message channel closed before a response was received/i
+    .test(String(error?.message || error));
+}
+
+async function sendGetJdRuntimeMessage(message) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      if (!chrome?.runtime?.id) return null;
+      return await chrome.runtime.sendMessage(message);
+    } catch (error) {
+      if (transientExtensionMessageError(error) && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        continue;
+      }
+      if (transientExtensionMessageError(error)) return null;
+      throw error;
+    }
+  }
+  return null;
+}
+
 function initializeGetJdReview() {
   if (globalThis.__qtsGetJdReview) return;
   if (getJdReviewInitialization) return getJdReviewInitialization;
@@ -20,7 +42,7 @@ async function initializeGetJdReviewOnce() {
     return;
   }
   if (globalThis.__qtsGetJdReview) return;
-  const pageAccess = await chrome.runtime.sendMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED' });
+  const pageAccess = await sendGetJdRuntimeMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED' });
   if (!pageAccess?.ok || pageAccess.excluded) {
     globalThis.__qtsGetJdReview = { excluded: true };
     return;
@@ -2329,7 +2351,7 @@ if (!globalThis.__qtsGetJdNavigationListener) {
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !(changes.qtsManagerJobDetectionUrlRules || changes.authExpiresAt)) return;
-    chrome.runtime.sendMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED' })
+    sendGetJdRuntimeMessage({ type: 'CHECK_EXTENSION_PAGE_ALLOWED' })
       .then((response) => {
         if (!response?.ok) return;
         if (response.excluded) globalThis.__qtsGetJdReview?.disable?.();

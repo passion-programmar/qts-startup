@@ -97,7 +97,8 @@ test('salary requires explicit units, basis and conversion evidence; zero is not
   assert.equal(normal(field('Expected annual salary EUR', { kind: 'number', note: 'USD required' }), { salaryExpectationAmount: 12000, salaryExpectationCurrency: 'EUR', salaryExpectationPeriod: 'year' }).value, undefined);
   assert.equal(normal(field('Salary currency', { kind: 'select', options: ['Euro (EUR)', 'US Dollar (USD)'] }), { salaryExpectationCurrency: 'EUR' }).value, 'Euro (EUR)');
   assert.equal(normal(field('Frequency', { kind: 'select', options: ['Annually', 'Monthly'] }), { salaryExpectationPeriod: 'year' }).value, 'Annually');
-  assert.equal(normal(field('Desired hourly rate USD', { kind: 'number' }), { salaryExpectationAmount: 12000, salaryExpectationCurrency: 'USD', salaryExpectationPeriod: 'year' })?.value, '5.77');
+  // An hourly figure is rounded to the nearest 5 like every salary QTS writes (72000, 6000, 35): 5.77 → 5.
+  assert.equal(normal(field('Desired hourly rate USD', { kind: 'number' }), { salaryExpectationAmount: 12000, salaryExpectationCurrency: 'USD', salaryExpectationPeriod: 'year' })?.value, '5');
 });
 
 test('typed sets map all values without flattening, guessing separators or selecting partial subsets', () => {

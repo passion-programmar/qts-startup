@@ -1,7 +1,7 @@
 // Shared ChatGPT unified-composer handoff (ProseMirror #prompt-textarea).
 // Loaded in content scripts and service worker (importScripts).
 (function initQtsChatGptComposerHandoff(global) {
-  const HANDOFF_VERSION = 13;
+  const HANDOFF_VERSION = 16;
   // How long each send attempt waits for ChatGPT to show the sent message.
   const SEND_CONFIRM_MS = 8000;
   const FALLBACK_CONFIRM_MS = 4000;
@@ -439,17 +439,18 @@
     return count(cleanText(document.body?.innerText || '')) > count(readEditorText(editor));
   }
 
+  const USER_MESSAGE_SELECTOR = [
+    '[data-message-author-role="user"]',
+    '[data-message-role="user"]',
+    '[data-markdown-text-tone="user-message"]',
+    'article[data-turn="user"]',
+    '[data-testid*="conversation-turn-user" i]',
+    '[data-testid="user-message"]',
+  ].join(', ');
+
   function findUserMessages() {
-    const selectors = [
-      '[data-message-author-role="user"]',
-      '[data-message-role="user"]',
-      '[data-markdown-text-tone="user-message"]',
-      'article[data-turn="user"]',
-      '[data-testid*="conversation-turn-user" i]',
-      '[data-testid="user-message"]',
-    ];
     const messages = new Set();
-    for (const selector of selectors) {
+    for (const selector of USER_MESSAGE_SELECTOR.split(', ')) {
       document.querySelectorAll(selector).forEach((message) => messages.add(message));
     }
     return [...messages];
@@ -500,28 +501,78 @@
       );
   }
 
-  /**
-   * ChatGPT's answer to the task's latest sent message. minimumSent: how many of the task's
-   * messages must have been sent, so a follow-up that never left the box is never answered by the
-   * reply to the message before it.
-   */
-  function findAssistantResponseForTask(generationId, minimumSent = 0) {
+  /** The task's latest sent user message: the follow-up when there is one, else the first prompt. */
+  function latestTaskUserMessage(generationId, minimumSent = 0) {
     const marker = `QTS_GENERATION_ID: ${String(generationId || '').trim()}`;
     if (!/^QTS_GENERATION_ID: [0-9a-f-]{36}$/i.test(marker)) return null;
     const sent = taskMessages(generationId);
     // From a follow-up on: its own sent message is needed. The first prompt may still be found by its text.
     if (minimumSent > 1 && sent.length < minimumSent) return null;
     // The latest message for the task: a follow-up asking for a corrected answer carries the marker too.
-    const userMessage = sent.at(-1) || (minimumSent > 1 ? null : findSentTurnByText(marker));
-    if (!userMessage) return null;
-    const answer = findAssistantMessages()
-      .filter((message) => Boolean(
-        userMessage.compareDocumentPosition(message)
-        & Node.DOCUMENT_POSITION_FOLLOWING,
+    return sent.at(-1) || (minimumSent > 1 ? null : findSentTurnByText(marker));
+  }
+
+  /**
+   * Every assistant answer to the task's latest sent message, oldest first. ChatGPT may split a
+   * long answer (a large document package) across more than one message, so all of them are the
+   * answer; a message after the next user message belongs to that later turn and is not included.
+   */
+  function findAssistantResponsesForTask(generationId, minimumSent = 0) {
+    const userMessage = latestTaskUserMessage(generationId, minimumSent);
+    if (!userMessage) return [];
+    const following = (first, second) => Boolean(
+      first?.compareDocumentPosition
+      && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const laterUserMessages = findUserMessages().filter((message) => (
+      message !== userMessage && following(userMessage, message)
+    ));
+    return findAssistantMessages()
+      .filter((message) => (
+        following(userMessage, message)
+        && !laterUserMessages.some((next) => following(next, message))
       ))
-      .sort((left, right) =>
-        left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-      )[0];
+      .sort((left, right) => (following(left, right) ? -1 : 1));
+  }
+
+  /**
+   * The task's answer as code blocks. A JSON package is rendered in a <pre> block; when ChatGPT's
+   * message markup uses selectors QTS does not know, these blocks still hold the generated JSON.
+   */
+  function findTaskAnswerBlocks(generationId, minimumSent = 0) {
+    const userMessage = latestTaskUserMessage(generationId, minimumSent);
+    if (!userMessage) return [];
+    const following = (first, second) => Boolean(
+      first?.compareDocumentPosition
+      && first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const laterUserMessages = findUserMessages().filter((message) => (
+      message !== userMessage && following(userMessage, message)
+    ));
+    const nodes = [...document.querySelectorAll('pre')];
+    if (!nodes.length) nodes.push(...document.querySelectorAll('code'));
+    return nodes
+      .filter((node) => (
+        following(userMessage, node)
+        && !laterUserMessages.some((next) => following(next, node))
+        && !node.closest?.('nav, aside')
+        // The prompt itself shows the output shape in a code block: that is not the answer.
+        && !node.closest?.(USER_MESSAGE_SELECTOR)
+      ))
+      .sort((left, right) => (following(left, right) ? -1 : 1))
+      .map((node) => String(node.innerText || node.textContent || '').trim())
+      .filter(Boolean);
+  }
+
+  /**
+   * ChatGPT's answer to the task's latest sent message. minimumSent: how many of the task's
+   * messages must have been sent, so a follow-up that never left the box is never answered by the
+   * reply to the message before it.
+   */
+  function findAssistantResponseForTask(generationId, minimumSent = 0) {
+    const userMessage = latestTaskUserMessage(generationId, minimumSent);
+    if (!userMessage) return null;
+    const [answer] = findAssistantResponsesForTask(generationId, minimumSent);
     if (answer) return answer;
     // Unknown markup: the answer is the conversation turn after the sent one.
     const turn = userMessage.closest?.(TURN_SELECTOR);
@@ -814,6 +865,8 @@
     findAssistantMessages,
     findUserMessages,
     findAssistantResponseForTask,
+    findAssistantResponsesForTask,
+    findTaskAnswerBlocks,
     countTaskMessages: (generationId) => taskMessages(generationId).length,
     isGenerating,
     insertIntoProseMirror,
