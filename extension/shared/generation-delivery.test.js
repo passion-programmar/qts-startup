@@ -81,6 +81,24 @@ function pipeline({ printError = false, technicalFailure = false, interrupted = 
   };
 }
 
+test('completed PDF paths tolerate Windows case, Unicode and uniquified suffixes', async () => {
+  const context = {
+    chrome: {
+      downloads: {
+        search: (_query, done) => done([{
+          state: 'complete',
+          filename: 'C:\\Users\\E2E\\Downloads\\QTS_Resume\\Manager\\MATTHEW Rusu\\2026-12-17_12-00-00_Senior Consultant Data & Analytics_Freudenberg\\Matthew Rusu (1).pdf',
+        }]),
+      },
+      runtime: {},
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('  async function getCompletedDownloadPath('), source.indexOf('  /**', source.indexOf('  async function getCompletedDownloadPath('))), context);
+  const result = await vm.runInContext(`getCompletedDownloadPath(7, 'QTS_Resume/Manager/Matthew Rusu/2026-12-17_12-00-00_Senior Consultant Data & Analytics_Freudenberg/Matthew Rusu.pdf')`, context);
+  assert.equal(result, 'QTS_Resume/Manager/Matthew Rusu/2026-12-17_12-00-00_Senior Consultant Data & Analytics_Freudenberg/Matthew Rusu (1).pdf');
+});
+
 test('Generation accepts all three downloads before finalizing and reporting delivery', async () => {
   for (const technicalFailure of [false, true]) {
     const { events, context, run } = pipeline({ technicalFailure });

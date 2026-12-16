@@ -5103,10 +5103,35 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     const normalizedFilename = item.filename.replaceAll('\\', '/');
     const normalizedRequested = requestedPath.replaceAll('\\', '/');
     const requestedFolder = normalizedRequested.slice(0, normalizedRequested.lastIndexOf('/'));
-    const marker = `/${requestedFolder}/`;
-    const folderIndex = normalizedFilename.toLowerCase().lastIndexOf(marker.toLowerCase());
-    if (folderIndex < 0) throw new Error('The completed PDF was not saved in its expected Generation folder.');
-    return `${requestedFolder}/${normalizedFilename.slice(folderIndex + marker.length)}`;
+    const normalizePart = (value) => String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const actualParts = normalizedFilename.split('/').filter(Boolean).map(normalizePart);
+    const requestedParts = requestedFolder.split('/').filter(Boolean).map(normalizePart);
+    const qtsIndex = actualParts.lastIndexOf('qts_resume');
+    if (qtsIndex < 0 || actualParts.length < qtsIndex + requestedParts.length) {
+      throw new Error('The completed PDF was not saved in its expected Generation folder.');
+    }
+    const actualRelative = actualParts.slice(qtsIndex);
+    const requestedRelative = requestedParts[0] === 'qts_resume'
+      ? requestedParts
+      : ['qts_resume', ...requestedParts];
+    const folderMatches = requestedRelative.every((part, index) => {
+      if (index !== requestedRelative.length - 1) return actualRelative[index] === part;
+      return actualRelative[index] === part
+        || actualRelative[index]?.startsWith(`${part} (`);
+    });
+    if (!folderMatches) throw new Error('The completed PDF was not saved in its expected Generation folder.');
+    const actualBase = normalizedFilename.split('/').filter(Boolean).at(-1) || '';
+    const requestedBase = normalizedRequested.split('/').filter(Boolean).at(-1) || '';
+    const actualNormalizedBase = normalizePart(actualBase).replace(/\s*\([0-9]+\)(?=\.[^.]+$)/, '');
+    if (actualNormalizedBase !== normalizePart(requestedBase)) {
+      throw new Error('The completed PDF was not saved with its expected Generation filename.');
+    }
+    return `${requestedFolder}/${actualBase}`;
   }
 
   /**
