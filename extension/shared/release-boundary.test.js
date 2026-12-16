@@ -388,7 +388,7 @@ test('Generation launcher shows a document icon and can cancel an active run', (
   assert.equal(serviceWorker.includes('failuresThisRun'), false);
   // Every job gets a fresh ChatGPT chat, and a slow or blocked ChatGPT page gets up to two
   // reloads. No job page is opened: the prompt uses the saved job.
-  assert.ok(serviceWorker.includes('const GENERATION_JOBS_PER_CHATGPT_TAB = 1;'));
+  assert.ok(serviceWorker.includes('const GENERATION_JOBS_PER_CHATGPT_TAB = 5;'));
   assert.ok(serviceWorker.includes('const CHATGPT_LOAD_TIMEOUT_MS = 30 * 1000;'));
   assert.ok(serviceWorker.includes('const CHATGPT_RELOADS = 2;'));
   assert.ok(serviceWorker.includes('async function getManagerChatGptUrl()'));

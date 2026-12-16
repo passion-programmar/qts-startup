@@ -165,7 +165,7 @@ const GENERATION_STOPPED_EMPTY_MS = 15 * 1000;
 const GENERATION_ANSWER_QUIET_MS = 3000;
 // Every job gets a fresh ChatGPT chat (a new pinned tab at the Manager's ChatGPT address, so its
 // project or GPT stays): no earlier candidate's résumé is ever in the conversation.
-const GENERATION_JOBS_PER_CHATGPT_TAB = 1;
+const GENERATION_JOBS_PER_CHATGPT_TAB = 5;
 // A job that fails waits, then is tried again by itself while Generation is on: 10 min, 30 min,
 // 1 h, then every 2 h. Meanwhile the queue moves on to other jobs (the claim skips waiting jobs),
 // so one job that keeps failing never holds up the rest. Kept in this Chrome's storage only.
@@ -4458,31 +4458,62 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
   }
 
   /** Sends through the page's own composer and button events, with no Chrome debugger attachment. */
-  async function sendPromptWithRealInput(tabId) {
+  async function sendPromptWithRealInput(tabId, generationId = '', minimumSent = 0) {
     const target = { tabId };
     const [result] = await chrome.scripting.executeScript({
       target,
-      func: () => {
+      func: async (taskId, requiredCount) => {
         const composer = globalThis.__qtsChatGptComposerHandoff;
+        const sentCount = () => Number(composer?.countTaskMessages?.(taskId) || 0);
+        if (requiredCount > 0 && sentCount() >= requiredCount) {
+          composer?.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+          return true;
+        }
+        // Generating may belong to a different task in the reused conversation.
+        // It never confirms the current task unless countTaskMessages increased for taskId.
+        if (composer?.isGenerating?.()) return false;
         const editor = composer?.findUnifiedComposerEditor?.();
         if (!editor) return false;
+        if (!String(composer.readEditorText(editor) || '').trim() && (requiredCount > 0 && sentCount() >= requiredCount)) return true;
         editor.focus();
         editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
         editor.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        for (let waited = 0; waited < 1500; waited += 100) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          if (requiredCount > 0 && sentCount() >= requiredCount) {
+            composer?.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+            return true;
+          }
+          if (composer?.isGenerating?.()) return false;
+        }
+        if (requiredCount > 0 && sentCount() >= requiredCount) {
+          composer?.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+          return true;
+        }
+        if (composer?.isGenerating?.()) return false;
         const scope = editor.closest('form') || document;
         const send = [...scope.querySelectorAll('button')].find((button) => button.getClientRects().length && !button.disabled
           && /send|submit/i.test(`${button.getAttribute('aria-label') || ''} ${button.getAttribute('data-testid') || ''} ${button.type || ''}`)
           && !/dictat|voice|record|listen/i.test(button.getAttribute('aria-label') || ''));
         send?.click();
-        return Boolean(composer?.isGenerating?.()) || !String(composer.readEditorText(editor) || '').trim();
+        for (let waited = 0; waited < 3000; waited += 100) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          if (requiredCount > 0 && sentCount() >= requiredCount) {
+            composer?.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+            return true;
+          }
+          if (composer?.isGenerating?.()) return false;
+        }
+        return false;
       },
+      args: [generationId, minimumSent],
     }).catch(() => []);
     return result?.result === true;
   }
 
   // fast (Ask AI, 2026-11-29): the quick readiness check, and the 2 s wait for ChatGPT's page code only
   // while the page is younger than 4 s (a chat opened in advance is typed into at once).
-  async function sendGenerationPromptWithRecovery(chatTabId, prompt, { fast = false } = {}) {
+  async function sendGenerationPromptWithRecovery(chatTabId, prompt, { fast = false, generationId = '', minimumSent = 0 } = {}) {
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (attempt > 0) {
@@ -4499,7 +4530,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         // One page round first (type and a simulated Send); later rounds only when real input did not send.
         const handoffRound = (maxRounds, insertOnly = false) => chrome.scripting.executeScript({
           target: { tabId: chatTabId },
-          func: async (message, maxRounds, fast, insertOnly) => {
+          func: async (message, maxRounds, fast, insertOnly, taskId, requiredCount) => {
             const composer = globalThis.__qtsChatGptComposerHandoff;
             if (!composer?.runUnifiedComposerHandoffAsync) {
               return { ok: false, error: 'The ChatGPT composer helper is unavailable.' };
@@ -4511,9 +4542,27 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
                 await new Promise((resolve) => setTimeout(resolve, 300));
                 continue;
               }
-              // Never type a prompt while ChatGPT is still writing an answer.
+              const sentCount = Number(composer.countTaskMessages?.(taskId) || 0);
+              if (requiredCount > 0 && sentCount >= requiredCount) {
+                composer.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+                return { ok: true, sent: true, method: 'already_sent', baseline: null };
+              }
+              // A reused conversation may still be generating for a different task ID.
+              // Wait without typing or sending until this task's marker can start cleanly.
               if (composer.isGenerating?.()) {
-                return { ok: false, error: 'ChatGPT is already generating. Wait for it to finish and retry.' };
+                const waitStarted = Date.now();
+                while (Date.now() - waitStarted < 45000) {
+                  await new Promise((resolve) => setTimeout(resolve, 300));
+                  const currentCount = Number(composer.countTaskMessages?.(taskId) || 0);
+                  if (requiredCount > 0 && currentCount >= requiredCount) {
+                    composer.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+                    return { ok: true, sent: true, method: 'already_sent', baseline: null };
+                  }
+                  if (!composer.isGenerating?.()) break;
+                }
+                if (composer.isGenerating?.()) {
+                  return { ok: false, sent: false, needsManualSend: false, phase: 'previous_generation_active', error: 'ChatGPT is still generating another task.' };
+                }
               }
               const messages = composer.findAssistantMessages?.() || [];
               const baseline = {
@@ -4530,7 +4579,14 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
                 if (round > 1) {
                   window.__qtsSetGenerationStep?.('3/6 · Sending the prompt', `ChatGPT wasn't ready; trying again (${round} of 3)...`);
                   await new Promise((resolve) => setTimeout(resolve, 3000));
-                  if (composer.isGenerating?.()) return { ok: true, sent: true, method: 'generating_after_retry_wait', baseline };
+                  if (composer.isGenerating?.()) {
+                    const sentCountNow = Number(composer.countTaskMessages?.(taskId) || 0);
+                    if (requiredCount > 0 && sentCountNow >= requiredCount) {
+                      composer.clearComposerAfterConfirmedGeneration?.(taskId, requiredCount);
+                      return { ok: true, sent: true, method: 'generating_after_retry_wait', baseline };
+                    }
+                    return { ok: false, sent: false, needsManualSend: false, phase: 'previous_generation_active', baseline };
+                  }
                   const start = message.replace(/\s+/g, ' ').trim().slice(0, 120);
                   const box = composer.findUnifiedComposerEditor?.(message);
                   if (!box || !composer.readEditorText(box).includes(start)) break;
@@ -4552,18 +4608,18 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
               error: 'Timed out waiting for the ChatGPT message box. Sign in to ChatGPT and retry.',
             };
           },
-          args: [prompt, maxRounds, fast, insertOnly],
+          args: [prompt, maxRounds, fast, insertOnly, generationId, minimumSent],
         });
         // Ask AI and Generation: the prompt goes in, then a real Enter at once (Ask AI 2026-11-29;
         // Generation 2026-11-29 too, the Manager's wish: no simulated click and its 8 s wait first).
         // Only if that did not send it, the usual click-and-confirm below.
         const typed = (await handoffRound(1, true))[0]?.result;
-        if (typed?.ok && typed.inserted && await sendPromptWithRealInput(chatTabId)) return { ...typed, ok: true, sent: true, method: 'real_enter' };
+        if (typed?.ok && typed.inserted && await sendPromptWithRealInput(chatTabId, generationId, minimumSent)) return { ...typed, ok: true, sent: true, method: 'real_enter' };
         let handoff = (await handoffRound(1))[0]?.result;
         if (handoff?.ok && handoff.sent) return handoff;
         // The prompt is in the box but a simulated Send did nothing: a real Enter and click, at once.
         if (handoff?.needsManualSend) {
-          if (await sendPromptWithRealInput(chatTabId)) return { ...handoff, ok: true, sent: true, method: 'real_input' };
+          if (await sendPromptWithRealInput(chatTabId, generationId, minimumSent)) return { ...handoff, ok: true, sent: true, method: 'real_input' };
           handoff = (await handoffRound(3))[0]?.result;
           if (handoff?.ok && handoff.sent) return handoff;
         }
@@ -4716,7 +4772,10 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         // Sending needs the tab in front: lanes take turns (a few seconds each); writing runs at once.
         await inGenerationSendTurn(async () => {
           if (generationLanesInFlight.size > 1) await bringTabToFront(chatTab.id);
-          await sendGenerationPromptWithRecovery(chatTab.id, attempt > 0 ? freshTabPrompt : prompt);
+          await sendGenerationPromptWithRecovery(chatTab.id, attempt > 0 ? freshTabPrompt : prompt, {
+            generationId,
+            minimumSent: sentBefore + 1,
+          });
         });
         await updateGenerationBrowserState({ phase: 'waiting_for_response' }, lane);
         return await waitForGenerationAnswer(chatTab.id, generationId, active, sentBefore + 1);
@@ -4909,7 +4968,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           : { success: false, message: 'The reply was not one valid JSON object.', unusable: true };
         if (saved.success) break;
         const unusable = saved.unusable || saved._httpStatus === 400 || saved._httpStatus === 422;
-        if (!unusable || followUps > 0) {
+        const correctionRequired = saved.correctionRequired !== false;
+        if (!unusable || followUps > 0 || !correctionRequired) {
           throw new Error(unusable
             ? `ChatGPT's answer could not be used: ${saved.message}`
             : saved.message || 'QTS could not save the Generation result.');
@@ -5060,6 +5120,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     const printed = await self.__qtsChromePdf.printDocuments(forChrome.print, {
       serverUrl: await self.__qtsRuntimeConfig.getServerUrl(),
       windowId,
+      generation: true,
     });
     if (!printed) return workerApiRequest('GET', path);
     return {
@@ -5445,7 +5506,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
             throw generationCancelledError();
           }
           generationTimings.set(lane, { jobId: queuedJob.id, start: Date.now() });
-          // ChatGPT first: one pinned conversation serves up to ten jobs, then a fresh tab.
+          // ChatGPT first: one pinned conversation serves up to five jobs, then a fresh tab.
           const tabStillOpen = chatTab && await chrome.tabs.get(chatTab.id).then(() => true, () => false);
           generationTimings.get(lane).reusedTab = Boolean(tabStillOpen && chatTab.jobs < GENERATION_JOBS_PER_CHATGPT_TAB);
           if (!tabStillOpen || chatTab.jobs >= GENERATION_JOBS_PER_CHATGPT_TAB) {

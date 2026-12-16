@@ -205,6 +205,23 @@ test('the real worker preparation stops on a legacy server and preserves a curre
   }
 });
 
+test('Generation clears a composer only after confirmed generation', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../shared/chatgpt-composer-handoff.js'), 'utf8');
+  assert.match(source, /clearComposerAfterConfirmedGeneration/);
+  assert.match(source, /if \(!isGenerating\(\)\) return false/);
+  assert.match(source, /sentCount < minimumSent/);
+  assert.match(source, /return clearComposer\(editor\)/);
+});
+
+test('Generation send fallback stops after the task marker is sent', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../background/service-worker.js'), 'utf8');
+  assert.match(source, /requiredCount > 0 && sentCount\(\) >= requiredCount/);
+  assert.match(source, /countTaskMessages\?\.\(taskId\)/);
+  assert.match(source, /method: 'already_sent'/);
+  assert.match(source, /minimumSent: sentBefore \+ 1/);
+  assert.match(source, /previous_generation_active/);
+});
+
 test('builds a task-specific prompt without asking ChatGPT to return transport metadata', () => {
   const helper = loadHelper();
   const id = '807bc8f8-64c3-4072-936a-598ffe85af8b';

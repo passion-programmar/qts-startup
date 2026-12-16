@@ -61,6 +61,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         return NextResponse.json(
           {
             success: false,
+            unusable: true,
+            correctionRequired: true,
             // What the answer holds, so ChatGPT corrects exactly that and the Manager can see it.
             message: `The document JSON is invalid: ${error instanceof Error ? error.message : "it does not match the required structure."} ${describeResumeShape(responseJson)}`,
           },
@@ -152,7 +154,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         };
         const outputIssue = generationOutputIssue(parsedPackage, outputFacts);
         if (outputIssue) {
-          return NextResponse.json({ success: false, message: outputIssue }, { status: 422 });
+          return NextResponse.json({ success: false, unusable: true, correctionRequired: false, message: outputIssue }, { status: 422 });
         }
       }
     }

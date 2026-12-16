@@ -87,19 +87,33 @@
     }
   }
 
-  async function printInTab(_tabId, _job, _serverUrl) {
-    return null;
+  async function printInTab(tabId, job, serverUrl) {
+    const target = { tabId };
+    await chrome.debugger.attach(target, '1.3');
+    const send = (method, params = {}) => chrome.debugger.sendCommand(target, method, params);
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', VIEWPORT);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.RESUME_DATA = ${JSON.stringify(job.data)};` });
+    const printed = {};
+    for (const document of DOCUMENTS) {
+      const navigated = await send('Page.navigate', { url: templatePageUrl(serverUrl, document, job.template) });
+      if (navigated?.errorText) throw new Error(`The ${document} template did not load (${navigated.errorText}).`);
+      await waitForRender(send, document);
+      await send('Runtime.evaluate', { expression: 'document.fonts.ready.then(() => true)', awaitPromise: true });
+      printed[document] = (await send('Page.printToPDF', PRINT_TO_PDF)).data;
+      await validatePdf(tabId, printed[document], document);
+    }
+    return printed;
   }
 
   /**
    * `job` is the server's print job ({ template, data }). Gives { resume, 'cover-letter' } as
    * base64 PDFs, or null when this Chrome could not print them.
    */
-  async function printDocuments(job, { serverUrl, windowId } = {}) {
+  async function printDocuments(job, { serverUrl, windowId, generation = false } = {}) {
     if (!job || typeof job.template !== 'string' || !job.data || !serverUrl) return null;
-    // Chrome only exposes PrintToPDF through the debugger API. Keeping that out of the extension
-    // avoids the debugger banner; the caller falls back to server-side PDF generation.
-    return null;
+    // Debugger printing is Generation-only. Apply and standalone preview use server fallback.
+    if (!generation) return null;
     let tabId = null;
     let timer = null;
     try {
@@ -119,6 +133,7 @@
     } finally {
       clearTimeout(timer);
       if (tabId != null) {
+        await chrome.debugger.detach({ tabId }).catch(() => {});
         await chrome.tabs.remove(tabId).catch(() => {});
         printTabs.delete(tabId);
       }

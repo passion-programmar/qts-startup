@@ -93,11 +93,13 @@ function fakeChrome({ renderState = 'ready', printFails = false, resumePages = 3
 
 const job = { template: 'qts-standard', data: { candidate: { name: 'Anna </script> Kowalska' } } };
 
-test('local printing falls back without opening a tab or attaching a debugger', async () => {
+test('Generation enables local Chrome printing with debugger cleanup', async () => {
   const { calls, state } = fakeChrome();
   try {
-    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', windowId: 3 }), null);
-    assert.equal(calls.length, 0);
+    const printed = await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', windowId: 3, generation: true });
+    assert.equal((await PDFDocument.load(printed.resume)).getPageCount(), 3);
+    assert.equal((await PDFDocument.load(printed['cover-letter'])).getPageCount(), 1);
+    assert.ok(calls.some(([method]) => method === 'attach'));
     assert.equal(state.tabs.size, 0);
     assert.equal(state.attached.size, 0);
   } finally {
@@ -109,7 +111,7 @@ test('any failure gives null so the server prints, and the tab still closes', as
   for (const options of [{ renderState: 'error' }, { printFails: true }, { invalidPdf: true }]) {
     const { state } = fakeChrome(options);
     try {
-      assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
+      assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true }), null);
       assert.equal(state.tabs.size, 0);
       assert.equal(state.attached.size, 0);
     } finally {
@@ -127,11 +129,11 @@ test('any failure gives null so the server prints, and the tab still closes', as
   }
 });
 
-test('oversized cover-letter checks stay on the server fallback path', async () => {
+test('oversized cover-letter rejects without fallback', async () => {
   const { state, calls } = fakeChrome({ coverPages: 2 });
   try {
-    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
-    assert.equal(calls.length, 0);
+    await assert.rejects(chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true }), { name: 'DocumentPageLimitError' });
+    assert.equal(calls.filter(([method]) => method === 'Page.printToPDF').length, 2);
     assert.equal(state.tabs.size, 0);
     assert.equal(state.attached.size, 0);
   } finally {
@@ -139,11 +141,12 @@ test('oversized cover-letter checks stay on the server fallback path', async () 
   }
 });
 
-test('a long résumé uses server printing instead of local debugger printing', async () => {
-  const { state, calls } = fakeChrome({ resumePages: 6 });
+test('a long résumé prints locally when Generation enables it', async () => {
+  const { state } = fakeChrome({ resumePages: 6 });
   try {
-    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
-    assert.equal(calls.length, 0);
+    const printed = await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true });
+    assert.ok(printed?.resume);
+    assert.ok(printed?.['cover-letter']);
     assert.equal(state.tabs.size, 0);
   } finally {
     delete global.chrome;
@@ -164,11 +167,15 @@ test('the packaged PDF validator reads compressed PDF page trees', async () => {
   assert.throws(() => chromePdf.validatePageCount(count, 'cover-letter'), { name: 'DocumentPageLimitError' });
 });
 
-test('the PDF library is not loaded by a local printing tab', async () => {
+test('the PDF library loads in the local printing tab, never in the worker', async () => {
   const { calls } = fakeChrome();
   try {
-    assert.equal(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com' }), null);
-    assert.equal(calls.some(([kind]) => kind === 'executeScript'), false);
+    assert.ok(await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true }));
+    const scripting = calls.filter(([kind]) => kind === 'executeScript');
+    assert.deepEqual(scripting, [
+      ['executeScript', 7, [chromePdf.PDF_LIBRARY_FILE]], ['executeScript', 7, 'countPdfPagesInPage'],
+      ['executeScript', 7, [chromePdf.PDF_LIBRARY_FILE]], ['executeScript', 7, 'countPdfPagesInPage'],
+    ]);
   } finally {
     delete global.chrome;
   }

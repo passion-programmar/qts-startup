@@ -85,7 +85,10 @@
     // [data-message-role] is the newer ChatGPT interface (ol[data-conversation-transcript] > li).
     const semanticMessages = [...document.querySelectorAll('[data-message-author-role="assistant"], [data-message-role="assistant"]')];
     if (semanticMessages.length) return semanticMessages;
-    return [...document.querySelectorAll('[data-markdown-text-style="assistant-message"]')];
+    const markdownMessages = [...document.querySelectorAll('[data-markdown-text-style="assistant-message"]')];
+    if (markdownMessages.length) return markdownMessages;
+    // Saved pages and some live interface versions render assistants in Dil response containers.
+    return [...document.querySelectorAll('[data-dil-response]')];
   }
 
   function activateComposer(editor) {
@@ -860,6 +863,15 @@
     };
   }
 
+  function clearComposerAfterConfirmedGeneration(generationId, minimumSent) {
+    if (!isGenerating()) return false;
+    const sentCount = Number(taskMessages(generationId).length);
+    if (minimumSent > 0 && sentCount < minimumSent) return false;
+    const editor = findUnifiedComposerEditor();
+    if (!editor) return false;
+    return clearComposer(editor);
+  }
+
   global.__qtsChatGptComposerHandoff = {
     version: HANDOFF_VERSION,
     runUnifiedComposerHandoff,
@@ -871,6 +883,7 @@
     findAssistantResponsesForTask,
     findTaskAnswerBlocks,
     countTaskMessages: (generationId) => taskMessages(generationId).length,
+    clearComposerAfterConfirmedGeneration,
     isGenerating,
     insertIntoProseMirror,
     activateComposer,

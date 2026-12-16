@@ -102,6 +102,31 @@ test('a long answer split over two assistant messages is read as one answer', ()
   }
 });
 
+test('saved Dil assistant containers are recognized as task responses', () => {
+  const previousDocument = global.document;
+  const previousNode = global.Node;
+  const generationId = '6b7a7500-ed09-49d0-a709-b5438f0ccde1';
+  const prompt = { innerText: `QTS_GENERATION_ID: ${generationId}`, compareDocumentPosition: () => 4 };
+  const response = { innerText: '{"resume":{"name":"Denis Adrian"},"coverLetter":{"targetRole":"Engineer","bodyParagraphs":["P"]}}', compareDocumentPosition: () => 2 };
+  global.Node = { DOCUMENT_POSITION_FOLLOWING: 4 };
+  global.document = {
+    querySelectorAll(selector) {
+      if (selector.includes('[data-dil-response]')) return [response];
+      if (selector.includes('assistant')) return [];
+      if (selector.includes('user')) return [prompt];
+      return [];
+    },
+  };
+  try {
+    assert.deepEqual(handoff.findAssistantResponsesForTask(generationId, 1), [response]);
+  } finally {
+    if (previousDocument === undefined) delete global.document;
+    else global.document = previousDocument;
+    if (previousNode === undefined) delete global.Node;
+    else global.Node = previousNode;
+  }
+});
+
 test('the task answer code blocks are read when the message markup is unknown', () => {
   const previousDocument = global.document;
   const previousNode = global.Node;
