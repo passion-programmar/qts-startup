@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const chromePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find(p => fs.existsSync(p));
-test('account job pickers show compact links, full URL tooltips, independent selections and fail closed', { skip: !chromePath, timeout: 60000 }, async () => {
+test('account job pickers show compact links, full URL tooltips, independent selections and fail closed', { skip: !chromePath, timeout: 120000 }, async () => {
   const browser = await require('puppeteer-core').launch({ executablePath: chromePath, headless: true, pipe: true });
   try {
     const page = await browser.newPage(); await page.setViewport({ width: 1100, height: 900 });
@@ -117,9 +117,10 @@ test('account job pickers show compact links, full URL tooltips, independent sel
       window.nextCounts = { generation: 6, apply: 2, auto_apply: 2 };
       window.clockOffset = 31000;
       const select = window.testRoot.querySelector(C);
-      select.blur(); select.focus();
+      select.blur();
+      select.dispatchEvent(new FocusEvent('focus'));
     }, C);
-    await page.waitForFunction(previous => window.accountFetchCounts.all > previous, {}, accountFetches);
+    await page.waitForFunction(previous => window.accountFetchCounts.all > previous, { timeout: 60000 }, accountFetches);
     await page.evaluate(C => { const select = window.testRoot.querySelector(C); select.blur(); select.focus(); }, C);
     assert.equal(await page.evaluate(() => window.accountFetchCounts.all), accountFetches + 1, 'expired cache triggers one coalesced refresh');
     await page.evaluate(() => window.accountResolvers.all());

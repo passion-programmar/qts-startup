@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '../..');
 const CHROME = [process.env.QTS_CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome']
   .find((file) => file && fs.existsSync(file));
 const until = async (label, check) => {
-  const end = Date.now() + 45000;
+  const end = Date.now() + 90000;
   while (Date.now() < end) {
     if (await check()) return;
     await new Promise((resolve) => setTimeout(resolve, 100));

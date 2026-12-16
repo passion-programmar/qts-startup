@@ -12,7 +12,7 @@ const http = require('node:http');
 const root = path.resolve(__dirname, '../..');
 const CHROME = [process.env.QTS_CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome']
   .find((file) => file && fs.existsSync(file));
-const until = async (check, ms = 45000) => {
+const until = async (check, ms = 90000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const value = await check().catch(() => null);

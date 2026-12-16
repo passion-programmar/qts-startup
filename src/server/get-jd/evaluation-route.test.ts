@@ -81,6 +81,25 @@ test("the job is saved under Gemini's title and company, after Jobs/Bids are che
   assert.equal(saved.jobUrl, "https://example.test/jobs/1");
   assert.equal(body.classification.job.title, "Staff Engineer");
 });
+test("HTML-encoded Gemini title text is decoded before Jobs/Bids checks and saving", async () => {
+  fixture.saves = []; fixture.afterChecks = []; fixture.job = {
+    title: "Senior Consultant Data &amp;amp; Analytics",
+    company: "Freudenberg &amp; Co",
+  };
+  const response = await POST(request()); const body = await response.json();
+  fixture.job = {};
+  assert.equal(response.status, 200);
+  assert.deepEqual(fixture.afterChecks, [{
+    jobUrl: "https://example.test/jobs/1",
+    jobTitle: "Senior Consultant Data & Analytics",
+    company: "Freudenberg & Co",
+  }]);
+  const saved = fixture.saves[0] as unknown as { jobTitle: string; company: string };
+  assert.equal(saved.jobTitle, "Senior Consultant Data & Analytics");
+  assert.equal(saved.company, "Freudenberg & Co");
+  assert.equal(body.classification.job.title, "Senior Consultant Data & Analytics");
+});
+
 test("a job Jobs/Bids already have under Gemini's title and company is skipped, and nothing is saved", async () => {
   fixture.saves = []; fixture.duplicate = true; fixture.job = { title: "Staff Engineer", company: "Gemini Read Co" };
   const response = await POST(request()); const body = await response.json();

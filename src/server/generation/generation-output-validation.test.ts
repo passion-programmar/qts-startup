@@ -176,6 +176,20 @@ test("company names are not checked", () => {
   assert.equal(generationOutputIssue(parsedPackage(invented), noCompanyFacts), null);
 });
 
+test("HTML-encoded job titles compare as the same target", () => {
+  for (const title of [
+    "Senior Consultant Data &amp; Analytics",
+    "Senior Consultant Data &amp;amp; Analytics",
+  ]) {
+    const encoded = structuredClone(response);
+    encoded.resume.applyJobTitle = title;
+    encoded.coverLetter.targetRole = title;
+    const encodedFacts = structuredClone(facts);
+    encodedFacts.job.title = "Senior Consultant Data & Analytics";
+    assert.equal(generationOutputIssue(parsedPackage(encoded), encodedFacts), null);
+  }
+});
+
 test("different company names do not reject Generation", () => {
   const mismatch = structuredClone(response);
   mismatch.coverLetter.targetCompany = "Other Corp";

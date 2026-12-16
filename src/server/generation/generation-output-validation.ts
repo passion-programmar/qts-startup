@@ -65,13 +65,30 @@ function sameText(value: string | undefined, expected: string): boolean {
 }
 
 function normalizeText(value: string | undefined | null): string {
-  return (value ?? "")
+  return decodeOutputText(value ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("en")
     .replace(/[^\p{L}\p{N}+#]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
+}
+
+function decodeOutputText(value: string): string {
+  let decoded = value;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = decoded
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&#x([0-9a-f]+);/gi, (_match, hex) => String.fromCodePoint(parseInt(hex, 16)))
+      .replace(/&#([0-9]+);/g, (_match, number) => String.fromCodePoint(parseInt(number, 10)));
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded;
 }
 
 function samePhone(value: string | undefined, expected: string): boolean {

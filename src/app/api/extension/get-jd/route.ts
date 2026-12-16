@@ -493,6 +493,21 @@ async function loadManagerCandidateProfiles(
   };
 }
 
+function cleanGetJdText(value: unknown): string {
+  let text = String(value ?? "");
+  for (let pass = 0; pass < 3; pass += 1) {
+    const decoded = text
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'");
+    if (decoded === text) break;
+    text = decoded;
+  }
+  return text.trim();
+}
+
 function validateClassification(
   value: unknown,
   pageUrl: string,
@@ -558,13 +573,13 @@ function validateClassification(
     isJobPage: value.isJobPage,
     isRemote: value.isRemote,
     job: {
-      title: String(job.title).slice(0, 500),
-      company: String(job.company).slice(0, 500),
+      title: cleanGetJdText(job.title).slice(0, 500),
+      company: cleanGetJdText(job.company).slice(0, 500),
       description: "", // The caller supplies the unchanged locally extracted original JD.
-      location: String(job.location).slice(0, 500),
-      employmentType: String(job.employmentType).slice(0, 300),
+      location: cleanGetJdText(job.location).slice(0, 500),
+      employmentType: cleanGetJdText(job.employmentType).slice(0, 300),
       workplaceType: String(job.workplaceType).slice(0, 100),
-      salary: String(job.salary).slice(0, 500),
+      salary: cleanGetJdText(job.salary).slice(0, 500),
       jobUrl: pageUrl,
       reason,
     },

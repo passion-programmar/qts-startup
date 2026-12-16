@@ -41,6 +41,7 @@ function shortcutFixture({ launcherReply, getJdOn = false, keys = { 'toggle-get-
     isGetJdActive: async () => getJdOn,
     turnGetJdOn: async (options) => { events.push(['on', { ...options }]); return { ok: true }; },
     turnGetJdOff: async (tabId) => { events.push(['off', tabId]); return { ok: true }; },
+    showWindowsNotification: (options, id = null) => events.push(['notify', options.message]),
   };
   vm.runInNewContext(`${shortcutSource}\nglobalThis.toggle = toggleGetJdFromShortcut; globalThis.highlight = toggleHighlightsFromShortcut;`, context);
   return { events, context, press: (command, tab = { id: 7, url: 'https://jobs.test/1' }) => onCommand(command, tab) };
@@ -167,6 +168,7 @@ test('the launcher answers each shortcut through the same actions as its buttons
   assert.match(launcher, /toggleFromToolbar,\r?\n\s*toggleGetJdFromShortcut,\r?\n\s*toggleHighlightsFromShortcut,\r?\n/);
   assert.ok(launcher.includes("globalThis.__qtsFallbackShortcutHandled = { key, at: Date.now() }"));
   assert.ok(launcher.includes("const key = event.key.toLowerCase()"));
-  assert.ok(launcher.includes("if (key !== 'g' && key !== 'h')"));
+  assert.ok(launcher.includes("if (key === 'g')"));
+  assert.ok(launcher.includes("run('Alt+H')"));
   assert.ok(manifest.commands['toggle-get-jd'].suggested_key.default === 'Alt+G');
 });

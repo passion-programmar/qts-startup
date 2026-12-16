@@ -15,6 +15,21 @@ import { GENERATION_RESUME_JSON_VERSION } from "@/server/generation/generation-f
 import { normalizeJobUrl } from "@/server/jobs/job-values";
 import { effectiveJobDescription } from "@/server/jobs/job-description";
 
+function cleanExistingGenerationText(value: string): string {
+  let text = String(value ?? "");
+  for (let pass = 0; pass < 3; pass += 1) {
+    const decoded = text
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'");
+    if (decoded === text) break;
+    text = decoded;
+  }
+  return text.trim();
+}
+
 export async function POST(request: Request): Promise<NextResponse> {
   const manager = await getExtensionManager(request);
   if (!manager) {
@@ -161,12 +176,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     };
     const normalizedJob = {
       jobUrl: normalizeJobUrl(savedJob.jobUrl),
-      jobTitle: savedJob.jobTitle,
-      company: savedJob.company,
-      location: savedJob.location || "",
-      employmentType: savedJob.employmentType || "",
-      workplaceType: savedJob.workplaceType || "",
-      salary: savedJob.salary || "",
+      jobTitle: cleanExistingGenerationText(savedJob.jobTitle),
+      company: cleanExistingGenerationText(savedJob.company),
+      location: cleanExistingGenerationText(savedJob.location || ""),
+      employmentType: cleanExistingGenerationText(savedJob.employmentType || ""),
+      workplaceType: cleanExistingGenerationText(savedJob.workplaceType || ""),
+      salary: cleanExistingGenerationText(savedJob.salary || ""),
       jobDescription: savedJob.description,
     };
     // The rotation is read from past runs, so it moves on only when the run below is saved.

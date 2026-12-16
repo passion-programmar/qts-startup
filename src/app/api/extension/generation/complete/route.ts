@@ -154,7 +154,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         };
         const outputIssue = generationOutputIssue(parsedPackage, outputFacts);
         if (outputIssue) {
-          return NextResponse.json({ success: false, unusable: true, correctionRequired: false, message: outputIssue }, { status: 422 });
+          return NextResponse.json({ success: false, unusable: true, correctionRequired: true, message: outputIssue }, { status: 422 });
         }
       }
     }

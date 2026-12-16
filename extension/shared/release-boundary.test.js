@@ -381,7 +381,7 @@ test('Generation launcher shows a document icon and can cancel an active run', (
   assert.ok(askSource.includes('chatTab.id = created.id;'));
   assert.equal(askSource.includes('chrome.tabs.reload'), false);
   assert.ok(serviceWorker.includes('await runGenerationForTab(jobTabId, queuedJob, chatTab);'));
-  assert.ok(serviceWorker.includes('if (!unusable || followUps > 0)'));
+  assert.ok(serviceWorker.includes('if (!unusable || followUps > 0 || !correctionRequired)'));
   // A failed job is retried by itself later (10 min, 30 min, 1 h, then every 2 h) while the queue
   // moves on: nothing is recorded on the server.
   assert.ok(serviceWorker.includes('It will retry automatically at'));
