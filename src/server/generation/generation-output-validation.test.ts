@@ -53,8 +53,9 @@ const response = {
 
 const facts: GenerationOutputFacts = { candidate: { email: "ana@example.com" } };
 
-function parsedPackage(value: typeof response = response) {
-  return parsePdfPackage(JSON.stringify(value), { requireCoreSections: true });
+// Read the way the save route reads a Generation answer.
+function parsedPackage(value: unknown = response) {
+  return parsePdfPackage(JSON.stringify(value), { lenientGeneration: true });
 }
 
 test("accepts documents that use the candidate's saved email", () => {
@@ -65,59 +66,46 @@ test("accepts documents that use the candidate's saved email", () => {
   assert.equal(generationOutputIssue(parsedPackage(cased), facts), null, "case does not matter");
 });
 
-test("an email other than the saved one is sent back", () => {
-  // The parser already rejects a résumé and cover letter that disagree with each other.
-  const changed = structuredClone(response);
-  changed.resume.contact.email = "a.na@example.com";
-  changed.coverLetter.candidate.email = "a.na@example.com";
-  assert.match(generationOutputIssue(parsedPackage(changed), facts) ?? "", /saved email/);
+test("an email other than the saved one, on either document, is sent back", () => {
+  for (const change of [
+    (value: typeof response) => { value.resume.contact.email = "a.na@example.com"; },
+    (value: typeof response) => { value.coverLetter.candidate.email = "other@example.com"; },
+  ]) {
+    const changed = structuredClone(response);
+    change(changed);
+    assert.match(generationOutputIssue(parsedPackage(changed), facts) ?? "", /saved email/);
+  }
 });
 
-test("only the email is compared: name, phone, LinkedIn, location, signature, title and company are not", () => {
+test("nothing but the email is checked: identity, target, sections and length all pass", () => {
   const changed = structuredClone(response);
   changed.resume.name = "Ana M. Popescu";
-  changed.coverLetter.candidate.fullName = "Ana M. Popescu";
+  changed.coverLetter.candidate.fullName = "Someone Else";
   changed.coverLetter.signatureName = "Ana";
   changed.resume.contact.phone = "+40 722 000 000";
   changed.coverLetter.candidate.linkedinUrl = "https://linkedin.com/in/other";
   changed.resume.contact.location = "Another City";
   changed.resume.applyJobTitle = "Cloud Engineer";
-  changed.coverLetter.targetRole = "Cloud Engineer";
+  changed.coverLetter.targetRole = "Data Engineer";
   changed.resume.targetCompany = "Other Corp";
-  changed.coverLetter.targetCompany = "Other Corp";
-  changed.coverLetter.recipient.company = "Other Corp";
-  changed.resume.title = "Cloud Platform and Engineering Leader";
-  changed.resume.experience.push({ ...changed.resume.experience[0], company: "Additional employer" });
+  changed.coverLetter.targetCompany = "Third Corp";
+  changed.resume.summary = "";
+  changed.resume.skills = [];
+  changed.resume.experience = [];
+  changed.resume.education = [];
+  changed.coverLetter.bodyParagraphs = Array.from({ length: 8 }, () => "x".repeat(1000));
+  const extraKeys = { ...changed, resume: { ...changed.resume, education: [{ ...response.resume.education[0], gpa: "4.0" }] } };
   assert.equal(generationOutputIssue(parsedPackage(changed), facts), null);
+  assert.equal(generationOutputIssue(parsedPackage(extraKeys), facts), null);
 });
 
-test("V2 schema, email format and cover-letter validation still reject invalid documents", () => {
+test("an answer that cannot be read into documents is still refused", () => {
   const missing = structuredClone(response) as Record<string, unknown>;
-  delete (missing.resume as Record<string, unknown>).skills;
-  assert.throws(() => parsePdfPackage(JSON.stringify(missing), { requireCoreSections: true }));
+  delete missing.coverLetter;
+  assert.throws(() => parsedPackage(missing), /resume and coverLetter/);
   const invalidEmail = structuredClone(response);
   invalidEmail.resume.contact.email = "invalid-email";
   assert.throws(() => parsedPackage(invalidEmail), /email/);
-  for (const paragraphs of [[], [""], ["a".repeat(901)], Array(7).fill("A paragraph.")]) {
-    const changed = structuredClone(response);
-    changed.coverLetter.bodyParagraphs = paragraphs;
-    assert.throws(() => parsedPackage(changed), /bodyParagraphs/);
-  }
-  const valid = structuredClone(response);
-  valid.coverLetter.bodyParagraphs = ["a".repeat(900)];
-  assert.equal(generationOutputIssue(parsedPackage(valid), facts), null);
-});
-
-test("a cover letter too long for one A4 page is sent back for shortening before it is saved", () => {
-  const long = structuredClone(response);
-  long.coverLetter.bodyParagraphs = Array.from({ length: 5 }, () => "x".repeat(600));
-  assert.match(
-    generationOutputIssue(parsedPackage(long), facts) ?? "",
-    /does not fit on one A4 page: coverLetter\.bodyParagraphs hold 3,000 characters\. Shorten them to at most 2,200/,
-  );
-  const fits = structuredClone(response);
-  fits.coverLetter.bodyParagraphs = Array.from({ length: 6 }, () => "x".repeat(400));
-  assert.equal(generationOutputIssue(parsedPackage(fits), facts), null);
 });
 
 const JOB_ID = "22222222-2222-4222-8222-222222222222";

@@ -3,10 +3,10 @@
 export const GENERATION_RESUME_JSON_VERSION = 2;
 
 // The cover letter prints on one A4 page. Checked in every PDF template: 2,400 characters of
-// bodyParagraphs (also as 6 paragraphs) fit; 3,000 do not. ChatGPT is asked for less, and a longer
-// answer is sent back for correction before it is saved, instead of failing when its PDF is made.
+// bodyParagraphs (also as 6 paragraphs) fit; 3,000 do not. ChatGPT is asked for less. The answer
+// is not checked for it (2026-12-19: only the email and jobId are checked), so a longer letter
+// fails when its PDF is made.
 export const COVER_LETTER_BODY_TARGET = 2200;
-export const COVER_LETTER_BODY_LIMIT = 2400;
 
 export const DOCUMENT_OUTPUT_SHAPE = {
   // Copied from the job data: names the job this answer is for (checked when it is saved; never printed).

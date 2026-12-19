@@ -1,6 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { educations, generationRuns, jobs, profiles } from "@/db/schema";
+import { generationRuns, jobs, profiles } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
 import { isRecord, readText } from "@/server/generation/generation-values";
@@ -52,7 +52,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (resumeJsonVersion(responseJson.resume) !== 2) {
         throw new Error("New Generation runs must use the V2 résumé JSON structure.");
       }
-      parsedPackage = parsePdfPackage(JSON.stringify(responseJson), { requireCoreSections: true, lenientGeneration: true, educationOptional: true });
+      // Read only, so the PDFs can be built: the answer is checked by email and jobId alone.
+      parsedPackage = parsePdfPackage(JSON.stringify(responseJson), { lenientGeneration: true });
       validPackage = true;
     } catch (error) {
       // The extension sends this reason back to ChatGPT so it can correct its answer.
@@ -110,7 +111,6 @@ export async function POST(request: Request): Promise<NextResponse> {
         const [candidate] = await db
           .select({
             email: profiles.candidateEmail,
-            educationCount: sql<number>`(select count(*)::int from ${educations} where ${educations.profileUserId} = ${profiles.userId})`,
           })
           .from(jobs)
           .innerJoin(profiles, eq(profiles.userId, jobs.candidateId))
@@ -126,13 +126,8 @@ export async function POST(request: Request): Promise<NextResponse> {
           );
         }
         outputFacts = { candidate: { email: candidate.email ?? "" } };
-        // A résumé may leave education out only for a candidate with none saved.
-        const hasEducation = parsedPackage.resume.sections.some((section) => section.id === "education" && section.items.length > 0);
         const outputIssue = generationJobIdIssue(responseJson, responseText, run.jobId)
-          ?? generationOutputIssue(parsedPackage, outputFacts)
-          ?? (!hasEducation && Number(candidate.educationCount) > 0
-            ? "resume.education must list the candidate's saved education; it was empty."
-            : null);
+          ?? generationOutputIssue(parsedPackage, outputFacts);
         if (outputIssue) {
           return NextResponse.json({ success: false, unusable: true, correctionRequired: true, message: outputIssue }, { status: 422 });
         }
@@ -148,7 +143,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           jobTitle: run.jobTitle ?? "",
           candidateName: parsedPackage.resume.candidate.fullName,
         });
-        const cleanedPackage = parsePdfPackage(JSON.stringify(cleaned), { requireCoreSections: true, lenientGeneration: true, educationOptional: true });
+        const cleanedPackage = parsePdfPackage(JSON.stringify(cleaned), { lenientGeneration: true });
         const cleanedIssue = outputFacts ? generationOutputIssue(cleanedPackage, outputFacts) : null;
         if (resumeJsonVersion(isRecord(cleaned) ? cleaned.resume : null) !== 2 || cleanedIssue) {
           throw new Error(cleanedIssue ?? "Clean-up changed the résumé away from V2 JSON.");

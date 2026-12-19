@@ -1,5 +1,4 @@
 import type { PdfPackage } from "@/app/pdf/document-data";
-import { COVER_LETTER_BODY_LIMIT, COVER_LETTER_BODY_TARGET } from "@/server/generation/generation-format";
 
 export type GenerationOutputFacts = {
   candidate: {
@@ -31,9 +30,9 @@ export function generationJobIdIssue(
 }
 
 // The answer is matched to its candidate by the saved email and to its job by jobId only
-// (2026-12-19, the Manager's choice): name, phone, LinkedIn, location, signature and job title are
-// no longer compared. The cover-letter length is not an identity check: it keeps the letter on one
-// A4 page.
+// (2026-12-19, the Manager's choice). Nothing else is checked: not the name, phone, LinkedIn,
+// location, signature, job title, company, education, sections or cover-letter length. The answer
+// is only read, so its PDFs can be built.
 export function generationOutputIssue(
   documents: PdfPackage,
   facts: GenerationOutputFacts,
@@ -44,10 +43,6 @@ export function generationOutputIssue(
     if (candidate.email.trim().toLowerCase() !== savedEmail) {
       return "The generated documents must use the candidate's saved email.";
     }
-  }
-  const coverLength = coverLetter.bodyParagraphs.join("").length;
-  if (coverLength > COVER_LETTER_BODY_LIMIT) {
-    return `The cover letter does not fit on one A4 page: coverLetter.bodyParagraphs hold ${coverLength.toLocaleString("en-US")} characters. Shorten them to at most ${COVER_LETTER_BODY_TARGET.toLocaleString("en-US")} characters in total.`;
   }
   return null;
 }

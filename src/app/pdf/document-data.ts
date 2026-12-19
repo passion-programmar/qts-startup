@@ -160,9 +160,13 @@ export function parsePdfPackage(
   const sections = normalizedResume.sections;
   const summary = normalizedResume.summary;
   const resumeCompany = normalizedResume.targetCompany;
+  // A Generation answer is checked only by the candidate's saved email and its jobId (2026-12-19,
+  // the Manager's choice): the server compares each document's email with the saved one, so the
+  // name and job title are not matched between the two documents here.
   if (
-    normalize(resumeCandidate.fullName) !== normalize(coverCandidate.fullName)
-    || normalize(resumeCandidate.email) !== normalize(coverCandidate.email)
+    !lenientGeneration
+    && (normalize(resumeCandidate.fullName) !== normalize(coverCandidate.fullName)
+      || normalize(resumeCandidate.email) !== normalize(coverCandidate.email))
   ) {
     throw new Error("Resume and cover-letter candidate names and email addresses must match.");
   }
@@ -179,11 +183,12 @@ export function parsePdfPackage(
   }
 
   if (
-    normalize(targetRole) !== normalize(optional(coverLetter.targetRole, 300) ?? targetRole)
+    !lenientGeneration
+    && normalize(targetRole) !== normalize(optional(coverLetter.targetRole, 300) ?? targetRole)
   ) {
     throw new Error("Resume and cover-letter target roles must match.");
   }
-  const coverRole = optional(coverLetter.targetRole, 300) ?? targetRole;
+  const coverRole = optional(coverLetter.targetRole, lenientGeneration ? Number.POSITIVE_INFINITY : 300) ?? targetRole;
   const recipient = parseRecipient(coverLetter.recipient, lenientGeneration);
   // An unknown company stays "" in both documents (the letter then goes to the Hiring Manager).
   const coverCompany =
@@ -312,8 +317,8 @@ function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSection
 
   const skills = arrayField(resume.skills, "resume.skills", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const skillGroup = objectField(entry, `resume.skills[${index}]`);
-    exactKeys(skillGroup, ["category", "items"], `resume.skills[${index}]`);
-    const heading = required(skillGroup.category, `resume.skills[${index}].category`, 300);
+    if (!lenientGeneration) exactKeys(skillGroup, ["category", "items"], `resume.skills[${index}]`);
+    const heading = required(skillGroup.category, `resume.skills[${index}].category`, fieldLimit(300));
     const items = textField(skillGroup.items, `resume.skills[${index}].items`, fieldLimit(5000))
       .split(",")
       .map((item) => item.trim())
@@ -325,29 +330,29 @@ function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSection
   });
   const experience = arrayField(resume.experience, "resume.experience", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const job = objectField(entry, `resume.experience[${index}]`);
-    exactKeys(job, ["company", "location", "role", "dates", "bullets"], `resume.experience[${index}]`);
+    if (!lenientGeneration) exactKeys(job, ["company", "location", "role", "dates", "bullets"], `resume.experience[${index}]`);
     const bullets = arrayField(job.bullets, `resume.experience[${index}].bullets`, lenientGeneration ? Number.POSITIVE_INFINITY : 50);
     if (!bullets.every((bullet) => typeof bullet === "string" && (lenientGeneration || bullet.length <= 500))) {
       throw new Error(`resume.experience[${index}].bullets must be strings of 500 characters or fewer.`);
     }
     return {
-      heading: required(job.role, `resume.experience[${index}].role`, 500),
-      subheading: required(job.company, `resume.experience[${index}].company`, 500),
-      location: optionalTextField(job.location, `resume.experience[${index}].location`, 200),
-      dateRange: optionalTextField(job.dates, `resume.experience[${index}].dates`, 200),
+      heading: required(job.role, `resume.experience[${index}].role`, fieldLimit(500)),
+      subheading: required(job.company, `resume.experience[${index}].company`, fieldLimit(500)),
+      location: optionalTextField(job.location, `resume.experience[${index}].location`, fieldLimit(200)),
+      dateRange: optionalTextField(job.dates, `resume.experience[${index}].dates`, fieldLimit(200)),
       bullets: bullets as string[],
     };
   });
   const education = arrayField(resume.education, "resume.education", lenientGeneration ? Number.POSITIVE_INFINITY : 50).map((entry, index) => {
     const school = objectField(entry, `resume.education[${index}]`);
-    exactKeys(school, ["institution", "location", "degree", "field", "dates"], `resume.education[${index}]`);
-    const degree = required(school.degree, `resume.education[${index}].degree`, 500);
-    const field = optionalTextField(school.field, `resume.education[${index}].field`, 500);
+    if (!lenientGeneration) exactKeys(school, ["institution", "location", "degree", "field", "dates"], `resume.education[${index}]`);
+    const degree = required(school.degree, `resume.education[${index}].degree`, fieldLimit(500));
+    const field = optionalTextField(school.field, `resume.education[${index}].field`, fieldLimit(500));
     return {
       heading: field ? `${degree}, ${field}` : degree,
-      subheading: required(school.institution, `resume.education[${index}].institution`, 500),
-      location: optionalTextField(school.location, `resume.education[${index}].location`, 200),
-      dateRange: optionalTextField(school.dates, `resume.education[${index}].dates`, 200),
+      subheading: required(school.institution, `resume.education[${index}].institution`, fieldLimit(500)),
+      location: optionalTextField(school.location, `resume.education[${index}].location`, fieldLimit(200)),
+      dateRange: optionalTextField(school.dates, `resume.education[${index}].dates`, fieldLimit(200)),
     };
   });
   if (requireCoreSections) {
