@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { OwnChatGptUrlForm, OwnAutoApplyParallelLimitForm, OwnGenerationParallelLimitForm } from "@/app/settings/prompt-forms";
+import { OwnChatGptUrlForm, OwnAutoApplyParallelLimitForm } from "@/app/settings/prompt-forms";
 import { users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -28,7 +28,6 @@ export default async function SettingsPage({
   if (currentUser.role === "manager") {
     const [manager] = await db.select({
       autoApplyParallelLimit: users.autoApplyParallelLimit,
-      generationParallelLimit: users.generationParallelLimit,
       chatGptUrl: users.chatGptUrl,
     })
       .from(users).where(and(eq(users.id, currentUser.id), isNull(users.blockedAt))).limit(1);
@@ -43,12 +42,6 @@ export default async function SettingsPage({
         </SettingsCard>
         <SettingsCard summary={`${manager.autoApplyParallelLimit} jobs at once`} title="Concurrent jobs">
           <OwnAutoApplyParallelLimitForm parallelLimit={manager.autoApplyParallelLimit} />
-        </SettingsCard>
-        <SettingsCard
-          summary={manager.generationParallelLimit === 1 ? "1 résumé at a time" : `${manager.generationParallelLimit} résumés at once`}
-          title="Concurrent Generation"
-        >
-          <OwnGenerationParallelLimitForm parallelLimit={manager.generationParallelLimit} />
         </SettingsCard>
       </main>
     );

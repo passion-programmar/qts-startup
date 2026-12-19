@@ -431,12 +431,14 @@ test('Generation launcher shows a document icon and can cancel an active run', (
   assert.ok(claimRoute.includes('generationFree(now)'));
   assert.equal(claimRoute.includes('generationAttemptCount'), false);
   assert.equal(claimRoute.includes('generationStatus: "processing"'), false);
-  // Concurrent Generation: a Chrome holds up to the Manager's number of jobs, and an extension that
-  // does not say it runs several (parallel: true) still gets one job at a time.
-  assert.ok(claimRoute.includes('(body as Record<string, unknown>).parallel === true'));
-  assert.ok(claimRoute.includes('configured: users.generationParallelLimit'));
+  // One job per Chrome (Concurrent Generation was removed): the Manager's old number is not read,
+  // an older extension asking for several still gets one, and this one no longer asks.
+  assert.equal(claimRoute.includes('generationParallelLimit'), false);
+  assert.equal(claimRoute.includes('.parallel'), false);
+  assert.ok(claimRoute.includes('const parallelLimit = 1;'));
   assert.ok(claimRoute.includes('>= parallelLimit'));
-  assert.ok(serviceWorker.includes('parallel: true,'));
+  assert.equal(serviceWorker.includes('parallel: true'), false);
+  assert.equal(serviceWorker.includes('startFreeGenerationLanes'), false);
 });
 
 test('Generation records nothing until the files are downloaded: a failed, cancelled or interrupted job stays ready', () => {

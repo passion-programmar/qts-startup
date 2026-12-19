@@ -105,9 +105,10 @@ const GET_JD_NOTIFICATION_STATE_KEY = 'qtsGetJdNotificationState';
 const MAX_GET_JD_PROFILE_SELECTION = 100;
 const ACTIVE_GENERATION_JOB_KEY = 'qtsActiveGenerationJobId';
 const GENERATION_BROWSER_STATE_KEY = 'qtsGenerationBrowserState';
-// Concurrent Generation: a Chrome writes up to the Manager's number of résumés at once, one "lane"
-// per job, each with its own pinned ChatGPT tab. Lane 0 keeps the keys above, so one job at a time
-// (the default) works and is stored exactly as before; lanes 1–4 add ":<lane>" to them.
+// A Chrome writes one résumé at a time, in lane 0, which keeps the keys above (2026-12-19:
+// Concurrent Generation was removed, as one ChatGPT session writes one answer at a time). Earlier
+// releases ran up to 5 lanes, storing lanes 1–4 under ":<lane>" keys; those keys are still read, so
+// a job such a release left there is recovered and its keys cleared.
 const GENERATION_MAX_LANES = 5;
 const generationLaneJobKey = (lane = 0) => (lane ? `${ACTIVE_GENERATION_JOB_KEY}:${lane}` : ACTIVE_GENERATION_JOB_KEY);
 const generationLaneStateKey = (lane = 0) => (lane ? `${GENERATION_BROWSER_STATE_KEY}:${lane}` : GENERATION_BROWSER_STATE_KEY);
@@ -140,7 +141,7 @@ const getJdNavigation = self.__qtsPageActivity.createNavigationMonitor({
 });
 const generationInFlightTabs = new Set();
 const generationCancellationByTab = new Map();
-// The lanes running in this worker (0 = the first; more join when the claim says the Manager runs several).
+// The lane running in this worker: lane 0 only (one job at a time).
 const generationLanesInFlight = new Set();
 let generationCancellationRequest = null;
 const generationHeartbeatOkAt = new Map();
@@ -4789,13 +4790,9 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         }).catch(() => [{ result: 0 }]);
         const sentBefore = Number(counted?.result) || 0;
         await updateGenerationBrowserState({ phase: 'sending_prompt' }, lane);
-        // Sending needs the tab in front: lanes take turns (a few seconds each); writing runs at once.
-        await inGenerationSendTurn(async () => {
-          if (generationLanesInFlight.size > 1) await bringTabToFront(chatTab.id);
-          await sendGenerationPromptWithRecovery(chatTab.id, attempt > 0 ? freshTabPrompt : prompt, {
-            generationId,
-            minimumSent: sentBefore + 1,
-          });
+        await sendGenerationPromptWithRecovery(chatTab.id, attempt > 0 ? freshTabPrompt : prompt, {
+          generationId,
+          minimumSent: sentBefore + 1,
         });
         await updateGenerationBrowserState({ phase: 'waiting_for_response' }, lane);
         return await waitForGenerationAnswer(chatTab.id, generationId, active, sentBefore + 1);
@@ -4841,13 +4838,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     const timing = generationTimings.get(lane);
     if (timing && !timing[point]) timing[point] = Date.now();
   };
-  // One lane at a time puts a prompt into ChatGPT (the tab must be in front for that).
-  let generationSendQueue = Promise.resolve();
-  function inGenerationSendTurn(work) {
-    const turn = generationSendQueue.then(work, work);
-    generationSendQueue = turn.catch(() => {});
-    return turn;
-  }
   // "9s", "1:18": short, for the card's chips.
   const secondsText = (ms) => {
     const seconds = Math.max(0, Math.round(ms / 1000));
@@ -5391,9 +5381,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     await chrome.storage.local.remove([jobKey, stateKey]);
   }
 
-  // Concurrent Generation. The claim answer says how many jobs this Manager runs at once in each
-  // Chrome (Settings, "Concurrent Generation"; 1 unless set, and 1 from a server that does not say).
-  let generationParallelLimit = 1;
   // Set while the first lane is being started (recovery runs first), so two wake-ups start one run.
   let generationDispatching = false;
   // Shared by the lanes of one run: the Manager's tab before ChatGPT was shown (the last lane to end
@@ -5403,14 +5390,10 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
 
   /**
    * Starts Generation in this Chrome: with nothing running, interrupted jobs are recovered and lane 0
-   * starts (exactly the old one-job loop); its claims then add lanes up to the Manager's number.
-   * While lanes run, a call (the alarm, a new custom job) only fills free lanes.
+   * starts, one job at a time. While it runs, a call (the alarm, a new custom job) does nothing.
    */
   async function processQueuedGenerationJobs() {
-    if (generationLanesInFlight.size) {
-      await startFreeGenerationLanes();
-      return;
-    }
+    if (generationLanesInFlight.size) return;
     if (generationDispatching) return;
     generationDispatching = true;
     try {
@@ -5435,18 +5418,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     generationTabBefore = null;
     generationCompletedInRun = 0;
     await runGenerationLane(0);
-  }
-
-  /** Lanes up to the Manager's number that are not running yet start now (each claims its own job). */
-  async function startFreeGenerationLanes() {
-    const runs = [];
-    const lanes = Math.min(Math.max(generationParallelLimit, 1), GENERATION_MAX_LANES);
-    for (let lane = 0; lane < lanes; lane += 1) {
-      if (generationLanesInFlight.has(lane)) continue;
-      generationLanesInFlight.add(lane);
-      runs.push(runGenerationLane(lane));
-    }
-    await Promise.all(runs);
   }
 
   /** One lane: claims a job, writes it in its own ChatGPT tab, saves the files, then claims the next. */
@@ -5489,8 +5460,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           'POST',
           '/api/extension/generation/claim',
           {
-            // This extension runs several jobs at once when the Manager's setting allows it.
-            parallel: true,
             ...(scope?.mode === 'generation' ? { selection: scope } : {}),
             ...(waitingJobIds.length ? { excludedJobIds: waitingJobIds } : {}),
           },
@@ -5509,15 +5478,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           }
           return;
         }
-        const limit = Number(claim.parallelLimit);
-        if (Number.isInteger(limit) && limit >= 1) generationParallelLimit = Math.min(limit, GENERATION_MAX_LANES);
         if (!claim.job) {
           // The same ready jobs start no other claim (the heartbeat's answer, workReadyNow).
           await noteEmptyWorkClaim('generation', claimSentAt).catch(() => {});
           // Several Chromes share the queue, so Generation stays on and checks again on its
           // 30-second alarm (less often when idle) instead of turning itself off; Cancel or Stop
-          // all turns it off. Only the last lane still running speaks for the run.
-          if (generationLanesInFlight.size > 1) return;
+          // all turns it off.
           if (generationCompletedInRun) {
             // Work just ended: the idle back-off counts from now.
             await self.__qtsIdlePacing.noteActivity();
@@ -5538,10 +5504,6 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         }
         await chrome.storage.local.remove(GENERATION_IDLE_NOTICE_KEY);
         await self.__qtsIdlePacing.noteActivity();
-        // More jobs at once allowed than lanes running: the free lanes start and claim their own.
-        if (generationParallelLimit > generationLanesInFlight.size) {
-          startFreeGenerationLanes().catch((error) => console.error('[QTS Generation] Could not start another lane:', error));
-        }
         const queuedJob = claim.job;
         // Generation opens no job page; its steps show on the ChatGPT tab's card.
         const jobTabId = null;
