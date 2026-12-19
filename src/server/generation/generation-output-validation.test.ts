@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parsePdfPackage } from "@/app/pdf/document-data";
-import { generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
+import { generationJobIdIssue, generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
 
 const response = {
   resume: {
@@ -208,4 +208,20 @@ test("a cover letter too long for one A4 page is sent back for shortening before
   const fits = structuredClone(response);
   fits.coverLetter.bodyParagraphs = Array.from({ length: 6 }, () => "x".repeat(400));
   assert.equal(generationOutputIssue(parsedPackage(fits), facts), null);
+});
+
+const JOB_ID = "22222222-2222-4222-8222-222222222222";
+test("the answer must name this run's job by its jobId (in place of a company-name check)", () => {
+  assert.equal(generationJobIdIssue({ jobId: JOB_ID }, "", JOB_ID), null);
+  assert.equal(generationJobIdIssue({ jobId: ` ${JOB_ID.toUpperCase()} ` }, "", JOB_ID), null, "case and spaces do not matter");
+  const missing = generationJobIdIssue({ resume: {} }, '{"resume":{}}', JOB_ID);
+  assert.match(missing ?? "", new RegExp(`"jobId": "${JOB_ID}".*it was missing`));
+  const other = generationJobIdIssue({ jobId: "33333333-3333-4333-8333-333333333333" }, "", JOB_ID);
+  assert.match(other ?? "", /it was "33333333-3333-4333-8333-333333333333"/);
+});
+
+test("an extension that drops jobId from the JSON is checked by the raw reply text", () => {
+  const reply = `{\n  "jobId": "${JOB_ID}",\n  "resume": {}, "coverLetter": {}\n}`;
+  assert.equal(generationJobIdIssue({ resume: {}, coverLetter: {} }, reply, JOB_ID), null);
+  assert.match(generationJobIdIssue({ resume: {} }, '{"jobId": "wrong"}', JOB_ID) ?? "", /it was "wrong"/);
 });

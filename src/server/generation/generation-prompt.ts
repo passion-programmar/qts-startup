@@ -1,6 +1,8 @@
 import { DOCUMENT_FORMAT_RULES } from "@/server/generation/generation-format";
 
 export type GenerationJob = {
+  // The job's id, which ChatGPT copies to the root of its answer (generationJobIdIssue).
+  jobId?: string;
   jobUrl: string;
   jobTitle: string;
   company: string;

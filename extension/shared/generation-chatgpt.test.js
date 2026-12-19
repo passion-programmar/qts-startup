@@ -319,3 +319,14 @@ test('a complete shorter answer replaces a longer broken one on the re-read', as
   assert.equal(reads.count, 1);
 });
 
+
+test('keeps the root jobId the answer names, for the check when it is saved', () => {
+  const helper = loadHelper();
+  const id = '22222222-2222-4222-8222-222222222222';
+  const result = helper.extractJsonObject(`{"jobId":"${id}","resume":{"name":"A"},"coverLetter":{"body":"B"}}`);
+  assert.equal(result.jobId, id);
+  assert.equal(result.resume.name, 'A');
+  assert.equal(result.coverLetter.body, 'B');
+  const without = helper.extractJsonObject('{"resume":{"name":"A"},"coverLetter":{"body":"B"}}');
+  assert.equal('jobId' in without, false, 'an answer without jobId sends none (the server then says it is missing)');
+});

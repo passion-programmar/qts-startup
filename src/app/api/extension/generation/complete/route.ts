@@ -6,7 +6,7 @@ import { getExtensionManager } from "@/lib/extension-auth";
 import { isRecord, readText } from "@/server/generation/generation-values";
 import { parsePdfPackage, resumeJsonVersion } from "@/app/pdf/document-data";
 import { cleanGeneratedDocuments } from "@/server/generation/clean-documents";
-import { generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
+import { generationJobIdIssue, generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
 import { describeResumeShape } from "@/server/generation/response-shape";
 import { generationResumeLocation } from "@/server/generation/resume-contact-location";
 
@@ -155,7 +155,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         };
         // A résumé may leave education out only for a candidate with none saved.
         const hasEducation = parsedPackage.resume.sections.some((section) => section.id === "education" && section.items.length > 0);
-        const outputIssue = generationOutputIssue(parsedPackage, outputFacts)
+        const outputIssue = generationJobIdIssue(responseJson, responseText, run.jobId)
+          ?? generationOutputIssue(parsedPackage, outputFacts)
           ?? (!hasEducation && Number(candidate.educationCount) > 0
             ? "resume.education must list the candidate's saved education; it was empty."
             : null);

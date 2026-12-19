@@ -62,6 +62,15 @@ test("new generation contract is V2 with dynamic skills and no legacy content re
   assert.doesNotMatch(rules, /only source of candidate facts|flat verified skill list|heading-free|verified skills|resume\.candidate|resume\.sections|Projects and Education|projects holds at least/);
 });
 
+test("the answer's root names the job (jobId) beside the two documents, and the PDFs ignore it", () => {
+  assert.deepEqual(Object.keys(DOCUMENT_OUTPUT_SHAPE), ["jobId", "resume", "coverLetter"]);
+  const rules = DOCUMENT_FORMAT_RULES.join("\n\n");
+  assert.match(rules, /exactly three properties: jobId, resume and coverLetter/);
+  assert.match(rules, /Copy jobId exactly, character for character, from the job data's jobId/);
+  const data = parsePdfPackage(JSON.stringify({ ...filledShape(), jobId: "22222222-2222-4222-8222-222222222222" }), { requireCoreSections: true });
+  assert.equal(JSON.stringify(data).includes("22222222-2222-4222-8222-222222222222"), false, "the job id never reaches the documents");
+});
+
 test("the format rules say what to do when the job has no company", () => {
   const rules = DOCUMENT_FORMAT_RULES.join("\n\n");
   assert.match(rules, /When the job data's company is empty, set all three to "", name no company anywhere in the documents, and address the cover letter to the Hiring Manager\./);

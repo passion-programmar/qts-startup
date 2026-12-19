@@ -208,6 +208,8 @@
     if (braceStart >= 0) candidates.push(source.slice(braceStart));
     const packages = [];
     const parts = { resume: null, coverLetter: null };
+    // The job the answer names (its root jobId, checked by QTS when the answer is saved).
+    let jobId = null;
     for (const candidate of candidates) {
       for (const piece of jsonObjectsIn(candidate)) {
         const parsed = parseObject(piece);
@@ -216,6 +218,8 @@
           && isRecord(parsed.documents.resume) && isRecord(parsed.documents.coverLetter)
           ? parsed.documents
           : parsed;
+        const named = [parsed.jobId, documents.jobId].find((value) => typeof value === 'string');
+        if (jobId === null && named !== undefined) jobId = named;
         // The fullest résumé and cover letter are kept, even when they arrive in different blocks:
         // a brief echo before the answer never replaces it, and a block that holds only one of
         // them still completes the other.
@@ -243,7 +247,7 @@
         - (textWeight(left.resume) + textWeight(left.coverLetter))
         || JSON.stringify(right).length - JSON.stringify(left).length;
     });
-    return packages[0];
+    return jobId === null ? packages[0] : { jobId, ...packages[0] };
   }
 
   global.__qtsGenerationChatGpt = {

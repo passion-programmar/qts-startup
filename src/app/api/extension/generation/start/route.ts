@@ -187,6 +187,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       experience,
     };
     const normalizedJob = {
+      jobId,
       jobUrl: normalizeJobUrl(savedJob.jobUrl),
       jobTitle: cleanExistingGenerationText(savedJob.jobTitle),
       company: cleanExistingGenerationText(savedJob.company),
