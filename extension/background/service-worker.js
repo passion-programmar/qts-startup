@@ -163,6 +163,9 @@ const GENERATION_NO_START_MS = 60 * 1000;
 const GENERATION_STOPPED_EMPTY_MS = 15 * 1000;
 // Without ChatGPT's copy button, an answer that stopped changing this long counts as finished.
 const GENERATION_ANSWER_QUIET_MS = 3000;
+// Saving ChatGPT's answer with QTS takes a second or two (a cold server a few more); a save that has
+// had no reply for this long is sent again (saveGenerationAnswer).
+const GENERATION_SAVE_TIMEOUT_MS = 30 * 1000;
 // Every job gets a fresh ChatGPT chat (a new pinned tab at the Manager's ChatGPT address, so its
 // project or GPT stays): no earlier candidate's résumé is ever in the conversation.
 const GENERATION_JOBS_PER_CHATGPT_TAB = 5;
@@ -4796,6 +4799,23 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     }
   }
 
+  /**
+   * Saves ChatGPT's answer with QTS. A save that gets no answer in time is sent once more: the
+   * end-to-end runs showed Chrome sometimes holding this request without ever reaching the server,
+   * which left Generation at "5/6 · Checking the answer" for good. When that second save finds the
+   * run already completed (404), the first one did reach the server; the job goes on, and the
+   * download step (which needs the completed run) checks it.
+   */
+  async function saveGenerationAnswer(generationId, responseText, responseJson) {
+    const body = { generationId, responseText, responseJson };
+    const first = await workerApiRequest('POST', '/api/extension/generation/complete', body, { timeoutMs: GENERATION_SAVE_TIMEOUT_MS });
+    if (!first._timedOut) return first;
+    console.warn('[QTS Generation] Saving the answer got no reply in time; sending it again.');
+    const second = await workerApiRequest('POST', '/api/extension/generation/complete', body, { timeoutMs: GENERATION_SAVE_TIMEOUT_MS });
+    if (second._httpStatus === 404) return { success: true, generationId, status: 'completed', savedEarlier: true };
+    return second;
+  }
+
   // How long each part of one Generation job took (measured to find what to speed up): the queue
   // marks the start, ChatGPT ready and the files; runGenerationForTab marks the answer and its save.
   // The finished job's times show on the ChatGPT card and the last 30 stay in qtsGenerationTimings.
@@ -4960,11 +4980,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           );
         }
         const saved = responseJson
-          ? await workerApiRequest('POST', '/api/extension/generation/complete', {
-            generationId,
-            responseText,
-            responseJson,
-          })
+          ? await saveGenerationAnswer(generationId, responseText, responseJson)
           : { success: false, message: 'The reply was not one valid JSON object.', unusable: true };
         if (saved.success) break;
         const unusable = saved.unusable || saved._httpStatus === 400 || saved._httpStatus === 422;

@@ -256,6 +256,28 @@ test('worker permits authenticated Generation endpoints', async () => {
   assert.equal(requests[0].options.headers.Authorization, 'Bearer worker-token');
 });
 
+test('a Generation request always has a time limit; other requests only when asked', async () => {
+  const signals = [];
+  const worker = loadApiWorker(async (_url, options) => {
+    signals.push(options.signal);
+    return { ok: true, status: 200, json: async () => ({ success: true }) };
+  });
+  await worker.workerApiRequest('POST', '/api/extension/generation/complete', { generationId: 'g' });
+  await worker.workerApiRequest('GET', '/api/extension/get-jd/profiles');
+  assert.ok(signals[0], 'the Generation request has an abort signal');
+  assert.equal(signals[1], undefined);
+});
+
+test('a Generation request that is never answered gives up as timed out', async () => {
+  const worker = loadApiWorker((_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+  }));
+  const result = await worker.workerApiRequest('POST', '/api/extension/generation/complete', {}, { timeoutMs: 20 });
+  assert.equal(result.success, false);
+  assert.equal(result._timedOut, true);
+  assert.equal(result.message, 'The QTS server did not answer in time.');
+});
+
 test('worker blocks unfinished API paths before making a request', async () => {
   const requests = [];
   const worker = loadApiWorker(async (...args) => {

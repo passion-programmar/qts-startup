@@ -98,6 +98,13 @@ async function workerBrowserHeaders() {
   }
 }
 
+// A Generation request that is sent but never answered left the whole queue waiting forever
+// ("5/6 · Checking the answer" for good; seen in end-to-end runs, where Chrome held the request
+// without ever connecting to the server). Every Generation request gives up after this long unless
+// its caller sets its own limit: longer than any server function runs (60 s), so only a request
+// that will never be answered is stopped.
+const GENERATION_REQUEST_TIMEOUT_MS = 90 * 1000;
+
 // options.timeoutMs: give up after that long (a request that never answers would otherwise wait
 // forever); options.signal: cancel an in-flight request when its owning workflow stops.
 async function workerApiRequest(method, path, body, options = {}) {
@@ -108,10 +115,12 @@ async function workerApiRequest(method, path, body, options = {}) {
   if (!token) return { success: false, message: 'Not logged in.' };
 
   const url = `${serverUrl}${path.startsWith('/') ? path : `/${path}`}`;
+  const timeoutMs = options.timeoutMs
+    || (path.startsWith('/api/extension/generation/') ? GENERATION_REQUEST_TIMEOUT_MS : 0);
   try {
     const signals = [
       options.signal,
-      options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : null,
+      timeoutMs ? AbortSignal.timeout(timeoutMs) : null,
     ].filter(Boolean);
     const response = await fetch(url, {
       method,
@@ -156,7 +165,7 @@ async function workerApiRequest(method, path, body, options = {}) {
     return data;
   } catch (error) {
     qtsRoot.__qtsServerFailedAt = Date.now();
-    if (error?.name === 'TimeoutError') return { success: false, message: 'The QTS server did not answer in time.' };
+    if (error?.name === 'TimeoutError') return { success: false, message: 'The QTS server did not answer in time.', _timedOut: true };
     return { success: false, message: 'Cannot connect to the server.' };
   }
 }

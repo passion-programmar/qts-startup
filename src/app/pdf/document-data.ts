@@ -123,11 +123,12 @@ export function resumeJsonVersion(value: unknown): ResumeJsonVersion | null {
  * Reads both persisted résumé versions and the unchanged cover-letter format into the package
  * every template prints from. V1 sections get fixed ids; unsupported and empty sections are
  * dropped. With requireCoreSections, V1 requires Skills, Experience, Projects and Education,
- * while V2 requires Skills, Experience and Education; both require a summary.
+ * while V2 requires Skills, Experience and Education; both require a summary. With educationOptional,
+ * a V2 résumé may have no education (for a candidate who has none saved).
  */
 export function parsePdfPackage(
   source: string,
-  { requireCoreSections = false, lenientGeneration = false }: { requireCoreSections?: boolean; lenientGeneration?: boolean } = {},
+  { requireCoreSections = false, lenientGeneration = false, educationOptional = false }: { requireCoreSections?: boolean; lenientGeneration?: boolean; educationOptional?: boolean } = {},
 ): PdfPackage {
   let value: unknown;
   try {
@@ -151,7 +152,7 @@ export function parsePdfPackage(
     ? candidate(value.candidate, "candidate")
     : null;
   const normalizedResume = version === 2
-    ? parseVersion2Resume(resume, requireCoreSections, lenientGeneration)
+    ? parseVersion2Resume(resume, requireCoreSections, lenientGeneration, educationOptional)
     : parseVersion1Resume(resume, rootCandidate, requireCoreSections);
   const resumeCandidate = normalizedResume.candidate;
   const coverCandidate = rootCandidate ?? candidate(coverLetter.candidate, "coverLetter", lenientGeneration);
@@ -290,7 +291,7 @@ function parseVersion1Resume(
   };
 }
 
-function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSections: boolean, lenientGeneration = false) {
+function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSections: boolean, lenientGeneration = false, educationOptional = false) {
   if (!lenientGeneration) exactKeys(resume, version2ResumeKeys, "resume");
   const contact = objectField(resume.contact, "resume.contact");
   if (!lenientGeneration) exactKeys(contact, ["location", "email", "linkedin", "phone"], "resume.contact");
@@ -352,7 +353,7 @@ function parseVersion2Resume(resume: Record<string, unknown>, requireCoreSection
   if (requireCoreSections) {
     if (!skills.some((item) => item.bullets.length)) throw new Error("resume.skills must include at least one skill.");
     if (!experience.length) throw new Error("resume.experience must include at least one entry.");
-    if (!education.length) throw new Error("resume.education must include at least one entry.");
+    if (!education.length && !educationOptional) throw new Error("resume.education must include at least one entry.");
   }
   const sections = [
     ...(skills.length ? [{ id: "skills", title: "Skills", type: "skills" as const, items: skills }] : []),

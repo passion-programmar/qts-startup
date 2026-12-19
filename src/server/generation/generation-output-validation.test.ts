@@ -197,3 +197,15 @@ test("different company names do not reject Generation", () => {
   const parsedMismatch = parsePdfPackage(JSON.stringify(mismatch), { requireCoreSections: true, lenientGeneration: true });
   assert.equal(generationOutputIssue(parsedMismatch, facts), null);
 });
+
+test("a cover letter too long for one A4 page is sent back for shortening before it is saved", () => {
+  const long = structuredClone(response);
+  long.coverLetter.bodyParagraphs = Array.from({ length: 5 }, () => "x".repeat(600));
+  assert.match(
+    generationOutputIssue(parsedPackage(long), facts) ?? "",
+    /does not fit on one A4 page: coverLetter\.bodyParagraphs hold 3,000 characters\. Shorten them to at most 2,200/,
+  );
+  const fits = structuredClone(response);
+  fits.coverLetter.bodyParagraphs = Array.from({ length: 6 }, () => "x".repeat(400));
+  assert.equal(generationOutputIssue(parsedPackage(fits), facts), null);
+});

@@ -417,3 +417,14 @@ test("PDF document data rejects missing document sections", () => {
     /resume and coverLetter/,
   );
 });
+
+test("a V2 résumé may leave education out only when Generation says the candidate has none", () => {
+  const value = structuredClone(version2Package);
+  value.resume.education = [];
+  assert.throws(
+    () => parsePdfPackage(JSON.stringify(value), { requireCoreSections: true, lenientGeneration: true }),
+    /resume\.education must include at least one entry/,
+  );
+  const parsed = parsePdfPackage(JSON.stringify(value), { requireCoreSections: true, lenientGeneration: true, educationOptional: true });
+  assert.deepEqual(parsed.resume.sections.map((section) => section.id), ["skills", "experience"]);
+});

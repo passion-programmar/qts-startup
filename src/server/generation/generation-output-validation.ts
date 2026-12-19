@@ -1,4 +1,5 @@
 import type { PdfPackage } from "@/app/pdf/document-data";
+import { COVER_LETTER_BODY_LIMIT, COVER_LETTER_BODY_TARGET } from "@/server/generation/generation-format";
 
 export type GenerationOutputFacts = {
   candidate: {
@@ -54,6 +55,10 @@ export function generationOutputIssue(
     || !sameText(coverLetter.targetRole, facts.job.title)
   ) {
     return "The résumé and cover letter must use the saved job title.";
+  }
+  const coverLength = coverLetter.bodyParagraphs.join("").length;
+  if (coverLength > COVER_LETTER_BODY_LIMIT) {
+    return `The cover letter does not fit on one A4 page: coverLetter.bodyParagraphs hold ${coverLength.toLocaleString("en-US")} characters. Shorten them to at most ${COVER_LETTER_BODY_TARGET.toLocaleString("en-US")} characters in total.`;
   }
 
 
