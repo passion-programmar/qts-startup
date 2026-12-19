@@ -169,13 +169,17 @@ const GENERATION_SAVE_TIMEOUT_MS = 30 * 1000;
 // Every job gets a fresh ChatGPT chat (a new pinned tab at the Manager's ChatGPT address, so its
 // project or GPT stays): no earlier candidate's résumé is ever in the conversation.
 const GENERATION_JOBS_PER_CHATGPT_TAB = 5;
-// A job that fails waits, then is tried again by itself while Generation is on: 10 min, 30 min,
-// 1 h, then every 2 h. Meanwhile the queue moves on to other jobs (the claim skips waiting jobs),
-// so one job that keeps failing never holds up the rest. Kept in this Chrome's storage only.
+// A job that fails waits 10 min, then is tried once more by itself while Generation is on. When
+// that try fails too, it stops (the Manager's choice, 2026-12-19): this Chrome skips the job until
+// the Manager switches Generation on again, which gives stopped jobs a fresh start. Meanwhile the
+// queue moves on to other jobs (the claim skips waiting and stopped jobs), so one job that keeps
+// failing never holds up the rest. Kept in this Chrome's storage only.
 const GENERATION_RETRIES_KEY = 'qtsGenerationRetries';
-const GENERATION_RETRY_DELAYS_MS = [10 * 60_000, 30 * 60_000, 60 * 60_000];
-const GENERATION_RETRY_REPEAT_MS = 2 * 60 * 60_000;
-// Entries for jobs not seen again within this time (deleted, generated elsewhere) are dropped.
+const GENERATION_RETRY_DELAYS_MS = [10 * 60_000];
+// Tries in all (the first one and its retries); the job stops after the last of them fails.
+const GENERATION_MAX_ATTEMPTS = GENERATION_RETRY_DELAYS_MS.length + 1;
+// Entries for jobs not seen again within this time (deleted, generated elsewhere) are dropped;
+// stopped jobs are kept until Generation is switched on again.
 const GENERATION_RETRY_FORGET_MS = 7 * 24 * 60 * 60_000;
 
 async function readGenerationRetries() {
@@ -183,26 +187,39 @@ async function readGenerationRetries() {
   return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
 }
 
-/** The jobs still waiting for their next try: the claim skips them. */
+/** The jobs still waiting for their next try, and the stopped ones: the claim skips them. */
 async function waitingGenerationJobIds(now = Date.now()) {
   const retries = await readGenerationRetries();
   return Object.entries(retries)
-    .filter(([id, entry]) => /^[0-9a-f-]{36}$/i.test(id) && Number(entry?.nextAt) > now)
+    .filter(([id, entry]) => /^[0-9a-f-]{36}$/i.test(id) && (entry?.stopped === true || Number(entry?.nextAt) > now))
     .map(([id]) => id)
     .slice(0, 1000);
 }
 
-/** Records a failure; returns when the job is tried again. */
+/** Records a failure; returns when the job is tried again, or null when it has stopped. */
 async function scheduleGenerationRetry(jobId, reason, now = Date.now()) {
   const retries = await readGenerationRetries();
   for (const [id, entry] of Object.entries(retries)) {
-    if (now - Number(entry?.lastFailedAt || 0) > GENERATION_RETRY_FORGET_MS) delete retries[id];
+    if (entry?.stopped !== true && now - Number(entry?.lastFailedAt || 0) > GENERATION_RETRY_FORGET_MS) delete retries[id];
   }
   const attempts = Number(retries[jobId]?.attempts || 0) + 1;
-  const delay = GENERATION_RETRY_DELAYS_MS[attempts - 1] ?? GENERATION_RETRY_REPEAT_MS;
-  retries[jobId] = { attempts, nextAt: now + delay, lastFailedAt: now, reason: String(reason || '').slice(0, 300) };
+  const shortReason = String(reason || '').slice(0, 300);
+  if (attempts >= GENERATION_MAX_ATTEMPTS) {
+    retries[jobId] = { attempts, stopped: true, lastFailedAt: now, reason: shortReason };
+  } else {
+    retries[jobId] = { attempts, nextAt: now + GENERATION_RETRY_DELAYS_MS[attempts - 1], lastFailedAt: now, reason: shortReason };
+  }
   await chrome.storage.local.set({ [GENERATION_RETRIES_KEY]: retries });
-  return retries[jobId].nextAt;
+  return retries[jobId].stopped ? null : retries[jobId].nextAt;
+}
+
+/** Switching Generation on gives every stopped job a fresh start (jobs still waiting keep their wait). */
+async function restartStoppedGenerationJobs() {
+  const retries = await readGenerationRetries();
+  const stopped = Object.keys(retries).filter((id) => retries[id]?.stopped === true);
+  if (!stopped.length) return;
+  for (const id of stopped) delete retries[id];
+  await chrome.storage.local.set({ [GENERATION_RETRIES_KEY]: retries });
 }
 
 /** A delivered job needs no more tries (written only when it had a failure). */
@@ -5652,7 +5669,9 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
             // The job waits for its next try; the next claim moves on to the other jobs.
             const retryAt = await scheduleGenerationRetry(queuedJob.id, reason);
             await updateGenerationBrowserState({
-              message: `Generation could not finish ${queuedJob.jobTitle || 'a job'}: ${reason} It will retry automatically at ${generationRetryTime(retryAt)}; other jobs continue meanwhile.`,
+              message: retryAt
+                ? `Generation could not finish ${queuedJob.jobTitle || 'a job'}: ${reason} It will retry automatically at ${generationRetryTime(retryAt)}; other jobs continue meanwhile.`
+                : `Generation could not finish ${queuedJob.jobTitle || 'a job'} on its second try either: ${reason} It is skipped now; switch Generation off and on to try it again. Other jobs continue.`,
               messageType: 'warn',
             }, lane);
             await sleep(3000);
@@ -7506,6 +7525,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const selection = checkedWorkSelection(msg.selection);
         await chrome.storage.local.set({ qtsWorkSelection: selection ? { mode: 'generation', ...selection } : null });
         await chrome.storage.local.remove([GENERATION_NOTICE_KEY, GENERATION_IDLE_NOTICE_KEY]);
+        await restartStoppedGenerationJobs();
         await chrome.storage.local.set({
           [GENERATION_QUEUE_RUN_KEY]: {
             runId: crypto.randomUUID(),
