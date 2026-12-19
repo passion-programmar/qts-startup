@@ -26,9 +26,10 @@
   // The page is laid out at the sheet's full paper width, like the server and the Resume page preview.
   const VIEWPORT = Object.freeze({ width: 1240, height: 1754, deviceScaleFactor: 1, mobile: false });
   const DOCUMENTS = ['resume', 'cover-letter'];
-  // Only the cover letter has a page limit: a résumé the template could not fit within 3 pages
-  // prints reduced on as many pages as it needs (render.js fitToPages), never rejected.
-  const PAGE_LIMITS = Object.freeze({ resume: Infinity, 'cover-letter': 1 });
+  // No page limit (2026-12-19, the Manager's choice): a résumé the template could not fit within
+  // 3 pages prints reduced on as many pages as it needs (render.js fitToPages), and a cover letter
+  // that still runs past one page after tightening prints on 2 or more. Never rejected.
+  const PAGE_LIMITS = Object.freeze({ resume: Infinity, 'cover-letter': Infinity });
   const RENDER_TIMEOUT_MS = 25_000;
   const PRINT_TIMEOUT_MS = 60_000;
   // Tabs printing right now: QTS's own page scripts stay out of them.

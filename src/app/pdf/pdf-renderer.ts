@@ -205,7 +205,8 @@ async function renderCoverLetterPdf(
   document: CoverLetterDocument,
   template: PdfTemplate | LegacyPdfTemplate,
 ): Promise<Uint8Array> {
-  const pdf = await createWriter(template, 1, containsRomanianCharacters(document));
+  // No page limit: a long letter continues on a second page (2026-12-19).
+  const pdf = await createWriter(template, Infinity, containsRomanianCharacters(document));
   const coverContactParts = [
     document.candidate.email,
     document.candidate.linkedinUrl,

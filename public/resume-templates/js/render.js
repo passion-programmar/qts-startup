@@ -1561,7 +1561,7 @@
       pages = countPages(article);
     }
     if (DOCUMENT === "cover-letter" && pages > COVER_LETTER_PAGE_LIMIT) {
-      warnings.push(`The cover letter needs about ${pages} pages and exceeds the ${COVER_LETTER_PAGE_LIMIT}-page limit.`);
+      warnings.push(`The cover letter runs to about ${pages} pages.`);
     }
     return pages;
   }

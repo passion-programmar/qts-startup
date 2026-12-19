@@ -129,10 +129,11 @@ test('any failure gives null so the server prints, and the tab still closes', as
   }
 });
 
-test('oversized cover-letter rejects without fallback', async () => {
+test('a 2-page cover letter prints without a page-limit error', async () => {
   const { state, calls } = fakeChrome({ coverPages: 2 });
   try {
-    await assert.rejects(chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true }), { name: 'DocumentPageLimitError' });
+    const printed = await chromePdf.printDocuments(job, { serverUrl: 'https://qts.example.com', generation: true });
+    assert.ok(printed?.['cover-letter']);
     assert.equal(calls.filter(([method]) => method === 'Page.printToPDF').length, 2);
     assert.equal(state.tabs.size, 0);
     assert.equal(state.attached.size, 0);
@@ -164,7 +165,8 @@ test('the packaged PDF validator reads compressed PDF page trees', async () => {
   context.base64 = await pdf.saveAsBase64({ useObjectStreams: true });
   const count = await vm.runInContext('__qtsChromePdf.countPdfPagesInPage(base64)', context);
   assert.equal(count, 2);
-  assert.throws(() => chromePdf.validatePageCount(count, 'cover-letter'), { name: 'DocumentPageLimitError' });
+  assert.doesNotThrow(() => chromePdf.validatePageCount(count, 'cover-letter'), 'no page limit');
+  assert.throws(() => chromePdf.validatePageCount(0, 'cover-letter'), /empty PDF/);
 });
 
 test('the PDF library loads in the local printing tab, never in the worker', async () => {

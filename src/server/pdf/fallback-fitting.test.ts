@@ -166,5 +166,7 @@ test("resume fitting and saved resume styles do not alter the cover letter", asy
   assert.deepEqual(await inspect(fitted.coverLetter), await inspect(normal.coverLetter));
   const overlong = fixture(1);
   overlong.coverLetter.bodyParagraphs = ["Long cover letter paragraph. ".repeat(500)];
-  await assert.rejects(renderPdfPackage(overlong, "classic"), /cover letter exceeds one A4 page/);
+  // No page limit: a long letter continues on a second page.
+  const long = await renderPdfPackage(overlong, "classic");
+  assert.ok((await PDFDocument.load(long.coverLetter)).getPageCount() > 1);
 });

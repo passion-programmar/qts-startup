@@ -9,11 +9,12 @@ import { resolveTemplateRenderAsset, templateRenderOrigin } from "@/server/pdf/t
 
 const renderTimeoutMs = 25_000;
 
-// The templates compact content first. Only the cover letter has a page limit: a résumé the
-// template could not fit within 3 pages prints reduced on as many pages as it needs.
+// The templates compact content first. No document has a page limit (2026-12-19, the Manager's
+// choice): a résumé the template could not fit within 3 pages prints reduced on as many pages as it
+// needs, and a cover letter that still runs past one page prints on 2 or more.
 const pageLimits = {
   resume: { pages: Infinity, message: "" },
-  "cover-letter": { pages: 1, message: "The cover letter exceeds one A4 page. Shorten its paragraphs." },
+  "cover-letter": { pages: Infinity, message: "" },
 } as const;
 
 export type TemplatePdfPackage = {
