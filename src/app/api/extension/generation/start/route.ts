@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { educations, experiences, generationRuns, jobs, profiles, users } from "@/db/schema";
+import { educations, experiences, extensionBrowsers, generationRuns, jobs, profiles, users } from "@/db/schema";
+import { parseBrowserHeaders } from "@/server/apply/apply-values";
 import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
 import { generationResumeLocation } from "@/server/generation/resume-contact-location";
@@ -60,6 +61,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
       return NextResponse.json({ success: false, message: "Invalid claimed job ID." }, { status: 400 });
     }
+    // Only the Chrome that claimed the job starts it: a job another Chrome holds is not started
+    // twice. A hold with no Chrome recorded (an older extension's claim) stays open to any, as in
+    // the fail route. Read by the Chrome's key in the same query, so starting writes nothing more.
+    const identity = parseBrowserHeaders(request.headers);
+    const heldByThisChrome = identity
+      ? [or(
+        isNull(jobs.generationBrowserId),
+        sql`exists (select 1 from ${extensionBrowsers} where ${extensionBrowsers.id} = ${jobs.generationBrowserId} and ${extensionBrowsers.managerId} = ${manager.id} and ${extensionBrowsers.browserKey} = ${identity.browserKey})`,
+      )]
+      : [];
 
     const [savedJob] = await db
       .select({
@@ -93,6 +104,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           eq(jobs.id, jobId),
           eq(jobs.managerId, manager.id),
           generationHeld(),
+          ...heldByThisChrome,
           eq(users.parentUserId, manager.id),
           eq(users.role, "account"),
           isNull(users.blockedAt),
