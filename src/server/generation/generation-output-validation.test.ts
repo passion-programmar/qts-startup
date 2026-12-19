@@ -51,94 +51,44 @@ const response = {
   },
 };
 
-const facts: GenerationOutputFacts = {
-  candidate: {
-    fullName: "Ana Popescu",
-    email: "ana@example.com",
-    phone: "+40 721 123 456",
-    linkedinUrl: "https://www.linkedin.com/in/ana/",
-    location: "Brașov, Romania",
-  },
-  job: { title: "Platform Engineer", company: "Example Corp" },
-
-};
+const facts: GenerationOutputFacts = { candidate: { email: "ana@example.com" } };
 
 function parsedPackage(value: typeof response = response) {
   return parsePdfPackage(JSON.stringify(value), { requireCoreSections: true });
 }
 
-test("accepts schema-valid documents with matching identity and target", () => {
+test("accepts documents that use the candidate's saved email", () => {
   assert.equal(generationOutputIssue(parsedPackage(), facts), null);
+  const cased = structuredClone(response);
+  cased.resume.contact.email = "Ana@Example.com";
+  cased.coverLetter.candidate.email = "ANA@example.com";
+  assert.equal(generationOutputIssue(parsedPackage(cased), facts), null, "case does not matter");
 });
 
-test("both documents use city-country; a run from before the change may keep the full letter address", () => {
-  const resumeOnlyLocationFacts = structuredClone(facts);
-  resumeOnlyLocationFacts.candidate.location =
-    "Strada Bohatiel Alexandru, 22, Baia Mare, Maramureș, Romania, 400476";
-  resumeOnlyLocationFacts.candidate.resumeLocation = "Baia Mare, Romania";
-  const matching = structuredClone(response);
-  matching.resume.contact.location = "Baia Mare, Romania";
-  matching.coverLetter.candidate.location = "Baia Mare, Romania";
-  assert.equal(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts), null);
-
-  matching.coverLetter.candidate.location = resumeOnlyLocationFacts.candidate.location;
-  assert.equal(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts), null);
-
-  matching.resume.contact.location = resumeOnlyLocationFacts.candidate.location;
-  assert.match(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts) ?? "", /contact details/);
-
-  matching.resume.contact.location = "Baia Mare, Romania";
-  matching.coverLetter.candidate.location = "Cluj-Napoca, Romania";
-  assert.match(generationOutputIssue(parsedPackage(matching), resumeOnlyLocationFacts) ?? "", /contact details/);
-});
-
-test("Manager-controlled headline, skills, ATS wording and experience are not source-matched", () => {
+test("an email other than the saved one is sent back", () => {
+  // The parser already rejects a résumé and cover letter that disagree with each other.
   const changed = structuredClone(response);
+  changed.resume.contact.email = "a.na@example.com";
+  changed.coverLetter.candidate.email = "a.na@example.com";
+  assert.match(generationOutputIssue(parsedPackage(changed), facts) ?? "", /saved email/);
+});
+
+test("only the email is compared: name, phone, LinkedIn, location, signature, title and company are not", () => {
+  const changed = structuredClone(response);
+  changed.resume.name = "Ana M. Popescu";
+  changed.coverLetter.candidate.fullName = "Ana M. Popescu";
+  changed.coverLetter.signatureName = "Ana";
+  changed.resume.contact.phone = "+40 722 000 000";
+  changed.coverLetter.candidate.linkedinUrl = "https://linkedin.com/in/other";
+  changed.resume.contact.location = "Another City";
+  changed.resume.applyJobTitle = "Cloud Engineer";
+  changed.coverLetter.targetRole = "Cloud Engineer";
+  changed.resume.targetCompany = "Other Corp";
+  changed.coverLetter.targetCompany = "Other Corp";
+  changed.coverLetter.recipient.company = "Other Corp";
   changed.resume.title = "Cloud Platform and Engineering Leader";
-  changed.resume.summary = "Leadership across Kubernetes, Azure and distributed systems.";
-  changed.resume.skills[0].items = "Kubernetes, Azure, Java, C++, C#, SQL, arbitrary technical terminology";
-  changed.resume.experience[0].role = "Engineering Lead";
-  changed.resume.experience[0].company = "Another employer";
-  changed.resume.experience[0].dates = "2018 ? 2025";
-  changed.resume.experience[0].bullets = ["Led teams.", "Designed Kubernetes platforms.", "Mentored engineers."];
-  changed.coverLetter.bodyParagraphs = ["My leadership and technical background align with your platform strategy."];
-  assert.equal(generationOutputIssue(parsedPackage(changed), facts), null);
-});
-
-test("additional and rewritten experience and education pass without source-fact matching", () => {
-  const changed = structuredClone(response);
   changed.resume.experience.push({ ...changed.resume.experience[0], company: "Additional employer" });
-  changed.resume.education[0].degree = "MSc";
-  changed.resume.education[0].field = "Information Technology";
-  changed.resume.education[0].dates = "2019 ? 2021";
-  changed.resume.education.push({ ...changed.resume.education[0], institution: "Additional university" });
   assert.equal(generationOutputIssue(parsedPackage(changed), facts), null);
-});
-
-test("essential saved identity and target checks remain enforced", () => {
-  const changes: Array<(value: typeof response) => void> = [
-    (value) => { value.resume.name = "Other Person"; value.coverLetter.candidate.fullName = "Other Person"; },
-    (value) => { value.resume.contact.email = "a.na@example.com"; value.coverLetter.candidate.email = "a.na@example.com"; },
-    (value) => { value.resume.contact.phone = "+40 722 000 000"; },
-    (value) => { value.coverLetter.candidate.linkedinUrl = "https://linkedin.com/in/other"; },
-    (value) => { value.resume.contact.location = "Another City"; },
-    (value) => { value.resume.applyJobTitle = "Cloud Engineer"; value.coverLetter.targetRole = "Cloud Engineer"; },
-
-    (value) => { value.coverLetter.signatureName = "Other Person"; },
-  ];
-  for (const change of changes) {
-    const changed = structuredClone(response);
-    change(changed);
-    assert.ok(generationOutputIssue(parsedPackage(changed), facts));
-  }
-});
-
-test("optional saved contacts cannot be filled with unrelated contact information", () => {
-  for (const field of ["phone", "linkedinUrl", "location"] as const) {
-    const saved = structuredClone(facts);
-    saved.candidate[field] = "";
-    assert.match(generationOutputIssue(parsedPackage(), saved) ?? "", /saved contact details/);
-  }
 });
 
 test("V2 schema, email format and cover-letter validation still reject invalid documents", () => {
@@ -156,46 +106,6 @@ test("V2 schema, email format and cover-letter validation still reject invalid d
   const valid = structuredClone(response);
   valid.coverLetter.bodyParagraphs = ["a".repeat(900)];
   assert.equal(generationOutputIssue(parsedPackage(valid), facts), null);
-});
-
-test("company names are not checked", () => {
-  const noCompanyFacts = structuredClone(facts);
-  noCompanyFacts.job.company = "";
-  const noCompany = structuredClone(response);
-  noCompany.resume.targetCompany = "";
-  noCompany.coverLetter.targetCompany = "";
-  noCompany.coverLetter.recipient.company = "";
-  const parsed = parsedPackage(noCompany);
-  assert.equal(parsed.resume.targetCompany, "");
-  assert.equal(parsed.coverLetter.targetCompany, "");
-  assert.equal(generationOutputIssue(parsed, noCompanyFacts), null);
-
-  const invented = structuredClone(noCompany);
-  invented.resume.targetCompany = "Invented Ltd";
-  invented.coverLetter.targetCompany = "Invented Ltd";
-  assert.equal(generationOutputIssue(parsedPackage(invented), noCompanyFacts), null);
-});
-
-test("HTML-encoded job titles compare as the same target", () => {
-  for (const title of [
-    "Senior Consultant Data &amp; Analytics",
-    "Senior Consultant Data &amp;amp; Analytics",
-  ]) {
-    const encoded = structuredClone(response);
-    encoded.resume.applyJobTitle = title;
-    encoded.coverLetter.targetRole = title;
-    const encodedFacts = structuredClone(facts);
-    encodedFacts.job.title = "Senior Consultant Data & Analytics";
-    assert.equal(generationOutputIssue(parsedPackage(encoded), encodedFacts), null);
-  }
-});
-
-test("different company names do not reject Generation", () => {
-  const mismatch = structuredClone(response);
-  mismatch.coverLetter.targetCompany = "Other Corp";
-  mismatch.coverLetter.recipient.company = "Other Corp";
-  const parsedMismatch = parsePdfPackage(JSON.stringify(mismatch), { requireCoreSections: true, lenientGeneration: true });
-  assert.equal(generationOutputIssue(parsedMismatch, facts), null);
 });
 
 test("a cover letter too long for one A4 page is sent back for shortening before it is saved", () => {

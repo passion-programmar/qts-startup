@@ -8,7 +8,6 @@ import { parsePdfPackage, resumeJsonVersion } from "@/app/pdf/document-data";
 import { cleanGeneratedDocuments } from "@/server/generation/clean-documents";
 import { generationJobIdIssue, generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
 import { describeResumeShape } from "@/server/generation/response-shape";
-import { generationResumeLocation } from "@/server/generation/resume-contact-location";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxResponseLength = 1_000_000;
@@ -110,17 +109,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (run.jobId && parsedPackage) {
         const [candidate] = await db
           .select({
-            userId: profiles.userId,
-            firstName: profiles.firstName,
-            lastName: profiles.lastName,
             email: profiles.candidateEmail,
-            phone: profiles.phone,
-            linkedinUrl: profiles.linkedinUrl,
-            addressLine1: profiles.addressLine1,
-            city: profiles.city,
-            province: profiles.province,
-            country: profiles.country,
-            postalCode: profiles.postalCode,
             educationCount: sql<number>`(select count(*)::int from ${educations} where ${educations.profileUserId} = ${profiles.userId})`,
           })
           .from(jobs)
@@ -136,23 +125,7 @@ export async function POST(request: Request): Promise<NextResponse> {
             { status: 422 },
           );
         }
-        outputFacts = {
-          candidate: {
-            fullName: [candidate.firstName, candidate.lastName].filter(Boolean).join(" "),
-            email: candidate.email ?? "",
-            phone: candidate.phone ?? "",
-            linkedinUrl: candidate.linkedinUrl ?? "",
-            location: [
-              candidate.addressLine1,
-              candidate.city,
-              candidate.province,
-              candidate.country,
-              candidate.postalCode,
-            ].filter(Boolean).join(", "),
-            resumeLocation: generationResumeLocation(candidate),
-          },
-          job: { title: run.jobTitle ?? "", company: run.company ?? "" },
-        };
+        outputFacts = { candidate: { email: candidate.email ?? "" } };
         // A résumé may leave education out only for a candidate with none saved.
         const hasEducation = parsedPackage.resume.sections.some((section) => section.id === "education" && section.items.length > 0);
         const outputIssue = generationJobIdIssue(responseJson, responseText, run.jobId)
