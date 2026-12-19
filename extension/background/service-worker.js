@@ -9300,7 +9300,14 @@ async function sendToLauncher(tab, message) {
   } catch (error) {
     if (!/^https?:/i.test(tab.url || '')) throw error;
     await chrome.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: TOOLBAR_LAUNCHER_FILES });
-    return chrome.tabs.sendMessage(tab.id, message, { frameId: 0 });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1)));
+      try {
+        return await chrome.tabs.sendMessage(tab.id, message, { frameId: 0 });
+      } catch (retryError) {
+        if (attempt === 2) throw retryError;
+      }
+    }
   }
 }
 
