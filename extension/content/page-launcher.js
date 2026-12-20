@@ -3324,6 +3324,10 @@ if (!globalThis.__qtsFallbackShortcutKeydown) {
     if (!event.altKey) return;
     const key = event.key.toLowerCase();
     if (key !== 'q' && key !== 'g' && key !== 'h') return;
+    // A listener left by an extension that was reloaded or updated: Chrome throws "Extension context
+    // invalidated" on any call it makes. It stays quiet; Chrome's own Alt+Q reaches the new extension,
+    // which adds fresh page scripts to this tab (sendToLauncher), with their own listener.
+    if (!hasValidExtensionContext()) return;
     if (key === 'q') {
       event.preventDefault();
       chrome.runtime.sendMessage({ type: 'QTS_SHORTCUT_ALT_Q' }).then((response) => {
