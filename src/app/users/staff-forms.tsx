@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Plus,
   ShieldCheck,
+  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -150,11 +151,11 @@ export function CredentialResetForm({
   );
 
   return (
-    <details className="group mt-2">
+    <details className="group/credentials">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[10px] font-semibold text-indigo-600 [&::-webkit-details-marker]:hidden">
         <ShieldCheck className="size-3" />
         Change credentials
-        <ChevronDown className="size-3 transition group-open:rotate-180" />
+        <ChevronDown className="size-3 transition group-open/credentials:rotate-180" />
       </summary>
       <form action={formAction} className="mt-3 space-y-3">
         <input name="userId" type="hidden" value={userId} />
@@ -426,7 +427,15 @@ export function DeleteStaffUserForm({
   const noReplacementAvailable = hasReports && replacementUsers.length === 0;
 
   return (
-    <form action={formAction} className="mt-2">
+    // (2026-12-20) Folded like Change credentials: the reassign picker, the "no peer" note and the Delete
+    // button show only once "Delete account" is opened, so the list is no longer full of red warnings.
+    <details className="group/delete">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[10px] font-semibold text-rose-600 [&::-webkit-details-marker]:hidden">
+        <Trash2 aria-hidden="true" className="size-3" />
+        Delete account
+        <ChevronDown aria-hidden="true" className="size-3 transition group-open/delete:rotate-180" />
+      </summary>
+    <form action={formAction} className="mt-3 w-64 max-w-full">
       <input name="userId" type="hidden" value={userId} />
       {hasReports && replacementUsers.length > 0 && (
         <div className="mb-3">
@@ -478,5 +487,6 @@ export function DeleteStaffUserForm({
         {isPending ? "Deleting..." : "Delete account"}
       </ConfirmButton>
     </form>
+    </details>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 // The Edit window for a job or a bid. It is loaded only when Edit is clicked (see record-forms).
-import { Activity, AlertTriangle, Briefcase, FileText, ListChecks, X } from "lucide-react";
+import { Activity, AlertTriangle, Briefcase, FileText, ListChecks, Lock, X } from "lucide-react";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { loadBidAnswersAction, updateBidAction } from "@/app/bids/actions";
 import type { SubmittedAnswer } from "@/app/components/submitted-answers";
@@ -82,14 +82,15 @@ export function RecordEditDialog({
                   title={kind === "job" ? "Job details" : "Bid details"}
                 >
                   <div className="grid gap-4 sm:grid-cols-2">
-                    {/* The account never changes after a job or bid is made: shown locked, sent as it is. */}
+                    {/* The account never changes after a job or bid is made: sent as it is. (2026-12-20) Shown as
+                        plain text with a lock, not a dropdown that looks changeable but is not. */}
                     <Field label="Candidate">
                       <input name="candidateId" type="hidden" value={record.candidateId} />
-                      <select aria-describedby={`candidate-locked-${record.id}`} className={`${inputClass} cursor-not-allowed opacity-70`} defaultValue={record.candidateId} disabled title="The account cannot be changed">
-                        {!candidates.some((candidate) => candidate.id === record.candidateId) && <option value={record.candidateId}>{("details" in record && record.details?.candidateName) || "This account"}</option>}
-                        {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-                      </select>
-                      <span className="mt-1 block text-[11px] text-slate-500" id={`candidate-locked-${record.id}`}>The account cannot be changed.</span>
+                      <span className="mt-1 flex min-h-10 w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-700" title="The account cannot be changed">
+                        <Lock aria-hidden="true" className="size-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{candidates.find((candidate) => candidate.id === record.candidateId)?.name ?? (("details" in record && record.details?.candidateName) || "This account")}</span>
+                      </span>
+                      <span className="mt-1 block text-[11px] font-normal text-slate-500">The account cannot be changed.</span>
                     </Field>
                     <Field label="Job URL"><input className={inputClass} defaultValue={record.url} maxLength={2048} name="jobUrl" placeholder={kind === "bid" ? "None (Resume page download)" : undefined} required={kind === "job"} type="url" /></Field>
                     <Field label="Job title"><input className={inputClass} defaultValue={record.title} maxLength={500} name="jobTitle" required /></Field>

@@ -154,7 +154,8 @@ export default async function Home({
 
       <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-3">
         <StatTile icon={<Users />} label="Team members" value={staffCount} />
-        <StatTile icon={<BriefcaseBusiness />} label="Candidate profiles" value={candidateCount} />
+        {/* (2026-12-20) "Active": blocked candidates are not counted here, but the list below counts them. */}
+        <StatTile icon={<BriefcaseBusiness />} label="Active candidates" value={candidateCount} />
         <StatTile icon={<Tags />} label="Categories" value={categoryCount} />
       </section>
 

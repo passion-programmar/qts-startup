@@ -39,7 +39,7 @@ export default async function EditCandidatePage({
   return (
     <main className="py-1">
       <PageHeader
-        back={{ href: "/users", label: viewOnly ? "People" : "Candidate accounts" }}
+        back={{ href: "/users", label: "People" }}
         title={deleted ? `${name} (deleted, read-only)` : viewOnly ? `${name} (view only)` : `Edit ${name}`}
       />
       {/* Next keeps a left page alive with its typed values (Activity). Keyed by the saved data, the

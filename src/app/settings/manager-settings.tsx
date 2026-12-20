@@ -56,7 +56,7 @@ export function ManagerApplyChoice({
             <button
               aria-checked={selected}
               aria-label={`Apply for ${managerName}: ${option.label}`}
-              className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2.5 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
+              className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-semibold transition disabled:cursor-not-allowed ${
                 selected
                   ? option.id === "off"
                     ? "bg-white text-slate-700 shadow-sm ring-1 ring-slate-300"
@@ -124,7 +124,7 @@ export function ManagerSettingSwitch({
 
   return (
     <div className="min-w-0 space-y-2">
-      <form action={formAction} className="flex items-center gap-2">
+      <form action={formAction} className="flex items-center gap-1.5">
         <input name="managerId" type="hidden" value={managerId} />
         <input name={field} type="hidden" value={on ? offValue : onValue} />
         <button
@@ -161,13 +161,15 @@ export function ManagerChatGptUrlCell({
 }) {
   const [state, formAction, isPending] = useActionState(updateManagerChatGptUrlAction, initialState);
 
+  // (2026-12-20) Narrower (box from 5rem, was 7.5rem in a 13rem cell) so the Managers table fits a laptop window;
+  // the box grows when there is room, and hovering it shows the whole address.
   return (
-    <form action={formAction} className="min-w-52 space-y-2">
+    <form action={formAction} className="min-w-28 space-y-2">
       <input name="managerId" type="hidden" value={managerId} />
       <div className="flex items-center gap-1.5">
         <input
           aria-label={`${MANAGER_SETTINGS.chatGptUrl.column} for ${managerName}`}
-          className="h-8 w-[7.5rem] min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+          className="h-8 w-20 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
           defaultValue={chatGptUrl}
           maxLength={2048}
           name="chatGptUrl"
@@ -202,13 +204,15 @@ export function ManagerServerUrlCell({
 }) {
   const [state, formAction, isPending] = useActionState(updateManagerServerUrlAction, initialState);
 
+  // (2026-12-20) Narrower (box from 5rem, was 7.5rem in a 13rem cell) so the Managers table fits a laptop window;
+  // the box grows when there is room, and hovering it shows the whole address.
   return (
-    <form action={formAction} className="min-w-52 space-y-2">
+    <form action={formAction} className="min-w-28 space-y-2">
       <input name="managerId" type="hidden" value={managerId} />
       <div className="flex items-center gap-1.5">
         <input
           aria-label={`${MANAGER_SETTINGS.serverUrl.column} for ${managerName}`}
-          className="h-8 w-[7.5rem] min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+          className="h-8 w-20 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] outline-none transition-colors focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
           defaultValue={serverUrl ?? ""}
           maxLength={2048}
           name="serverUrl"

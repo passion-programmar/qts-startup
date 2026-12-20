@@ -238,7 +238,9 @@ export async function ManagersTab() {
           ))}
         </div>
       </details>
+      {/* (2026-12-20) dense: the whole table, Blocked URLs included, fits a laptop window. */}
       <PaginatedTable
+        dense
         columns={[
           { label: "Manager", className: "w-[18%]" },
           { label: MANAGER_SETTINGS.apply.column, className: "w-[15%]" },

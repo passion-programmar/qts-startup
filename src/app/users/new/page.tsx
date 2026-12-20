@@ -27,7 +27,7 @@ export default async function NewCandidatePage() {
   return (
     <main className="py-1">
       <PageHeader
-        back={{ href: "/users", label: "Candidate accounts" }}
+        back={{ href: "/users", label: "People" }}
         title="Add New candidate"
       />
       <CandidateCreateForm categories={candidateCategories} />

@@ -92,7 +92,8 @@ export default async function InterviewsPage({
           <header className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 bg-indigo-50/70 px-4 py-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-indigo-900" id="today-heading">
               <CalendarClock aria-hidden="true" className="size-4" />
-              Today · {weekdayNames[weekdayOf(today)]} {today}
+              {/* (2026-12-20) The day written as the Day view writes it ("Mon, 21 Dec 2026"). */}
+              Today · {dayTitle(today)}
             </h2>
             <Badge tone={left > 0 ? "primary" : "neutral"}>
               {todayRows.length === 0 ? "None" : `${left} to do · ${todayRows.length} today`}
@@ -262,12 +263,16 @@ export default async function InterviewsPage({
 
 type CalendarView = { days: string[]; month: string; title: string; previous: string; next: string };
 
+/** "Sun, 20 Dec 2026": a day as the Day view and the Today list name it (the month short, so it fits one row). */
+function dayTitle(day: string): string {
+  return `${weekdayNames[weekdayOf(day)]}, ${Number(day.slice(8))} ${monthNames[Number(day.slice(5, 7)) - 1]?.slice(0, 3)} ${day.slice(0, 4)}`;
+}
+
 /** The days a Day, Week or Month calendar shows around the anchor day, its title, and ‹ › targets. */
 function calendarView(query: InterviewsQuery, anchor: string): CalendarView | null {
   const monthTitle = (day: string) => `${monthNames[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
   if (query.mode === "day") {
-    // The month short ("Sun, 20 Dec 2026"), so the day fits on the toolbar's one row.
-    return { days: [anchor], month: anchor.slice(0, 7), title: `${weekdayNames[weekdayOf(anchor)]}, ${Number(anchor.slice(8))} ${monthNames[Number(anchor.slice(5, 7)) - 1]?.slice(0, 3)} ${anchor.slice(0, 4)}`, previous: addDays(anchor, -1), next: addDays(anchor, 1) };
+    return { days: [anchor], month: anchor.slice(0, 7), title: dayTitle(anchor), previous: addDays(anchor, -1), next: addDays(anchor, 1) };
   }
   if (query.mode === "week") {
     const start = startOfWeek(anchor);
