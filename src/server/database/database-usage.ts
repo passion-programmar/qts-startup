@@ -303,6 +303,8 @@ export type UsageState = {
   // Minutes since each saved check, for "live", "cached", and "stale".
   quotaAgeMinutes: number | null;
   diagnosticsAgeMinutes: number | null;
+  // When this was read (ms): the page measures "7 days", "ago" and "days left" from it, not the clock.
+  readAt: number;
 };
 
 const objectOf = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null);
@@ -356,6 +358,7 @@ export const readUsageState = cache(async function readUsageState(): Promise<Usa
     dismissed: (dismissed ?? {}) as Partial<Record<QuotaKey, Level>>,
     quotaAgeMinutes: minutesSince(quota?.checkedAt),
     diagnosticsAgeMinutes: minutesSince(diagnostics?.checkedAt),
+    readAt: Date.now(),
   };
 });
 

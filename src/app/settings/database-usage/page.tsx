@@ -347,13 +347,13 @@ function overviewVerdict(views: QuotaView[]): { tone: "good" | "watch" | "bad"; 
 
 /** Did the database answer every check of the last 7 days? One short line, from the saved checks. */
 function HealthLine({ state }: { state: UsageState }) {
-  const weekAgo = Date.now() - 7 * 86_400_000;
+  const weekAgo = state.readAt - 7 * 86_400_000;
   const recent = state.health.events.filter((event) => Date.parse(event.at) > weekAgo);
   if (!recent.length) return null;
   const failed = recent.filter((event) => !event.ok);
   return failed.length ? (
     <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
-      <AlertTriangle aria-hidden className="size-3.5" /> {failed.length} failed check{failed.length === 1 ? "" : "s"} in 7 days (last {ago((Date.now() - Date.parse(failed[0].at)) / 60_000)}): see Advanced
+      <AlertTriangle aria-hidden className="size-3.5" /> {failed.length} failed check{failed.length === 1 ? "" : "s"} in 7 days (last {ago((state.readAt - Date.parse(failed[0].at)) / 60_000)}): see Advanced
     </span>
   ) : (
     <span className="inline-flex items-center gap-1.5 text-emerald-700">
@@ -368,7 +368,7 @@ function OverviewTab({ state }: { state: UsageState }) {
   const { compute, storage, transfer } = app.views;
   const verdict = overviewVerdict([compute, storage, transfer]);
   const periodEnd = app.usage?.periodEnd ?? null;
-  const daysLeft = periodEnd ? Math.max(0, Math.ceil((Date.parse(periodEnd) - Date.now()) / 86_400_000)) : null;
+  const daysLeft = periodEnd ? Math.max(0, Math.ceil((Date.parse(periodEnd) - state.readAt) / 86_400_000)) : null;
   const endpoint = appEndpointOf(app);
   const asleep = endpoint?.state === "idle";
   const tone = {
