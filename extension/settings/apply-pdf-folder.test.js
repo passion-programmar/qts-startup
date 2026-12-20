@@ -87,6 +87,8 @@ test('already set up: the folder shows at once, nothing is found again', async (
   assert.deepEqual(messages, []);
   assert.equal(el['ready-view'].hidden, false);
   assert.equal(el['ready-path'].textContent, 'C:\\Users\\King\\Downloads\\QTS_Resume');
+  assert.equal(el['folder-status'].hidden, true, 'no status line under a ready folder');
+  assert.equal(el['folder-status'].textContent, '');
 });
 
 test('an older chosen folder alone is moved to the found path', async () => {

@@ -40,6 +40,9 @@
     return item;
   };
 
+  // Nothing to say until something happens (never a leftover line under a ready folder).
+  report('', '');
+
   const savedPath = async () => (await store.getSetting(fileApi.SETTING_KEY).catch(() => null))?.value?.rootPath || '';
 
   async function show() {
