@@ -1,5 +1,9 @@
 import type { GenerationJob } from "@/server/generation/manager-prompt";
 
+// Résumés one Chrome writes at once, each in its own pinned ChatGPT tab (2026-12-20, the Manager's
+// choice: 2, fixed; it was 1 from 2026-12-19). An extension that does not say it runs several gets 1.
+export const GENERATION_TABS_PER_CHROME = 2;
+
 const limits = {
   jobUrl: 2048,
   jobTitle: 500,

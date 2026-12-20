@@ -248,6 +248,8 @@ test('Generation keeps the existing ChatGPT conversation for jobs within the tab
     GENERATION_JOBS_PER_CHATGPT_TAB: 10,
     chrome: { tabs: { get: async id => ({ id }) } },
     showGenerationChatGptTab: async id => { calls.push(['show', id]); return 4; },
+    // Showing a tab takes the lanes' turn (it never hides a tab that has just been sent).
+    inGenerationSendTurn: (work) => work(),
     updateGenerationBrowserState: async state => calls.push(['state', state]),
     ensureChatGptReady: async id => calls.push(['ready', id]),
     acquireGenerationChatGptTab: async () => { throw new Error('must not open another tab'); },

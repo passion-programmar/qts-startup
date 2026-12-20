@@ -377,7 +377,7 @@ test('Generation launcher shows a document icon and can cancel an active run', (
     serviceWorker.indexOf('async function runGenerationForTab'),
   );
   assert.ok(askSource.includes('await chrome.tabs.remove(chatTab.id)'));
-  assert.ok(askSource.includes('const created = await acquireGenerationChatGptTab(lane);'));
+  assert.ok(askSource.includes('const created = await inGenerationSendTurn(() => acquireGenerationChatGptTab(lane));'));
   assert.ok(askSource.includes('chatTab.id = created.id;'));
   assert.equal(askSource.includes('chrome.tabs.reload'), false);
   assert.ok(serviceWorker.includes('await runGenerationForTab(jobTabId, queuedJob, chatTab);'));
@@ -431,14 +431,14 @@ test('Generation launcher shows a document icon and can cancel an active run', (
   assert.ok(claimRoute.includes('generationFree(now)'));
   assert.equal(claimRoute.includes('generationAttemptCount'), false);
   assert.equal(claimRoute.includes('generationStatus: "processing"'), false);
-  // One job per Chrome (Concurrent Generation was removed): the Manager's old number is not read,
-  // an older extension asking for several still gets one, and this one no longer asks.
+  // Two jobs per Chrome (2026-12-20), each in its own ChatGPT tab: fixed, not the Manager's old
+  // number; an extension that does not say it runs several (parallel: true) gets one.
   assert.equal(claimRoute.includes('generationParallelLimit'), false);
-  assert.equal(claimRoute.includes('.parallel'), false);
-  assert.ok(claimRoute.includes('const parallelLimit = 1;'));
+  assert.ok(claimRoute.includes('(body as Record<string, unknown>).parallel === true'));
+  assert.ok(claimRoute.includes('runsSeveral ? GENERATION_TABS_PER_CHROME : 1'));
   assert.ok(claimRoute.includes('>= parallelLimit'));
-  assert.equal(serviceWorker.includes('parallel: true'), false);
-  assert.equal(serviceWorker.includes('startFreeGenerationLanes'), false);
+  assert.ok(serviceWorker.includes('parallel: true,'));
+  assert.ok(serviceWorker.includes('startFreeGenerationLanes'));
 });
 
 test('Generation records nothing until the files are downloaded: a failed, cancelled or interrupted job stays ready', () => {

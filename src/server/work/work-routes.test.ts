@@ -111,19 +111,21 @@ test("Generation claim keeps selected candidate/job filters alongside existing e
   assert.match(query.sql, /blocked_at/); assert.match(query.sql, /resume_local_path/); assert.match(query.sql, /experiences/);
   assert.doesNotMatch(query.sql, /jd_matching/);
 });
-// One job per Chrome: Concurrent Generation was removed (2026-12-19).
+// Two jobs per Chrome, each in its own ChatGPT tab (2026-12-20).
 const generationClaim = (body: Record<string, unknown>) => new Request("http://localhost/api/extension/generation/claim", { method: "POST", body: JSON.stringify(body) });
-test("Generation: a Chrome holds one job at a time, also when an older extension asks for several", async () => {
-  // Holding none: the claim goes on (no ready job here) and says 1.
-  fixture.rows = [[{ held: 0 }]];
+test("Generation: a Chrome holds 2 jobs at once; an extension that does not run several keeps one", async () => {
+  // Holding one of 2: the claim goes on (no ready job here) and says 2.
+  fixture.rows = [[{ held: 1 }]];
   let body = await (await generation(generationClaim({ parallel: true }))).json();
-  assert.equal(body.parallelLimit, 1); assert.equal(body.processing, undefined); assert.equal(body.job, null);
-  // Holding one: nothing more for this Chrome now, with or without the old parallel flag.
-  for (const request of [{ parallel: true }, {}]) {
-    fixture.rows = [[{ held: 1 }]];
-    body = await (await generation(generationClaim(request))).json();
-    assert.deepEqual([body.processing, body.parallelLimit, body.job], [true, 1, null]);
-  }
+  assert.equal(body.parallelLimit, 2); assert.equal(body.processing, undefined); assert.equal(body.job, null);
+  // Holding 2: nothing more for this Chrome now.
+  fixture.rows = [[{ held: 2 }]];
+  body = await (await generation(generationClaim({ parallel: true }))).json();
+  assert.deepEqual([body.processing, body.parallelLimit, body.job], [true, 2, null]);
+  // An extension that does not say it runs several keeps one job per Chrome.
+  fixture.rows = [[{ held: 1 }]];
+  body = await (await generation(generationClaim({}))).json();
+  assert.deepEqual([body.processing, body.parallelLimit, body.job], [true, 1, null]);
 });
 test("both claim routes reject invalid/empty selections rather than using the whole queue", async () => {
   for (const handler of [generation, apply]) {

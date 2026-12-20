@@ -6,6 +6,7 @@ import { getExtensionManager } from "@/lib/extension-auth";
 import { MIN_WORK_EXTENSION_VERSION } from "@/server/apply/apply-values";
 import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
 import { generationFree, generationHeld, holdUntil } from "@/server/generation/generation-hold";
+import { GENERATION_TABS_PER_CHROME } from "@/server/generation/generation-values";
 import { effectiveJobDescription, hasEffectiveJobDescription } from "@/server/jobs/job-description";
 import { djinniJobAllowed, hasEligibleExperienceCount, LINKEDIN_JOB_URL } from "@/server/work/work-eligibility";
 import { readWorkSelection } from "@/server/work/work-selection";
@@ -58,10 +59,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     // a job not completed, with no résumé and no live hold, is ready, whatever an older release wrote.
     const now = new Date();
 
-    // Each Chrome holds one job at a time (2026-12-19, the Manager's choice: Concurrent Generation was
-    // removed, as one ChatGPT session writes one answer at a time). An older extension that asks for
-    // several (parallel: true) still gets one. One that sends no Chrome identity keeps the older rule
-    // of one job per Manager.
+    // Each Chrome holds up to 2 jobs at once, each in its own ChatGPT tab (2026-12-20, the Manager's
+    // choice; GENERATION_TABS_PER_CHROME). An extension that does not say it runs several
+    // (parallel: true) keeps one job per Chrome, and one that sends no Chrome identity keeps the older
+    // rule of one job per Manager.
     const browser = await resolveExtensionBrowser(manager.id, request);
     if (browser && !browser.canTakeWork) {
       return NextResponse.json(
@@ -71,8 +72,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
     const sameChrome = browser ? [eq(jobs.generationBrowserId, browser.id)] : [];
     const heldByThisChrome = () => and(eq(jobs.managerId, manager.id), generationHeld(now), ...sameChrome);
-    // Still sent, so an older extension runs one job (lane) only.
-    const parallelLimit = 1;
+    const runsSeveral = Boolean(browser) && (body as Record<string, unknown>).parallel === true;
+    // Sent with every answer: the extension runs this many lanes (tabs).
+    const parallelLimit = runsSeveral ? GENERATION_TABS_PER_CHROME : 1;
 
     const [capacity] = await db
         .select({ held: sql<number>`count(*)::int` })
