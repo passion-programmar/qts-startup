@@ -67,12 +67,30 @@
     return finding;
   }
 
+  /**
+   * A file Generation just saved ("…\\QTS_Resume\\…\\x.pdf"): when Chrome's download location changed
+   * since the folder was found, the saved QTS_Resume path moves along, so Apply reads where Generation
+   * saves. Returns the new path, or null when nothing changed.
+   */
+  async function follow(filename) {
+    const root = rootOf(filename);
+    if (!root) return null;
+    const store = global.__qtsScannerDocumentStore;
+    const fileAccess = global.__qtsApplyFileAccess;
+    const saved = await store.getSetting(fileAccess.SETTING_KEY).catch(() => null);
+    if (String(saved?.value?.rootPath || '').toLowerCase() === root.toLowerCase()) return null;
+    const config = fileAccess.configuration(root);
+    await store.putSetting(fileAccess.SETTING_KEY, config);
+    return config.rootPath;
+  }
+
   const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   /**
    * A removed job's PDFs ("QTS_Resume/…/x.pdf") deleted from this PC. A chosen folder that still has
    * Chrome's permission (older setups) deletes them as before; else the files this Chrome saved are
-   * deleted through its download list. One this Chrome did not save, or already gone, counts as missing.
+   * deleted through its download list, also those saved before Chrome's download location changed (any
+   * "…\\QTS_Resume\\<that path>" it saved). One this Chrome did not save, or already gone, counts as missing.
    */
   async function deleteFiles(paths) {
     const store = global.__qtsScannerDocumentStore;
@@ -95,10 +113,11 @@
         missing += 1;
         continue;
       }
-      const full = `${typed.value.rootPath}\\${relative.split('/').slice(1).join('\\')}`;
-      const items = await downloads.search({ filenameRegex: `(?i)^${escapeRegex(full)}$` }).catch(() => []);
+      const parts = relative.split('/');
+      const tail = `\\${parts.join('\\')}`.toLowerCase(); // \qts_resume\msk\…\x.pdf
+      const items = await downloads.search({ filenameRegex: `(?i)[\\\\/]${parts.map(escapeRegex).join('[\\\\/]')}$` }).catch(() => []);
       const saved = items.filter((item) => item.state === 'complete' && item.exists !== false
-        && String(item.filename).toLowerCase() === full.toLowerCase());
+        && String(item.filename).replace(/\//g, '\\').toLowerCase().endsWith(tail));
       let removed = false;
       for (const item of saved) {
         if (await downloads.removeFile(item.id).then(() => true, () => false)) {
@@ -112,7 +131,7 @@
     return { ok: true, deleted, missing };
   }
 
-  const api = { MARKER, find, deleteFiles, rootOf };
+  const api = { MARKER, find, follow, deleteFiles, rootOf };
   global.__qtsResumeFolder = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : self);

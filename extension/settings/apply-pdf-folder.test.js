@@ -21,23 +21,28 @@ function element(id) {
   };
 }
 
-function page({ saved = {}, fileUrls = true, find = async () => ({ ok: true, rootPath: 'D:\\QTS\\QTS_Resume' }) } = {}) {
+function page({ saved = {}, fileUrls = true, embedded = true, find = async () => ({ ok: true, rootPath: 'D:\\QTS\\QTS_Resume' }) } = {}) {
   const settings = { ...saved };
   const messages = [];
   const opened = [];
-  const ids = ['ready-view', 'setup-view', 'ready-path', 'ready-lines', 'reset-folder', 'open-extension-details', 'find-folder', 'folder-status'];
+  const ids = ['ready-view', 'setup-view', 'ready-path', 'ready-lines', 'reset-folder', 'open-extension-details', 'find-folder', 'folder-status', 'change-location', 'setup-change-location'];
   const elements = Object.fromEntries(ids.map((id) => [id, element(id)]));
-  const windowObject = { dispatchEvent: () => {}, addEventListener: () => {} };
-  windowObject.top = windowObject;
+  const on = {};
+  const windowObject = { dispatchEvent: () => {}, addEventListener: (type, handler) => { on[`window:${type}`] = handler; } };
+  windowObject.top = embedded ? {} : windowObject;
+  const documentObject = {
+    getElementById: (id) => elements[id],
+    createElement: () => ({ textContent: '', className: '' }),
+    documentElement: { classList: { toggle: () => {} } },
+    addEventListener: (type, handler) => { on[`document:${type}`] = handler; },
+    visibilityState: 'visible',
+  };
+  // The person switching tabs (hidden, then visible again), or another window taking focus.
+  const tab = (state) => { documentObject.visibilityState = state; on['document:visibilitychange']?.(); };
+  const windowEvent = (type) => on[`window:${type}`]?.();
   const context = vm.createContext({
     window: windowObject,
-    document: {
-      getElementById: (id) => elements[id],
-      createElement: () => ({ textContent: '', className: '' }),
-      documentElement: { classList: { toggle: () => {} } },
-      addEventListener: () => {},
-      visibilityState: 'visible',
-    },
+    document: documentObject,
     Event: function Event(type) { this.type = type; },
     setTimeout, clearTimeout,
     chrome: {
@@ -60,7 +65,7 @@ function page({ saved = {}, fileUrls = true, find = async () => ({ ok: true, roo
     },
   });
   vm.runInContext(source, context);
-  return { el: elements, settings, messages, opened };
+  return { el: elements, settings, messages, opened, tab, windowEvent };
 }
 
 const lines = (el) => el['ready-lines'].children.map((item) => [item.textContent, item.className !== 'off']);
@@ -139,4 +144,84 @@ test('Reset (two clicks) forgets the folder and waits for Find the folder', asyn
   await settle();
   assert.deepEqual(messages, ['QTS_FIND_RESUME_FOLDER']);
   assert.equal(el['ready-view'].hidden, false);
+});
+
+test('Change location opens Chrome\'s Downloads settings; back on the page, QTS finds the folder in its new place', async () => {
+  let answer = { ok: true, rootPath: 'D:\\QTS\\QTS_Resume' };
+  const { el, settings, messages, opened, tab } = page({
+    saved: { [FILE_KEY]: { mode: 'file-url', rootPath: 'C:\\Users\\King\\Downloads\\QTS_Resume' } },
+    find: async () => answer,
+  });
+  await settle();
+  el['change-location'].click();
+  await settle();
+  assert.deepEqual(opened, ['chrome://settings/downloads']);
+  assert.match(el['folder-status'].textContent, /click Change/);
+  assert.deepEqual(messages, [], 'nothing is found before the person comes back');
+  tab('hidden');
+  tab('visible');
+  await settle();
+  assert.deepEqual(messages, ['QTS_FIND_RESUME_FOLDER']);
+  assert.equal(settings[FILE_KEY].rootPath, 'D:\\QTS\\QTS_Resume');
+  assert.equal(el['ready-path'].textContent, 'D:\\QTS\\QTS_Resume');
+  assert.equal(el['folder-status'].dataset.state, 'ready');
+  assert.match(el['folder-status'].textContent, /Changed\. .*C:\\Users\\King\\Downloads\\QTS_Resume stay there/);
+  // Coming back again later finds nothing more.
+  tab('hidden');
+  tab('visible');
+  await settle();
+  assert.equal(messages.length, 1);
+});
+
+test('Chrome\'s location left as it was: the page says the folder did not change', async () => {
+  const { el, messages, tab } = page({
+    saved: { [FILE_KEY]: { mode: 'file-url', rootPath: 'D:\\QTS\\QTS_Resume' } },
+  });
+  await settle();
+  el['change-location'].click();
+  await settle();
+  tab('hidden');
+  tab('visible');
+  await settle();
+  assert.equal(messages.length, 1);
+  assert.equal(el['folder-status'].dataset.state, 'unchanged');
+  assert.match(el['folder-status'].textContent, /did not change/);
+});
+
+test('inside the launcher a click elsewhere on the job page is not leaving; in its own window, another window is', async () => {
+  const launcher = page({ saved: { [FILE_KEY]: { mode: 'file-url', rootPath: 'C:\\Q\\QTS_Resume' } } });
+  await settle();
+  launcher.el['change-location'].click();
+  await settle();
+  launcher.windowEvent('blur');
+  launcher.windowEvent('focus');
+  await settle();
+  assert.deepEqual(launcher.messages, []);
+
+  const own = page({ embedded: false, saved: { [FILE_KEY]: { mode: 'file-url', rootPath: 'C:\\Q\\QTS_Resume' } } });
+  await settle();
+  own.el['change-location'].click();
+  await settle();
+  own.windowEvent('blur');
+  own.windowEvent('focus');
+  await settle();
+  assert.deepEqual(own.messages, ['QTS_FIND_RESUME_FOLDER']);
+  assert.equal(own.el['ready-path'].textContent, 'D:\\QTS\\QTS_Resume');
+});
+
+test('not set up: Change location is there too, and finds the folder once back', async () => {
+  let answer = { ok: false, error: 'Chrome asks where to save each download.' };
+  const { el, messages, opened, tab } = page({ find: async () => answer });
+  await settle();
+  assert.equal(el['setup-view'].hidden, false);
+  el['setup-change-location'].click();
+  await settle();
+  assert.deepEqual(opened, ['chrome://settings/downloads']);
+  answer = { ok: true, rootPath: 'E:\\Jobs\\QTS_Resume' };
+  tab('hidden');
+  tab('visible');
+  await settle();
+  assert.equal(messages.length, 2);
+  assert.equal(el['ready-view'].hidden, false);
+  assert.equal(el['ready-path'].textContent, 'E:\\Jobs\\QTS_Resume');
 });

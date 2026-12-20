@@ -5155,6 +5155,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     if (actualNormalizedBase !== normalizePart(requestedBase)) {
       throw new Error('The completed PDF was not saved with its expected Generation filename.');
     }
+    // Chrome's download location changed since the folder was found: Apply now reads the new QTS_Resume.
+    await globalThis.__qtsResumeFolder?.follow(item.filename).catch(() => null);
     return `${requestedFolder}/${actualBase}`;
   }
 

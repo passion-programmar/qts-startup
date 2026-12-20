@@ -82,8 +82,8 @@
     .status::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: #64748b; }
     .status[data-state="ready"] { border-color: var(--good-line); background: var(--good-bg); color: var(--good); }
     .status[data-state="ready"]::before { background: #10b981; box-shadow: 0 0 0 3px rgb(16 185 129 / .2); }
-    .status[data-state="unconfigured"], .status[data-state="revoked"] { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
-    .status[data-state="unconfigured"]::before, .status[data-state="revoked"]::before { background: #f97316; }
+    .status[data-state="unconfigured"], .status[data-state="unchanged"], .status[data-state="revoked"] { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
+    .status[data-state="unconfigured"]::before, .status[data-state="unchanged"]::before, .status[data-state="revoked"]::before { background: #f97316; }
     .status[data-state="error"], .status[data-state="denied"] { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad); }
     .status[data-state="error"]::before, .status[data-state="denied"]::before { background: #ef4444; }
 
@@ -117,7 +117,7 @@
       </div>
     </div>
 
-    <!-- Set up: the folder, what works, and Reset (apply-pdf-folder.js shows one view or the other). -->
+    <!-- Set up: the folder, what works, Change location and Reset (apply-pdf-folder.js shows one view or the other). -->
     <section id="ready-view" class="card" hidden aria-labelledby="ready-title">
       <div class="card-head">
         <span class="step ok" aria-hidden="true">✓</span>
@@ -127,6 +127,7 @@
       <ul id="ready-lines" class="lines"></ul>
       <div class="row end">
         <button id="open-extension-details" class="secondary" type="button" hidden>Open Chrome's QTS settings</button>
+        <button id="change-location" class="secondary" type="button" title="Save résumés on another drive or folder">Change location</button>
         <button id="reset-folder" class="secondary" type="button">Reset</button>
       </div>
     </section>
@@ -137,10 +138,13 @@
         <span class="step" aria-hidden="true">1</span>
         <h2 id="setup-title">Find the résumé folder</h2>
       </div>
-      <p>QTS saves a tiny check file where Chrome saves downloads, notes that QTS_Resume folder, and deletes the file. To use another drive, first change Chrome › Settings › Downloads › Location (for example to D:\QTS).</p>
-      <p id="folder-status" class="status" role="status" aria-live="polite">Checking…</p>
+      <p>QTS saves a tiny check file where Chrome saves downloads, notes that QTS_Resume folder, and deletes the file. For another drive or folder, click Change location.</p>
       <button id="find-folder" class="big" type="button" disabled>Find the folder</button>
+      <button id="setup-change-location" class="secondary" type="button">Change location</button>
     </section>
+
+    <!-- What just happened (finding, changed, or why it failed): under whichever view shows. -->
+    <p id="folder-status" class="status" role="status" aria-live="polite">Checking…</p>
   </main>
   <script src="../shared/scanner-document-store.js"></script>
   <script src="../shared/apply-file-access.js"></script>

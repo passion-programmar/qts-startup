@@ -85,6 +85,7 @@ test('the Apply PDFs folder sets itself up in one click, survives a restart, and
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'qts-apply-folder-profile-'));
   const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'qts-apply-folder-downloads-'));
   const root = path.join(downloads, 'QTS_Resume');
+  const moved = fs.mkdtempSync(path.join(os.tmpdir(), 'qts-apply-folder-moved-'));
   fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
   fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true } }));
   const launch = () => require('puppeteer-core').launch({ executablePath: CHROME, headless: true, pipe: true, userDataDir: profile, enableExtensions: [path.resolve('extension')], args: ['--no-first-run'] });
@@ -193,6 +194,43 @@ test('the Apply PDFs folder sets itself up in one click, survives a restart, and
     await settings.waitForFunction(() => !document.getElementById('ready-view').hidden, { timeout: 30000 });
     assert.equal(await settings.$eval('#ready-path', (p) => p.textContent), root);
     console.log('[folder setup] Reset, then Find the folder');
+
+    // Change location opens Chrome's Downloads settings in a new tab; back on the panel QTS finds
+    // QTS_Resume where Chrome saves now. Left as it was, the panel says nothing changed.
+    const changeLocation = async () => {
+      await settings.bringToFront();
+      await settings.click('#change-location');
+      const chromeSettings = await until('Chrome\'s Downloads settings', async () => (await browser.pages()).find((p) => p.url().startsWith('chrome://settings/downloads')));
+      await chromeSettings.bringToFront();
+      return chromeSettings;
+    };
+    await changeLocation();
+    await settings.bringToFront();
+    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'unchanged', { timeout: 30000 });
+    assert.equal(await settings.$eval('#ready-path', (p) => p.textContent), root);
+    console.log('[folder setup] Change location, nothing changed: says so');
+
+    // Another location, as Location › Change saves it (Chrome lets no script change it, so it is set in
+    // the profile while Chrome is closed). The panel still shows the saved folder until Change location.
+    await browser.close();
+    const prefsFile = path.join(profile, 'Default', 'Preferences');
+    const prefs = JSON.parse(fs.readFileSync(prefsFile, 'utf8'));
+    prefs.download = { ...prefs.download, default_directory: moved };
+    fs.writeFileSync(prefsFile, JSON.stringify(prefs));
+    browser = await launch();
+    worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker();
+    settings = await browser.newPage();
+    await settings.goto(panelUrl);
+    await settings.waitForFunction(() => !document.getElementById('ready-view').hidden);
+    await changeLocation();
+    await settings.bringToFront();
+    const movedRoot = path.join(moved, 'QTS_Resume');
+    await settings.waitForFunction((r) => document.getElementById('ready-path').textContent === r, { timeout: 30000 }, movedRoot);
+    assert.match(await settings.$eval('#folder-status', (s) => s.textContent), /^Changed\./);
+    assert.equal((await worker.evaluate(async () => (await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyFileAccess.SETTING_KEY)).value)).rootPath, movedRoot);
+    assert.deepEqual(fs.readdirSync(movedRoot), [], 'QTS_Resume made in the new place, the check file deleted');
+    assert.ok(fs.existsSync(path.join(downloads, ...paths.resumePath.split('/'))), 'the old résumés are left alone');
+    console.log('[folder setup] Change location: found', movedRoot);
   } catch (error) {
     try { const w = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker(); console.error('[folder setup] Apply state', JSON.stringify(await w.evaluate(async () => { const all = await chrome.storage.local.get(null); return Object.fromEntries(Object.entries(all).filter(([k]) => /apply|notice|stop|panel/i.test(k)).map(([k, v]) => [k, JSON.stringify(v).slice(0, 600)])); }))); } catch (e) { console.error('[folder setup] no Apply state', e.message); }
     console.error('[folder setup] diagnostic', JSON.stringify({ lastRequests: requests.slice(-8).map((r) => r.path), targets: browser?.targets().map((t) => t.url()) }));
@@ -203,5 +241,6 @@ test('the Apply PDFs folder sets itself up in one click, survives a restart, and
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(profile, { recursive: true, force: true });
     fs.rmSync(downloads, { recursive: true, force: true });
+    fs.rmSync(moved, { recursive: true, force: true });
   }
 });

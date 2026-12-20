@@ -146,3 +146,29 @@ test('rootOf keeps only the QTS_Resume part of a full path', () => {
   assert.equal(api.rootOf('E:/Work/QTS_Resume/MSK/a.pdf'), 'E:\\Work\\QTS_Resume');
   assert.equal(api.rootOf('C:\\Users\\Me\\Downloads\\other.pdf'), null);
 });
+
+test('a PDF Generation saved after Chrome\'s download location changed moves the saved folder along', async () => {
+  const { api, settings } = setup({ saved: typed });
+  assert.equal(await api.follow(`${root}\\MSK\\Ana\\Run\\Ana.pdf`), null, 'same folder: nothing changes');
+  assert.equal(settings[fileAccess.SETTING_KEY].rootPath, root);
+  assert.equal(await api.follow('E:\\Jobs\\QTS_Resume\\MSK\\Ana\\Run\\Ana.pdf'), 'E:\\Jobs\\QTS_Resume');
+  assert.deepEqual({ ...settings[fileAccess.SETTING_KEY] }, { mode: 'file-url', rootPath: 'E:\\Jobs\\QTS_Resume' });
+  assert.equal(await api.follow('E:\\Jobs\\other.pdf'), null, 'never a file outside QTS_Resume');
+  assert.equal(settings[fileAccess.SETTING_KEY].rootPath, 'E:\\Jobs\\QTS_Resume');
+});
+
+test('removing a job also deletes its PDFs saved before Chrome\'s download location changed', async () => {
+  const { api, items } = setup({
+    saved: { [fileAccess.SETTING_KEY]: fileAccess.configuration('E:\\Jobs\\QTS_Resume') },
+    history: [
+      { id: 1, filename: `${root}\\MSK\\Ana\\Run\\Ana.pdf` }, // old location
+      { id: 2, filename: 'E:\\Jobs\\QTS_Resume\\MSK\\Ana\\Run\\Ana_Cover_Letter.pdf' }, // new location
+      { id: 3, filename: 'E:\\Jobs\\NotQTS_Resume\\MSK\\Ana\\Run\\Ana.pdf' }, // a look-alike folder
+    ],
+  });
+  const result = await api.deleteFiles(['QTS_Resume/MSK/Ana/Run/Ana.pdf', 'QTS_Resume/MSK/Ana/Run/Ana_Cover_Letter.pdf']);
+  assert.deepEqual({ ...result }, { ok: true, deleted: 2, missing: 0 });
+  assert.equal(items.has(1), false);
+  assert.equal(items.has(2), false);
+  assert.equal(items.has(3), true);
+});
