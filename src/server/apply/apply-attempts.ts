@@ -549,6 +549,61 @@ export async function renewApplyAttempt(
   return remade.rows.length ? APPLY_REVIEW_LEASE_SECONDS : null;
 }
 
+/** One hold for renewAppliesHeld: recover and away as for renewApplyAttempt. */
+export type HeldApply = { attemptId: string; recover: { jobId: string; stopVersion: number } | null; away: boolean };
+
+/**
+ * Renews all of this Chrome's holds at once (2026-12-20: the Chrome's own heartbeat carries them, one
+ * call every 30 seconds instead of one per job). One database write for all; a hold not renewed that
+ * can be taken back (recover) is tried on its own, as renewApplyAttempt does. Each attempt id gets the
+ * seconds its hold now lasts, or null when it is no longer this Chrome's.
+ */
+export async function renewAppliesHeld(
+  held: HeldApply[],
+  managerId: string,
+  browserId: string,
+): Promise<Record<string, number | null>> {
+  const unique = [...new Map(held.map((entry) => [entry.attemptId, entry])).values()];
+  if (!unique.length) return {};
+  const awayIds = unique.filter((entry) => entry.away).map((entry) => entry.attemptId);
+  // Cast: inside a CASE the date parameters arrive as text, which Postgres won't assign to a timestamp.
+  const waitingLease = awayIds.length
+    ? sql`case when ${inArray(applyAttempts.id, awayIds)}
+        then ${leaseFor(APPLY_AWAY_LEASE_SECONDS)}::timestamptz
+        else ${leaseFor(APPLY_REVIEW_LEASE_SECONDS)}::timestamptz end`
+    : sql`${leaseFor(APPLY_REVIEW_LEASE_SECONDS)}::timestamptz`;
+  const updated = await db
+    .update(applyAttempts)
+    .set({
+      leaseExpiresAt: sql`case when ${applyAttempts.status} = 'claimed'
+        then ${leaseFor(APPLY_LEASE_SECONDS)}::timestamptz
+        else ${waitingLease} end`,
+      updatedAt: new Date(),
+    })
+    .where(and(
+      inArray(applyAttempts.id, unique.map((entry) => entry.attemptId)),
+      eq(applyAttempts.managerId, managerId),
+      eq(applyAttempts.browserId, browserId),
+      inArray(applyAttempts.status, ["claimed", "waiting_review", "waiting_confirmation"]),
+      // An application waiting for the Manager's Yes/No stays answerable after its Chrome is gone.
+      sql`(${applyAttempts.leaseExpiresAt} > now() or ${applyAttempts.status} = 'waiting_confirmation')`,
+    ))
+    .returning({ id: applyAttempts.id, status: applyAttempts.status });
+  const result: Record<string, number | null> = {};
+  for (const row of updated) {
+    const away = awayIds.includes(row.id);
+    result[row.id] = row.status === "claimed" ? APPLY_LEASE_SECONDS : away ? APPLY_AWAY_LEASE_SECONDS : APPLY_REVIEW_LEASE_SECONDS;
+  }
+  // Rare: a hold that ran out while this Chrome was away (a VPN drop, a PC asleep), taken back if it can be.
+  for (const entry of unique) {
+    if (entry.attemptId in result) continue;
+    result[entry.attemptId] = entry.recover
+      ? await renewApplyAttempt(entry.attemptId, managerId, browserId, entry.recover, entry.away)
+      : null;
+  }
+  return result;
+}
+
 /**
  * Renews this Chrome's hold. One being filled: 2 minutes. One waiting for the Manager: 10 minutes, or
  * an hour while they are away from the PC (away, 2026-11-28), so the Chrome need not renew it often.

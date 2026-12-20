@@ -24,6 +24,84 @@ const AUTO_APPLY_HEARTBEAT_MS = 15 * 1000;
 const AUTO_APPLY_RENEW_MS = 30 * 1000;
 const AUTO_APPLY_WAITING_RENEW_MS = 60 * 1000;
 const APPLY_FORM_WAIT_MS = 25 * 1000;
+
+// ---- One renewal call per Chrome (2026-12-20) ----
+// Every application this Chrome holds is on one list. The Chrome's own 30-second heartbeat
+// (service-worker.js sendBrowserHeartbeat) carries the holds that are due, so a Chrome with several
+// jobs makes one call every 30 seconds, not one per job. When no heartbeat carried them lately (an
+// older server, the Manager away from the PC, a late alarm), each hold renews itself as before.
+// How late a hold may get before it renews itself while heartbeats carry it (its hold lasts 2 minutes or more).
+const APPLY_HOLD_LATE_MS = 20 * 1000;
+// A heartbeat carried the holds this recently: they wait for the next one.
+const APPLY_HOLD_CARRIED_MS = 50 * 1000;
+// The most holds one heartbeat carries (the server takes no more).
+const APPLY_HOLD_MAX = 20;
+// attemptId -> { plan() -> { every, body, ... }, answer(renewed, plan), renewedAt, sending }
+const applyHolds = new Map();
+let applyHoldsCarriedAt = 0;
+
+/**
+ * Puts an application on the list. plan says how often it renews (every: ms, 0 = now) and what it
+ * sends; answer takes the server's answer in the per-job heartbeat's shape (success, leaseSeconds,
+ * reviewMode, autoSubmit; _httpStatus 409 when it is no longer this Chrome's).
+ */
+function addApplyHold(attemptId, hold) {
+  const entry = { renewedAt: 0, sending: false, ...hold };
+  applyHolds.set(attemptId, entry);
+  return entry;
+}
+
+function removeApplyHold(attemptId, entry) {
+  if (applyHolds.get(attemptId) === entry) applyHolds.delete(attemptId);
+}
+
+/** The application's own check (every 15 or 30 seconds): renews it itself only when no heartbeat did. */
+async function renewApplyHold(entry) {
+  if (entry.sending) return;
+  const plan = await entry.plan();
+  const late = Date.now() - applyHoldsCarriedAt < APPLY_HOLD_CARRIED_MS ? APPLY_HOLD_LATE_MS : 0;
+  // (3 s early is still due: the 15-second ticks would otherwise stretch 30 seconds to 45.)
+  if (plan.every && Date.now() - entry.renewedAt < plan.every - 3000 + late) return;
+  entry.sending = true;
+  try {
+    const renewed = await workerApiRequest('POST', '/api/extension/apply/heartbeat', plan.body);
+    await entry.answer(renewed, plan);
+  } finally {
+    entry.sending = false;
+  }
+}
+
+/** The holds due by the next heartbeat (30 seconds), for sendBrowserHeartbeat to carry. */
+async function applyHoldsDue() {
+  const carried = [];
+  for (const entry of applyHolds.values()) {
+    if (carried.length >= APPLY_HOLD_MAX) break;
+    if (entry.sending) continue;
+    const plan = await entry.plan();
+    if (plan.every && Date.now() - entry.renewedAt < plan.every - APPLY_HOLD_LATE_MS) continue;
+    entry.sending = true;
+    carried.push({ entry, plan });
+  }
+  return carried;
+}
+
+/**
+ * The heartbeat's answer for the holds it carried (renewals: { held: { attemptId: seconds | null },
+ * reviewMode, autoSubmit }). Without it (an older server, a failed call) each hold renews itself.
+ */
+async function applyHoldsAnswered(carried, renewals) {
+  const held = renewals && typeof renewals === 'object' && renewals.held && typeof renewals.held === 'object' ? renewals.held : null;
+  if (held && carried.length) applyHoldsCarriedAt = Date.now();
+  for (const { entry, plan } of carried) {
+    entry.sending = false;
+    if (!held || !(plan.body.attemptId in held)) continue;
+    const seconds = held[plan.body.attemptId];
+    const renewed = seconds === null
+      ? { success: false, _httpStatus: 409 }
+      : { success: true, leaseSeconds: seconds, reviewMode: renewals.reviewMode, autoSubmit: renewals.autoSubmit };
+    await Promise.resolve(entry.answer(renewed, plan)).catch(() => {});
+  }
+}
 const APPLY_MAX_FORM_PAGES = 5;
 // Questions a page shows only after earlier answers (Teamtailor unlocks its form after the requirement
 // questions) are filled in further rounds, until no new question appears.
@@ -5495,33 +5573,38 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
   // hold is renewed less often; any other time, every 30 seconds. Auto Apply: every 30 seconds while
   // filling and every 60 while the Manager reviews, so a job stopped on the Jobs page is noticed
   // within a minute (a Stop all comes sooner, through the Chrome's heartbeat).
-  let renewedAt = 0;
   let waitingLeaseSeconds = 0;
   // When this Chrome last asked for the away hold (an older server never gives it: then as before).
   let awayAskedAt = 0;
-  const keepAlive = async () => {
-    const waiting = reviewWaiters.has(application.attemptId);
-    // Waiting for a Manager who is away from the PC (2026-11-28): the job is held an hour and renewed
-    // about every 45 minutes, so the database sleeps meanwhile; back at the PC, renewed at once as before.
-    // A job QTS is filling keeps its 30-second renewals.
-    const away = waiting && await self.__qtsIdlePacing.isAway();
-    const longHold = waitingLeaseSeconds >= self.__qtsIdlePacing.LONG_HOLD_SECONDS;
-    const askLong = away && !longHold && Date.now() - awayAskedAt > 10 * 60 * 1000;
-    const renewEvery = self.__qtsIdlePacing.renewEveryMs(waitingLeaseSeconds);
-    const dueEvery = askLong ? 0
-      : away && longHold ? renewEvery
-        : waiting
-          ? (longHold ? 0 : auto ? Math.min(renewEvery, AUTO_APPLY_WAITING_RENEW_MS) : renewEvery)
-          : (auto ? AUTO_APPLY_RENEW_MS : 0);
-    // (3 s early is still due: the 15-second ticks would otherwise stretch 30 seconds to 45.)
-    if (dueEvery && Date.now() - renewedAt < dueEvery - 3000) return;
-    // Auto Apply: its job and the Stop all count it was taken with, so a hold that ran out while this
-    // Chrome was away (a VPN drop, a PC asleep) is taken back instead of lost.
-    const renewed = await workerApiRequest('POST', '/api/extension/apply/heartbeat', {
-      attemptId: application.attemptId,
-      ...(auto && Number.isInteger(application.applyStopVersion) ? { jobId: application.job.id, stopVersion: application.applyStopVersion } : {}),
-      ...(away ? { away: true } : {}),
-    });
+  // (On the Chrome's list of holds: its heartbeat renews them all in one call, see applyHoldsDue.)
+  const hold = addApplyHold(application.attemptId, {
+    plan: async () => {
+      const waiting = reviewWaiters.has(application.attemptId);
+      // Waiting for a Manager who is away from the PC (2026-11-28): the job is held an hour and renewed
+      // about every 45 minutes, so the database sleeps meanwhile; back at the PC, renewed at once as before.
+      // A job QTS is filling keeps its 30-second renewals.
+      const away = waiting && await self.__qtsIdlePacing.isAway();
+      const longHold = waitingLeaseSeconds >= self.__qtsIdlePacing.LONG_HOLD_SECONDS;
+      const askLong = away && !longHold && Date.now() - awayAskedAt > 10 * 60 * 1000;
+      const renewEvery = self.__qtsIdlePacing.renewEveryMs(waitingLeaseSeconds);
+      const every = askLong ? 0
+        : away && longHold ? renewEvery
+          : waiting
+            ? (longHold ? 0 : auto ? Math.min(renewEvery, AUTO_APPLY_WAITING_RENEW_MS) : renewEvery)
+            : (auto ? AUTO_APPLY_RENEW_MS : APPLY_HEARTBEAT_MS);
+      // Auto Apply: its job and the Stop all count it was taken with, so a hold that ran out while this
+      // Chrome was away (a VPN drop, a PC asleep) is taken back instead of lost.
+      const body = {
+        attemptId: application.attemptId,
+        ...(auto && Number.isInteger(application.applyStopVersion) ? { jobId: application.job.id, stopVersion: application.applyStopVersion } : {}),
+        ...(away ? { away: true } : {}),
+      };
+      return { every, body, waiting, away };
+    },
+    answer: (renewed, { waiting, away }) => answerRenewal(renewed, waiting, away),
+  });
+  const keepAlive = () => renewApplyHold(hold);
+  const answerRenewal = (renewed, waiting, away) => {
     if (away) awayAskedAt = Date.now();
     if (renewed._httpStatus === 409) {
       lostClaim = true;
@@ -5532,7 +5615,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     }
     // Super Admin may change the review mode or automatic Submit during an application: the next step uses it.
     if (renewed.success === true) {
-      renewedAt = Date.now();
+      hold.renewedAt = Date.now();
       waitingLeaseSeconds = waiting ? Number(renewed.leaseSeconds) || 0 : 0;
       if (renewed.reviewMode) application.reviewMode = renewed.reviewMode;
       if (typeof renewed.autoSubmit === 'boolean') application.autoSubmit = renewed.autoSubmit;
@@ -5924,7 +6007,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     // Saving a step renews the hold on the server and brings the Manager's Submit settings
     // (2026-11-27): it counts as a renewal, so no separate "still holding" call follows it.
     if (path === 'review' && response?.success === true && Number(response.leaseSeconds) > 0) {
-      renewedAt = Date.now();
+      hold.renewedAt = Date.now();
       waitingLeaseSeconds = body.review === true ? Number(response.leaseSeconds) : 0;
       if (response.reviewMode) application.reviewMode = response.reviewMode;
       if (typeof response.autoSubmit === 'boolean') application.autoSubmit = response.autoSubmit;
@@ -7086,6 +7169,7 @@ async function runApplication(application, recipe, { auto = false, onProgress = 
     }
   } finally {
     clearInterval(heartbeat);
+    removeApplyHold(application.attemptId, hold);
     if (auto) chrome.storage.onChanged.removeListener(onStatusChange);
     if (auto) delete application.aiAbortSignal;
     if (application.apiFlow) self.__qtsAutoApplyApi.releaseSites(application.attemptId);
@@ -7237,23 +7321,27 @@ async function resumeSubmittedApplication(record) {
   publishApplyState();
   // Every 30 seconds as before; while the Manager is away, held an hour and renewed about every 45
   // minutes (2026-11-28; an older server that keeps the short hold is renewed as before).
-  let renewedAt = 0;
+  // (On the Chrome's list of holds, like any application: see applyHoldsDue.)
   let leaseSeconds = 0;
   let awayAskedAt = 0;
-  const keepAlive = async () => {
-    const away = await self.__qtsIdlePacing.isAway();
-    const longHold = leaseSeconds >= self.__qtsIdlePacing.LONG_HOLD_SECONDS;
-    const askLong = away && !longHold && Date.now() - awayAskedAt > 10 * 60 * 1000;
-    const due = askLong || (!away && longHold)
-      || Date.now() - renewedAt >= (away && longHold ? self.__qtsIdlePacing.renewEveryMs(leaseSeconds) : APPLY_HEARTBEAT_MS - 3000);
-    if (!due) return;
-    const renewed = await workerApiRequest('POST', '/api/extension/apply/heartbeat', { attemptId, ...(away ? { away: true } : {}) }).catch(() => null);
-    if (away) awayAskedAt = Date.now();
-    if (renewed?.success === true) {
-      renewedAt = Date.now();
-      leaseSeconds = Number(renewed.leaseSeconds) || 0;
-    }
-  };
+  const hold = addApplyHold(attemptId, {
+    plan: async () => {
+      const away = await self.__qtsIdlePacing.isAway();
+      const longHold = leaseSeconds >= self.__qtsIdlePacing.LONG_HOLD_SECONDS;
+      const askLong = away && !longHold && Date.now() - awayAskedAt > 10 * 60 * 1000;
+      const every = askLong || (!away && longHold) ? 0
+        : away && longHold ? self.__qtsIdlePacing.renewEveryMs(leaseSeconds) : APPLY_HEARTBEAT_MS;
+      return { every, body: { attemptId, ...(away ? { away: true } : {}) }, away };
+    },
+    answer: (renewed, { away }) => {
+      if (away) awayAskedAt = Date.now();
+      if (renewed?.success === true) {
+        hold.renewedAt = Date.now();
+        leaseSeconds = Number(renewed.leaseSeconds) || 0;
+      }
+    },
+  });
+  const keepAlive = () => renewApplyHold(hold).catch(() => {});
   const heartbeat = setInterval(() => keepAlive().catch(() => {}), APPLY_HEARTBEAT_MS);
   keepAlive().catch(() => {});
   const reviewState = (mode, extra = {}) => ({
@@ -7266,6 +7354,7 @@ async function resumeSubmittedApplication(record) {
     return await waitForConfirmation(review, reviewState, record.used || {}, [], report, () => review.tabId);
   } finally {
     clearInterval(heartbeat);
+    removeApplyHold(attemptId, hold);
     activeReviews.delete(attemptId);
     publishApplyState();
     reviewWaiters.delete(attemptId);
@@ -7524,7 +7613,7 @@ async function hasApplyWorkToResume() {
   return Object.values(stopped).some((entry) => entry && !entry.givenBack && entry.attemptId);
 }
 
-self.__qtsApplyRunner = { processApplyQueue, wakeApplyQueue, hasWorkToResume: hasApplyWorkToResume, syncApplyQueueAlarm, isBusy, isFilling, toggleOwnedPanel, isQueueRunning: () => applyLoopRunning, APPLY_QUEUE_ALARM, freshChatTab,
+self.__qtsApplyRunner = { processApplyQueue, wakeApplyQueue, holdsDue: applyHoldsDue, holdsAnswered: applyHoldsAnswered, hasWorkToResume: hasApplyWorkToResume, syncApplyQueueAlarm, isBusy, isFilling, toggleOwnedPanel, isQueueRunning: () => applyLoopRunning, APPLY_QUEUE_ALARM, freshChatTab,
   // The tabs of the applications under way (verification-mail.js watches them for code pages).
   applicationTabs: () => [...activeReviews.values()].flatMap((review) => [...tabsOf(review)].map((tabId) => ({ tabId, attemptId: review.attemptId }))) };
 

@@ -8949,11 +8949,20 @@ async function sendBrowserHeartbeat() {
   if (!modes.signedIn) return null;
   const readyKind = await workReadyKind(modes);
   const scoped = readyKind ? await workScoped(readyKind) : false;
-  const response = await workerApiRequest('POST', '/api/extension/browsers/heartbeat', {
-    getJdOn: modes.getJdOn,
-    workMode: modes.workMode,
-    ...(readyKind ? { ready: readyKind, scoped } : {}),
-  });
+  // The applications this Chrome holds that are due ride along: one call renews them all (2026-12-20).
+  const carried = await self.__qtsApplyRunner?.holdsDue?.().catch(() => []) || [];
+  let response;
+  try {
+    response = await workerApiRequest('POST', '/api/extension/browsers/heartbeat', {
+      getJdOn: modes.getJdOn,
+      workMode: modes.workMode,
+      ...(readyKind ? { ready: readyKind, scoped } : {}),
+      ...(carried.length ? { renewals: carried.map(({ plan }) => plan.body) } : {}),
+    });
+  } finally {
+    // (Answered or not: a hold no heartbeat renewed renews itself.)
+    if (carried.length) await self.__qtsApplyRunner.holdsAnswered(carried, response?.success === true ? response.renewals : null).catch(() => {});
+  }
   if (response.success !== true) {
     // No answer: the queues claim as before rather than wait on a heartbeat that fails.
     if (readyKind) await saveWorkReadiness(readyKind, scoped, null).catch(() => {});

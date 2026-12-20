@@ -392,6 +392,8 @@ function resetMock(options = {}) {
     longAnswer: options.longAnswer === true,
     canUseAutoApply: options.canUseAutoApply ?? true,
     heartbeats: [], heartbeatMode: options.heartbeatMode || 'ok', savedBids: [], removeJobs: [], socialClicks: [],
+    // The Chrome's heartbeat renews the holds it carries (2026-12-20): 'off' (an older server), 'ok', 'lost'.
+    chromeRenewals: options.chromeRenewals || 'off', chromeRenewed: [],
     accounts: { ...(options.accounts || {}) }, acctLogins: [], acctCreates: [], verifyAfterCreate: options.verifyAfterCreate === true,
     holdGone: options.holdGone === true, requeueUnkept: options.requeueUnkept === true, slowMs: options.slowMs || 12000, slowLoads: 0, removeRefused: options.removeRefused || null,
   });
@@ -557,7 +559,15 @@ const server = http.createServer((req, res) => {
       mock.released.push(data);
       return (mock.holdGone || mock.removeRefused) && data.mode === 'remove' ? json({ success: false, message: 'Not held.' }, 409) : json({ success: true });
     }
-    if (url.pathname === '/api/extension/browsers/heartbeat') return json({ success: true, generationStopVersion: 0, applyStopVersion: 0, minWorkExtensionVersion: '1.36.0' });
+    if (url.pathname === '/api/extension/browsers/heartbeat') {
+      const carried = mock.chromeRenewals !== 'off' && Array.isArray(data.renewals) ? data.renewals : [];
+      for (const entry of carried) mock.chromeRenewed.push({ at: Date.now(), ...entry });
+      const held = Object.fromEntries(carried.map((entry) => [entry.attemptId, mock.chromeRenewals === 'lost' ? null : 120]));
+      return json({
+        success: true, generationStopVersion: 0, applyStopVersion: 0, minWorkExtensionVersion: '1.36.0',
+        ...(mock.chromeRenewals !== 'off' && carried.length ? { renewals: { held, reviewMode: 'every_step', autoSubmit: true } } : {}),
+      });
+    }
     return json({ success: true });
   });
 });
@@ -2687,6 +2697,51 @@ test('a hold really lost keeps the tab, the form and the panel (why, Submitted, 
     assert.ok(mock.savedBids[0].appliedAnswers.some((entry) => entry.answer === 'Ana'));
     await until(async () => !(await formPage(browser, '/form')), 20000, 'the tab to close after Submitted');
     assert.equal((await stopLog(storage)).at(-1).tabClosed, true);
+  } finally { await browser.close(); }
+});
+
+test('one call per Chrome: with two jobs open, the Chrome\'s heartbeat renews both, and no job checks in on its own', { skip, timeout: 180000 }, async () => {
+  resetMock({ queue: [application(133, 'form'), application(134, 'form')], autoApplyParallelLimit: 2, chromeRenewals: 'ok' });
+  const { browser, action, worker, storage } = await launch();
+  try {
+    // The Manager at the PC (an idle test PC counts as away, where each hold renews itself once an hour).
+    await worker.evaluate(() => { chrome.idle.queryState = async () => 'active'; });
+    assert.equal((await action('auto_apply')).ok, true);
+    await until(async () => {
+      const runs = (await storage(['qtsAutoApplyState'])).qtsAutoApplyState?.runs || [];
+      return runs.length === 2 && runs.every((run) => ['needs_you', 'final'].includes(run.phase));
+    }, 90000, 'two jobs open at once');
+    const ids = [attempt(133), attempt(134)];
+    await until(() => ids.every((id) => mock.chromeRenewed.some((entry) => entry.attemptId === id)), 45000, 'both holds carried by one heartbeat');
+    const firstCarried = Math.min(...mock.chromeRenewed.map((entry) => entry.at));
+    const perJobBefore = mock.heartbeats.length;
+    // Two more minutes of waiting for the Manager: every renewal rides on the Chrome's heartbeat.
+    await sleep(75000);
+    const together = new Set(mock.chromeRenewed.map((entry) => entry.at)).size;
+    assert.ok(mock.chromeRenewed.filter((entry) => entry.at > firstCarried).length >= 2, `renewed again: ${JSON.stringify(mock.chromeRenewed)}`);
+    assert.equal(mock.heartbeats.length, perJobBefore, `no per-job check-ins once the heartbeat carries them: ${JSON.stringify(mock.heartbeats)}`);
+    assert.ok(together < mock.chromeRenewed.length, 'several holds in one call');
+    const runs = (await storage(['qtsAutoApplyState'])).qtsAutoApplyState?.runs || [];
+    assert.equal(runs.length, 2, 'both still open');
+    assert.equal(mock.released.length, 0);
+  } finally { await browser.close(); }
+});
+
+test('a hold the Chrome\'s heartbeat says is lost ends the application as a lost check-in does', { skip, timeout: 150000 }, async () => {
+  resetMock({ queue: [application(135, 'form')], chromeRenewals: 'lost' });
+  const { browser, action, worker, storage } = await launch();
+  try {
+    // The Manager at the PC (an idle test PC counts as away, where each hold renews itself once an hour).
+    await worker.evaluate(() => { chrome.idle.queryState = async () => 'active'; });
+    assert.equal((await action('auto_apply')).ok, true);
+    await until(() => mock.chromeRenewed.some((entry) => entry.attemptId === attempt(135)), 60000, 'the heartbeat to carry the hold');
+    const carriedAt = Math.min(...mock.chromeRenewed.map((entry) => entry.at));
+    await until(() => mock.released.some((entry) => entry.attemptId === attempt(135)), 30000, 'the job given back');
+    const released = mock.released.find((entry) => entry.attemptId === attempt(135));
+    assert.match(released.reason, /no longer holds/, JSON.stringify(mock.released));
+    const ended = (await stopLog(storage)).at(-1);
+    assert.equal(ended?.jobId, jobId(135), 'ended and logged');
+    assert.ok(Date.now() - carriedAt < 30000, 'ended soon after the heartbeat said so');
   } finally { await browser.close(); }
 });
 
