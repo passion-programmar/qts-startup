@@ -9024,7 +9024,7 @@ async function needsFrequentChecks() {
   return !(await self.__qtsIdlePacing.isAway());
 }
 
-/** After 20 idle minutes (2 hours away): the work slot stops the way Cancel does, Get JD turns off, and a notice says so. */
+/** After 5 idle minutes (2 hours away): the work slot stops the way Cancel does, Get JD turns off, and a notice says so. */
 async function turnOffIdleModes(away = false) {
   const modes = await browserModes();
   const names = [
@@ -9038,7 +9038,7 @@ async function turnOffIdleModes(away = false) {
     getJdLastPageByTab.clear();
   }
   if (names.length) {
-    const after = away ? 'after 2 hours away from this PC' : 'after 20 minutes with nothing to do';
+    const after = away ? 'after 2 hours away from this PC' : 'after 5 minutes with nothing to do';
     await notifyWorkStopped(`${names.join(' and ')} turned off in this Chrome ${after}. Turn it on again in QTS when you need it.`);
   }
 }
