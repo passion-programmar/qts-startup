@@ -38,6 +38,7 @@ importScripts(
   '../shared/apply-pdf.js',
   '../shared/apply-file-access.js',
   '../shared/apply-local-pdfs.js',
+  '../shared/resume-folder.js',
   '../shared/scanner-document-store.js',
   '../shared/idle-pacing.js',
   '../shared/chrome-pdf.js',
@@ -6844,11 +6845,10 @@ async function handleCustomJob(msg, sender = null) {
   else return { ok: false, error: 'Unknown Custom action.' };
   if (!result?.success) return { ok: false, error: result?.message || 'QTS could not reach the server. Try again.' };
   let notice = '';
-  // Give back: its résumé PDFs leave this PC too (through the Apply PDFs folder).
+  // Give back: its résumé PDFs leave this PC too (resume-folder.js deleteFiles).
   if (op === 'remove' && result.resumeFiles?.length) {
-    const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY).catch(() => null);
-    const deleted = await self.__qtsApplyLocalPdfs.deleteJobFiles(saved?.value || null, result.resumeFiles).catch(() => null);
-    if (!deleted?.ok) notice = 'The job is removed; its résumé PDFs stay on this PC (allow read and write access in Apply PDFs folder to delete them).';
+    const deleted = await self.__qtsResumeFolder.deleteFiles(result.resumeFiles).catch(() => null);
+    if (!deleted?.ok) notice = `The job is removed; its résumé PDFs stay on this PC (${deleted?.error || 'they could not be deleted'}).`;
   }
   const jobs = await withFullPdfPaths(Array.isArray(result.jobs) ? result.jobs : []);
   // Jobs still without a résumé (new, or waiting for Apply to end) are made now when they can be.
@@ -6875,23 +6875,35 @@ async function isQtsSite(pageUrl) {
   }
 }
 
-// Generation saves the résumé PDFs in Downloads/QTS_Resume and Apply reads them back from there, so
-// none of Generation, Apply or Auto Apply starts until the Manager has saved that folder under Apply
-// PDFs folder: a chosen folder, or its typed full path. The launcher then opens that setting.
+// Generation saves the résumé PDFs in QTS_Resume (in Chrome's download location) and Apply reads them
+// back from there, so none of Generation, Apply or Auto Apply starts without that folder. Not saved
+// yet: QTS finds it by itself (resume-folder.js, 2026-12-19), so no Manager has to choose it. Only when
+// that fails (Chrome asks where to save each file) does the launcher open Apply PDFs folder, with why.
+// A folder chosen the older way moves to the found path too (no "Allow again" after restarts); when
+// finding fails, it still works as before.
+let resumeFolderProblem = '';
 async function hasSavedResumeFolder() {
   const store = self.__qtsScannerDocumentStore;
   const [typedPath, chosenFolder] = await Promise.all([
     store.getSetting(self.__qtsApplyFileAccess.SETTING_KEY),
     store.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY),
   ]);
-  return typedPath?.value != null || Boolean(chosenFolder?.value);
+  if (typedPath?.value != null) return true;
+  try {
+    await self.__qtsResumeFolder.find();
+    resumeFolderProblem = '';
+    return true;
+  } catch (error) {
+    resumeFolderProblem = error?.message || 'QTS could not find the QTS_Resume folder.';
+    return Boolean(chosenFolder?.value);
+  }
 }
 
 function resumeFolderRequired(work) {
   return {
     ok: false,
     resumeFolderRequired: true,
-    error: `Save the QTS_Resume folder first (Downloads › QTS_Resume), then click ${work} again: Generation saves the résumés there and Apply reads them from it.`,
+    error: `${resumeFolderProblem || 'QTS could not find the QTS_Resume folder.'} (${work} needs it: Generation saves the résumés there and Apply reads them from it.)`,
   };
 }
 
@@ -7117,7 +7129,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
   // Jobs page Remove / Delete selected: the removed jobs' résumé PDFs are deleted from this PC
-  // through the Apply PDFs folder (read + write), whichever Chrome downloaded them.
+  // through resume-folder.js deleteFiles (the files this Chrome saved, or a chosen folder with access).
   if (msg.type === 'QTS_DELETE_RESUME_FILES') {
     (async () => {
       if (!(await isQtsSite(sender.url))) {
@@ -7131,8 +7143,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: true, deleted: 0, missing: 0 });
         return;
       }
-      const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY);
-      sendResponse(await self.__qtsApplyLocalPdfs.deleteJobFiles(saved?.value || null, files));
+      sendResponse(await self.__qtsResumeFolder.deleteFiles(files));
     })().catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'The résumé files could not be deleted.' }));
     return true;
   }
@@ -8117,32 +8128,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }));
     return true;
   }
-  if (msg.type === 'QTS_OPEN_APPLY_PDF_FOLDER_PICKER') {
-    (async () => {
-      if (
-        sender.id !== chrome.runtime.id
-        || sender.url !== chrome.runtime.getURL('settings/apply-pdf-folder-panel.html')
-      ) {
-        sendResponse({ ok: false, error: 'Open the folder chooser from QTS Tools.' });
-        return;
-      }
-      // Every Manager saves the QTS_Resume folder: Generation needs it too, not only Apply.
-      const access = await getManagerExtensionFeatures(true);
-      if (access.success !== true) {
-        sendResponse({ ok: false, error: access.message || 'Sign in as a Manager to choose the QTS_Resume folder.' });
-        return;
-      }
-      const chooser = await chrome.windows.create({
-        url: chrome.runtime.getURL('settings/apply-pdf-folder-panel.html'),
-        type: 'popup',
-        width: 440,
-        height: 330,
-        focused: true,
-      });
-      sendResponse({ ok: true, windowId: chooser.id });
-    })().catch((error) => sendResponse({
+  // Apply PDFs folder (extension pages only): find QTS_Resume in Chrome's download location and save it.
+  if (msg.type === 'QTS_FIND_RESUME_FOLDER') {
+    if (sender.id !== chrome.runtime.id || !String(sender.url || '').startsWith(chrome.runtime.getURL(''))) {
+      sendResponse({ ok: false, error: 'Open Apply PDFs folder from QTS Tools.' });
+      return false;
+    }
+    self.__qtsResumeFolder.find().then(sendResponse, (error) => sendResponse({
       ok: false,
-      error: error instanceof Error ? error.message : 'Could not open the folder chooser.',
+      error: error instanceof Error ? error.message : 'QTS could not find the QTS_Resume folder.',
     }));
     return true;
   }

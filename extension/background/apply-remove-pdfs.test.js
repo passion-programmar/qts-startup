@@ -52,7 +52,19 @@ test('the helper deletes the PDFs that are there, skips the missing ones, and ke
   assert.deepEqual({ ok: none.ok, deleted: none.deleted, missing: none.missing }, { ok: true, deleted: 0, missing: 1 }, 'nothing there: skipped, no error');
 });
 
-// The Remove flow in apply-runner.js, with a fake server and the real helper above.
+/** resume-folder.js over a saved chosen folder (no typed path, no downloads made by this Chrome). */
+function resumeFolder(folder) {
+  const context = vm.createContext({
+    __qtsApplyLocalPdfs: localPdfs,
+    __qtsScannerDocumentStore: { getSetting: async (key) => ({ value: key === localPdfs.SETTING_KEY ? folder : null }) },
+    __qtsApplyFileAccess: { SETTING_KEY: 'applyPdfFileAccessV1' },
+    chrome: { downloads: { search: async () => [] } },
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'shared', 'resume-folder.js'), 'utf8'), context);
+  return context.__qtsResumeFolder;
+}
+
+// The Remove flow in apply-runner.js, with a fake server and the real helpers above.
 const runner = fs.readFileSync(path.join(__dirname, 'apply-runner.js'), 'utf8').replace(/\r\n/g, '\n');
 const flowStart = runner.indexOf('/**\n * A removed job\'s résumé and cover-letter PDFs');
 const flowEnd = runner.indexOf('/** The buttons of a stopped application\'s panel');
@@ -70,12 +82,11 @@ function removeFlow({ release, removeJob, folder }) {
     },
     notifyApply: async (message) => notices.push(message),
     self: {
-      __qtsScannerDocumentStore: { getSetting: async () => ({ value: folder }) },
-      __qtsApplyLocalPdfs: {
-        SETTING_KEY: 'applyPdfDownloadsDirectoryV1',
-        deleteJobFiles: async (handle, files) => {
+      // The real resume-folder.js deleteFiles: a chosen folder with access deletes through it.
+      __qtsResumeFolder: {
+        deleteFiles: async (files) => {
           deleted.push(...files);
-          return localPdfs.deleteJobFiles(handle, files);
+          return resumeFolder(folder).deleteFiles(files);
         },
       },
     },

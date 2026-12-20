@@ -35,7 +35,8 @@
         "assets/account-logo.png",
         "signin/signin.html",
         "settings/apply-pdf-folder-panel.html",
-        "settings/apply-pdf-folder-panel.js",
+        "settings/apply-pdf-folder.js",
+        "shared/apply-file-access.js",
         "shared/scanner-document-store.js",
         "shared/apply-local-pdfs.js"
       ],

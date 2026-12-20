@@ -1,15 +1,18 @@
-// Real MV3 worker, extension page, IndexedDB, directory handles, reader and form uploads.
-// Only the native OS chooser is replaced with an origin-private directory. Local mock API only.
+// Real MV3 worker, launcher, Apply PDFs folder page, Chrome downloads, file URLs and form uploads.
+// Chrome downloads into a temporary folder (like D:\QTS); QTS finds QTS_Resume there by itself, with
+// no folder picker and no "Allow", and Apply reads the PDFs from it after a Chrome restart. Mock API only.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
 const CHROME = [process.env.QTS_CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].find((p) => p && fs.existsSync(p));
 const paths = {
-  resumePath: 'QTS_Resume/Manager/Candidate/Run/Candidate (1).pdf',
-  coverLetterPath: 'QTS_Resume/Manager/Candidate/Run/Candidate_Cover_Letter (2).pdf',
+  // Named after the candidate, as Generation names them (Apply attaches only those).
+  resumePath: 'QTS_Resume/Manager/Casey Example/Run/Casey Example.pdf',
+  coverLetterPath: 'QTS_Resume/Manager/Casey Example/Run/Casey Example_Cover_Letter.pdf',
 };
 const resume = [...Buffer.from('%PDF-1.7\nOriginal resume\n'), 0, 255, 128, 42];
 const cover = [...Buffer.from('%PDF-1.7\nOriginal cover letter\n'), 255, 0, 128, 17];
@@ -51,8 +54,8 @@ async function clickFolderTool(page) {
   }
 }
 
-test('authorized Managers configure one persistent read-only folder and both Apply modes upload its exact original bytes', { skip: !CHROME, timeout: 240000 }, async () => {
-  let canUseApply = false;
+test('the Apply PDFs folder sets itself up in one click, survives a restart, and both Apply modes upload its exact original bytes', { skip: !CHROME, timeout: 240000 }, async () => {
+  const canUseApply = true;
   const queue = [], requests = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
@@ -79,38 +82,25 @@ test('authorized Managers configure one persistent read-only folder and both App
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  fs.mkdirSync(path.resolve('.pdf-verification'), { recursive: true });
-  const profile = fs.mkdtempSync(path.resolve('.pdf-verification/apply-folder-profile-'));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'qts-apply-folder-profile-'));
+  const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'qts-apply-folder-downloads-'));
+  const root = path.join(downloads, 'QTS_Resume');
+  fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
+  fs.writeFileSync(path.join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true } }));
   const launch = () => require('puppeteer-core').launch({ executablePath: CHROME, headless: true, pipe: true, userDataDir: profile, enableExtensions: [path.resolve('extension')], args: ['--no-first-run'] });
   let browser;
   try {
     console.log('[folder setup] launching Chrome');
     browser = await launch();
-    console.log('[folder setup] waiting for extension worker');
-    let target = await browser.waitForTarget((t) => t.type() === 'service_worker');
-    let worker = await target.worker();
-    const settingsUrl = await worker.evaluate(() => chrome.runtime.getURL('settings/apply-pdfs.html'));
-    const control = await browser.newPage();
-    await control.goto(settingsUrl);
-    await control.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'denied');
-    assert.equal(await control.$eval('#choose-folder', (b) => b.disabled), true, 'signed out cannot configure');
-    console.log('[folder setup] signed-out access refused');
-
+    let worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker();
+    const panelUrl = await worker.evaluate(() => chrome.runtime.getURL('settings/apply-pdf-folder-panel.html'));
     await worker.evaluate(async (base) => {
       await chrome.storage.local.set({ qtsServerUrl: base });
       await self.__qtsAccountAuth.storeAuth('synthetic-token', { id: 'manager', role: 'manager' }, Date.now() + 3600000);
     }, base);
     const action = (page, name) => page.evaluate((action) => chrome.runtime.sendMessage({ type: 'QTS_PAGE_ACTION', action }), name);
-    // Every signed-in Manager sets the folder up, Apply or not: Generation needs it too.
-    const opened = await action(control, 'apply_pdf_folder');
-    assert.equal(opened.ok, true, 'a Manager without Apply access can open setup');
-    await worker.evaluate((id) => chrome.windows.remove(id), opened.windowId);
-    // The Apply PDFs recovery page itself (relinking PDFs during an Apply run) stays Apply-only.
-    await control.reload();
-    await control.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'denied');
-    canUseApply = true;
-    console.log('[folder setup] Manager without Apply can open setup; opening supported launcher');
 
+    // One click on QTS › Apply PDFs folder: the panel finds the folder by itself.
     const job = await browser.newPage();
     await job.goto(`${base}/job`);
     await job.bringToFront();
@@ -124,132 +114,94 @@ test('authorized Managers configure one persistent read-only folder and both App
       } });
     }, jobTabId);
     await clickFolderTool(job);
-    console.log('[folder setup] clicked folder tool');
-    let folderPanel = await until('in-panel folder settings', () => job.frames().find((frame) => frame.url().endsWith('/settings/apply-pdf-folder-panel.html')));
-    console.log('[folder setup] embedded folder settings opened in the QTS panel');
-    await folderPanel.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'unconfigured');
-    assert.equal(await folderPanel.evaluate(() => window.top === window), false);
-    await folderPanel.evaluate(() => {
-      window.pickerCalled = false;
-      window.showDirectoryPicker = async () => {
-        window.pickerCalled = true;
-        throw new Error('The embedded panel must not invoke the native picker.');
-      };
-    });
-    await folderPanel.evaluate(() => document.getElementById('choose-folder').click());
-    let settings = await until('top-level folder chooser', async () => {
-      const chooser = browser.targets().find((target) => target.type() === 'page' && target.url().endsWith('/settings/apply-pdf-folder-panel.html'));
-      return chooser ? chooser.page() : null;
-    });
-    console.log('[folder setup] top-level folder chooser opened in a compact extension window');
-    assert.equal(await folderPanel.evaluate(() => window.pickerCalled), false, 'embedded panel does not call the native picker');
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'unconfigured');
-    assert.equal(await settings.evaluate(() => typeof showDirectoryPicker), 'function', 'native picker is available in a top-level extension window');
-    assert.equal(await settings.evaluate(() => window.top === window), true);
-    assert.equal(await worker.evaluate(() => self.__qtsRuntimeConfig.features.applicationAutomation), false);
+    const folderPanel = await until('in-panel folder settings', () => job.frames().find((frame) => frame.url() === panelUrl));
+    await folderPanel.waitForFunction(() => !document.getElementById('ready-view').hidden, { timeout: 30000 });
+    assert.equal(await folderPanel.$eval('#ready-path', (p) => p.textContent), root, 'the folder Chrome really downloads to');
+    assert.equal(await folderPanel.$eval('#open-extension-details', (b) => b.hidden), true, 'file URLs already on');
+    assert.deepEqual(fs.readdirSync(root), [], 'QTS_Resume made, the check file deleted');
+    console.log('[folder setup] one click: found', root);
 
-    await settings.evaluate(async (paths, resume, cover) => {
-      const root = await navigator.storage.getDirectory();
-      const downloads = await root.getDirectoryHandle('Downloads', { create: true });
-      for (const [name, bytes] of [[paths.resumePath, resume], [paths.coverLetterPath, cover]]) {
-        const segments = name.split('/');
-        const filename = segments.pop();
-        let folder = downloads;
-        for (const segment of segments) folder = await folder.getDirectoryHandle(segment, { create: true });
-        const output = await (await folder.getFileHandle(filename, { create: true })).createWritable();
-        await output.write(new Uint8Array(bytes));
-        await output.close();
-      }
-      window.showDirectoryPicker = async (options) => {
-        window.pickerOptions = options;
-        window.pickerUserGesture = navigator.userActivation.isActive;
-        return downloads.getDirectoryHandle('QTS_Resume');
-      };
-    }, paths, resume, cover);
-    await settings.click('#choose-folder');
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready');
-    console.log('[folder setup] selected real directory handle');
-    assert.deepEqual(await settings.evaluate(() => window.pickerOptions), { mode: 'readwrite', startIn: 'downloads' });
-    assert.equal(await settings.evaluate(() => window.pickerUserGesture), true);
-    await folderPanel.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await folderPanel.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready'
-      && document.getElementById('folder-status').textContent.includes('Folder saved'));
-    await settings.goto(settings.url());
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready');
+    // Generation's PDFs, as Chrome saved them.
+    for (const [name, bytes] of [[paths.resumePath, resume], [paths.coverLetterPath, cover]]) {
+      const file = path.join(downloads, ...name.split('/'));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, Buffer.from(bytes));
+    }
 
-    // Persist a real structured-cloned directory handle through a complete Chrome/worker restart.
+    // A full Chrome restart: the folder is still set up, nothing asks again.
     await browser.close();
     browser = await launch();
     console.log('[folder setup] Chrome restarted');
-    target = await browser.waitForTarget((t) => t.type() === 'service_worker');
-    worker = await target.worker();
-    settings = await browser.newPage();
-    await settings.goto(settingsUrl);
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready');
+    worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker();
+    let settings = await browser.newPage();
+    await settings.goto(panelUrl);
+    await settings.waitForFunction(() => !document.getElementById('ready-view').hidden);
+    assert.equal(await settings.$eval('#ready-path', (p) => p.textContent), root);
     const read = await worker.evaluate(async (paths) => {
-      const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY);
-      return self.__qtsApplyLocalPdfs.readApplyDocuments(saved.value, paths);
+      const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyFileAccess.SETTING_KEY);
+      const documents = await self.__qtsApplyFileAccess.readDocuments(saved.value, paths);
+      return { resume: documents.resume.base64, coverLetter: documents.coverLetter.base64 };
     }, paths);
-    assert.deepEqual([...Buffer.from(read.resume.base64, 'base64')], resume);
-    assert.deepEqual([...Buffer.from(read.coverLetter.base64, 'base64')], cover);
-    console.log('[folder setup] stored handle and exact bytes survived restart');
-
-    // Simulate a revoked grant on UI reopen; no unsolicited permission request is permitted.
-    await settings.evaluate(() => {
-      window.originalQuery = FileSystemDirectoryHandle.prototype.queryPermission;
-      const originalRequest = FileSystemDirectoryHandle.prototype.requestPermission;
-      FileSystemDirectoryHandle.prototype.queryPermission = async () => 'prompt';
-      FileSystemDirectoryHandle.prototype.requestPermission = async function(options) {
-        window.restoreUserGesture = navigator.userActivation.isActive;
-        window.restoreOptions = options;
-        const permission = await originalRequest.call(this, options);
-        FileSystemDirectoryHandle.prototype.queryPermission = window.originalQuery;
-        return permission;
-      };
-      window.dispatchEvent(new Event('focus'));
-    });
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'revoked');
-    assert.match(await settings.$eval('#folder-status', (s) => s.textContent), /Allow saved folder access/);
-    assert.equal(await settings.$eval('#choose-folder', (b) => b.disabled), false);
-    await settings.click('#restore-access');
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready');
-    assert.equal(await settings.evaluate(() => window.restoreUserGesture), true);
-    assert.deepEqual(await settings.evaluate(() => window.restoreOptions), { mode: 'readwrite' });
-    await settings.reload();
-    await settings.waitForFunction(() => document.getElementById('folder-status').dataset.state === 'ready');
+    assert.deepEqual([...Buffer.from(read.resume, 'base64')], resume);
+    assert.deepEqual([...Buffer.from(read.coverLetter, 'base64')], cover);
+    console.log('[folder setup] exact bytes read after the restart');
 
     for (const [index, mode] of ['apply', 'auto_apply'].entries()) {
+      if (index > 0) {
+        // Each mode in a freshly started Chrome: the folder is still there, nothing asks again.
+        await browser.close();
+        browser = await launch();
+        worker = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker();
+        settings = await browser.newPage();
+        await settings.goto(panelUrl);
+        await settings.waitForFunction(() => !document.getElementById('ready-view').hidden);
+      }
       queue.push({
         attemptId: `11111111-1111-4111-8111-11111111111${index}`, aiMode: 'chatgpt', autoSubmit: false, reviewMode: 'every_step',
         // Auto Apply runs only with Super Admin's Auto Apply with APIs (PDF names checked against the candidate's).
         autoApplyApi: mode === 'auto_apply',
-        job: { id: `22222222-2222-4222-8222-22222222222${index}`, url: `${base}/form?mode=${mode}`, title: 'Engineer', company: 'Fixture', resumeFolder: 'QTS_Resume/Manager/Candidate/Run', resumeText: 'Saved resume', coverLetterText: 'Saved letter' },
-        candidate: mode === 'auto_apply' ? { firstName: 'Candidate', email: 'casey@example.test' } : { firstName: 'Casey', lastName: 'Example', email: 'casey@example.test' },
+        job: { id: `22222222-2222-4222-8222-22222222222${index}`, url: `${base}/form?mode=${mode}`, title: 'Engineer', company: 'Fixture', resumeFolder: 'QTS_Resume/Manager/Casey Example/Run', resumeText: 'Saved resume', coverLetterText: 'Saved letter' },
+        candidate: { firstName: 'Casey', lastName: 'Example', email: 'casey@example.test' },
         profileDetails: { experiences: [], educations: [] }, savedAnswers: [], rememberedChoices: [], exchangeRates: null, answerPrompt: null, siteAccountPassword: null,
       });
       await worker.evaluate(() => chrome.storage.local.set({ qtsAutoApplyAi: 'off' }));
       assert.equal((await action(settings, mode)).ok, true, `${mode} starts after authorization`);
       console.log(`[folder setup] started ${mode}`);
       const form = await until(`${mode} form`, async () => (await browser.pages()).find((p) => p.url().startsWith(`${base}/form?mode=${mode}`)));
-      await form.waitForFunction(() => document.getElementById('resume').files.length === 1 && document.getElementById('cover').files.length === 1, { timeout: 45000 });
+      await form.waitForFunction(() => document.getElementById('resume').files.length === 1 && document.getElementById('cover').files.length === 1, { timeout: 45000, polling: 250 }); // A background tab never redraws.
       const uploaded = await form.evaluate(async () => {
         const file = async (id) => { const f = document.getElementById(id).files[0]; return { name: f.name, bytes: [...new Uint8Array(await f.arrayBuffer())] }; };
         return { resume: await file('resume'), cover: await file('cover') };
       });
-      assert.deepEqual(uploaded.resume, { name: 'Candidate (1).pdf', bytes: resume });
-      assert.deepEqual(uploaded.cover, { name: 'Candidate_Cover_Letter (2).pdf', bytes: cover });
+      assert.deepEqual(uploaded.resume, { name: 'Casey Example.pdf', bytes: resume });
+      assert.deepEqual(uploaded.cover, { name: 'Casey Example_Cover_Letter.pdf', bytes: cover });
       console.log(`[folder setup] original bytes uploaded by ${mode}`);
       assert.equal((await action(settings, 'cancel_status')).ok, true);
       await until(`${mode} stopped`, async () => (await worker.evaluate(() => chrome.storage.local.get('qtsExtensionStatus'))).qtsExtensionStatus == null);
     }
     assert.equal(requests.filter((r) => r.path === '/api/extension/apply/documents').length, 2);
-    assert.equal(requests.some((r) => r.path === '/api/pdf/print' || /\/generation\/|\/submitted$|\/result$|\/answers$/.test(r.path)), false, 'no PDF rendering, Generation, AI or submission');
+    // (Auto Apply may ask the server's AI, /apply/answers: answered by this mock, not part of the folder.)
+    assert.equal(requests.some((r) => r.path === '/api/pdf/print' || /\/generation\/|\/submitted$|\/result$/.test(r.path)), false, 'no PDF rendering, Generation or submission');
+
+    // Reset forgets the folder and does not find it again by itself; Find the folder does.
+    await settings.click('#reset-folder');
+    await settings.click('#reset-folder');
+    await settings.waitForFunction(() => !document.getElementById('setup-view').hidden);
+    assert.match(await settings.$eval('#folder-status', (s) => s.textContent), /Forgotten/);
+    assert.equal(await worker.evaluate(async () => (await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyFileAccess.SETTING_KEY)).value), null);
+    await settings.click('#find-folder');
+    await settings.waitForFunction(() => !document.getElementById('ready-view').hidden, { timeout: 30000 });
+    assert.equal(await settings.$eval('#ready-path', (p) => p.textContent), root);
+    console.log('[folder setup] Reset, then Find the folder');
   } catch (error) {
+    try { const w = await (await browser.waitForTarget((t) => t.type() === 'service_worker')).worker(); console.error('[folder setup] Apply state', JSON.stringify(await w.evaluate(async () => { const all = await chrome.storage.local.get(null); return Object.fromEntries(Object.entries(all).filter(([k]) => /apply|notice|stop|panel/i.test(k)).map(([k, v]) => [k, JSON.stringify(v).slice(0, 600)])); }))); } catch (e) { console.error('[folder setup] no Apply state', e.message); }
     console.error('[folder setup] diagnostic', JSON.stringify({ lastRequests: requests.slice(-8).map((r) => r.path), targets: browser?.targets().map((t) => t.url()) }));
     throw error;
   } finally {
     await browser?.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(profile, { recursive: true, force: true });
+    fs.rmSync(downloads, { recursive: true, force: true });
   }
 });

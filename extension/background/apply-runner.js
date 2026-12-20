@@ -7923,10 +7923,9 @@ function logAutoApplyStop({ attemptId, jobId, title, company, reason, tabClosed 
 
 /**
  * A removed job's résumé and cover-letter PDFs are deleted from this PC as well (2026-11-21, as the
- * Jobs page's Remove does), through the Apply PDFs folder (read + write), whichever Chrome downloaded
- * them: each file is checked first; one that is not there is skipped. Without write access the job
- * stays removed and the Manager is told; nothing else is touched (deleteJobFiles: .pdf files only,
- * then their job folder only when empty).
+ * Jobs page's Remove does), through resume-folder.js deleteFiles: the files this Chrome saved (or a
+ * chosen folder with access): each file is checked first; one that is not there is skipped. When they
+ * cannot be deleted the job stays removed and the Manager is told; only .pdf files are touched.
  */
 async function deleteRemovedJobPdfs(resumeFiles, company = '') {
   const files = Array.isArray(resumeFiles)
@@ -7934,10 +7933,9 @@ async function deleteRemovedJobPdfs(resumeFiles, company = '') {
     : [];
   if (!files.length) return { deleted: 0, missing: 0 };
   try {
-    const saved = await self.__qtsScannerDocumentStore.getSetting(self.__qtsApplyLocalPdfs.SETTING_KEY);
-    const result = await self.__qtsApplyLocalPdfs.deleteJobFiles(saved?.value || null, files);
+    const result = await self.__qtsResumeFolder.deleteFiles(files);
     if (result?.ok) return result;
-    await notifyApply(`${company ? `${company}: ` : ''}the job is removed; its résumé PDFs stay on this PC (${result?.error || 'allow read and write access in Apply PDFs folder'}).`);
+    await notifyApply(`${company ? `${company}: ` : ''}the job is removed; its résumé PDFs stay on this PC (${result?.error || 'they could not be deleted'}).`);
   } catch (error) {
     console.warn('[QTS Apply] Could not delete the removed job\'s PDFs:', error);
     await notifyApply(`${company ? `${company}: ` : ''}the job is removed; its résumé PDFs could not be deleted from this PC.`);

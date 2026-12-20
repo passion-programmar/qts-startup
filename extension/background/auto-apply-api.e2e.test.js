@@ -1636,9 +1636,10 @@ test('an Apply drawn without a real button is found and clicked, quickly', { ski
   } finally { await browser.close(); }
 });
 
-// No QTS_Resume folder saved: the worker's settings say so for every key.
+// No QTS_Resume folder saved, and QTS cannot find it by itself (Chrome asks where to save each file).
 const noFolderSaved = () => {
   Object.defineProperty(self, '__qtsScannerDocumentStore', { configurable: true, value: { getSetting: async () => ({ value: null }) } });
+  self.__qtsResumeFolder.find = async () => { throw new Error('Chrome asks where to save each download, so QTS cannot find the QTS_Resume folder.'); };
 };
 // A folder is saved, but it cannot be read (not a real folder): Auto Apply may start; only a form
 // with uploads would read it.

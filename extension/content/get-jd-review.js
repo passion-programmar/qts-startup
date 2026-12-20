@@ -803,7 +803,7 @@ async function initializeGetJdReviewOnce() {
       : panel === 'auto-apply-custom-urls'
         ? 'Add domains that Auto Apply should skip unless you select their jobs.'
         : panel === 'apply-pdf-folder'
-          ? 'Choose the QTS_Resume folder in Downloads. Generation saves the résumé PDFs there, and Apply and Auto Apply upload them from it. None of them starts until this folder is saved.'
+          ? 'QTS finds the QTS_Resume folder in Chrome\'s download location by itself. Generation saves the résumé PDFs there, and Apply and Auto Apply upload them from it.'
         : 'Manage the URL rules assigned to this Manager account.';
     settings.status.textContent = 'Loading settings…';
     settings.status.classList.remove('is-error');
