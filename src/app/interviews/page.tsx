@@ -55,6 +55,8 @@ export default async function InterviewsPage({
   const today = zonedDay(now, zone);
   const bounds = { todayStart: zonedMoment(today, "00:00", zone), todayEnd: zonedMoment(addDays(today, 1), "00:00", zone) };
   const view = calendarView(query, query.date || today);
+  // (2026-12-20) "Back to today" is offered only once the calendar has moved off today's day, week or month.
+  const awayFromToday = view ? (query.mode === "month" ? view.month !== today.slice(0, 7) : !view.days.includes(today)) : false;
 
   const listMode = query.mode === "list";
   const jobsMode = query.mode === "jobs";
@@ -81,6 +83,7 @@ export default async function InterviewsPage({
 
         <CalendarToolbar
           actions={<><TimeSettingsButton /><AddInterviewButton key={startBid?.id ?? "none"} startBid={startBid} /></>}
+          awayFromToday={awayFromToday}
           next={view?.next ?? ""} previous={view?.previous ?? ""} query={query} title={view?.title ?? ""}
         />
 
@@ -263,7 +266,8 @@ type CalendarView = { days: string[]; month: string; title: string; previous: st
 function calendarView(query: InterviewsQuery, anchor: string): CalendarView | null {
   const monthTitle = (day: string) => `${monthNames[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
   if (query.mode === "day") {
-    return { days: [anchor], month: anchor.slice(0, 7), title: `${weekdayNames[weekdayOf(anchor)]}, ${Number(anchor.slice(8))} ${monthTitle(anchor)}`, previous: addDays(anchor, -1), next: addDays(anchor, 1) };
+    // The month short ("Sun, 20 Dec 2026"), so the day fits on the toolbar's one row.
+    return { days: [anchor], month: anchor.slice(0, 7), title: `${weekdayNames[weekdayOf(anchor)]}, ${Number(anchor.slice(8))} ${monthNames[Number(anchor.slice(5, 7)) - 1]?.slice(0, 3)} ${anchor.slice(0, 4)}`, previous: addDays(anchor, -1), next: addDays(anchor, 1) };
   }
   if (query.mode === "week") {
     const start = startOfWeek(anchor);

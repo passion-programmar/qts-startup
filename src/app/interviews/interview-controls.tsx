@@ -359,27 +359,37 @@ export function InterviewsFilters({
 }
 
 /** [Today] ‹ › November 2026, then Day | Week | Month | List, like Google Calendar's top bar. */
-export function CalendarToolbar({ query, title, previous, next, actions }: { query: InterviewsQuery; title: string; previous: string; next: string; actions?: ReactNode }) {
+export function CalendarToolbar({ query, title, previous, next, awayFromToday = false, actions }: { query: InterviewsQuery; title: string; previous: string; next: string; awayFromToday?: boolean; actions?: ReactNode }) {
   const { settings } = useInterviewChoices();
-  const navButton = "inline-flex size-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100";
+  const navButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100";
   const list = query.mode === "list" || query.mode === "jobs" || query.mode === "today";
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      {!list && (
-        <>
-          <Link className="inline-flex h-10 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50" href={interviewsHref(query, { date: "" })} scroll={false}>Today</Link>
-          <Link aria-label="Previous" className={navButton} href={interviewsHref(query, { date: previous })} scroll={false}><ChevronLeft aria-hidden="true" className="size-5" /></Link>
-          <Link aria-label="Next" className={navButton} href={interviewsHref(query, { date: next })} scroll={false}><ChevronRight aria-hidden="true" className="size-5" /></Link>
-          <h2 className="ml-1 text-xl font-normal text-slate-800">{title}</h2>
-        </>
-      )}
-      {query.mode === "list" && <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">All interviews</h2>}
-      {query.mode === "jobs" && <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">By job</h2>}
-      <span className="text-xs text-slate-500" title={zoneLabel(settings.timeZone)}>
-        {zoneShortName(settings.timeZone)}{settings.secondTimeZone ? ` · ${zoneShortName(settings.secondTimeZone)}` : ""}
-      </span>
+    // (2026-12-20) One row in every view: the date (or the list's name) on the left, cut short with "…"
+    // when room is short, and the views, Time settings and Add interview always together at the right
+    // end, so they no longer jump to a second row when the view changes. On a phone the row wraps.
+    <div className="mb-3 flex flex-wrap items-center gap-2 lg:flex-nowrap">
+      <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:flex-wrap">
+        {!list && (
+          <>
+            <Link aria-label="Previous" className={navButton} href={interviewsHref(query, { date: previous })} scroll={false}><ChevronLeft aria-hidden="true" className="size-5" /></Link>
+            <Link aria-label="Next" className={navButton} href={interviewsHref(query, { date: next })} scroll={false}><ChevronRight aria-hidden="true" className="size-5" /></Link>
+            <h2 className="ml-1 min-w-0 truncate text-xl font-normal text-slate-800" title={title}>{title}</h2>
+          </>
+        )}
+        {query.mode === "list" && <h2 className="truncate text-sm font-semibold uppercase tracking-wider text-slate-500">All interviews</h2>}
+        {query.mode === "jobs" && <h2 className="truncate text-sm font-semibold uppercase tracking-wider text-slate-500">By job</h2>}
+        <span className="shrink-0 text-xs text-slate-500" title={zoneLabel(settings.timeZone)}>
+          {zoneShortName(settings.timeZone)}{settings.secondTimeZone ? ` · ${zoneShortName(settings.secondTimeZone)}` : ""}
+        </span>
+        {/* (2026-12-20) Was an always-shown "Today" button beside the "Today" view: now it shows only once
+            the calendar has moved off today, and says where it goes. */}
+        {!list && awayFromToday && (
+          <Link className="ml-1 inline-flex h-8 shrink-0 items-center rounded-full border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50" href={interviewsHref(query, { date: "" })} scroll={false}>Back to today</Link>
+        )}
+      </div>
       {/* (2026-12-02) The views, then the page's own buttons: settings, and the main action last, on the right. */}
-      <nav aria-label="Calendar view" className={`sm:ml-auto flex h-10 max-w-full items-stretch overflow-x-auto rounded-full border border-slate-300 bg-white p-0.5 max-sm:w-full`}>
+      <div className="flex shrink-0 items-center gap-2 max-sm:w-full max-sm:flex-wrap">
+      <nav aria-label="Calendar view" className={`flex h-10 max-w-full items-stretch overflow-x-auto rounded-full border border-slate-300 bg-white p-0.5 max-sm:w-full`}>
         {calendarModes.map((mode) => (
           <Link
             aria-current={query.mode === mode.key ? "page" : undefined}
@@ -392,7 +402,8 @@ export function CalendarToolbar({ query, title, previous, next, actions }: { que
           </Link>
         ))}
       </nav>
-      {actions ? <div className="flex flex-wrap items-center gap-2 max-sm:ml-auto">{actions}</div> : null}
+      {actions ? <div className="flex items-center gap-2 max-sm:ml-auto">{actions}</div> : null}
+      </div>
     </div>
   );
 }
@@ -418,7 +429,8 @@ export function TimeSettingsButton() {
         type="button"
       >
         <Settings aria-hidden="true" className="size-4" />
-        <span className="max-md:sr-only">Time settings</span>
+        {/* (2026-12-20) The gear alone below 1536px wide (its tooltip names it), so the toolbar keeps one row. */}
+        <span className="max-2xl:sr-only">Time settings</span>
       </button>
       {open && (
         <div aria-labelledby="time-settings-title" aria-modal="true" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/55 p-4" onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} role="dialog">

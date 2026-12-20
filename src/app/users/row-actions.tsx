@@ -40,10 +40,12 @@ export function ToggleCandidateAccountStatusForm({
   return (
     <form action={formAction} onSubmit={() => dialog.current?.close()}>
       <input name="userId" type="hidden" value={userId} />
+      {/* (2026-12-20) No "Active" / "Inactive" word beside it, so the People table fits a laptop window:
+          the column is named Active, the switch shows on or off, an inactive row is faded, and the
+          tooltip says which; while saving, the knob spins. */}
       <Switch
         aria-label={active ? `Set ${candidateName} inactive` : `Set ${candidateName} active`}
         checked={active}
-        label={isPending ? "Saving..." : active ? "Active" : "Inactive"}
         loading={isPending}
         onClick={() => dialog.current?.showModal()}
         title={active ? "Active: click to set inactive" : "Inactive: click to set active"}

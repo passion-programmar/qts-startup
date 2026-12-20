@@ -515,8 +515,12 @@ textarea {
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) :is(.workspace-brand__text, .workspace-nav-link > span, .workspace-sidebar__footer > div, .workspace-collapse) { display: none; }
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-brand-row { justify-content: center; padding: 0; }
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-group__label { height: 1px; margin: 0 12px 10px; padding: 0; overflow: hidden; background: var(--color-slate-100); color: transparent; }
-  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-navigation { padding-inline: 14px; }
-  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-link { justify-content: center; padding: 0; }
+  /* (2026-12-20) The rail fits a short laptop window without a grey scrollbar: a little less space between
+     the icons, and no scrollbar drawn if it still runs over (the mouse wheel still scrolls it). */
+  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-navigation { padding: 10px 14px; scrollbar-width: none; }
+  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-navigation::-webkit-scrollbar { display: none; }
+  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-group + .workspace-nav-group { margin-top: 12px; }
+  .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-link { justify-content: center; min-height: 36px; padding: 0; }
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-link--active::before { left: -14px; }
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-nav-pending { top: 4px; right: 2px; width: 10px; height: 10px; margin-top: 0; }
   .workspace-shell--collapsed .workspace-sidebar:not(.workspace-sidebar--peek) .workspace-theme { margin-inline: 14px; }

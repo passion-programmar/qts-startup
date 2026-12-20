@@ -113,10 +113,12 @@ function LabelChip({ label, color }: { label: string; color: string | null }) {
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center truncate rounded-md px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 ring-inset ring-black/10",
+        // (2026-12-20) At most 8.5rem wide, so a long label does not widen the table; hover shows it whole.
+        "inline-flex max-w-[8.5rem] items-center truncate rounded-md px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 ring-inset ring-black/10",
         !valid && "bg-line-soft text-fg-soft ring-line",
       )}
       style={valid ? { backgroundColor: valid, color: labelTextColor(valid) } : undefined}
+      title={label}
     >
       <span className="truncate">{label}</span>
     </span>
@@ -142,7 +144,7 @@ function LinkedInProfileBar({ completion: filled }: { completion: CandidateRowDa
   return (
     // (2026-12-05) One segment per checklist item, each filled step in its own colour (red first …
     // green last); no % text. Same height as the label chip (h-6, rounded-md), the segments inside it.
-    <span className="inline-flex h-6 w-28 items-stretch gap-[3px] rounded-md bg-line-soft p-[3px] ring-1 ring-inset ring-line">
+    <span className="inline-flex h-6 w-20 items-stretch gap-[3px] rounded-md bg-line-soft p-[3px] ring-1 ring-inset ring-line">
       {Array.from({ length: completion.total }, (_, index) => {
         if (index < completion.done) {
           return (
@@ -308,8 +310,11 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
       <div className="sticky top-(--header-height) z-30 -mx-1 -mt-1 bg-surface px-1 pb-1 pt-1">
       <div className="overflow-hidden rounded-card border border-line bg-card shadow-sm">
         {/* Row 1: the categories as tabs; the open one is underlined in its colour. */}
-        <div className="flex items-center border-b border-line pr-4">
-          <nav aria-label="Candidate categories" className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-wrap items-center border-b border-line pr-4 max-sm:pb-2.5">
+          {/* (2026-12-20) The tabs wrap onto a second line instead of scrolling out of sight, so every
+              category and Removed stay visible on a laptop window; on a phone they take the whole row,
+              with the buttons under them. */}
+          <nav aria-label="Candidate categories" className="flex min-w-0 flex-1 flex-wrap px-2 max-sm:basis-full">
             {[{ key: "all", label: "All", count: live.length, color: null }, ...categoryTabs].map((tab) => {
               const open = tab.key === activeCategory;
               const color = tab.color && HEX_COLOR.test(tab.color) ? tab.color : null;
@@ -434,7 +439,9 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               </select>
             </label>
           ) : (
-          <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] lg:ml-auto [&::-webkit-scrollbar]:hidden">
+          // (2026-12-20) The Djinni and LinkedIn filters wrap (each name with its buttons) instead of
+          // being cut off at the right edge.
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 lg:ml-auto lg:justify-end">
             {query || linkedin !== "all" || djinni !== "all" ? (
               <button
                 className="shrink-0 text-xs font-semibold text-primary-text hover:underline"
@@ -449,11 +456,12 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               </button>
             ) : null}
             {/* The Djinni filter (2026-12-06), its logo as the label, before LinkedIn's. */}
+            <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0" title="Djinni">
               <DjinniWordmark className="text-[12.5px]" />
               <span className="sr-only">Djinni</span>
             </span>
-            <div aria-label="Djinni status filter" className="inline-flex shrink-0 gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
+            <div aria-label="Djinni status filter" className="inline-flex min-w-0 flex-wrap gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
               <Segment active={djinni === "all"} label="All" onClick={() => setDjinni("all")} value={inCategory.length} />
               {(["live", "none", "blocked"] as const).map((status) => (
                 <Segment
@@ -466,8 +474,10 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 />
               ))}
             </div>
+            </div>
+            <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0 text-xs font-semibold text-fg-muted">LinkedIn</span>
-            <div aria-label="LinkedIn status filter" className="inline-flex shrink-0 gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
+            <div aria-label="LinkedIn status filter" className="inline-flex min-w-0 flex-wrap gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
               <Segment active={linkedin === "all"} label="All" onClick={() => setLinkedin("all")} value={inCategory.length} />
               {(["live", "applying", "none", "blocked"] as const).map((status) => (
                 <Segment
@@ -480,6 +490,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 />
               ))}
             </div>
+            </div>
           </div>
           )}
         </div>
@@ -489,6 +500,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
       {onRemoved ? (
         <PaginatedTable
           alignMiddle
+          dense
           columns={[
             { label: "Candidate", className: "w-[22%]" },
             { label: "Category", className: "w-[11%]" },
@@ -557,6 +569,8 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
       <PaginatedTable
         // Every cell centred on the row's height (2026-12-05).
         alignMiddle
+        // (2026-12-20) Narrower padding so the whole row, Active and the menu included, fits a laptop window.
+        dense
         columns={[
           { label: "Candidate", className: "w-[19%]" },
           { label: "Label", className: "w-[14%]" },
@@ -575,7 +589,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
           // On a category tab every row has the same category, so the heading row is left out.
           group: activeCategory === "all" ? `${candidate.categoryName} · ${groupCounts.get(candidate.categoryKey) ?? 0}` : undefined,
           cells: [
-            <div className="flex min-w-0 items-center gap-3" key="candidate">
+            <div className="flex min-w-0 items-center gap-2.5" key="candidate">
               <Avatar color={candidate.labelColor} muted={candidate.deleted || !candidate.active} name={candidate.name} />
               <div className="min-w-0">
                 <CopyableAccountField

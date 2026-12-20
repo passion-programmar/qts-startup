@@ -27,6 +27,8 @@ type PaginatedTableProps = {
   toolbarNextToSearch?: boolean;
   /** One-line rows (the Bids page): cells centred on the row's height instead of at its top. */
   alignMiddle?: boolean;
+  /** Narrower side padding in each cell, for wide tables that should fit a laptop window (Bids, People). */
+  dense?: boolean;
   /**
    * Rows already searched and paged on the server: rows is one page, and paging or searching opens a
    * new page address (keeping params) instead of filtering in the browser.
@@ -64,6 +66,7 @@ export function PaginatedTable({
   toolbarStart,
   toolbarNextToSearch = false,
   alignMiddle = false,
+  dense = false,
   server,
 }: PaginatedTableProps) {
   const router = useRouter();
@@ -73,6 +76,7 @@ export function PaginatedTable({
   const [searchField, setSearchField] = useState(server?.field ?? "all");
   const [query, setQuery] = useState(server?.query ?? "");
   const needle = query.trim().toLowerCase();
+  const cellPadding = dense ? "px-3 sm:px-2" : "px-3 sm:px-4";
 
   /** Opens the same page with other page, size or search values; the rest of the address stays. */
   function navigate(changes: { page?: number; size?: number; field?: string; q?: string }) {
@@ -170,9 +174,11 @@ export function PaginatedTable({
           {toolbar && <div className={toolbarNextToSearch ? "" : "sm:ml-auto"}>{toolbar}</div>}
         </div>
       )}
+      {/* relative: screen-reader-only text in a cell (absolute) stays inside this scroll box, so a wide
+          table scrolls here instead of making the whole page scroll sideways. */}
       <div
         aria-label="Table data; scroll horizontally to see all columns"
-        className="paginated-table__scroll"
+        className="paginated-table__scroll relative"
         role="region"
         tabIndex={0}
       >
@@ -181,7 +187,7 @@ export function PaginatedTable({
             <tr>
               {columns.map((column) => (
                 <th
-                  className={`whitespace-normal px-3 py-3 sm:px-4 ${column.className ?? ""}`}
+                  className={`whitespace-normal py-3 ${cellPadding} ${column.className ?? ""}`}
                   key={column.label}
                   scope="col"
                 >
@@ -196,7 +202,7 @@ export function PaginatedTable({
                 {row.group !== undefined && row.group !== visibleRows[rowIndex - 1]?.group && (
                   <tr className="paginated-table__group-row bg-slate-50/80">
                     <th
-                      className="px-3 pb-1.5 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-indigo-600 sm:px-4"
+                      className={`pb-1.5 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-indigo-600 ${cellPadding}`}
                       colSpan={columns.length}
                       scope="colgroup"
                     >
@@ -207,7 +213,7 @@ export function PaginatedTable({
                 <tr className={`${alignMiddle ? "align-middle" : "align-top"} transition-colors hover:bg-indigo-50/40`}>
                   {row.cells.map((cell, index) => (
                     <td
-                      className={`whitespace-normal px-3 py-3.5 text-slate-700 sm:px-4 ${columns[index]?.className ?? ""}`}
+                      className={`whitespace-normal py-3.5 text-slate-700 ${cellPadding} ${columns[index]?.className ?? ""}`}
                       data-label={columns[index]?.label}
                       key={`${row.id}-${columns[index]?.label ?? index}`}
                     >

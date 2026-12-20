@@ -71,20 +71,25 @@ export default async function BidsPage({
     <main className="py-1">
       {/* (2026-12-03, the Manager) No "N applied" row: the table's footer says "of N entries". */}
       <PageHeader title="Bids" />
+      {/* (2026-12-20) Fits a laptop window: narrower cell padding, names on one line, and the room
+          freed from Source and Edit goes to Job title and Company, which were cut to a few letters. */}
       <PaginatedTable
         alignMiddle
+        dense
         columns={[
           { label: "No", className: "w-[4%]" },
-          { label: "Candidate", className: "w-[11%]" },
-          { label: "Source URL", className: "w-[10%]" },
+          { label: "Candidate", className: "w-[12%]" },
+          // "Source", not "Source URL": the heading stays on one line.
+          { label: "Source", className: "w-[8%]" },
           // (2026-12-03, the Manager: one line per row) Title, its interview chip or track, side by side.
-          { label: "Job title", className: "w-[32%]" },
-          { label: "Company", className: "w-[14%]" },
+          { label: "Job title", className: "w-[36%]" },
+          { label: "Company", className: "w-[15%]" },
           // (2026-12-03: open / folder / copy path as one icon bar; no full paths.)
-          { label: "Résumé", className: "w-[9%]" },
+          { label: "Résumé", className: "w-[8%]" },
           // (2026-12-03, the Manager: when the bid was applied, with hour and minute, Romania time; was "Created".)
           { label: "Applied at", className: "w-[12%]" },
-          { label: "View", className: "w-[8%]" },
+          // Named for its button, a pencil that opens the bid to edit (was "View").
+          { label: "Edit", className: "w-[5%]" },
         ]}
         emptyMessage={query.q ? "No bids match your search" : "No applications confirmed yet"}
         toolbar={<ExportUrlsButton />}
@@ -107,7 +112,7 @@ export default async function BidsPage({
             cells: [
               offset + index + 1,
               <div key="candidate">
-                <span className="block">{candidateName}</span>
+                <span className="block whitespace-nowrap">{candidateName}</span>
                 {row.candidateBlocked && <Badge className="mt-1" tone="danger">Blocked</Badge>}
               </div>,
               row.sourceSiteUrl ? (

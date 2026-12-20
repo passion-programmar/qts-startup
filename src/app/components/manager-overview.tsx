@@ -310,16 +310,20 @@ export function ManagerOverviewView({ analysis, view }: { analysis: ManagerAnaly
           label="Group by"
         />
         {range === "week" ? <WeekStepper monday={monday} view={view} /> : null}
-        {/* The zone days and "today" are counted in; the same week stays chosen. */}
-        <LinkTabs
-          className="w-fit max-w-full sm:ml-auto"
-          items={(Object.keys(analysisZones) as AnalysisZone[]).map((key) => ({
-            href: analysisHref({ ...view, zone: key }),
-            label: analysisZones[key].label,
-            active: key === view.zone,
-          }))}
-          label="Time zone"
-        />
+        {/* The zone days and "today" are counted in; the same week stays chosen. (2026-12-20) Named on
+            screen, "Count days in", so it is clear what the switch changes. */}
+        <div className="flex max-w-full items-center gap-2 sm:ml-auto">
+          <span aria-hidden="true" className="shrink-0 text-xs font-medium text-fg-muted">Count days in</span>
+          <LinkTabs
+            className="w-fit max-w-full"
+            items={(Object.keys(analysisZones) as AnalysisZone[]).map((key) => ({
+              href: analysisHref({ ...view, zone: key }),
+              label: analysisZones[key].label,
+              active: key === view.zone,
+            }))}
+            label="Count days in"
+          />
+        </div>
       </div>
 
       <section aria-label="Bids and interviews over time" className="grid gap-4 lg:grid-cols-2">
