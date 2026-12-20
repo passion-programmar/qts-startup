@@ -123,7 +123,7 @@ export function WorkspaceShellClient({
         ]
       : user.role === "manager"
         ? [
-            { label: "My AI prompts", href: "/prompts", icon: Sparkles },
+            { label: "Prompts", href: "/prompts", icon: Sparkles },
             { label: "Useful prompts", href: "/useful-prompts", icon: NotebookPen },
             { label: "Auto Apply settings", href: "/settings", icon: Settings2 },
           ]

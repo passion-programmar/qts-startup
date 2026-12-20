@@ -446,7 +446,7 @@ export async function PromptsTab() {
 
       <Card className="mt-8">
         <CardTitle icon={ListChecks} title="Managers' own prompts">
-          The ChatGPT prompts each Manager wrote at My AI prompts. Super Admin can only read them.
+          The ChatGPT prompts each Manager wrote on the Prompts page. Super Admin can only read them.
         </CardTitle>
         <div className="mt-4">
         <PaginatedTable

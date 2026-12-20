@@ -717,7 +717,7 @@ test('each Manager rotates through their own prompts and every template, with a 
   assert.ok(managerActions.includes('ownerManagerId: actor.id'));
   assert.ok(managerActions.includes('archiveManagerPrompt({ promptGroupId, ownerManagerId: actor.id })'));
   assert.ok(!workspaceShell.includes('prompt_mode'));
-  assert.ok(workspaceClient.includes('{ label: "My AI prompts", href: "/prompts"'));
+  assert.ok(workspaceClient.includes('{ label: "Prompts", href: "/prompts"'));
   assert.ok(workspaceClient.includes('const [sidebarCollapsed, setSidebarCollapsed] = useState(false)'));
 });
 

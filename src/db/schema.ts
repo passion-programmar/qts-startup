@@ -1069,6 +1069,22 @@ export const usefulPrompts = pgTable(
   ],
 );
 
+// A Manager's prompts they switched off (2026-12-20, Prompts page): one row per prompt (group), all its
+// versions. Generation uses only prompts without a row here; deleting the row turns the prompt back on.
+export const inactivePrompts = pgTable(
+  "inactive_prompts",
+  {
+    promptGroupId: uuid("prompt_group_id").primaryKey(),
+    managerId: uuid("manager_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("inactive_prompts_manager_index").on(table.managerId)],
+);
+
 // A Manager's own categories for useful prompts and notes (2026-12-10), each with a colour dot.
 export const usefulPromptCategories = pgTable(
   "useful_prompt_categories",

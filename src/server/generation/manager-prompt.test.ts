@@ -86,12 +86,22 @@ test("automatic selection rotates Manager groups and uses the default only when 
   assert.equal((await own.setup("manager")).promptId, "own");
   assert.match(own.calls[0].sql, /prompt_group_id/);
   assert.match(own.calls[0].sql, /asc nulls first/);
+  // Prompts the Manager switched off are skipped (2026-12-20).
+  assert.match(own.calls[0].sql, /not exists \(select 1 from inactive_prompts/);
   assert.equal(own.calls.length, 2);
 
-  const fallback = selector([[], [{ id: "default", prompt_template: "Default preferences" }], [{ template: "minimal" }]]);
+  // No prompts of their own at all: Super Admin's default.
+  const fallback = selector([[], [], [{ id: "default", prompt_template: "Default preferences" }], [{ template: "minimal" }]]);
   assert.equal((await fallback.setup("manager")).promptId, "default");
-  assert.match(fallback.calls[1].sql, /owner_manager_id is null/);
-  assert.match(fallback.calls[1].sql, /is_default/);
+  assert.match(fallback.calls[1].sql, /owner_manager_id = /);
+  assert.match(fallback.calls[2].sql, /owner_manager_id is null/);
+  assert.match(fallback.calls[2].sql, /is_default/);
+});
+
+test("when all the Manager's prompts are inactive, Generation stops and says so (no default)", async () => {
+  const allOff = selector([[], [{ "?column?": "1" }], [{ id: "default", prompt_template: "Default preferences" }]]);
+  await assert.rejects(allOff.setup("manager"), /All your prompts are inactive\. Turn on at least one on the Prompts page/);
+  assert.equal(allOff.calls.length, 2, "the default prompt is not read");
 });
 
 test("removes legacy context placeholders instead of duplicating injected data", () => {

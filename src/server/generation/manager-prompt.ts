@@ -23,8 +23,9 @@ export type GenerationSetup = {
 /**
  * Picks the prompt and PDF template for one Generation, one by one in rotation.
  *
- * The prompt is the Manager's own prompt they used longest ago (a new one first), or Super
- * Admin's default prompt when they have none. The template goes through the Manager's template
+ * The prompt is the Manager's own active prompt they used longest ago (a new one first), or Super
+ * Admin's default prompt when they have none. Prompts the Manager switched off (inactive_prompts,
+ * 2026-12-20) are never used; when all of theirs are off, Generation stops and says so. The template goes through the Manager's template
  * order that Super Admin set, one after another (all templates by number when none is set). Both
  * are read from the Manager's past Generation runs, which record what each used.
  */
@@ -42,6 +43,7 @@ export async function getManagerGenerationSetup(
       and purpose = 'document_generation'
       and is_active
       and archived_at is null
+      and not exists (select 1 from inactive_prompts off where off.prompt_group_id = prompts.prompt_group_id)
     limit 1
   `
     : await neonSql`
@@ -52,6 +54,7 @@ export async function getManagerGenerationSetup(
       and prompt.purpose = 'document_generation'
       and prompt.is_active
       and prompt.archived_at is null
+      and not exists (select 1 from inactive_prompts off where off.prompt_group_id = prompt.prompt_group_id)
     order by (
         select max(run.created_at)
         from generation_runs run
@@ -62,6 +65,23 @@ export async function getManagerGenerationSetup(
       (select min(first.created_at) from prompts first where first.prompt_group_id = prompt.prompt_group_id) asc
     limit 1
   `;
+  // None active: if the Manager has prompts of their own (all switched off), Generation stops rather
+  // than fall back to the default (the Manager's choice, 2026-12-20).
+  if (!selectedPromptId && ownRows.length === 0) {
+    const [own] = await neonSql`
+      select 1 from prompts
+      where owner_manager_id = ${managerId}::uuid
+        and provider = 'openai'
+        and purpose = 'document_generation'
+        and archived_at is null
+      limit 1
+    `;
+    if (own) {
+      throw new MissingDocumentPromptError(
+        "All your prompts are inactive. Turn on at least one on the Prompts page, then start Generation again.",
+      );
+    }
+  }
   const promptRows = selectedPromptId
     ? ownRows
     : ownRows.length > 0 ? ownRows : await neonSql`
@@ -84,7 +104,7 @@ export async function getManagerGenerationSetup(
       );
     }
     throw new MissingDocumentPromptError(
-      "You have no prompts and there is no default prompt. Add a prompt on the My AI prompt page, or ask your Super Admin to set a default.",
+      "You have no prompts and there is no default prompt. Add a prompt on the Prompts page, or ask your Super Admin to set a default.",
     );
   }
 

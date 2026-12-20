@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/app/ui/page-header";
-import { DeleteManagerPromptForm, ManagerPromptForm } from "@/app/prompts/prompt-forms";
+import { DeleteManagerPromptForm, ManagerPromptForm, ManagerPromptStatusForm } from "@/app/prompts/prompt-forms";
 import { groupVersions } from "@/app/prompts/prompt-groups";
 import { PromptCards } from "@/app/prompts/prompt-cards";
 import { PromptVersionPicker } from "@/app/settings/prompt-forms";
-import { prompts } from "@/db/schema";
+import { inactivePrompts, prompts } from "@/db/schema";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
@@ -15,7 +15,7 @@ export default async function ManagerPromptsPage() {
   const currentUser = await requireUser();
   if (currentUser.role !== "manager") redirect("/");
 
-  const [versionRows, defaultRows] = await Promise.all([
+  const [versionRows, defaultRows, inactiveRows] = await Promise.all([
     // Every version of this Manager's own prompts, oldest prompt first, newest version first.
     db
       .select({
@@ -46,23 +46,36 @@ export default async function ManagerPromptsPage() {
       ))
       .orderBy(asc(prompts.createdAt))
       .limit(1),
+    // The prompts this Manager switched off (Generation skips them).
+    db
+      .select({ promptGroupId: inactivePrompts.promptGroupId })
+      .from(inactivePrompts)
+      .where(eq(inactivePrompts.managerId, currentUser.id)),
   ]);
 
-  const myPrompts = groupVersions(versionRows);
+  const inactive = new Set(inactiveRows.map((row) => row.promptGroupId));
+  const myPrompts = groupVersions(versionRows).map((prompt) => ({ ...prompt, active: !inactive.has(prompt.promptGroupId) }));
+  const activeCount = myPrompts.filter((prompt) => prompt.active).length;
   const defaultPrompt = defaultRows[0];
 
   return (
       <main className="space-y-6 py-1 text-fg">
           <PageHeader
-            title="My AI prompts"
+            title="Prompts"
           />
+
+          {myPrompts.length > 0 && activeCount === 0 && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              All your prompts are inactive, so Generation will stop. Set at least one prompt to Active.
+            </p>
+          )}
 
           <PromptCards
             create={<ManagerPromptForm />}
             tabs={myPrompts.map((prompt) => ({
               id: prompt.promptGroupId,
               label: prompt.name,
-              meta: `Version ${prompt.version} in use`,
+              meta: `${prompt.active ? "🟢 Active" : "⚪ Inactive"} · Version ${prompt.version} in use`,
               preview: prompt.promptTemplate.slice(0, 200),
               content: (
                 <div className="space-y-3">
@@ -71,8 +84,17 @@ export default async function ManagerPromptsPage() {
                       <h2 className="text-sm font-semibold text-slate-800">{prompt.name}</h2>
                       <p className="mt-1 text-[11px] text-slate-500">Version {prompt.version} in use</p>
                     </div>
-                    <DeleteManagerPromptForm name={prompt.name} promptGroupId={prompt.promptGroupId} />
+                    <div className="flex items-start gap-2">
+                      {/* Keyed by the status so the switch shows the saved state after a change. */}
+                      <ManagerPromptStatusForm active={prompt.active} key={String(prompt.active)} promptGroupId={prompt.promptGroupId} />
+                      <DeleteManagerPromptForm name={prompt.name} promptGroupId={prompt.promptGroupId} />
+                    </div>
                   </div>
+                  <p className="text-[11px] text-slate-500">
+                    {prompt.active
+                      ? "Active: Generation uses this prompt in its rotation."
+                      : "Inactive: Generation does not use this prompt until you set it to Active."}
+                  </p>
                   {/* Keyed by the active version so the form resets when another version is put in use. */}
                   <ManagerPromptForm
                     key={prompt.activeId}

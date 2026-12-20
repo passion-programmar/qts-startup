@@ -117,6 +117,49 @@ export async function activatePromptVersion(input: {
   return { version };
 }
 
+/**
+ * Turns one of the Manager's prompts on or off (2026-12-20, Prompts page). Generation uses only the
+ * prompts that are on; every version of the prompt follows. False when it is not theirs (or deleted).
+ */
+export async function setManagerPromptActive(input: {
+  promptGroupId: string;
+  ownerManagerId: string;
+  active: boolean;
+}): Promise<boolean> {
+  const results = input.active
+    ? await neonSql`
+      with own as (
+        select 1 from prompts
+        where prompt_group_id = ${input.promptGroupId}::uuid
+          and owner_manager_id = ${input.ownerManagerId}::uuid
+          and archived_at is null
+        limit 1
+      ), removed as (
+        delete from inactive_prompts
+        where prompt_group_id = ${input.promptGroupId}::uuid
+          and manager_id = ${input.ownerManagerId}::uuid
+          and exists (select 1 from own)
+      )
+      select exists (select 1 from own) as found
+    `
+    : await neonSql`
+      with own as (
+        select 1 from prompts
+        where prompt_group_id = ${input.promptGroupId}::uuid
+          and owner_manager_id = ${input.ownerManagerId}::uuid
+          and archived_at is null
+        limit 1
+      ), added as (
+        insert into inactive_prompts (prompt_group_id, manager_id)
+        select ${input.promptGroupId}::uuid, ${input.ownerManagerId}::uuid
+        where exists (select 1 from own)
+        on conflict (prompt_group_id) do nothing
+      )
+      select exists (select 1 from own) as found
+    `;
+  return results[0]?.found === true;
+}
+
 /** Deleting a Manager's prompt archives all its versions, so Jobs and Bids keep their history. */
 export async function archiveManagerPrompt(input: {
   promptGroupId: string;

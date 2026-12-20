@@ -4,7 +4,7 @@ import { ConfirmButton } from "@/app/components/confirm-button";
 import { useActionState } from "react";
 import { Check, Plus, Trash2 } from "lucide-react";
 import { LoadingIcon } from "@/app/components/loading-icon";
-import { deleteManagerPromptAction, saveManagerPromptAction } from "@/app/prompts/actions";
+import { deleteManagerPromptAction, saveManagerPromptAction, setManagerPromptStatusAction } from "@/app/prompts/actions";
 import type { PromptActionState } from "@/app/settings/actions";
 import { ActionFeedback } from "@/app/settings/prompt-forms";
 
@@ -64,6 +64,42 @@ export function ManagerPromptForm({
           : promptGroupId ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
         {isPending ? "Saving..." : promptGroupId ? "Save new version" : "Add prompt"}
       </button>
+    </form>
+  );
+}
+
+// Active / Inactive for one prompt (2026-12-20): Generation uses only active prompts.
+export function ManagerPromptStatusForm({ promptGroupId, active }: { promptGroupId: string; active: boolean }) {
+  const [state, formAction, isPending] = useActionState(setManagerPromptStatusAction, initialState);
+  const option = (value: "active" | "inactive", label: string) => {
+    const chosen = (value === "active") === active;
+    return (
+      <button
+        aria-pressed={chosen}
+        className={`inline-flex h-8 items-center gap-1.5 px-3 text-[11px] font-semibold transition disabled:opacity-60 ${
+          chosen
+            ? value === "active" ? "bg-emerald-600 text-white" : "bg-slate-600 text-white"
+            : "bg-white text-slate-600 hover:bg-slate-50"
+        }`}
+        disabled={isPending || chosen}
+        name="status"
+        type="submit"
+        value={value}
+      >
+        <span aria-hidden="true" className={`size-1.5 rounded-full ${chosen ? "bg-white" : value === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
+        {label}
+      </button>
+    );
+  };
+  return (
+    <form action={formAction} className="space-y-2">
+      <input name="promptGroupId" type="hidden" value={promptGroupId} />
+      <div className="inline-flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label="Prompt status">
+        {option("active", "Active")}
+        {option("inactive", "Inactive")}
+        {isPending && <span className="flex items-center px-2"><LoadingIcon className="size-3.5" /></span>}
+      </div>
+      <ActionFeedback state={state} />
     </form>
   );
 }

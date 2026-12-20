@@ -7,6 +7,7 @@ import {
   archiveManagerPrompt,
   PromptVersionError,
   savePromptVersion,
+  setManagerPromptActive,
 } from "@/server/prompts/prompt-versions";
 
 // A Manager's own ChatGPT document prompts. Generation rotates through them one by one.
@@ -53,6 +54,35 @@ export async function saveManagerPromptAction(
     success: promptGroupId
       ? `Version ${version} saved and in use. Earlier versions are kept.`
       : "Prompt added to your rotation.",
+  };
+}
+
+/** Turns a prompt on or off (2026-12-20): Generation uses only the Manager's active prompts. */
+export async function setManagerPromptStatusAction(
+  _previousState: PromptActionState,
+  formData: FormData,
+): Promise<PromptActionState> {
+  const actor = await requireUser();
+  if (actor.role !== "manager") return { ...emptyState, error: "Only Managers have their own prompts." };
+  const promptGroupId = readText(formData, "promptGroupId", 36);
+  const status = readText(formData, "status", 16);
+  if (!isUuid(promptGroupId) || (status !== "active" && status !== "inactive")) {
+    return { ...emptyState, error: "Select a valid prompt and status." };
+  }
+
+  try {
+    const found = await setManagerPromptActive({ promptGroupId, ownerManagerId: actor.id, active: status === "active" });
+    if (!found) return { ...emptyState, error: "That prompt was not found. Refresh and try again." };
+  } catch (error) {
+    console.error("Could not change a Manager prompt's status.", error instanceof Error ? error.name : "unknown");
+    return { ...emptyState, error: "The prompt's status could not be changed. Please try again." };
+  }
+
+  revalidatePath("/prompts");
+  revalidatePath("/settings");
+  return {
+    error: null,
+    success: status === "active" ? "Active: Generation uses this prompt." : "Inactive: Generation no longer uses this prompt.",
   };
 }
 
