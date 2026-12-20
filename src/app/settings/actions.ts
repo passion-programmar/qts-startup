@@ -26,6 +26,7 @@ import {
   saveApprovedReusableAnswer,
 } from "@/server/apply/reusable-answers";
 import { db } from "@/lib/db";
+import { forgetExtensionSignIn } from "@/lib/extension-auth";
 import { requireUser } from "@/lib/session";
 import { DEFAULT_CHATGPT_URL, normalizeChatGptUrl } from "@/server/chatgpt/chatgpt-url";
 import { MAX_AUTO_APPLY_PARALLEL_LIMIT } from "@/server/apply/apply-values";
@@ -309,6 +310,8 @@ export async function updateOwnAutoApplyParallelLimitAction(
       .set({ autoApplyParallelLimit: parallelLimit, updatedAt: new Date() })
       .where(and(eq(users.id, actor.id), eq(users.role, "manager"), isNull(users.blockedAt)))
       .returning({ id: users.id });
+    // The extension's remembered sign-in check carries this number (extension-auth.ts): read it afresh.
+    forgetExtensionSignIn(actor.id);
     if (!manager) return { ...emptyState, error: "Your active Manager account was not found." };
   } catch (error) {
     logPromptActionFailure("updating Apply concurrency", error);
@@ -364,6 +367,8 @@ export async function updateManagerApplyAction(
         isNull(users.blockedAt),
       ))
       .returning({ id: users.id });
+    // The extension's remembered sign-in check carries the Apply settings (extension-auth.ts): read them afresh.
+    forgetExtensionSignIn(managerId);
     if (!manager) {
       return { ...emptyState, error: "That active Manager was not found." };
     }

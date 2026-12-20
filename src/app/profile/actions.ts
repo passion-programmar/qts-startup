@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { users } from "@/db/schema";
 import { AVATAR_MAX_BYTES } from "@/lib/avatar";
 import { db } from "@/lib/db";
+import { forgetExtensionSignIn } from "@/lib/extension-auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   minimumPasswordLength,
@@ -82,6 +83,8 @@ export async function updateProfileAction(
         updatedAt: new Date(),
       })
       .where(eq(users.id, actor.id));
+    // The extension's remembered sign-in check (extension-auth.ts) is not used after this.
+    forgetExtensionSignIn(actor.id);
   } catch (error) {
     if (isUniqueViolation(error)) {
       return {

@@ -4,6 +4,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { categories, users } from "@/db/schema";
 import { db, neonSql } from "@/lib/db";
+import { forgetExtensionSignIn } from "@/lib/extension-auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
   minimumPasswordLength,
@@ -661,6 +662,8 @@ export async function updateUserCredentialsAction(
         ),
       )
       .returning({ id: users.id });
+    // The extension's remembered sign-in check (extension-auth.ts) is not used after this.
+    forgetExtensionSignIn(userId);
 
     if (!updatedUser) {
       return {
