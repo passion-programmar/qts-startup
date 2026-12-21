@@ -2139,6 +2139,40 @@
   const MAX_CHOICES = 300;
   const sleep = pause;
 
+  // (2026-12-20, faster dropdown reading) A list's choices are read as soon as they show, never after a
+  // fixed wait: looked at every 50 ms, at most as long as the fixed wait was, so a slow site gets the same time.
+  const LOOK_MS = 50;
+
+  /** check()'s first truthy answer, looked for every LOOK_MS for at most ms; null when none came. */
+  async function waitUntil(check, ms) {
+    let found = check();
+    for (let waited = 0; !found && waited < ms; waited += LOOK_MS) {
+      await pause(LOOK_MS);
+      found = check();
+    }
+    return found || null;
+  }
+
+  // Choices that kept their count this long are all there (a list drawn in parts, a row at a time, is read whole).
+  const SETTLED_MS = 150;
+
+  /**
+   * Whether read() shows choices within ms, and their count has stayed the same for SETTLED_MS: true as
+   * soon as it has (or, at ms, when some show); false when none showed in time.
+   */
+  async function choicesSettle(read, ms) {
+    let count = (read() || []).length;
+    let steady = 0;
+    for (let waited = 0; waited < ms; waited += LOOK_MS) {
+      await pause(LOOK_MS);
+      const now = (read() || []).length;
+      steady = now && now === count ? steady + LOOK_MS : 0;
+      count = now;
+      if (steady >= SETTLED_MS) return true;
+    }
+    return count > 0;
+  }
+
   /**
    * A typed list's choices already in the page, read without opening it: a <datalist>, or the
    * options of the list it names (aria-controls), even while that list is closed. { options, partial }.
@@ -2259,14 +2293,18 @@
     const collect = (list) => {
       for (const text of deepQuery(list, '[role="option"]').map(itemText).filter(answerable)) found.add(text);
     };
+    // Each way of opening it is followed as soon as its list shows choices (2026-12-20: fixed waits of
+    // 0.4 s, 0.3 s and 0.4 s), at most as long as before.
+    const withChoices = () => {
+      const shown = listFor(input, before);
+      return shown && deepQuery(shown, '[role="option"]').length ? shown : null;
+    };
     input.focus();
     input.click?.();
-    await sleep(400);
-    let list = listFor(input, before);
+    let list = await waitUntil(withChoices, 400) || listFor(input, before);
     if (!list || !deepQuery(list, '[role="option"]').length) {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      await sleep(300);
-      list = listFor(input, before);
+      list = await waitUntil(withChoices, 300) || listFor(input, before);
     }
     // React Select (Greenhouse's new job boards) opens only when its outer box is pressed, the way a
     // person's mouse does it: a press on the box around the text input.
@@ -2274,17 +2312,20 @@
       const box = input.closest('[class*="control"], [class*="Control"]') || input.parentElement;
       if (box) {
         box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, view: window }));
-        await sleep(400);
-        list = listFor(input, before);
+        list = await waitUntil(withChoices, 400) || listFor(input, before);
       }
     }
     // A list that opened empty, or says it is loading (aria-busy, "Loading…"), is waited for while it
     // loads: up to 1.5 seconds when it gives no sign, 3 seconds while it says it is loading.
+    // (Looked at every 0.1 s, was 0.3 s, 2026-12-20.)
     const loading = (element) => element?.getAttribute('aria-busy') === 'true' || /^(loading|searching|please wait)\b/i.test(textOf(element));
-    for (let waited = 0; list && (!deepQuery(list, '[role="option"]').length || loading(list)) && waited < (loading(list) ? 3000 : 1500); waited += 300) {
-      await sleep(300);
+    for (let waited = 0; list && (!deepQuery(list, '[role="option"]').length || loading(list)) && waited < (loading(list) ? 3000 : 1500); waited += 100) {
+      await sleep(100);
       list = listFor(input, before) || list;
     }
+    // Read once its choices stop growing (a list drawn in parts), within 0.3 s.
+    if (list && deepQuery(list, '[role="option"]').length) await choicesSettle(() => deepQuery(listFor(input, before) || list, '[role="option"]'), 300);
+    list = listFor(input, before) || list;
     collect(list);
     let partial = false;
     const scroller = list && scrollerOf(list);
@@ -2293,7 +2334,8 @@
         const size = found.size;
         scroller.scrollTop = scroller.scrollHeight;
         scroller.dispatchEvent(new Event('scroll'));
-        await sleep(300);
+        // More rows read as soon as they come (was a fixed 0.3 s a step); none within 0.3 s: the list's end.
+        await waitUntil(() => { collect(listFor(input, before) || list); return found.size > size; }, 300);
         collect(listFor(input, before) || list);
         if (found.size === size) break;
         // Still growing after the last step: more rows may exist.
@@ -2359,17 +2401,26 @@
   async function readMenuOptions(id) {
     const button = findField(id);
     if (!button) return [];
+    // Read as soon as THIS menu's choices show (2026-12-20: was a fixed 0.6 s, 1.2 s when the first press
+    // did not open it), at most that long. Choices showing before the press never count as it opening.
+    markShownChoices();
+    const fresh = () => {
+      const items = shownChoices().filter((element) => !element.hasAttribute(SEEN_ATTRIBUTE) && answerable(itemText(element)));
+      return items.length ? items : null;
+    };
+    const own = () => controlledChoices(button) || panelChoices(button) || fresh();
     press(button);
-    await pause(600);
-    if (button.hasAttribute('aria-expanded') && button.getAttribute('aria-expanded') !== 'true') {
+    if (!(await choicesSettle(own, 600)) && button.hasAttribute('aria-expanded') && button.getAttribute('aria-expanded') !== 'true') {
       button.click();
-      await pause(600);
+      await choicesSettle(own, 600);
     }
     const options = (controlledChoices(button) || panelChoices(button) || shownChoices()).map(itemText).filter(answerable);
     for (const target of [document.activeElement, button]) {
       target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
     }
-    await pause(200);
+    // Closed as soon as the menu says so (was a fixed 0.2 s); one that says nothing gets the 0.2 s.
+    if (button.hasAttribute('aria-expanded')) await waitUntil(() => button.getAttribute('aria-expanded') !== 'true', 200);
+    else await pause(200);
     // A dropdown that ignores Escape is closed with another click, so its list does not stay open.
     if (button.getAttribute('aria-expanded') === 'true') {
       button.click();

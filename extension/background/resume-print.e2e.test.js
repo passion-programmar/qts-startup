@@ -1,8 +1,8 @@
-// End-to-end test of the REAL extension in Chrome: the Resume page's Download printed in this Chrome
+// End-to-end test of the REAL extension in Chrome: the Resume page's Download asking this Chrome to print
 // (content/qts-site-bridge.js → QTS_PRINT_DOCUMENTS → shared/resume-print-requests.js and
-// shared/chrome-pdf.js). Invalid requests print nothing, identical requests made together print
-// once, different ones print each, a failed print can be retried, and no print tab or request is
-// left behind. Against a local mock QTS site on 127.0.0.1; nothing leaves this machine. The /pdf page
+// shared/chrome-pdf.js). Since 2026-12-15 Chrome prints only for Generation: a valid request is answered
+// { ok: false } with no print tab (the page then prints on the server), an invalid one is refused with its
+// reason, another site is refused, and no print tab or request is left behind. Against a local mock QTS site on 127.0.0.1; nothing leaves this machine. The /pdf page
 // speaks the bridge protocol of src/app/pdf/pdf-workspace.tsx. Run with: npm run test:apply-e2e
 // (skipped when Chrome is not installed; QTS_CHROME sets it).
 const assert = require('node:assert/strict');
@@ -43,18 +43,13 @@ window.ask = (message, timeoutMs) => new Promise((resolve) => {
 });
 </script></body>`;
 
-const log = { api: [], failTemplates: false };
+const log = { api: [] };
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 function serve(req, res) {
   const url = new URL(req.url, BASE);
   if (url.pathname === '/pdf') {
     res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
   } else if (url.pathname.startsWith('/resume-templates/')) {
-    // A print that cannot load its template fails at once.
-    if (log.failTemplates) {
-      req.socket.destroy();
-      return;
-    }
     const file = path.join(templates, decodeURIComponent(url.pathname.slice('/resume-templates/'.length)));
     if (!file.startsWith(templates) || !fs.existsSync(file)) res.writeHead(404).end();
     else res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' }).end(fs.readFileSync(file));
@@ -67,9 +62,8 @@ const server = http.createServer(serve);
 const otherSite = http.createServer(serve);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const isPdf = (base64) => typeof base64 === 'string' && Buffer.from(base64, 'base64').subarray(0, 5).toString() === '%PDF-';
 
-test('the Resume page prints in this Chrome: checked, once per request, retried after a failure, nothing left over', {
+test('the Resume page is printed on the server, not in this Chrome: requests checked, other sites refused, nothing left over', {
   skip: CHROME ? false : 'Chrome is not installed (set QTS_CHROME to run this test).',
   timeout: 300000,
 }, async () => {
@@ -114,11 +108,11 @@ test('the Resume page prints in this Chrome: checked, once per request, retried 
       }
     }
 
-    // A valid résumé and cover letter.
+    // (2026-12-15) Printing in this Chrome is for Generation only: a valid request from the Resume page is
+    // answered { ok: false } at once, with no print tab, so the page has QTS print it on the server.
     const valid = await counting(() => ask({ type: 'print-documents', job: job('nordic') }));
-    assert.equal(valid.result.ok, true);
-    assert.ok(isPdf(valid.result.resume) && isPdf(valid.result.coverLetter));
-    assert.equal(valid.most(), 1);
+    assert.deepEqual({ ok: valid.result.ok, invalid: valid.result.invalid, resume: valid.result.resume }, { ok: false, invalid: undefined, resume: undefined });
+    assert.equal(valid.most(), 0, 'no print tab');
 
     // Invalid requests: refused with a reason, and no print tab is opened.
     for (const [bad, reason] of [
@@ -136,33 +130,13 @@ test('the Resume page prints in this Chrome: checked, once per request, retried 
       assert.equal(refused.most(), 0);
     }
 
-    // Two identical requests at once: one print tab, the same files for both.
-    const same = await counting(() => Promise.all([
-      ask({ type: 'print-documents', job: job('classic') }),
-      ask({ type: 'print-documents', job: job('classic') }),
-    ]));
-    assert.deepEqual(same.result.map((answer) => answer.ok), [true, true]);
-    assert.equal(same.result[0].resume, same.result[1].resume);
-    assert.equal(same.result[0].coverLetter, same.result[1].coverLetter);
-    assert.equal(same.most(), 1);
-
-    // Two different requests at once: each prints, and each gets its own files.
-    const different = await counting(() => Promise.all([
+    // Two requests at once: both answered the same way, still no print tab.
+    const both = await counting(() => Promise.all([
       ask({ type: 'print-documents', job: job('classic', 'Ana Pop') }),
       ask({ type: 'print-documents', job: job('classic', 'Ion Ionescu') }),
     ]));
-    assert.deepEqual(different.result.map((answer) => answer.ok), [true, true]);
-    assert.notEqual(different.result[0].resume, different.result[1].resume);
-    assert.equal(different.most(), 2);
-
-    // A print that fails answers { ok: false } (the page then asks the server); the retry prints.
-    log.failTemplates = true;
-    const failed = await ask({ type: 'print-documents', job: job('ledger') });
-    log.failTemplates = false;
-    assert.deepEqual({ ok: failed.ok, invalid: failed.invalid }, { ok: false, invalid: undefined });
-    const retried = await ask({ type: 'print-documents', job: job('ledger') });
-    assert.equal(retried.ok, true);
-    assert.ok(isPdf(retried.resume));
+    assert.deepEqual(both.result.map((answer) => answer.ok), [false, false]);
+    assert.equal(both.most(), 0);
 
     // Another site is refused by the worker itself.
     const other = await browser.newPage();

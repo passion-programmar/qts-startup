@@ -2788,6 +2788,8 @@ const SITE_SUBMIT_NOTICE = "You clicked the site's Submit: QTS fills nothing mor
 async function askAiForAnswers(application, fields, keepAlive) {
   if (application.siteSubmitClicked) throw new Error('The site\'s Submit was clicked: no AI for this application.');
   if (application.normalApplyAnswers === true) throw new Error('Normal Apply requires manual completion; AI answers are disabled.');
+  // No questions, no request (2026-12-20: a round left with nothing to ask still sent one, and spent a request).
+  if (!fields?.length) return {};
   spendAiRequest(application);
   diag('ai-request', { questions: fields.length, mode: application.aiMode });
   return withAutoApplyAiQueue(application, () => application.aiMode === 'gemini'
@@ -5306,6 +5308,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return { ok: true };
     }
     diag('panel-without-runner', { action: msg.action, tabId: sender.tab?.id, held: Boolean(activeReviews.get(msg.attemptId)), waiting: reviewWaiters.has(msg.attemptId) });
+    // Fill again or Ask AI pressed while QTS still works on this application (2026-12-20: it said "Apply restarted").
+    if (activeReviews.has(msg.attemptId) && ['fill_again', 'ask_ai', 'recheck', 'continue', 'continue_manual'].includes(msg.action)) {
+      return { ok: false, busy: true, error: 'QTS is still working on this page. Press it again when it has finished.' };
+    }
     return answerWithoutRunner(msg.attemptId, msg.action, sender.tab?.id, typeof msg.jobId === 'string' ? msg.jobId : null);
   })().then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Failed.' }));
   return true;

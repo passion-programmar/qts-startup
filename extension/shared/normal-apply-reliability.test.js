@@ -51,7 +51,9 @@ test('AI entry points independently reject Normal Apply and retain Auto Apply ex
   vm.runInContext(source.slice(source.indexOf('async function askAiForAnswers('), source.indexOf('// Both providers work')), context);
   for (const name of ['askAiForAnswers', 'askAiToFix']) await assert.rejects(context[name]({ normalApplyAnswers: true }, [], []), /disabled/);
   assert.equal(calls, 0);
-  assert.equal(await context.askAiForAnswers({ aiMode: 'gemini' }, []), 'auto-answer');
+  assert.equal(await context.askAiForAnswers({ aiMode: 'gemini' }, [{ id: 'q', label: 'Question' }]), 'auto-answer');
+  // No questions, no request (2026-12-20): nothing is sent and no request is spent.
+  assert.equal(JSON.stringify(await context.askAiForAnswers({ aiMode: 'gemini' }, [])), '{}');
   assert.equal(await context.askAiToFix({ aiMode: 'gemini' }, [], []), 'auto-repair');
   assert.equal(calls, 2);
 });

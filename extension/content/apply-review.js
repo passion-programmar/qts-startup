@@ -1087,6 +1087,8 @@
     document.removeEventListener('click', onDocumentClick, true);
     document.removeEventListener('auxclick', onAuxClick, true);
     document.removeEventListener('submit', onDocumentSubmit, true);
+    document.removeEventListener('pointerdown', onManagerInput, true);
+    document.removeEventListener('keydown', onManagerInput, true);
     window.removeEventListener('keydown', onShortcut, true);
     document.removeEventListener('toggle', onPageToggle, true);
     topLayerWatch.disconnect();
@@ -1944,15 +1946,23 @@
     if (!submitLike) return;
     noticeSubmit();
   };
+  // The Manager's own last key press or press on the page (2026-12-20): a form QTS itself sends (its Sign in on an
+  // account page) fires a "submit" the browser marks as trusted too, and was taken for the Manager's Submit: nothing
+  // was filled after QTS signed in. A form sent counts as theirs only right after their own input.
+  let managerInputAt = 0;
+  const onManagerInput = (event) => { if (event.isTrusted) managerInputAt = Date.now(); };
   const onDocumentSubmit = (event) => {
     if (!contextAvailable()) { dispose(); return; }
     // (A form sent with Enter on the last step counts as the site's Submit too.)
-    noticeSiteSubmit(event.submitter || event.target, Boolean(state?.final), event.isTrusted);
-    noticeSubmit();
+    const byManager = event.isTrusted && Date.now() - managerInputAt < 2000;
+    noticeSiteSubmit(event.submitter || event.target, Boolean(state?.final), byManager);
+    if (byManager) noticeSubmit();
   };
   document.addEventListener('click', onDocumentClick, true);
   document.addEventListener('auxclick', onAuxClick, true);
   document.addEventListener('submit', onDocumentSubmit, true);
+  document.addEventListener('pointerdown', onManagerInput, true);
+  document.addEventListener('keydown', onManagerInput, true);
   // An edit on the form may settle a provisional answer: the panel shows it shortly after.
   const onEdit = (event) => {
     if (!contextAvailable()) { dispose(); return; }

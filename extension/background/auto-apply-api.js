@@ -1962,6 +1962,19 @@ async function fillApiFormPageBody(tabId, application, keepAlive, step, options,
       // A list gets the answer's other wordings with it, looked for in the same single opening
       // ("Mobile", else "Cell" / "Mobile Phone"): picked at once, no second round (2026-11-29).
       let outcome = await fillAndCheck(tabId, box, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
+      // The box redrawn meanwhile (2026-12-20, Greenhouse: the site rebuilds its form after the résumé import, and the AI's
+      // answers came back on the boxes it had replaced, "not on the screen"; its own questions, race and veteran, stayed
+      // empty): the same question found again on the page by its words and kind, and filled there once.
+      if (!outcome?.ok && !outcome?.preserved && (outcome?.gone || /not on the screen|no longer (on|finds)|not found/i.test(String(outcome?.error || '')))) {
+        const now = await inForm(tabId, () => globalThis.__qtsApplyForm.scanForm()).catch(() => []) || [];
+        const same = now.filter((entry) => !entry.hidden && !entry.disabled && entry.id !== field.id && entry.kind === field.kind && entry.label === field.label);
+        if (same.length === 1) {
+          diag('box-found-again', { question: String(field.label || '').slice(0, 80), from: field.id, to: same[0].id });
+          const again = { ...box, ...same[0], ...(box.searchText ? { searchText: box.searchText } : {}) };
+          const retried = await fillAndCheck(tabId, again, listLike(field) && alternatives.length && !Array.isArray(first.value) ? { ...first, alternatives } : first, null, seen);
+          if (retried?.ok) { field.id = same[0].id; outcome = retried; }
+        }
+      }
       // An address, city, location or country: that one try is all (2026-11-30, the Manager's rule).
       if (first.place) return { outcome, chosen };
       // Not taken, with no reason and nothing shown (Flowable's Workday "How Did You Hear About Us?", 2026-12-06:

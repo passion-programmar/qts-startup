@@ -474,6 +474,40 @@ test('a list that says it is loading is waited for, within a limit', { skip }, a
   assert.deepEqual(result, ['Bucharest', 'Cluj']);
 });
 
+// (2026-12-20) A dropdown's choices are read as soon as they show, not after a fixed wait; a slow one still
+// gets as long as before, and a list drawn in parts is read whole.
+function dropdownPage(delay) {
+  return `<form><label id="wl">Work arrangement *</label>
+    <button type="button" id="w" aria-labelledby="wl" aria-haspopup="listbox" aria-expanded="false" aria-controls="wm">Select…</button>
+    <ul id="wm" role="listbox" hidden></ul>
+    <label for="o">Office *</label><input id="o" role="combobox" aria-controls="ol"><ul id="ol" role="listbox" hidden></ul></form>
+    <script>const b = document.getElementById('w'), m = document.getElementById('wm');
+      b.addEventListener('click', () => setTimeout(() => { const open = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', String(open)); m.hidden = !open;
+        m.innerHTML = open ? '<li role="option">Remote</li><li role="option">Hybrid</li>' : ''; }, ${delay}));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { b.setAttribute('aria-expanded', 'false'); m.hidden = true; } });
+      const i = document.getElementById('o'), l = document.getElementById('ol');
+      i.addEventListener('click', () => setTimeout(() => { l.hidden = false; l.innerHTML = '<li role="option">Bucharest</li>';
+        setTimeout(() => { l.innerHTML += '<li role="option">Cluj</li>'; }, 120); }, ${delay}));</script>`;
+}
+const readDropdowns = `const fields = api.scanForm();
+  const menu = fields.find((f) => f.kind === 'menu'), combo = fields.find((f) => f.kind === 'combobox');
+  let at = performance.now(); const menuOptions = await api.readMenuOptions(menu.id); const menuMs = performance.now() - at;
+  at = performance.now(); const comboOptions = (await api.discoverComboboxChoices(combo.id)).options; const comboMs = performance.now() - at;
+  return { lazy: menu.lazy === true, menuOptions, menuMs, comboOptions, comboMs, closed: document.getElementById('w').getAttribute('aria-expanded') === 'false' };`;
+
+test('a dropdown that opens at once is read at once, every choice of a list drawn in parts included', { skip }, async () => {
+  const result = await onPage(dropdownPage(0), readDropdowns);
+  assert.deepEqual([result.lazy, result.menuOptions, result.comboOptions, result.closed], [true, ['Remote', 'Hybrid'], ['Bucharest', 'Cluj'], true]);
+  // Was 0.8 s for the menu (fixed waits of 0.6 s and 0.2 s).
+  assert.ok(result.menuMs < 500, `menu read in ${Math.round(result.menuMs)} ms`);
+});
+
+test('a dropdown that opens slowly still gets its time and is read whole', { skip }, async () => {
+  const result = await onPage(dropdownPage(450), readDropdowns);
+  assert.deepEqual([result.menuOptions, result.comboOptions, result.closed], [['Remote', 'Hybrid'], ['Bucharest', 'Cluj'], true]);
+});
+
 test('a list beside its box never makes the box look answered; a choice counts only once the box shows it', { skip }, async () => {
   const result = await onPage(`<form><div><label for="y">Years of experience? *</label><input id="y" role="combobox" aria-controls="yl" required><ul id="yl" role="listbox" hidden></ul></div>
       <div><label for="z">Seniority *</label><input id="z" role="combobox" aria-controls="zl"><ul id="zl" role="listbox"><li role="option">Senior</li></ul></div></form>
