@@ -36,6 +36,12 @@ export function newPluginSaveToken(now: Date = new Date()): { token: string; has
 /** The plugin's name in ChatGPT (what the Manager types when adding it). */
 export const PLUGIN_NAME = "QTS Resume Generator";
 export const SAVE_GENERATION_TOOL = "save_generation";
+/**
+ * How a message turns the plugin on in its chat (2026-12-21, tried in the Manager's ChatGPT): a new
+ * chat has no plugin on, and this tag, typed anywhere in the message, does what picking the plugin
+ * from the + menu does. It comes from the plugin's name, so the Manager names it "QTS Resume Generator".
+ */
+export const PLUGIN_MENTION = "$qts-resume-generator";
 
 /**
  * Added after the composed prompt for a plugin run (never saved with the run, since it holds the
@@ -44,8 +50,8 @@ export const SAVE_GENERATION_TOOL = "save_generation";
  */
 export function pluginSaveInstructions(generationId: string, token: string): string {
   return [
-    `SAVE WITH THE ${PLUGIN_NAME.toUpperCase()} PLUGIN`,
-    `Do not write the JSON in this chat. When the complete JSON object described above is ready (jobId, resume and coverLetter), call the ${SAVE_GENERATION_TOOL} tool of the ${PLUGIN_NAME} plugin with:`,
+    `SAVE WITH THE ${PLUGIN_NAME.toUpperCase()} PLUGIN (${PLUGIN_MENTION})`,
+    `Do not write the JSON in this chat. When the complete JSON object described above is ready (jobId, resume and coverLetter), use ${PLUGIN_MENTION}: call its ${SAVE_GENERATION_TOOL} tool with:`,
     `- generationId: ${generationId}`,
     `- saveToken: ${token}`,
     "- document: that complete JSON object",

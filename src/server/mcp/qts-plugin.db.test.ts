@@ -177,6 +177,8 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
       token = tokenIn(started.prompt);
       assert.equal(token.length, 43);
       assert.match(started.prompt, /^COMPOSED PROMPT\n\nSAVE WITH THE QTS RESUME GENERATOR PLUGIN/);
+      // The tag that turns the plugin on in a new chat (no + menu needed).
+      assert.ok(started.prompt.includes("use $qts-resume-generator: call its save_generation tool"));
       assert.ok(started.prompt.includes(`generationId: ${generationId}`));
       const row = await runRow(generationId);
       assert.equal(row.composed_prompt, "COMPOSED PROMPT", "the saved prompt never holds the token");

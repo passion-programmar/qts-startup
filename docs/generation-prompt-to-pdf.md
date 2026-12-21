@@ -39,7 +39,7 @@ start (plugin Manager) -> run saved with the SHA-256 of a new save token (32 ran
   -> saved: PDFs, downloads and finalize as above; not saved within 2 minutes of the answer: the page is read as above
 ```
 
-The plugin reads nothing and returns no candidate data, so it needs no sign-in. The tool is marked as a write (`readOnlyHint: false`), so ChatGPT may ask the Manager to allow it; the extension's card says so while it waits.
+A new ChatGPT chat has no plugin turned on; the save instructions carry the tag `$qts-resume-generator`, which turns it on for that message (the same as picking it from the + menu; tried 2026-12-21). The tag comes from the plugin's name, so the Manager names it exactly "QTS Resume Generator". The plugin reads nothing and returns no candidate data, so it needs no sign-in. The tool is marked as a write (`readOnlyHint: false`), so ChatGPT may ask the Manager to allow it; the extension's card says so while it waits.
 
 ## Eligibility, retries and prompt selection
 
