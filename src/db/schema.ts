@@ -126,10 +126,6 @@ export const users = pgTable(
     autoApplyParallelLimit: integer("auto_apply_parallel_limit").default(2).notNull(),
     // Résumés one Chrome of this Manager generates at once (each in its own ChatGPT tab); 1 = one at a time.
     generationParallelLimit: integer("generation_parallel_limit").default(1).notNull(),
-    // (2026-12-21) How this Manager's Generation gets ChatGPT's answer (Super Admin, per Manager):
-    // "chatgpt_page" reads it off the ChatGPT page; "chatgpt_plugin" has ChatGPT save it through the
-    // QTS plugin (/api/mcp) with a one-run save token, and reads the page only when nothing was saved.
-    generationMethod: text("generation_method").default("chatgpt_page").notNull(),
     chatGptUrl: text("chatgpt_url").default("https://chatgpt.com/").notNull(),
     // (2026-12-11) The QTS address this Manager's extension uses (Super Admin, per Manager): a copy of this
     // app on the same database and AUTH_SECRET, e.g. "https://qts-2.vercel.app". Null = the built-in one.
@@ -195,7 +191,6 @@ export const users = pgTable(
       sql`(${table.blockedAt} is null and ${table.blockedBy} is null) or (${table.blockedAt} is not null and ${table.blockedBy} is not null)`,
     ),
     check("users_apply_ai_mode_check", sql`${table.applyAiMode} in ('chatgpt', 'gemini')`),
-    check("users_generation_method_check", sql`${table.generationMethod} in ('chatgpt_page', 'chatgpt_plugin')`),
   ],
 );
 
@@ -518,10 +513,6 @@ export const generationRuns = pgTable(
     responseJson: jsonb("response_json"),
     status: generationRunStatus("status").default("pending").notNull(),
     failureReason: text("failure_reason"),
-    // Generation method "ChatGPT plugin": the run's save token for /api/mcp. Only its SHA-256 is
-    // kept, until a save succeeds (then cleared) or it expires. Null for runs that read the page.
-    pluginSaveTokenHash: text("plugin_save_token_hash"),
-    pluginSaveTokenExpiresAt: timestamp("plugin_save_token_expires_at", { withTimezone: true, mode: "date" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

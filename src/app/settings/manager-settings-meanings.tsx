@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Plug, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -39,15 +39,6 @@ export const MANAGER_SETTINGS = {
     summary: "How Get JD matches jobs to candidates.",
     onMeaning: "AI matches each job to active candidates by their profile experience and education.",
     offMeaning: "No note or match result is needed.",
-  },
-  generationMethod: {
-    column: "Generation",
-    on: "Plugin",
-    off: "Page",
-    icon: Plug,
-    summary: "How Generation gets ChatGPT's résumé and cover letter.",
-    onMeaning: "The chat shows only a short job message: ChatGPT reads the full prompt from QTS and saves the résumé and cover letter through the QTS Resume Generator plugin. If the plugin cannot be used, the extension sends the full prompt and reads the ChatGPT page as before. Add the plugin once in this Manager's ChatGPT: Plugins → Add custom MCP server, name it QTS Resume Generator, this QTS site's address followed by /api/mcp, No authentication. Each prompt turns it on in its chat by itself.",
-    offMeaning: "The extension reads them off the ChatGPT page.",
   },
   chatGptUrl: {
     column: "ChatGPT URL",

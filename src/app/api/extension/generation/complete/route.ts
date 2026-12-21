@@ -1,12 +1,17 @@
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { generationRuns, jobs, profiles } from "@/db/schema";
+import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
 import { isRecord, readText } from "@/server/generation/generation-values";
-import { saveGenerationResult } from "@/server/generation/save-generation-result";
+import { parsePdfPackage, resumeJsonVersion } from "@/app/pdf/document-data";
+import { cleanGeneratedDocuments } from "@/server/generation/clean-documents";
+import { generationJobIdIssue, generationOutputIssue, type GenerationOutputFacts } from "@/server/generation/generation-output-validation";
+import { describeResumeShape } from "@/server/generation/response-shape";
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxResponseLength = 1_000_000;
 
-// The extension saves ChatGPT's answer (read off the ChatGPT page) or records a failed run. The checks
-// and the save are shared with the QTS plugin's save_generation tool (save-generation-result.ts).
 export async function POST(request: Request): Promise<NextResponse> {
   const manager = await getExtensionManager(request);
   if (!manager) {
@@ -28,12 +33,163 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (!isRecord(body)) {
     return NextResponse.json({ success: false, message: "Generation result is required." }, { status: 400 });
   }
-  const outcome = await saveGenerationResult({
-    managerId: manager.id,
-    generationId: readText(body.generationId, 36),
-    responseText: readText(body.responseText, maxResponseLength),
-    failureReason: readText(body.failureReason, 2000),
-    responseJson: isRecord(body.responseJson) ? body.responseJson : null,
-  });
-  return NextResponse.json(outcome.body, { status: outcome.status });
+  const generationId = readText(body.generationId, 36);
+  const responseText = readText(body.responseText, maxResponseLength);
+  const failureReason = readText(body.failureReason, 2000);
+  let responseJson = isRecord(body.responseJson) ? body.responseJson : null;
+  if (responseJson) {
+    const resume = isRecord(responseJson.resume) ? { ...responseJson.resume } : null;
+    const version2Keys = ["targetCompany", "applyJobTitle", "name", "title", "contact", "summary", "skills", "experience", "education"];
+    if (resume && version2Keys.every((key) => key in resume) && "sections" in resume) {
+      delete resume.sections;
+      responseJson = { ...responseJson, resume };
+    }
+  }
+  let validPackage = false;
+  let parsedPackage: ReturnType<typeof parsePdfPackage> | null = null;
+  if (responseJson) {
+    try {
+      if (resumeJsonVersion(responseJson.resume) !== 2) {
+        throw new Error("New Generation runs must use the V2 résumé JSON structure.");
+      }
+      // Read only, so the PDFs can be built: the answer is checked by email and jobId alone.
+      parsedPackage = parsePdfPackage(JSON.stringify(responseJson), { lenientGeneration: true });
+      validPackage = true;
+    } catch (error) {
+      // The extension sends this reason back to ChatGPT so it can correct its answer.
+      if (!failureReason) {
+        return NextResponse.json(
+          {
+            success: false,
+            unusable: true,
+            correctionRequired: true,
+            // What the answer holds, so ChatGPT corrects exactly that and the Manager can see it.
+            message: `The document JSON is invalid: ${error instanceof Error ? error.message : "it does not match the required structure."} ${describeResumeShape(responseJson)}`,
+          },
+          { status: 422 },
+        );
+      }
+    }
+  }
+  const completed = Boolean(responseText && validPackage);
+  if (
+    !uuidPattern.test(generationId)
+    || (completed && !validPackage)
+    || (!completed && !failureReason)
+  ) {
+    return NextResponse.json(
+      { success: false, message: "A valid Generation ID and document package or failure reason are required." },
+      { status: 400 },
+    );
+  }
+
+  try {
+    let outputFacts: GenerationOutputFacts | null = null;
+    const [run] = await db
+      .select({
+        jobId: generationRuns.jobId,
+        jobTitle: generationRuns.jobTitle,
+        company: generationRuns.company,
+        jobDescription: generationRuns.jobDescription,
+      })
+      .from(generationRuns)
+      .where(and(
+        eq(generationRuns.id, generationId),
+        eq(generationRuns.managerId, manager.id),
+        eq(generationRuns.status, "pending"),
+      ))
+      .limit(1);
+    if (!run) {
+      return NextResponse.json(
+        { success: false, message: "This Generation run was not found or was already completed." },
+        { status: 404 },
+      );
+    }
+    const jobDescription = run.jobDescription;
+    if (completed) {
+      if (run.jobId && parsedPackage) {
+        const [candidate] = await db
+          .select({
+            email: profiles.candidateEmail,
+          })
+          .from(jobs)
+          .innerJoin(profiles, eq(profiles.userId, jobs.candidateId))
+          .where(and(
+            eq(jobs.id, run.jobId),
+            eq(jobs.managerId, manager.id),
+          ))
+          .limit(1);
+        if (!candidate) {
+          return NextResponse.json(
+            { success: false, message: "The saved candidate profile for this Generation run could not be found." },
+            { status: 422 },
+          );
+        }
+        outputFacts = { candidate: { email: candidate.email ?? "" } };
+        const outputIssue = generationJobIdIssue(responseJson, responseText, run.jobId)
+          ?? generationOutputIssue(parsedPackage, outputFacts);
+        if (outputIssue) {
+          return NextResponse.json({ success: false, unusable: true, correctionRequired: true, message: outputIssue }, { status: 422 });
+        }
+      }
+    }
+    // The documents are cleaned before they are saved (stray symbols, placeholders, bold only
+    // where it belongs). A clean-up that would break the structure is skipped, never failing the run.
+    let savedJson = responseJson;
+    if (completed && responseJson && parsedPackage) {
+      try {
+        const cleaned = cleanGeneratedDocuments(responseJson, {
+          company: run.company ?? "",
+          jobTitle: run.jobTitle ?? "",
+          candidateName: parsedPackage.resume.candidate.fullName,
+        });
+        const cleanedPackage = parsePdfPackage(JSON.stringify(cleaned), { lenientGeneration: true });
+        const cleanedIssue = outputFacts ? generationOutputIssue(cleanedPackage, outputFacts) : null;
+        if (resumeJsonVersion(isRecord(cleaned) ? cleaned.resume : null) !== 2 || cleanedIssue) {
+          throw new Error(cleanedIssue ?? "Clean-up changed the résumé away from V2 JSON.");
+        }
+        savedJson = cleaned;
+      } catch (error) {
+        console.warn("The generated documents were saved without the clean-up.", error instanceof Error ? error.message : error);
+      }
+    }
+    const [updated] = await db
+      .update(generationRuns)
+      .set({
+        jobDescription,
+        responseText: completed ? responseText : null,
+        responseJson: completed ? savedJson : null,
+        status: completed ? "completed" : "failed",
+        failureReason: completed ? null : failureReason,
+        updatedAt: new Date(),
+      })
+      .where(and(
+        eq(generationRuns.id, generationId),
+        eq(generationRuns.managerId, manager.id),
+        eq(generationRuns.status, "pending"),
+      ))
+      .returning({ id: generationRuns.id, jobId: generationRuns.jobId });
+    if (!updated) {
+      return NextResponse.json(
+        { success: false, message: "This Generation run was not found or was already completed." },
+        { status: 404 },
+      );
+    }
+    // A reply that could not be used records nothing on the job: the run goes, the job stays ready.
+    if (!completed) {
+      await db.delete(generationRuns).where(and(eq(generationRuns.id, updated.id), eq(generationRuns.managerId, manager.id)));
+    }
+    return NextResponse.json({
+      success: true,
+      generationId: updated.id,
+      status: completed ? "completed" : "failed",
+      parsed: Boolean(responseJson),
+    });
+  } catch (error) {
+    console.error("Could not save extension generation result.", error);
+    return NextResponse.json(
+      { success: false, message: "QTS could not save the Generation result. Try again." },
+      { status: 500 },
+    );
+  }
 }

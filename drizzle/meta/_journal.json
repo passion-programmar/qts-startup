@@ -862,6 +862,13 @@
       "when": 1797866373318,
       "tag": "0122_generation_plugin",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1797873030251,
+      "tag": "0123_remove_generation_plugin",
+      "breakpoints": true
     }
   ]
 }

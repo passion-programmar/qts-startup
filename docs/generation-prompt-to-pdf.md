@@ -23,27 +23,6 @@ Extension claims saved job and maintains lease
      -> job completed, paths/text saved, generation run delivered
 ```
 
-## Generation method "ChatGPT plugin" (2026-12-21)
-
-The Super Admin sets each Manager's Generation method on the Settings page (`users.generation_method`): **Page** (`chatgpt_page`, the default) is the flow above; **Plugin** (`chatgpt_plugin`) has ChatGPT save its answer to QTS through the QTS Resume Generator plugin, an MCP server at `/api/mcp` (Streamable HTTP, JSON answers, no sessions). The Manager adds it once in ChatGPT: Plugins → Add custom MCP server, the QTS address followed by `/api/mcp`, Authentication **No authentication**.
-
-```text
-start (plugin Manager) -> run saved with the SHA-256 of a new save token (32 random bytes, 30 minutes)
-  -> answer: delivery "plugin", prompt = a short message (the plugin tag, generationId, saveToken);
-     fallbackPrompt = the full prompt + save instructions; the saved prompt has no token
-  -> the chat shows only the short message; ChatGPT calls get_generation_task(generationId, saveToken)
-     -> the full prompt + save instructions (read-only, same checks as the save below)
-  -> ChatGPT calls save_generation(generationId, saveToken, document)
-     -> allowed only for that pending run with that unexpired token, while a Chrome holds the job,
-        for an active Manager still on "Plugin"; otherwise one answer that names no run
-     -> the same checks and save as /complete (src/server/generation/save-generation-result.ts)
-        refused with the reason (ChatGPT fixes and calls again, token kept) or saved (token spent)
-  -> the extension asks the heartbeat (with generationId) whether the run was saved: runSaved
-  -> saved: PDFs, downloads and finalize as above; not saved within 2 minutes of the answer: the page is read as above
-```
-
-The chat shows the full prompt only inside get_generation_task's details. When ChatGPT cannot use the plugin it replies "QTS plugin unavailable" (or nothing is saved), and the extension sends fallbackPrompt in the same chat; its answer is saved through the plugin or read off the page as above. A new ChatGPT chat has no plugin turned on; the messages carry the tag `$qts-resume-generator`, which turns it on for that message (the same as picking it from the + menu; tried 2026-12-21). The tag comes from the plugin's name, so the Manager names it exactly "QTS Resume Generator". The plugin returns only the prompt a run's own token unlocks (the text QTS would otherwise paste into that chat), so it needs no sign-in. get_generation_task is marked read-only; save_generation is marked as a write (`readOnlyHint: false`), so ChatGPT may ask the Manager to allow it; the extension's card says so while it waits.
-
 ## Eligibility, retries and prompt selection
 
 The extension claims the oldest eligible saved job; the persisted `queued` status is not required. A Jobs-row action may save a prompt selection for that job, but does not gate whether the job can be claimed. Eligibility requires a saved description, at least three candidate experience records, no existing resume path, and an active, unblocked candidate account owned by the Manager. (The JD matching note was removed on 2026-11-15; Active status is the only account gate.) The start route rechecks ownership, the active lease, saved description, and resume path, plus candidate name/email. The extension also checks the saved job URL, title and description. The company may be empty: Get JD leaves an unknown company empty, and the documents then name no company and the cover letter goes to the Hiring Manager. Get JD in Gemini mode matches only candidates that Generation can use (a name, an email and at least three experience records), so no job is saved that could never be generated.

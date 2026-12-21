@@ -29,7 +29,6 @@ import { db } from "@/lib/db";
 import { forgetExtensionSignIn } from "@/lib/extension-auth";
 import { requireUser } from "@/lib/session";
 import { DEFAULT_CHATGPT_URL, normalizeChatGptUrl } from "@/server/chatgpt/chatgpt-url";
-import { isGenerationMethod } from "@/server/generation/plugin-save";
 import { MAX_AUTO_APPLY_PARALLEL_LIMIT } from "@/server/apply/apply-values";
 import { getJdSkipSitesSettingKey, parseGetJdSkipSites } from "@/server/get-jd/skip-sites-values";
 import { offListOf, parsePdfTemplateOrder, pdfTemplateOrderSettingKey, pdfTemplateRotationSettingKey } from "@/server/pdf/template-rotation";
@@ -170,48 +169,6 @@ export async function updateManagerGeminiMatchingAction(
     success: enabledValue === "true"
       ? "Gemini matching was assigned. This Manager's Get JD now uses Gemini."
       : "Gemini matching was removed. This Manager's Get JD now uses general matching.",
-  };
-}
-
-/** (2026-12-21) Super Admin: how one Manager's Generation gets ChatGPT's answer, the page or the QTS plugin. */
-export async function updateManagerGenerationMethodAction(
-  _previousState: PromptActionState,
-  formData: FormData,
-): Promise<PromptActionState> {
-  const actor = await requireUser();
-  if (actor.role !== "super_admin") {
-    return { ...emptyState, error: "Only Super Admin can change a Manager's Generation method." };
-  }
-  const managerId = readText(formData, "managerId", 36);
-  const method = formData.get("generationMethod");
-  if (!isUuid(managerId) || !isGenerationMethod(method)) {
-    return { ...emptyState, error: "Select a valid Manager and Generation method." };
-  }
-
-  try {
-    const [manager] = await db
-      .update(users)
-      .set({ generationMethod: method, updatedAt: new Date() })
-      .where(and(
-        eq(users.id, managerId),
-        eq(users.role, "manager"),
-        isNull(users.blockedAt),
-      ))
-      .returning({ id: users.id });
-    if (!manager) {
-      return { ...emptyState, error: "That active Manager was not found." };
-    }
-  } catch (error) {
-    logPromptActionFailure("updating the Generation method", error);
-    return { ...emptyState, error: "The Manager's Generation method could not be updated." };
-  }
-
-  revalidatePath("/settings");
-  return {
-    error: null,
-    success: method === "chatgpt_plugin"
-      ? "This Manager's Generation now saves through the QTS plugin, from the next job on."
-      : "This Manager's Generation now reads the ChatGPT page, from the next job on.",
   };
 }
 
