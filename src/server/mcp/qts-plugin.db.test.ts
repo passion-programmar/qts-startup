@@ -18,7 +18,7 @@ type Engine = {
 };
 type Post = (request: Request) => Promise<Response>;
 // The parts of the answers and rows these tests read.
-type StartAnswer = { success: boolean; delivery: string; generationId: string; prompt: string };
+type StartAnswer = { success: boolean; delivery: string; generationId: string; prompt: string; fallbackPrompt?: string };
 type HeartbeatAnswer = { success: boolean; generationStatus: string; runSaved?: boolean };
 type RpcAnswer = {
   result: {
@@ -146,23 +146,27 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
     const response = await routes.mcp(new Request("http://qts.test/api/mcp", json({ jsonrpc: "2.0", id: ++rpcId, method, ...(params ? { params } : {}) })));
     return { status: response.status, body: await response.json() as RpcAnswer };
   };
-  const save = async (args: Record<string, unknown>) => {
-    const { body } = await mcp("tools/call", { name: "save_generation", arguments: args });
+  const callTool = async (name: string, args: Record<string, unknown>) => {
+    const { body } = await mcp("tools/call", { name, arguments: args });
     return { text: String(body.result.content[0].text), isError: body.result.isError as boolean };
   };
+  const save = (args: Record<string, unknown>) => callTool("save_generation", args);
+  const getTask = (args: Record<string, unknown>) => callTool("get_generation_task", args);
   const runRow = async (id: string) => (await pg.query<RunRow>("select * from generation_runs where id = $1", [id])).rows[0];
-  const tokenIn = (prompt: string) => /saveToken: ([A-Za-z0-9_-]{43})$/m.exec(prompt)?.[1] ?? "";
+  const tokenIn = (prompt: string) => /saveToken: ([A-Za-z0-9_-]{43})/.exec(prompt)?.[1] ?? "";
 
   try {
-    await t.test("ChatGPT connects: initialize, the initialized notification, and one tool", async () => {
+    await t.test("ChatGPT connects: initialize, the initialized notification, and two tools", async () => {
       const init = await mcp("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "chatgpt", version: "1" } });
       assert.equal(init.status, 200);
       assert.equal(init.body.result.serverInfo.title, "QTS Resume Generator");
       const notified = await routes.mcp(new Request("http://qts.test/api/mcp", json({ jsonrpc: "2.0", method: "notifications/initialized" })));
       assert.equal(notified.status, 202);
       const listed = await mcp("tools/list");
-      assert.deepEqual(listed.body.result.tools.map((tool: { name: string }) => tool.name), ["save_generation"]);
-      assert.equal(listed.body.result.tools[0].annotations.readOnlyHint, false, "a save is honestly a write");
+      const tools = listed.body.result.tools;
+      assert.deepEqual(tools.map((tool) => tool.name), ["get_generation_task", "save_generation"]);
+      assert.equal(tools[0].annotations.readOnlyHint, true, "reading the task is honestly read-only");
+      assert.equal(tools[1].annotations.readOnlyHint, false, "a save is honestly a write");
       const parseError = await routes.mcp(new Request("http://qts.test/api/mcp", { method: "POST", body: "{not json" }));
       assert.equal(parseError.status, 400);
     });
@@ -176,15 +180,39 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
       generationId = started.generationId;
       token = tokenIn(started.prompt);
       assert.equal(token.length, 43);
-      assert.match(started.prompt, /^COMPOSED PROMPT\n\nSAVE WITH THE QTS RESUME GENERATOR PLUGIN/);
+      // The chat gets only a short message: it turns the plugin on and names the run, never the prompt.
+      assert.match(started.prompt, /^\$qts-resume-generator QTS GENERATION JOB\n/);
+      assert.ok(started.prompt.includes(`Call get_generation_task with generationId: ${generationId} and saveToken: ${token}.`));
+      assert.ok(started.prompt.includes("If you cannot use the QTS Resume Generator plugin, reply with only: QTS plugin unavailable."));
+      assert.equal(started.prompt.includes("COMPOSED PROMPT"), false, "the full prompt is not in the chat message");
+      // The full prompt, sent in the chat only when the plugin cannot be used.
+      const fallback = started.fallbackPrompt ?? "";
+      assert.match(fallback, /^COMPOSED PROMPT\n\nSAVE WITH THE QTS RESUME GENERATOR PLUGIN/);
       // The tag that turns the plugin on in a new chat (no + menu needed).
-      assert.ok(started.prompt.includes("use $qts-resume-generator: call its save_generation tool"));
-      assert.ok(started.prompt.includes(`generationId: ${generationId}`));
+      assert.ok(fallback.includes("use $qts-resume-generator: call its save_generation tool"));
+      // One order only: the plugin lines replace "return the JSON in the chat" (the Page method keeps it).
+      assert.ok(fallback.includes("This replaces every instruction above to return or write the JSON object in this chat."));
+      assert.equal(tokenIn(fallback), token);
       const row = await runRow(generationId);
       assert.equal(row.composed_prompt, "COMPOSED PROMPT", "the saved prompt never holds the token");
       assert.match(row.plugin_save_token_hash ?? "", /^[0-9a-f]{64}$/);
       assert.equal(JSON.stringify(row).includes(token), false, "the token itself is not stored");
       assert.ok(new Date(row.plugin_save_token_expires_at ?? 0).getTime() > Date.now() + 25 * 60 * 1000);
+    });
+
+    await t.test("get_generation_task gives the run's full prompt only with its own token", async () => {
+      const task = await getTask({ generationId, saveToken: token });
+      assert.equal(task.isError, false);
+      assert.match(task.text, new RegExp(`^QTS GENERATION TASK for generationId ${generationId}\\.`));
+      assert.ok(task.text.includes("\n\nCOMPOSED PROMPT\n\nSAVE WITH THE QTS RESUME GENERATOR PLUGIN"), "the prompt, then the save instructions");
+      assert.ok(task.text.includes(`- saveToken: ${token}`));
+      const wrong = await getTask({ generationId, saveToken: "A".repeat(43) });
+      assert.equal(wrong.isError, true);
+      assert.match(wrong.text, /^Not available: this generationId and saveToken are not valid/);
+      assert.equal(wrong.text.includes("COMPOSED PROMPT"), false);
+      const malformed = await getTask({ generationId: "x", saveToken: token });
+      assert.equal(malformed.text, wrong.text);
+      assert.equal((await runRow(generationId)).status, "pending", "reading changes nothing");
     });
 
     await t.test("a wrong, malformed or another run's token saves nothing and says nothing about the run", async () => {
@@ -229,6 +257,7 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
       assert.equal(row.plugin_save_token_expires_at, null);
       assert.equal(row.response_json.jobId, ids.pluginJob);
       const again = await save({ generationId, saveToken: token, document: answerFor(ids.pluginJob) });
+      assert.match((await getTask({ generationId, saveToken: token })).text, /^Not available: /, "a spent token reads nothing");
       assert.match(again.text, /^Not saved: this generationId and saveToken are not valid/, "a spent token saves nothing");
       assert.equal((await heartbeat(ids.pluginJob, generationId)).runSaved, true);
       // The extension's own save of the same run (page fallback) finds it already completed.
@@ -253,6 +282,7 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
         assert.equal(refused.isError, true);
         assert.match(refused.text, /^Not saved: this generationId and saveToken are not valid/);
         assert.equal((await runRow(started.generationId)).status, "pending");
+        assert.match((await getTask({ generationId: started.generationId, saveToken: fresh })).text, /^Not available: /, "nor is the task given");
       });
     }
 
@@ -265,6 +295,7 @@ test("Generation through the QTS plugin: save token, MCP save, heartbeat and the
       const started = await start(ids.pageJob);
       assert.equal(started.delivery, "page");
       assert.equal(started.prompt, "COMPOSED PROMPT");
+      assert.equal(started.fallbackPrompt, undefined);
       assert.equal((await runRow(started.generationId)).plugin_save_token_hash, null);
       const saved = await routes.complete(new Request("http://qts.test/api/extension/generation/complete", json({ generationId: started.generationId, responseText: JSON.stringify(answerFor(ids.pageJob)), responseJson: answerFor(ids.pageJob) })));
       assert.equal(saved.status, 200);

@@ -46,7 +46,7 @@ export const MANAGER_SETTINGS = {
     off: "Page",
     icon: Plug,
     summary: "How Generation gets ChatGPT's résumé and cover letter.",
-    onMeaning: "ChatGPT saves them to QTS through the QTS Resume Generator plugin, and the extension reads the ChatGPT page only when nothing was saved. Add the plugin once in this Manager's ChatGPT: Plugins → Add custom MCP server, name it QTS Resume Generator, this QTS site's address followed by /api/mcp, No authentication. Each prompt turns it on in its chat by itself.",
+    onMeaning: "The chat shows only a short job message: ChatGPT reads the full prompt from QTS and saves the résumé and cover letter through the QTS Resume Generator plugin. If the plugin cannot be used, the extension sends the full prompt and reads the ChatGPT page as before. Add the plugin once in this Manager's ChatGPT: Plugins → Add custom MCP server, name it QTS Resume Generator, this QTS site's address followed by /api/mcp, No authentication. Each prompt turns it on in its chat by itself.",
     offMeaning: "The extension reads them off the ChatGPT page.",
   },
   chatGptUrl: {

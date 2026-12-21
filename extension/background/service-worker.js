@@ -176,6 +176,10 @@ const GENERATION_SAVE_TIMEOUT_MS = 30 * 1000;
 // ask the Manager to allow the plugin), then the page is read as before.
 const GENERATION_PLUGIN_CHECK_MS = 5000;
 const GENERATION_PLUGIN_SAVE_WAIT_MS = 2 * 60 * 1000;
+// A plugin run's chat gets only a short message (ChatGPT reads the full prompt through the plugin).
+// ChatGPT answers this when it cannot use the plugin; the extension then sends the full prompt
+// (the start answer's fallbackPrompt) in the same chat, as the "ChatGPT page" method does.
+const GENERATION_PLUGIN_UNAVAILABLE_REPLY = 'QTS plugin unavailable';
 // Every job gets a fresh ChatGPT chat (a new pinned tab at the Manager's ChatGPT address, so its
 // project or GPT stays): no earlier candidate's résumé is ever in the conversation.
 const GENERATION_JOBS_PER_CHATGPT_TAB = 5;
@@ -4920,6 +4924,8 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
   async function waitForGenerationPluginSave(chatTabId, responseText, active) {
     if (await active.pluginSaved()) return true;
     if (self.__qtsGenerationChatGpt?.extractJsonObject?.(responseText)) return false;
+    // ChatGPT said it cannot use the plugin: no Allow is coming, so the full prompt goes at once.
+    if (String(responseText || '').includes(GENERATION_PLUGIN_UNAVAILABLE_REPLY)) return false;
     await showGenerationChatGptStep(
       chatTabId,
       '5/6 · Waiting for the QTS plugin',
@@ -5032,6 +5038,21 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       let savedByPlugin = pluginRun
         ? await waitForGenerationPluginSave(chatTab.id, responseText, active)
         : false;
+      // A plugin run's chat had only the short message, so without the plugin ChatGPT has no job data:
+      // the full prompt goes in the same chat, and its answer is saved (or read) as before.
+      const fullPrompt = pluginRun && started.fallbackPrompt
+        ? self.__qtsGenerationChatGpt.buildTaskPrompt(started.fallbackPrompt, generationId)
+        : '';
+      if (pluginRun && !savedByPlugin && fullPrompt && !self.__qtsGenerationChatGpt?.extractJsonObject?.(responseText)) {
+        await showGenerationChatGptStep(
+          chatTab.id,
+          '4/6 · Sending the full prompt',
+          'The QTS plugin did not save the answer, so the whole prompt is sent in this chat instead.',
+          'warn',
+        );
+        responseText = await askGenerationChatGpt(chatTab, fullPrompt, generationId, active);
+        savedByPlugin = await waitForGenerationPluginSave(chatTab.id, responseText, active);
+      }
 
       // A reply that is still arriving (a "continued" message, a late chunk) is read again before it
       // is called unusable: the Manager may already see the complete JSON on the ChatGPT page.
@@ -5098,7 +5119,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           generationId,
         );
         // A fresh tab (after a ChatGPT error) has no earlier turns: it gets the whole task again.
-        responseText = await askGenerationChatGpt(chatTab, followUp, generationId, active, generationPrompt);
+        responseText = await askGenerationChatGpt(chatTab, followUp, generationId, active, fullPrompt || generationPrompt);
       }
       await updateGenerationBrowserState({ phase: 'response_saved' }, lane);
       markGeneration('saved', lane);

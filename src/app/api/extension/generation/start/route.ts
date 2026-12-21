@@ -13,7 +13,7 @@ import {
 } from "@/server/generation/manager-prompt";
 import { generationHeld } from "@/server/generation/generation-hold";
 import { GENERATION_RESUME_JSON_VERSION } from "@/server/generation/generation-format";
-import { newPluginSaveToken, pluginSaveInstructions } from "@/server/generation/plugin-save";
+import { newPluginSaveToken, pluginSaveInstructions, pluginTaskMessage } from "@/server/generation/plugin-save";
 import { normalizeJobUrl } from "@/server/jobs/job-values";
 import { effectiveJobDescription } from "@/server/jobs/job-description";
 
@@ -237,7 +237,10 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({
       success: true,
       generationId: run.id,
-      prompt: plugin ? `${composedPrompt}\n\n${pluginSaveInstructions(run.id, plugin.token)}` : composedPrompt,
+      // A plugin run's chat shows only a short message: ChatGPT reads the full prompt from QTS through
+      // the plugin. fallbackPrompt is the full prompt, sent in the chat only when the plugin cannot be used.
+      prompt: plugin ? pluginTaskMessage(run.id, plugin.token) : composedPrompt,
+      ...(plugin ? { fallbackPrompt: `${composedPrompt}\n\n${pluginSaveInstructions(run.id, plugin.token)}` } : {}),
       // "plugin": ChatGPT saves the answer through the QTS plugin, and the extension reads the ChatGPT
       // page only when nothing was saved; "page": the extension reads the page, as before.
       delivery: plugin ? "plugin" : "page",

@@ -29,7 +29,10 @@ The Super Admin sets each Manager's Generation method on the Settings page (`use
 
 ```text
 start (plugin Manager) -> run saved with the SHA-256 of a new save token (32 random bytes, 30 minutes)
-  -> answer: delivery "plugin", prompt + save instructions (generationId, saveToken); the saved prompt has no token
+  -> answer: delivery "plugin", prompt = a short message (the plugin tag, generationId, saveToken);
+     fallbackPrompt = the full prompt + save instructions; the saved prompt has no token
+  -> the chat shows only the short message; ChatGPT calls get_generation_task(generationId, saveToken)
+     -> the full prompt + save instructions (read-only, same checks as the save below)
   -> ChatGPT calls save_generation(generationId, saveToken, document)
      -> allowed only for that pending run with that unexpired token, while a Chrome holds the job,
         for an active Manager still on "Plugin"; otherwise one answer that names no run
@@ -39,7 +42,7 @@ start (plugin Manager) -> run saved with the SHA-256 of a new save token (32 ran
   -> saved: PDFs, downloads and finalize as above; not saved within 2 minutes of the answer: the page is read as above
 ```
 
-A new ChatGPT chat has no plugin turned on; the save instructions carry the tag `$qts-resume-generator`, which turns it on for that message (the same as picking it from the + menu; tried 2026-12-21). The tag comes from the plugin's name, so the Manager names it exactly "QTS Resume Generator". The plugin reads nothing and returns no candidate data, so it needs no sign-in. The tool is marked as a write (`readOnlyHint: false`), so ChatGPT may ask the Manager to allow it; the extension's card says so while it waits.
+The chat shows the full prompt only inside get_generation_task's details. When ChatGPT cannot use the plugin it replies "QTS plugin unavailable" (or nothing is saved), and the extension sends fallbackPrompt in the same chat; its answer is saved through the plugin or read off the page as above. A new ChatGPT chat has no plugin turned on; the messages carry the tag `$qts-resume-generator`, which turns it on for that message (the same as picking it from the + menu; tried 2026-12-21). The tag comes from the plugin's name, so the Manager names it exactly "QTS Resume Generator". The plugin returns only the prompt a run's own token unlocks (the text QTS would otherwise paste into that chat), so it needs no sign-in. get_generation_task is marked read-only; save_generation is marked as a write (`readOnlyHint: false`), so ChatGPT may ask the Manager to allow it; the extension's card says so while it waits.
 
 ## Eligibility, retries and prompt selection
 
