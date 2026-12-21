@@ -855,6 +855,13 @@
       "when": 1797795966425,
       "tag": "0121_inactive_prompts",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797866373318,
+      "tag": "0122_generation_plugin",
+      "breakpoints": true
     }
   ]
 }

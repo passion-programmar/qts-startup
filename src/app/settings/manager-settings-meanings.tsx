@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Plug, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -39,6 +39,15 @@ export const MANAGER_SETTINGS = {
     summary: "How Get JD matches jobs to candidates.",
     onMeaning: "AI matches each job to active candidates by their profile experience and education.",
     offMeaning: "No note or match result is needed.",
+  },
+  generationMethod: {
+    column: "Generation",
+    on: "Plugin",
+    off: "Page",
+    icon: Plug,
+    summary: "How Generation gets ChatGPT's résumé and cover letter.",
+    onMeaning: "ChatGPT saves them to QTS through the QTS Resume Generator plugin, and the extension reads the ChatGPT page only when nothing was saved. Add the plugin once in this Manager's ChatGPT: Plugins → Add custom MCP server, this QTS site's address followed by /api/mcp, No authentication.",
+    offMeaning: "The extension reads them off the ChatGPT page.",
   },
   chatGptUrl: {
     column: "ChatGPT URL",

@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { jobs } from "@/db/schema";
+import { generationRuns, jobs } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
 import { resolveExtensionBrowser } from "@/server/browsers/extension-browsers";
@@ -28,6 +28,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
   const jobId = isRecord(body) ? readText(body.jobId, 36) : "";
+  // A run of Generation method "ChatGPT plugin": the answer also says whether ChatGPT saved it yet.
+  const generationId = isRecord(body) ? readText(body.generationId, 36) : "";
+  if (generationId && !uuidPattern.test(generationId)) {
+    return NextResponse.json(
+      { success: false, message: "A valid Generation ID is required." },
+      { status: 400 },
+    );
+  }
   if (!uuidPattern.test(jobId)) {
     return NextResponse.json(
       { success: false, message: "A valid queued job ID is required." },
@@ -56,6 +64,20 @@ export async function POST(request: Request): Promise<NextResponse> {
         { success: false, message: "Generation is no longer processing for this job." },
         { status: 409 },
       );
+    }
+    if (generationId) {
+      const [run] = await db
+        .select({ status: generationRuns.status })
+        .from(generationRuns)
+        .where(and(
+          eq(generationRuns.id, generationId),
+          eq(generationRuns.jobId, jobId),
+          eq(generationRuns.managerId, manager.id),
+        ))
+        .limit(1);
+      return NextResponse.json({ success: true, generationStatus: "processing", runSaved: run?.status === "completed" }, {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
     return NextResponse.json({ success: true, generationStatus: "processing" }, {
       headers: { "Cache-Control": "no-store" },

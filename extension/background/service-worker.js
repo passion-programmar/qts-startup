@@ -170,6 +170,12 @@ const GENERATION_ANSWER_QUIET_MS = 3000;
 // Saving ChatGPT's answer with QTS takes a second or two (a cold server a few more); a save that has
 // had no reply for this long is sent again (saveGenerationAnswer).
 const GENERATION_SAVE_TIMEOUT_MS = 30 * 1000;
+// Generation method "ChatGPT plugin" (2026-12-21, Super Admin per Manager): ChatGPT saves its answer
+// through the QTS plugin. While ChatGPT is not writing, QTS is asked this often whether the save came
+// (one heartbeat each); after ChatGPT's answer ends, the save is awaited this long (ChatGPT may first
+// ask the Manager to allow the plugin), then the page is read as before.
+const GENERATION_PLUGIN_CHECK_MS = 5000;
+const GENERATION_PLUGIN_SAVE_WAIT_MS = 2 * 60 * 1000;
 // Every job gets a fresh ChatGPT chat (a new pinned tab at the Manager's ChatGPT address, so its
 // project or GPT stays): no earlier candidate's résumé is ever in the conversation.
 const GENERATION_JOBS_PER_CHATGPT_TAB = 5;
@@ -4677,24 +4683,26 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     return error?.name === 'GenerationCancelledError';
   }
 
-  async function ensureQueuedGenerationIsActive(jobId) {
-    if (Date.now() - (generationHeartbeatOkAt.get(jobId) || 0) < GENERATION_CHECK_MIN_GAP_MS) return;
+  // pluginRun ({ generationId }, Generation method "ChatGPT plugin"): the check also asks whether
+  // ChatGPT saved that run through the QTS plugin, and is never skipped. Returns whether it did.
+  async function ensureQueuedGenerationIsActive(jobId, pluginRun = null) {
+    if (!pluginRun && Date.now() - (generationHeartbeatOkAt.get(jobId) || 0) < GENERATION_CHECK_MIN_GAP_MS) return false;
     const result = await workerApiRequest(
       'POST',
       '/api/extension/generation/heartbeat',
-      { jobId },
+      pluginRun ? { jobId, generationId: pluginRun.generationId } : { jobId },
     );
     if (result.success) {
       if (result.generationStatus !== 'processing') throw generationCancelledError();
       generationHeartbeatOkAt.set(jobId, Date.now());
-      return;
+      return result.runSaved === true;
     }
     // 409 means the job is no longer processing, for example after a cancel.
     if (result._httpStatus === 409) throw generationCancelledError();
     const transient = !result._sessionExpired && result.message !== 'Not logged in.';
     if (transient && Date.now() - (generationHeartbeatOkAt.get(jobId) || 0) < GENERATION_HEARTBEAT_GRACE_MS) {
       console.warn('[QTS Generation] Heartbeat failed; retrying on the next check:', result.message);
-      return;
+      return false;
     }
     throw new Error(result.message || 'Could not check Generation status.');
   }
@@ -4716,7 +4724,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
   // Waits for ChatGPT to finish the answer to this task's latest prompt: the Stop button is gone and
   // the copy button shows (or, without it, the text stopped changing).
   // pollMs: how often the answer is looked at (Ask AI: more often, so a finished answer is taken at once).
+  // active.pluginSaved (Generation method "ChatGPT plugin"): while ChatGPT is not writing, QTS is asked
+  // whether the plugin saved the run, and the wait ends once it did. ChatGPT may stop with no text then
+  // (asking the Manager to allow the plugin), so a quiet stop is not taken for a failed answer.
   async function waitForGenerationAnswer(chatTabId, generationId, active, minimumSent = 0, { pollMs = 750 } = {}) {
+    const plugin = typeof active.pluginSaved === 'function';
+    let lastPluginCheck = 0;
     const startedAt = Date.now();
     let lastStatusCheck = startedAt;
     let lastText = '';
@@ -4744,8 +4757,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       }
       if (snapshot?.chatError && !snapshot.generating) throw chatGptPageError(snapshot.chatError);
       if (snapshot?.generating || snapshot?.text) everStarted = true;
+      if (plugin && everStarted && !snapshot?.generating && Date.now() - lastPluginCheck >= GENERATION_PLUGIN_CHECK_MS) {
+        lastPluginCheck = Date.now();
+        if (await active.pluginSaved()) return String(snapshot?.text || '');
+      }
       // A finished answer with no text (its buttons show, nothing written): ChatGPT failed quietly.
-      if (snapshot?.isNew && snapshot.finished && !snapshot.text && !snapshot.generating) {
+      if (!plugin && snapshot?.isNew && snapshot.finished && !snapshot.text && !snapshot.generating) {
         emptySince ||= Date.now();
         if (Date.now() - emptySince >= GENERATION_EMPTY_ANSWER_MS) throw chatGptPageError('ChatGPT gave an empty answer.');
       } else {
@@ -4756,7 +4773,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
         throw chatGptPageError('ChatGPT did not start answering within a minute.');
       }
       // ChatGPT worked, then stopped with no text at all.
-      if (everStarted && !snapshot?.generating && !snapshot?.text) {
+      if (!plugin && everStarted && !snapshot?.generating && !snapshot?.text) {
         stoppedSince ||= Date.now();
         if (Date.now() - stoppedSince >= GENERATION_STOPPED_EMPTY_MS) throw chatGptPageError('ChatGPT stopped without writing an answer.');
       } else {
@@ -4894,6 +4911,30 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
     }
   }
 
+  /**
+   * Generation method "ChatGPT plugin": after ChatGPT's answer, whether the plugin saved the run. An
+   * answer that already holds the JSON (ChatGPT did not use the plugin) is read at once; otherwise QTS
+   * is asked every few seconds for up to 2 minutes, as ChatGPT may wait for the Manager to allow the
+   * plugin. False: the page is read as before.
+   */
+  async function waitForGenerationPluginSave(chatTabId, responseText, active) {
+    if (await active.pluginSaved()) return true;
+    if (self.__qtsGenerationChatGpt?.extractJsonObject?.(responseText)) return false;
+    await showGenerationChatGptStep(
+      chatTabId,
+      '5/6 · Waiting for the QTS plugin',
+      'ChatGPT saves the answer through the QTS Resume Generator plugin. If ChatGPT asks to allow it, click Allow.',
+      'warn',
+    );
+    const until = Date.now() + GENERATION_PLUGIN_SAVE_WAIT_MS;
+    while (Date.now() < until) {
+      await sleep(GENERATION_PLUGIN_CHECK_MS);
+      active.local();
+      if (await active.pluginSaved()) return true;
+    }
+    return false;
+  }
+
   // pinnedChatTab is the queue's { id, jobs } record; a ChatGPT error can swap in a fresh tab id.
   async function runGenerationForTab(jobTabId, queuedJob = null, pinnedChatTab = null) {
     if (!queuedJob?.id) {
@@ -4977,13 +5018,20 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       // The queue opened the pinned ChatGPT conversation before starting this job.
       chatTab = pinnedChatTab;
       ensureGenerationIsActive(cancellationKey, cancellationToken);
+      // Generation method "ChatGPT plugin" (the start answer says so): ChatGPT saves the answer through
+      // the QTS plugin, and the page is read only when nothing was saved.
+      const pluginRun = started.delivery === 'plugin' ? { generationId } : null;
       const active = {
         local: () => ensureGenerationIsActive(cancellationKey, cancellationToken),
         server: () => ensureQueuedGenerationIsActive(queuedJob.id),
+        ...(pluginRun ? { pluginSaved: () => ensureQueuedGenerationIsActive(queuedJob.id, pluginRun) } : {}),
       };
       await showGenerationPageStatus(jobTabId, 'ChatGPT is generating the résumé and cover letter...', 'info', lane);
       let responseText = await askGenerationChatGpt(chatTab, generationPrompt, generationId, active);
       markGeneration('answered', lane);
+      let savedByPlugin = pluginRun
+        ? await waitForGenerationPluginSave(chatTab.id, responseText, active)
+        : false;
 
       // A reply that is still arriving (a "continued" message, a late chunk) is read again before it
       // is called unusable: the Manager may already see the complete JSON on the ChatGPT page.
@@ -5004,7 +5052,7 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       };
 
       // An answer QTS cannot use gets one follow-up in the same chat that says why.
-      for (let followUps = 0; ; followUps += 1) {
+      for (let followUps = 0; !savedByPlugin; followUps += 1) {
         active.local();
         await active.server();
         responseText = await completeGenerationReply(responseText);
@@ -5024,6 +5072,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
           ? await saveGenerationAnswer(generationId, responseText, responseJson)
           : { success: false, message: 'The reply was not one valid JSON object.', unusable: true };
         if (saved.success) break;
+        // The plugin's save came after all (the Manager allowed the plugin late, or ChatGPT used it
+        // after the follow-up): the page's answer is not needed.
+        if (pluginRun && await active.pluginSaved()) {
+          savedByPlugin = true;
+          break;
+        }
         const unusable = saved.unusable || saved._httpStatus === 400 || saved._httpStatus === 422;
         const correctionRequired = saved.correctionRequired !== false;
         if (!unusable || followUps > 0 || !correctionRequired) {
@@ -5048,7 +5102,12 @@ async function waitForScannerChatGptTab(tabId, timeoutMs = 45000) {
       }
       await updateGenerationBrowserState({ phase: 'response_saved' }, lane);
       markGeneration('saved', lane);
-      await showGenerationChatGptStep(chatTab.id, '6/6 · Answer saved', 'Making the résumé and cover-letter PDFs and downloading them...', 'success');
+      await showGenerationChatGptStep(
+        chatTab.id,
+        '6/6 · Answer saved',
+        `${savedByPlugin ? 'Saved by the QTS plugin. ' : ''}Making the résumé and cover-letter PDFs and downloading them...`,
+        'success',
+      );
       const message = 'Generation completed and saved with the JD.';
       await showGenerationPageStatus(jobTabId, message, 'success', lane);
       return { ok: true, status: 'generation', message, generationId, parsed: true, chatTabId: chatTab.id };

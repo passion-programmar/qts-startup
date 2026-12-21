@@ -70,6 +70,10 @@ The supported browser-extension workflow is deliberately narrow:
    immediate retry. Other generation failures also retry automatically while
    Generation is on, without a saved failure count, with a brief pause between
    retries. Shared setup problems and uncertain delivery stop the queue.
+   A Manager the Super Admin sets to Generation method "Plugin" gets the same
+   flow, except that ChatGPT saves its answer through the QTS plugin at
+   `/api/mcp` with a one-run save token, and the extension reads the page only
+   when nothing was saved (see generation-prompt-to-pdf.md).
    A five-minute hold expires when Chrome stops renewing it; the job then
    appears ready to retry and another Chrome may claim it. If the service
    worker restarts mid-run, the next queue tick releases the interrupted hold;

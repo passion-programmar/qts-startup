@@ -450,15 +450,19 @@ test('Generation records nothing until the files are downloaded: a failed, cance
   const jobActions = fs.readFileSync(path.join(extensionRoot, '..', 'src', 'app', 'jobs', 'actions.ts'), 'utf8');
 
   const hold = fs.readFileSync(path.join(extensionRoot, '..', 'src', 'server', 'generation', 'generation-hold.ts'), 'utf8');
+  // The complete route's checks and save, shared with the QTS plugin's save (2026-12-21).
+  const sharedSave = fs.readFileSync(path.join(extensionRoot, '..', 'src', 'server', 'generation', 'save-generation-result.ts'), 'utf8');
+  assert.ok(routeSource('complete').includes('saveGenerationResult('));
   assert.ok(schema.includes('"cancelled",'));
   assert.ok(jobActions.length > 0);
   for (const name of ['cancel', 'fail', 'complete', 'release', 'cancel-all']) {
     assert.equal(/generationStatus: "(cancelled|failed|queued|processing)"/.test(routeSource(name)), false, name);
   }
+  assert.equal(/generationStatus: "(cancelled|failed|queued|processing)"/.test(sharedSave), false, 'shared save');
   // The heartbeat renews the hold only (its reply still says "processing", as the extension expects).
   assert.ok(routeSource('heartbeat').includes('.set({ generationLeaseExpiresAt: holdUntil(now) })'));
   assert.ok(routeSource('fail').includes('.delete(generationRuns)'));
-  assert.ok(routeSource('complete').includes('db.delete(generationRuns)'));
+  assert.ok(sharedSave.includes('db.delete(generationRuns)'));
   assert.ok(routeSource('finalize').includes('generationStatus: "completed"'));
   assert.ok(hold.includes('GENERATION_HOLD_MS = 5 * 60 * 1000'));
   assert.ok(routeSource('queue').includes('row.generationStatus !== "completed"'));
@@ -479,7 +483,7 @@ test('queued Generation recovers from restarts, lost finalize responses, and sig
     worker.indexOf("if (action === 'cancel_status')"),
   );
   const heartbeat = worker.slice(
-    worker.indexOf('async function ensureQueuedGenerationIsActive(jobId)'),
+    worker.indexOf('async function ensureQueuedGenerationIsActive(jobId'),
     worker.indexOf('async function readQueuedGenerationStatus(jobId)'),
   );
 
@@ -526,8 +530,9 @@ test('queued Generation prompts use saved job and profile data only', () => {
 test('Generation distinguishes generated documents from delivered files', () => {
   const repositoryRoot = path.join(extensionRoot, '..');
   const schema = fs.readFileSync(path.join(repositoryRoot, 'src', 'db', 'schema.ts'), 'utf8');
+  // The complete route's checks and save live in the module it shares with the QTS plugin.
   const completeRoute = fs.readFileSync(
-    path.join(repositoryRoot, 'src', 'app', 'api', 'extension', 'generation', 'complete', 'route.ts'),
+    path.join(repositoryRoot, 'src', 'server', 'generation', 'save-generation-result.ts'),
     'utf8',
   );
   const finalizeRoute = fs.readFileSync(

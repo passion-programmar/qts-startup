@@ -13,6 +13,7 @@ import {
 } from "@/server/generation/manager-prompt";
 import { generationHeld } from "@/server/generation/generation-hold";
 import { GENERATION_RESUME_JSON_VERSION } from "@/server/generation/generation-format";
+import { newPluginSaveToken, pluginSaveInstructions } from "@/server/generation/plugin-save";
 import { normalizeJobUrl } from "@/server/jobs/job-values";
 import { effectiveJobDescription } from "@/server/jobs/job-description";
 
@@ -125,7 +126,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         { status: 409 },
       );
     }
-    const [education, experience] = await Promise.all([
+    const [education, experience, [managerRow]] = await Promise.all([
         db.select({
           institution: educations.institution,
           degree: educations.degree,
@@ -159,6 +160,7 @@ export async function POST(request: Request): Promise<NextResponse> {
             sql`${experiences.startDate} desc nulls last`,
             asc(experiences.sortOrder),
           ),
+        db.select({ generationMethod: users.generationMethod }).from(users).where(eq(users.id, manager.id)).limit(1),
       ]);
     if (experience.length < 3) {
       return NextResponse.json(
@@ -203,6 +205,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       savedJob.generationPromptId,
     );
     const composedPrompt = composeGenerationPrompt(promptTemplate, normalizedJob, candidateProfile);
+    // Generation method "ChatGPT plugin": ChatGPT saves its answer through the QTS plugin with this
+    // run's save token. Only the token's hash is kept; the prompt saved with the run leaves it out.
+    const plugin = managerRow?.generationMethod === "chatgpt_plugin" ? newPluginSaveToken() : null;
     // An earlier unfinished run of this job goes: only delivered runs are kept.
     await db
       .delete(generationRuns)
@@ -225,12 +230,17 @@ export async function POST(request: Request): Promise<NextResponse> {
         composedPrompt,
         pdfTemplate,
         promptId,
+        pluginSaveTokenHash: plugin?.hash ?? null,
+        pluginSaveTokenExpiresAt: plugin?.expiresAt ?? null,
       })
       .returning({ id: generationRuns.id });
     return NextResponse.json({
       success: true,
       generationId: run.id,
-      prompt: composedPrompt,
+      prompt: plugin ? `${composedPrompt}\n\n${pluginSaveInstructions(run.id, plugin.token)}` : composedPrompt,
+      // "plugin": ChatGPT saves the answer through the QTS plugin, and the extension reads the ChatGPT
+      // page only when nothing was saved; "page": the extension reads the page, as before.
+      delivery: plugin ? "plugin" : "page",
       resumeJsonVersion: GENERATION_RESUME_JSON_VERSION,
     });
   } catch (error) {
