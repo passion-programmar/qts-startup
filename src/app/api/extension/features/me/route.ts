@@ -20,6 +20,7 @@ export async function GET(request: Request): Promise<NextResponse> {
       canManagePageExclusions: users.canManagePageExclusions,
       canManageJobDetectionUrlRules: users.canManageJobDetectionUrlRules,
       canUseApply: users.canUseApply,
+      canUseBulkAdd: users.canUseBulkAdd,
       applyAiMode: users.applyAiMode,
       chatGptUrl: users.chatGptUrl,
       autoApplyParallelLimit: users.autoApplyParallelLimit,
@@ -39,6 +40,8 @@ export async function GET(request: Request): Promise<NextResponse> {
           canManageJobDetectionUrlRules,
           canUseScanner: false,
           canUseApply: applySettings?.canUseApply === true,
+          // (2026-12-22) Bulk add, switched on per Manager by Super Admin.
+          canUseBulkAdd: applySettings?.canUseBulkAdd === true,
           // Auto Apply comes with Apply (2026-11-28): Super Admin's ChatGPT choice answers it with ChatGPT,
           // AI APIs with Gemini and Groq (autoApplyApi). This extension shows and starts Auto Apply from
           // canUseApply alone. canUseAutoApply keeps its old meaning (Apply on AND AI APIs) for extensions

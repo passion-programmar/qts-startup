@@ -1,0 +1,102 @@
+﻿const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+// Bulk add in the service worker, against a fake Chrome, a fake network and a fake QTS server.
+const LONG = 'Requirements: 5+ years with AWS, Kubernetes and Terraform. You will own our cloud platform. '.repeat(6);
+function setup({ signedIn = true, assigned = true } = {}) {
+  const session = {}; const listeners = []; const api = []; const tabs = [];
+  const ctx = {
+    console, URL, AbortSignal, setTimeout, clearTimeout, Promise, Map, Set, JSON, Date, Math, Error,
+    fetch: async (url) => {
+      const jobs = { 'https://api.ashbyhq.com/posting-api/job-board/acme': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG }] } };
+      if (jobs[url]) return { status: 200, text: async () => JSON.stringify(jobs[url]) };
+      return { status: 404, text: async () => '' };
+    },
+    chrome: {
+      runtime: { id: 'qts', onMessage: { addListener: (fn) => listeners.push(fn) } },
+      storage: {
+        session: { get: async (keys) => Object.fromEntries(keys.filter((k) => k in session).map((k) => [k, session[k]])), set: async (o) => Object.assign(session, JSON.parse(JSON.stringify(o))), remove: async (k) => { delete session[k]; } },
+        local: { get: async () => (signedIn ? { authExpiresAt: Date.now() + 60_000, qtsSessionUser: { role: 'manager' } } : {}) },
+      },
+      tabs: { create: async (o) => { tabs.push(o); return { id: 9 }; } },
+      scripting: { executeScript: async () => [] },
+    },
+    workerApiRequest: async (method, route, body) => {
+      api.push(JSON.parse(JSON.stringify({ method, route, body })));
+      if (route.endsWith('/check')) return { success: true, exists: false, profiles: [
+        { id: 'p1', name: 'Cleo', categoryName: 'DevOps / Cloud', state: 'available' },
+        { id: 'p2', name: 'Sam', categoryName: 'DevOps / Cloud', state: 'available' },
+        { id: 'p3', name: 'Ann', categoryName: 'AI / ML', state: 'applied' },
+      ] };
+      if (route.endsWith('/save')) return { success: true, savedCount: body.profileIds.length, results: body.profileIds.map((id) => ({ profileId: id, status: 'saved', message: 'Saved to Jobs.' })) };
+      return { success: false };
+    },
+    applyCategoryHint: async (profiles) => ({
+      profiles: profiles.map((p, i) => ({ ...p, hintRank: i + 1, ...(p.id === 'p1' ? { hintTicked: true } : {}) })),
+      tickedIds: ['p1'],
+      categoryHint: { category: 'DevOps / Cloud', subarea: 'Cloud Infrastructure & Architecture', second: null },
+    }),
+    getJdProfileState: (p) => p.state || 'available',
+    getManagerExtensionFeatures: async () => ({ success: true, features: { canUseBulkAdd: assigned } }),
+  };
+  ctx.self = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  for (const file of ['bulk-job-reader.js', '../background/bulk-add.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), ctx, { filename: file });
+  const send = (msg, sender = { id: 'qts', tab: { id: 1 }, frameId: 0 }) => new Promise((resolve) => {
+    // Copied out of the sandbox, so plain comparisons work.
+    const handled = listeners.some((fn) => fn(msg, sender, (r) => resolve(r === undefined ? r : JSON.parse(JSON.stringify(r)))) === true);
+    if (!handled) resolve(undefined);
+  });
+  const until = async (check) => { for (let i = 0; i < 100; i += 1) { const r = await send({ type: 'QTS_BULK_ADD_STATE' }); if (check(r.state)) return r.state; await new Promise((s) => setTimeout(s, 20)); } throw Error('timed out'); };
+  return { send, until, api, tabs, session };
+}
+
+test('paste â†’ read â†’ check â†’ hint â†’ change ticks â†’ Save all saves the ticked candidates', async () => {
+  const { send, until, api } = setup();
+  const started = await send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1\nhttps://jobs.ashbyhq.com/acme/j1?utm_source=x\nhttps://jobs.ashbyhq.com/acme/gone\nhttps://www.linkedin.com/jobs/view/5' });
+  assert.equal(started.ok, true);
+  const ready = await until((s) => s.rows.every((r) => !['queued', 'reading'].includes(r.status)));
+  assert.equal(ready.notes.duplicates, 1);
+  // The closed job left the list; only its count stays.
+  assert.equal(ready.notes.closed, 1);
+  assert.equal(ready.rows.length, 2);
+  const [job, linkedin] = ready.rows;
+  assert.deepEqual([job.status, job.job.title, job.job.company, job.hint.category, job.ticked, job.include], ['ready', 'Senior DevOps Engineer', 'Acme', 'DevOps / Cloud', ['p1'], true]);
+  assert.equal(job.profiles.find((p) => p.id === 'p3').state, 'applied');
+  assert.equal(linkedin.status, 'needs_tab');
+  assert.deepEqual(api[0].body, { scope: 'manual', job: { jobUrl: 'https://jobs.ashbyhq.com/acme/j1', jobTitle: 'Senior DevOps Engineer', company: 'Acme' } });
+  // The Manager adds Sam, tries to tick the applied Ann (refused), and fixes the company name.
+  assert.equal((await send({ type: 'QTS_BULK_ADD_UPDATE', rowId: job.id, ticked: ['p1', 'p2', 'p3'], company: 'Acme Labs' })).ok, true);
+  assert.equal((await send({ type: 'QTS_BULK_ADD_SAVE' })).ok, true);
+  const save = api.find((c) => c.route.endsWith('/save'));
+  assert.deepEqual(save.body.profileIds, ['p1', 'p2']);
+  assert.equal(save.body.manualEntry, true);
+  assert.equal(save.body.job.company, 'Acme Labs');
+  assert.ok(save.body.job.description.length > 200);
+  const after = await until((s) => s.rows[0].status === 'saved');
+  assert.equal(after.rows[0].include, false);
+  assert.match(after.rows[0].message, /Saved for 2/);
+  // Nothing left to save.
+  assert.equal((await send({ type: 'QTS_BULK_ADD_SAVE' })).ok, false);
+});
+
+test('signed out: nothing starts; other senders are refused; Clear empties the list', async () => {
+  const out = setup({ signedIn: false });
+  assert.match((await out.send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1' })).error, /Sign in/);
+  // Not switched on by Super Admin: the panel does not open and nothing starts.
+  const off = setup({ assigned: false });
+  assert.match((await off.send({ type: 'QTS_OPEN_BULK_ADD' })).error, /not turned on/);
+  assert.match((await off.send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1' })).error, /not turned on/);
+  const { send, until, tabs } = setup();
+  assert.equal((await send({ type: 'QTS_BULK_ADD_START', text: 'no links here' })).ok, false);
+  assert.match((await send({ type: 'QTS_BULK_ADD_STATE' }, { id: 'other', tab: { id: 1 }, frameId: 0 })).error, /QTS panel/);
+  await send({ type: 'QTS_BULK_ADD_START', text: 'https://www.linkedin.com/jobs/view/5' });
+  const s = await until((st) => st.rows[0].status === 'needs_tab');
+  await send({ type: 'QTS_BULK_ADD_OPEN', rowId: s.rows[0].id });
+  assert.equal(tabs[0].url, 'https://www.linkedin.com/jobs/view/5');
+  await send({ type: 'QTS_BULK_ADD_CLEAR' });
+  assert.equal((await send({ type: 'QTS_BULK_ADD_STATE' })).state, null);
+});

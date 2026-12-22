@@ -876,6 +876,13 @@
       "when": 1797945989030,
       "tag": "0124_category_skills",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797951889720,
+      "tag": "0125_bulk_add_access",
+      "breakpoints": true
     }
   ]
 }

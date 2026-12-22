@@ -100,6 +100,7 @@ function loadManagers() {
       canManageTextHighlights: users.canManageTextHighlights,
       canManagePageExclusions: users.canManagePageExclusions,
       canManageJobDetectionUrlRules: users.canManageJobDetectionUrlRules,
+      canUseBulkAdd: users.canUseBulkAdd,
       useGeminiMatching: users.useGeminiMatching,
       canUseApply: users.canUseApply,
       applyAiMode: users.applyAiMode,
@@ -136,7 +137,7 @@ function TabIntro({ title, children }: { title: string; children: ReactNode }) {
 // The column meanings, grouped the same way as the table's columns.
 // Apply is explained by its own three choices, above these groups.
 const MEANING_GROUPS = [
-  { title: "Get JD and ChatGPT", settings: ["geminiMatching", "chatGptUrl"] },
+  { title: "Get JD and ChatGPT", settings: ["geminiMatching", "bulkAdd", "chatGptUrl"] },
   { title: "Hosting", settings: ["serverUrl"] },
   { title: "Extension tools", settings: ["textHighlights", "pageExclusions", "jobDetectionUrls"] },
 ] as const;
@@ -245,8 +246,9 @@ export async function ManagersTab() {
           { label: "Manager", className: "w-[18%]" },
           { label: MANAGER_SETTINGS.apply.column, className: "w-[15%]" },
           { label: MANAGER_SETTINGS.geminiMatching.column, className: "w-[8%]" },
-          { label: MANAGER_SETTINGS.chatGptUrl.column, className: "w-[15%]" },
-          { label: MANAGER_SETTINGS.serverUrl.column, className: "w-[15%]" },
+          { label: MANAGER_SETTINGS.bulkAdd.column, className: "w-[8%]" },
+          { label: MANAGER_SETTINGS.chatGptUrl.column, className: "w-[12%]" },
+          { label: MANAGER_SETTINGS.serverUrl.column, className: "w-[12%]" },
           { label: MANAGER_SETTINGS.textHighlights.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.pageExclusions.column, className: "w-[9%]" },
           { label: MANAGER_SETTINGS.jobDetectionUrls.column, className: "w-[9%]" },
@@ -261,6 +263,7 @@ export async function ManagersTab() {
               managerCell(manager),
               <ManagerApplyChoice choice={applyChoiceOf(manager)} key="apply" managerId={manager.id} managerName={managerName} />,
               <ManagerSettingSwitch key="gemini-matching" managerId={manager.id} managerName={managerName} on={manager.useGeminiMatching} setting="geminiMatching" />,
+              <ManagerSettingSwitch key="bulk-add" managerId={manager.id} managerName={managerName} on={manager.canUseBulkAdd} setting="bulkAdd" />,
               <ManagerChatGptUrlCell chatGptUrl={manager.chatGptUrl} key="chatgpt-url" managerId={manager.id} managerName={managerName} />,
               <ManagerServerUrlCell key="server-url" managerId={manager.id} managerName={managerName} serverUrl={manager.serverUrl} />,
               <ManagerSettingSwitch key="text-highlights" managerId={manager.id} managerName={managerName} on={manager.canManageTextHighlights} setting="textHighlights" />,

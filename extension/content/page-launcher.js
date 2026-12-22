@@ -600,6 +600,7 @@ async function initializeQtsPageLauncher() {
   // Line icons (24×24, stroked), built as SVG nodes: no markup strings reach the page's DOM.
   const ICONS = {
     get_jd: ['M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z', 'M20 20l-4.2-4.2'],
+    bulk_add: ['M4 6h11', 'M4 12h11', 'M4 18h7', 'M18 14v8', 'M14 18h8'],
     generation: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
     apply: ['M21 3L10 14', 'M21 3l-6.5 18-4.5-7-7-4.5z'],
     auto_apply: ['M13 2L4 14h8l-1 8 9-12h-8z'],
@@ -640,6 +641,8 @@ async function initializeQtsPageLauncher() {
     ['apply', 'Apply', 'apply', 'apply'],
     ['auto_apply', 'Auto Apply', 'auto_apply', 'auto-apply'],
     ['custom', 'Custom', 'custom', 'custom'],
+    // Bulk add (2026-12-22): paste many job links; each is read, hinted and saved after review.
+    ['bulk_add', 'Bulk add', 'bulk_add', 'bulk-add'],
     ['Tools'],
     ['text_highlights', 'Highlight', 'text_highlights', 'text-highlights'],
     ['page_exclusions', 'Site Setting', 'page_exclusions', 'page-exclusions'],
@@ -712,7 +715,7 @@ async function initializeQtsPageLauncher() {
     if (TOOL_ACTIONS.includes(action)) button.title = label;
     button.type = 'button';
     button.dataset.action = action;
-    if (action === 'apply_pdf_folder') button.hidden = true;
+    if (action === 'apply_pdf_folder' || action === 'bulk_add') button.hidden = true;
     button.setAttribute('aria-label', label);
     const iconElement = document.createElement('span');
     iconElement.className = 'action-icon';
@@ -2234,11 +2237,13 @@ async function initializeQtsPageLauncher() {
     const customUrlsButton = menu.querySelector('[data-action="auto_apply_custom_urls"]');
     const applyPdfFolderButton = menu.querySelector('[data-action="apply_pdf_folder"]');
     const autoApplyRow = menu.querySelector('[data-action="auto_apply"]')?.closest('.row');
-    if (!highlightButton && !exclusionsButton && !customUrlsButton && !applyPdfFolderButton && !autoApplyRow) return;
+    const bulkAddButton = menu.querySelector('[data-action="bulk_add"]');
+    if (!highlightButton && !exclusionsButton && !customUrlsButton && !applyPdfFolderButton && !autoApplyRow && !bulkAddButton) return;
     const signedIn = await syncSessionAction();
     if (!signedIn) {
       // Signed out, Auto Apply shows as before; signing in asks for the account first.
       if (autoApplyRow) autoApplyRow.hidden = false;
+      if (bulkAddButton) bulkAddButton.hidden = true;
       if (highlightButton) highlightButton.hidden = true;
       if (exclusionsButton) exclusionsButton.hidden = true;
       if (customUrlsButton) customUrlsButton.hidden = true;
@@ -2264,6 +2269,8 @@ async function initializeQtsPageLauncher() {
       // Every Manager saves the QTS_Resume folder: Generation needs it too, not only Apply.
       applyPdfFolderButton.hidden = response?.ok !== true;
     }
+    // Bulk add shows only for a Manager Super Admin switched it on for.
+    if (bulkAddButton) bulkAddButton.hidden = response?.ok !== true || response.canUseBulkAdd !== true;
     if (autoApplyRow) {
       // Apply set to Off in Settings hides Auto Apply (ChatGPT and AI APIs both show it; they only pick
       // its AI). A run already going stays visible so the Manager can still stop it, and an unknown
@@ -2950,6 +2957,13 @@ async function initializeQtsPageLauncher() {
   async function runAction(action, button) {
     if (action === 'custom') {
       toggleCustomForm();
+      return;
+    }
+    if (action === 'bulk_add') {
+      if (!(await syncSessionAction())) { showSignInForm(); return; }
+      setOpen(false);
+      const response = await chrome.runtime.sendMessage({ type: 'QTS_OPEN_BULK_ADD' }).catch(() => null);
+      if (!response?.ok) showToast(response?.error || 'Bulk add could not open on this page.');
       return;
     }
     if (action === 'text_highlights') {

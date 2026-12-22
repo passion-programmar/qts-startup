@@ -123,6 +123,9 @@ export const users = pgTable(
     useGeminiMatching: boolean("use_gemini_matching").default(false).notNull(),
     // Super Admin turns Apply on per Manager and picks the AI that answers its open questions.
     canUseApply: boolean("can_use_apply").default(false).notNull(),
+    // Super Admin's per-Manager switch (2026-12-22): Bulk add in the extension (paste many job links,
+    // each read, hinted and saved after review). Off hides it.
+    canUseBulkAdd: boolean("can_use_bulk_add").default(false).notNull(),
     applyAiMode: text("apply_ai_mode").default("chatgpt").notNull(),
     // Super Admin's per-Manager switch: Auto Apply answers through Gemini/Groq instead of ChatGPT.
     // Separate from Get JD matching and the assisted Apply AI choice; off means nothing changes.

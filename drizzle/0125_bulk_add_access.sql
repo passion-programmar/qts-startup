@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "can_use_bulk_add" boolean DEFAULT false NOT NULL;

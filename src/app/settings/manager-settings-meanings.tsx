@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, ListPlus, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -57,6 +57,15 @@ export const MANAGER_SETTINGS = {
     summary: "The QTS address this Manager's extension uses: a copy of QTS on the same database.",
     onMeaning: "The extension moves to this address at sign-in, or within 5 minutes when already signed in. If it can't be reached, the extension shows a Configuration Error.",
     offMeaning: "The built-in address.",
+  },
+  bulkAdd: {
+    column: "Bulk add",
+    on: "On",
+    off: "Off",
+    icon: ListPlus,
+    summary: "Paste up to 50 job links in the extension: each job is read, gets its category hint and ticked best fits, and is saved after the Manager reviews it.",
+    onMeaning: "The Manager sees Bulk add in the QTS panel.",
+    offMeaning: "Bulk add is hidden.",
   },
   textHighlights: {
     column: "Text highlights",

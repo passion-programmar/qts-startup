@@ -72,7 +72,13 @@ Backend JDs read as DevOps; bare "Oracle", "Shopify", "WordPress", "Vault" and "
 these JDs they were mostly company names or other words). In the data file, ambiguous=true means "match
 case-sensitively"; the context rules in ambiguousRules still have to be built into the matcher.
 
-## Next plan (after category hints): bulk add jobs from links
+## Bulk add jobs from links
+
+Built 2026-12-22: Super Admin turns Bulk add on per Manager (Settings › Managers, `users.can_use_bulk_add`); the
+QTS panel's "Bulk add" reads up to 50 links (`extension/shared/bulk-job-reader.js`, run by
+`extension/background/bulk-add.js`, shown by `extension/content/bulk-add-panel.js`). Closed jobs leave the list
+(only their count shows); pages that need a real tab or a login offer "Open in tab" for the normal Get JD. Checked on
+126 live jobs: title and company 100%, full JD 99% (against each page's own JobPosting data). The plan:
 
 The Manager pastes many job links; QTS reads each full job description without opening a tab, gives each job its
 category hint and suggested candidates, and saves the jobs the Manager confirms. Tried read-only on 1,287 links

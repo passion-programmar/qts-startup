@@ -1,0 +1,255 @@
+// Bulk add (2026-12-22): the Manager pastes up to 50 job links in the QTS panel; this reads each job
+// without opening a tab (shared/bulk-job-reader.js), checks Jobs/Bids for each candidate (the manual
+// Get JD check), ranks and ticks candidates with the category hint, and saves the jobs the Manager
+// keeps with the same save as Get JD. One run at a time; its state survives a worker restart.
+// Uses the service worker's workerApiRequest, applyCategoryHint and getJdProfileState.
+(function initBulkAdd(root) {
+  const STATE_KEY = 'qtsBulkAdd';
+  const PANEL_FILE = 'content/bulk-add-panel.js';
+  const PARALLEL = 4;
+  const SITE_GAP_MS = 1000;
+  const FETCH_TIMEOUT_MS = 20_000;
+  const FIXED_STATES = new Set(['applied', 'generation_running', 'works_here']);
+
+  let state = null; // { runId, rows: [...], notes, saving }
+  let loaded = null;
+  let running = 0;
+  const lastHit = new Map();
+  const ashbyBoards = new Map();
+  const companyNames = new Map();
+
+  async function load() {
+    if (!loaded) {
+      loaded = chrome.storage.session.get([STATE_KEY]).then((stored) => {
+        state = stored[STATE_KEY] || null;
+        // A restart stops whatever was in flight: reading starts again, a save is offered again.
+        for (const row of state?.rows || []) {
+          if (row.status === 'reading') row.status = 'queued';
+          if (row.status === 'saving') { row.status = 'ready'; row.message = 'Saving stopped. Press Save all again.'; }
+        }
+        if (state) state.saving = false;
+      });
+    }
+    await loaded;
+  }
+  const persist = () => chrome.storage.session.set({ [STATE_KEY]: state }).catch(() => {});
+
+  async function fetchWithTimeout(url, accept) {
+    const response = await fetch(url, { credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: accept } });
+    return { status: response.status, body: await response.text() };
+  }
+  const fetchJson = async (url) => {
+    const r = await fetchWithTimeout(url, 'application/json');
+    let data = null; try { data = JSON.parse(r.body); } catch { /* not JSON */ }
+    return { status: r.status, data };
+  };
+  const fetchText = async (url) => {
+    const r = await fetchWithTimeout(url, 'text/html,application/xhtml+xml');
+    return { status: r.status, text: r.body };
+  };
+
+  // One request per second per site, PARALLEL links at a time.
+  async function waitForSite(url) {
+    const host = new URL(url).hostname;
+    for (;;) {
+      const wait = (lastHit.get(host) || 0) + SITE_GAP_MS - Date.now();
+      if (wait <= 0) { lastHit.set(host, Date.now()); return; }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+
+  function pump() {
+    if (!state) return;
+    while (running < PARALLEL) {
+      const row = state.rows.find((r) => r.status === 'queued');
+      if (!row) return;
+      row.status = 'reading'; running += 1;
+      readRow(state.runId, row).catch((error) => {
+        row.status = 'error'; row.message = error instanceof Error ? error.message : 'Could not read this link.';
+      }).finally(() => { running -= 1; persist(); pump(); });
+    }
+  }
+
+  async function readRow(runId, row) {
+    await waitForSite(row.url);
+    const read = await root.__qtsBulkJobReader.readJobLink(row.url, { fetchJson, fetchText, ashbyBoards, companyNames })
+      .catch(() => ({ status: 'needs_tab', message: 'This link could not be read: open it in a tab and use Get JD.' }));
+    if (state?.runId !== runId) return;
+    // A closed job leaves the list (the Manager asked, 2026-12-22); only its count is shown.
+    if (read.status === 'closed') {
+      state.rows = state.rows.filter((r) => r !== row);
+      state.notes.closed = (state.notes.closed || 0) + 1;
+      return;
+    }
+    if (read.status !== 'ok') {
+      row.status = read.status === 'unreadable' ? 'needs_tab' : read.status;
+      row.message = read.message || '';
+      return;
+    }
+    row.job = read.job;
+    await checkAndHint(runId, row);
+  }
+
+  // The manual Get JD check (who already has this job) and the category hint (who fits it best).
+  async function checkAndHint(runId, row) {
+    const check = await root.workerApiRequest('POST', '/api/extension/get-jd/check', {
+      scope: 'manual',
+      job: { jobUrl: row.url, jobTitle: row.job.title, company: row.job.company },
+    });
+    if (state?.runId !== runId) return;
+    if (check?.success !== true) { row.status = 'error'; row.message = check?.message || 'QTS could not check this job.'; return; }
+    const checked = (Array.isArray(check.profiles) ? check.profiles : []).filter((p) => p && typeof p.id === 'string');
+    const hinted = await root.applyCategoryHint(checked, { title: row.job.title, description: row.job.description });
+    row.hint = hinted.categoryHint;
+    row.profiles = hinted.profiles.map((p) => ({
+      id: p.id, name: p.name || 'Candidate', categoryId: p.categoryId || null, categoryName: p.categoryName || 'Global',
+      label: p.label || null, labelColor: p.labelColor || null, state: root.getJdProfileState(p),
+      hintRank: p.hintRank || null, hintTicked: p.hintTicked === true,
+    }));
+    row.ticked = hinted.tickedIds;
+    const open = row.profiles.filter((p) => !FIXED_STATES.has(p.state) && p.state === 'available');
+    row.status = 'ready';
+    row.message = open.length ? '' : 'Every candidate already has this job.';
+    row.include = row.ticked.length > 0;
+  }
+
+  function publicState() {
+    if (!state) return null;
+    return {
+      runId: state.runId, notes: state.notes, saving: state.saving,
+      rows: state.rows.map(({ job, ...row }) => ({ ...row, job: job ? { ...job, description: job.description.slice(0, 600), descriptionLength: job.description.length } : null })),
+    };
+  }
+
+  async function signedInManager() {
+    const stored = await chrome.storage.local.get(['authExpiresAt', 'qtsSessionUser']);
+    return Number(stored.authExpiresAt) > Date.now() && stored.qtsSessionUser?.role === 'manager';
+  }
+  // Super Admin switches Bulk add on per Manager (Settings › Managers).
+  async function allowed() {
+    const result = await root.getManagerExtensionFeatures(true).catch(() => null);
+    return result?.success === true && result.features?.canUseBulkAdd === true;
+  }
+
+  async function start(text) {
+    if (!(await signedInManager())) return { ok: false, error: 'Sign in as a Manager to add jobs.' };
+    if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
+    if (state?.saving) return { ok: false, error: 'Saving is still running. Wait for it to finish.' };
+    const cleaned = root.__qtsBulkJobReader.cleanLinks(text);
+    if (!cleaned.urls.length) return { ok: false, error: 'Paste at least one job link (https://…).' };
+    state = {
+      runId: `bulk:${Date.now()}`,
+      saving: false,
+      notes: { duplicates: cleaned.duplicates.length, invalid: cleaned.invalid.length, tooMany: cleaned.tooMany, closed: 0 },
+      rows: cleaned.urls.map((url, index) => ({ id: `r${index + 1}`, url, status: 'queued', message: '', include: false, ticked: [], profiles: [], hint: null, job: null })),
+    };
+    await persist();
+    pump();
+    return { ok: true };
+  }
+
+  function update(msg) {
+    const row = state?.rows.find((r) => r.id === msg.rowId);
+    if (!row || state.saving || !['ready', 'save_failed'].includes(row.status)) return { ok: false, error: 'This job cannot be changed now.' };
+    if (Array.isArray(msg.ticked)) {
+      const allowed = new Set(row.profiles.filter((p) => p.state === 'available').map((p) => p.id));
+      row.ticked = [...new Set(msg.ticked.filter((id) => allowed.has(id)))];
+      row.include = row.ticked.length > 0;
+    }
+    if (typeof msg.include === 'boolean') row.include = msg.include && row.ticked.length > 0;
+    for (const field of ['title', 'company']) {
+      if (typeof msg[field] === 'string' && row.job) row.job[field] = msg[field].replace(/\s+/g, ' ').trim().slice(0, 500);
+    }
+    persist();
+    return { ok: true };
+  }
+
+  async function saveAll() {
+    if (!state || state.saving) return { ok: false, error: 'Nothing to save right now.' };
+    const rows = state.rows.filter((r) => r.include && ['ready', 'save_failed'].includes(r.status) && r.ticked.length);
+    if (!rows.length) return { ok: false, error: 'Tick at least one candidate on a job to save.' };
+    state.saving = true; await persist();
+    try {
+      for (const row of rows) {
+        if (!row.job.title || !row.job.company) { row.status = 'save_failed'; row.message = 'Add the job title and company, then save again.'; continue; }
+        row.status = 'saving'; persist();
+        const response = await root.workerApiRequest('POST', '/api/extension/get-jd/save', {
+          job: {
+            jobUrl: row.url, title: row.job.title, company: row.job.company, description: row.job.description,
+            location: row.job.location || '', workplaceType: row.job.workplaceType || '', employmentType: row.job.employmentType || '',
+          },
+          profileIds: row.ticked,
+          manualEntry: true,
+        }).catch((error) => ({ success: false, message: error instanceof Error ? error.message : 'Could not save.' }));
+        if (response?.success === true) {
+          row.saveResults = (response.results || []).map((r) => ({ profileId: r.profileId, status: r.status, message: r.message }));
+          const failed = row.saveResults.filter((r) => r.status === 'failed').length;
+          row.status = failed ? 'save_failed' : 'saved';
+          row.message = failed ? `${failed} candidate(s) could not be saved. Press Save all to retry.` : `Saved for ${response.savedCount} candidate(s).`;
+          if (!failed) row.include = false;
+        } else {
+          row.status = 'save_failed'; row.message = response?.message || 'Could not save this job.';
+        }
+        persist();
+      }
+    } finally {
+      state.saving = false; await persist();
+    }
+    return { ok: true };
+  }
+
+  async function openPanel(tabId) {
+    const target = { tabId, frameIds: [0] };
+    await chrome.scripting.executeScript({ injectImmediately: true, target, files: [PANEL_FILE] });
+    await chrome.scripting.executeScript({ injectImmediately: true, target, func: () => globalThis.__qtsBulkAddPanel?.open() });
+  }
+
+  const HANDLERS = {
+    QTS_OPEN_BULK_ADD: async (msg, sender) => {
+      if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
+      await openPanel(sender.tab.id);
+      return { ok: true };
+    },
+    QTS_BULK_ADD_STATE: async () => { pump(); return { ok: true, state: publicState() }; },
+    QTS_BULK_ADD_START: (msg) => start(msg.text),
+    QTS_BULK_ADD_UPDATE: async (msg) => update(msg),
+    QTS_BULK_ADD_SAVE: () => saveAll(),
+    QTS_BULK_ADD_RETRY: async (msg) => {
+      const row = state?.rows.find((r) => r.id === msg.rowId);
+      if (!row || !['needs_tab', 'error'].includes(row.status)) return { ok: false, error: 'This job cannot be read again now.' };
+      Object.assign(row, { status: 'queued', message: '', job: null, profiles: [], ticked: [], hint: null, include: false });
+      await persist(); pump();
+      return { ok: true };
+    },
+    QTS_BULK_ADD_REMOVE: async (msg) => {
+      if (!state || state.saving) return { ok: false, error: 'Wait for saving to finish.' };
+      state.rows = state.rows.filter((r) => r.id !== msg.rowId || r.status === 'reading');
+      await persist();
+      return { ok: true };
+    },
+    QTS_BULK_ADD_OPEN: async (msg) => {
+      const row = state?.rows.find((r) => r.id === msg.rowId);
+      if (!row) return { ok: false, error: 'This job is no longer in the list.' };
+      await chrome.tabs.create({ url: row.url, active: true });
+      return { ok: true };
+    },
+    QTS_BULK_ADD_CLEAR: async () => {
+      if (state?.saving) return { ok: false, error: 'Wait for saving to finish.' };
+      state = null; await chrome.storage.session.remove(STATE_KEY);
+      return { ok: true };
+    },
+  };
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    const handler = HANDLERS[msg?.type];
+    if (!handler) return false;
+    if (sender?.id !== chrome.runtime.id || sender.tab?.id == null || sender.frameId !== 0) {
+      sendResponse({ ok: false, error: 'Bulk add works from the QTS panel on a web page.' });
+      return false;
+    }
+    load().then(() => handler(msg, sender)).then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Bulk add failed.' }));
+    return true;
+  });
+
+  root.__qtsBulkAdd = { cleanState: () => { state = null; loaded = null; }, publicState };
+})(self);

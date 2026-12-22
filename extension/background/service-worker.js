@@ -14,6 +14,7 @@ importScripts(
   '../shared/get-jd-notifications.js',
   '../shared/get-jd-auto-retry.js',
   '../shared/category-hint.js',
+  '../shared/bulk-job-reader.js',
   '../shared/api-prefetch.js',
   '../shared/custom-gpt.js',
   '../shared/chatgpt-url.js',
@@ -49,7 +50,8 @@ importScripts(
   'auto-apply-api.js',
   'auto-apply-runner.js',
   'auto-apply-checklist.js',
-  'verification-mail.js'
+  'verification-mail.js',
+  'bulk-add.js'
 );
 
 function isExtractablePageUrl(url) {
@@ -8280,6 +8282,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         canManageTextHighlights: result.features?.canManageTextHighlights === true,
         canManagePageExclusions: result.features?.canManagePageExclusions === true,
         canManageJobDetectionUrlRules: result.features?.canManageJobDetectionUrlRules === true,
+        canUseBulkAdd: result.success === true && result.features?.canUseBulkAdd === true,
         tabId: sender.tab?.id ?? null,
         error: result.success === true
           ? undefined
