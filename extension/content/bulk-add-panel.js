@@ -121,6 +121,8 @@
     return response;
   }
 
+  // Still being read: in the normal queue, or waiting for / in a hidden browser tab.
+  const BUSY = ['queued', 'reading', 'tab_queued', 'tab_reading'];
   const READY = (r) => ['ready', 'save_failed'].includes(r.status);
   const NEEDS = (r) => ['needs_tab', 'error'].includes(r.status);
 
@@ -142,7 +144,7 @@
       return;
     }
     const rows = current.rows;
-    const done = rows.filter((r) => !['queued', 'reading'].includes(r.status)).length;
+    const done = rows.filter((r) => !BUSY.includes(r.status)).length;
     const counts = { ready: rows.filter(READY).length, needs: rows.filter(NEEDS).length, saved: rows.filter((r) => r.status === 'saved').length };
     const notes = [current.notes?.closed ? `${current.notes.closed} closed job(s) removed` : '', current.notes?.duplicates ? `${current.notes.duplicates} duplicate link(s) dropped` : '', current.notes?.invalid ? `${current.notes.invalid} not a link` : '', current.notes?.tooMany ? `${current.notes.tooMany} over the 50 limit left out` : ''].filter(Boolean).join(' · ');
     // (append() would write a missing part as the text "null", so the parts are filtered first.)
@@ -171,7 +173,7 @@
   function renderRow(row) {
     const box = el('div', { className: 'job' });
     const job = row.job || {};
-    const mark = { saved: ['✔', 'good'], saving: ['…', 'skip'], needs_tab: ['⚠', 'warn'], error: ['⚠', 'warn'], closed: ['✖', 'skip'], queued: ['·', 'skip'], reading: ['…', 'skip'] }[row.status] || ['·', 'skip'];
+    const mark = { saved: ['✔', 'good'], saving: ['…', 'skip'], needs_tab: ['⚠', 'warn'], error: ['⚠', 'warn'], closed: ['✖', 'skip'], queued: ['·', 'skip'], reading: ['…', 'skip'], tab_queued: ['·', 'skip'], tab_reading: ['…', 'skip'] }[row.status] || ['·', 'skip'];
     const head = el('div', { className: 'job-head' });
     if (READY(row)) {
       const include = el('input', { type: 'checkbox', checked: row.include, disabled: current.saving || !row.ticked.length, title: 'Save this job', ariaLabel: 'Save this job' });
@@ -182,7 +184,7 @@
     head.append(el('div', { className: 'job-text' },
       el('div', { className: 'job-title', textContent: job.title || row.url, title: row.url }),
       job.title && sub ? el('div', { className: 'job-sub', textContent: sub }) : null,
-      row.status === 'reading' ? el('div', { className: 'job-sub', textContent: 'Reading…' }) : null));
+      { reading: 'Reading…', tab_queued: 'Waiting for a hidden tab…', tab_reading: 'Reading in a hidden tab…' }[row.status] ? el('div', { className: 'job-sub', textContent: { reading: 'Reading…', tab_queued: 'Waiting for a hidden tab…', tab_reading: 'Reading in a hidden tab…' }[row.status] }) : null));
     if (READY(row) || row.status === 'saved') {
       const opened = expanded.has(row.id);
       head.append(el('button', { type: 'button', className: 'more', textContent: opened ? 'Less' : 'All', title: opened ? 'Show only the best fits' : 'All candidates, title and company', onclick: () => { if (opened) expanded.delete(row.id); else expanded.add(row.id); lastJson = ''; refresh(); } }));

@@ -49,6 +49,34 @@
   const companyFromSlug = (slug) => decodeURIComponent(String(slug || '')).replace(/[-_.]+\d*$/, '').replace(/[-_.]+/g, ' ').trim()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
+  // (2026-12-22) Apply-form links whose job page is at a known address next to the form. The link
+  // itself is kept for saving; only the reading uses the job page. Any other link that ends in
+  // /apply or /application is tried without that ending first.
+  const APPLY_PAGES = [
+    [/(^|\.)personio\.(de|com)$/i, /^(\/job\/\d+)\/apply\/?$/i],
+    [/(^|\.)teamtailor\.com$/i, /^(\/jobs\/[^/]+)\/applications\/new\/?$/i],
+    [/(^|\.)pinpointhq\.com$/i, /^(\/postings\/[^/]+)\/applications\/new\/?$/i],
+    [/(^|\.)careers-page\.com$/i, /^(\/jobs\/[^/]+)\/apply\/?$/i],
+    [/(^|\.)welcometothejungle\.com$/i, /^(\/board\/[^/]+\/job\/[^/]+)\/apply\/?$/i],
+    [/(^|\.)deel\.com$/i, /^(\/[^/]+\/job-details\/[^/]+)\/application\/?$/i],
+    [/(^|\.)loxo\.co$/i, /^(\/job\/[^/]+)\/form\/?$/i],
+    [/(^|\.)peopleforce\.io$/i, /^(\/careers\/v\/[^/]+)\/a\/new\/?$/i],
+    [/(^|\.)catch-talents\.de$/i, /^(\/companies\/[^/]+\/jobs\/[^/]+)\/apply\/?$/i],
+    [/(^|\.)myworkdayjobs\.com$/i, /^(.*\/job\/.+?)\/apply(\/.*)?$/i],
+  ];
+  /** The job page for an apply-form link, or '' when the link is not one. */
+  function descriptionUrlOf(value) {
+    let url; try { url = new URL(value); } catch { return ''; }
+    for (const [hostRule, pathRule] of APPLY_PAGES) {
+      const match = hostRule.test(url.hostname) && url.pathname.match(pathRule);
+      if (match) return `${url.origin}${match[1]}${url.search}`;
+    }
+    const generic = url.pathname.match(/^(\/.+?)\/(apply|application)\/?$/i);
+    // (Lever, Workable, Ashby and Greenhouse apply links are read by their job's id already.)
+    if (generic && !/(lever\.co|workable\.com|ashbyhq\.com|greenhouse\.io|applytojob\.com)$/i.test(url.hostname)) return `${url.origin}${generic[1]}${url.search}`;
+    return '';
+  }
+
   /** Pasted text → unique job links (tracking tags dropped), plus what was left out and why. */
   function cleanLinks(text) {
     const found = String(text || '').match(/https?:\/\/[^\s<>"'`,]+/gi) || [];
@@ -96,7 +124,8 @@
    * Returns { status: 'ok'|'closed'|'needs_tab'|'unreadable', source, job?: { title, company, location,
    * description, workplaceType, employmentType }, message? }.
    */
-  async function readJobLink(rawUrl, { fetchJson: getJson, fetchText: getText, ashbyBoards = new Map(), companyNames = new Map() }) {
+  async function readJobLink(rawUrl, options) {
+    const { fetchJson: getJson, fetchText: getText, ashbyBoards = new Map(), companyNames = new Map(), fromApplyForm = false } = options;
     // A request that gets no answer (network error, timeout) counts as status 0, never as a crash.
     const fetchJson = (url) => getJson(url).catch(() => ({ status: 0, data: null }));
     const fetchText = (url) => getText(url).catch(() => ({ status: 0, text: '' }));
@@ -128,6 +157,14 @@
         employmentType: String(job.employmentType || '').slice(0, 200),
       } };
     };
+    // LinkedIn jobs are left to the Manager (2026-12-22): never opened or read by Bulk add.
+    if (/(^|\.)linkedin\.com$/i.test(host)) return { status: 'needs_tab', manualOnly: true, source: 'linkedin', message: 'LinkedIn jobs are left for you: open it in a tab and use Get JD.' };
+    // An apply form: its job page is read instead (the form usually has no job text).
+    const jobPage = fromApplyForm ? '' : descriptionUrlOf(rawUrl);
+    if (jobPage) {
+      const fromPage = await readJobLink(jobPage, { ...options, ashbyBoards, companyNames, fromApplyForm: true });
+      if (fromPage.status === 'ok' || fromPage.status === 'closed') return { ...fromPage, readFrom: jobPage };
+    }
     if (NEEDS_TAB_HOSTS.test(host)) return { status: 'needs_tab', source: host, message: 'This site needs a real page (or a login): open it in a tab and use Get JD.' };
 
     // Ashby: the org's public job board lists every open job with its description.
@@ -162,6 +199,16 @@
           if (r.status === 200 && r.data?.content) return ok('greenhouse', { title: r.data.title, company: (!thirdParty && r.data.company_name) || companyFromSlug(board.replace(/third-?party(board)?|board$/gi, '')), location: r.data.location?.name, description: richToText(r.data.content), needsCheck: thirdParty });
         }
         if (/greenhouse\.io$/.test(host)) return { status: 'closed', source: 'greenhouse', message: 'This job is no longer open.' };
+      }
+      // A company page with ?gh_jid=: Greenhouse's job-by-number page names the real board
+      // ("…?for=preciselyinternationaljobs&token=…"); that board's API then gives the job.
+      if (ghId && /^\d+$/.test(ghId) && !/greenhouse\.io$/.test(host)) {
+        const embed = await fetchText(`https://boards.greenhouse.io/embed/job_app?token=${ghId}`);
+        const realBoard = (String(embed.url || '').match(/[?&]for=([\w-]+)/) || String(embed.text || '').match(/[?&]for=([\w-]+)/) || [])[1];
+        if (realBoard && realBoard !== board) {
+          const r = await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(realBoard)}/jobs/${ghId}`);
+          if (r.status === 200 && r.data?.content) return ok('greenhouse', { title: r.data.title, company: r.data.company_name || companyFromHost(host), location: r.data.location?.name, description: richToText(r.data.content) });
+        }
       }
     }
     // Lever: the public postings API.
@@ -283,7 +330,11 @@
     return { status: 'needs_tab', source: 'page', message: 'This page shows its job only in a browser: open it in a tab and use Get JD.' };
   }
 
-  const api = { cleanLinks, readJobLink, htmlToText, companyFromSlug, MAX_LINKS };
+  // For a page read in a browser tab (Bulk add's hidden tab): is it a job, or a closed one?
+  const looksClosed = (text) => String(text).length < 1500 && CLOSED_WORDS.test(String(text));
+  const looksLikeJob = (text) => String(text).length >= 600 && /(experience|requirements|responsibilities|qualifications|you will|what you|skills)/i.test(String(text));
+
+  const api = { cleanLinks, readJobLink, descriptionUrlOf, htmlToText, companyFromSlug, looksClosed, looksLikeJob, MAX_LINKS };
   root.__qtsBulkJobReader = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

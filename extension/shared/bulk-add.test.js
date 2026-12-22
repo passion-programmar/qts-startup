@@ -6,13 +6,15 @@ const vm = require('node:vm');
 
 // Bulk add in the service worker, against a fake Chrome, a fake network and a fake QTS server.
 const LONG = 'Requirements: 5+ years with AWS, Kubernetes and Terraform. You will own our cloud platform. '.repeat(6);
-function setup({ signedIn = true, assigned = true } = {}) {
+function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
   const session = {}; const listeners = []; const api = []; const tabs = [];
   const ctx = {
     console, URL, AbortSignal, setTimeout, clearTimeout, Promise, Map, Set, JSON, Date, Math, Error,
     fetch: async (url) => {
       const jobs = { 'https://api.ashbyhq.com/posting-api/job-board/acme': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG }] } };
       if (jobs[url]) return { status: 200, text: async () => JSON.stringify(jobs[url]) };
+      // A site that draws its job with JavaScript: the page itself is an empty shell.
+      if (url.startsWith('https://careers.app.test/')) return { status: 200, url, text: async () => '<html><body><div id="root"></div></body></html>' };
       return { status: 404, text: async () => '' };
     },
     chrome: {
@@ -41,6 +43,7 @@ function setup({ signedIn = true, assigned = true } = {}) {
     }),
     getJdProfileState: (p) => p.state || 'available',
     getManagerExtensionFeatures: async () => ({ success: true, features: { canUseBulkAdd: assigned } }),
+    ...(hiddenTab ? { readJobInHiddenTab: hiddenTab } : {}),
   };
   ctx.self = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
@@ -99,4 +102,24 @@ test('signed out: nothing starts; other senders are refused; Clear empties the l
   assert.equal(tabs[0].url, 'https://www.linkedin.com/jobs/view/5');
   await send({ type: 'QTS_BULK_ADD_CLEAR' });
   assert.equal((await send({ type: 'QTS_BULK_ADD_STATE' })).state, null);
+});
+
+
+test('pages that need a browser are read in a hidden tab, one at a time; LinkedIn is never opened', async () => {
+  const opened = []; let open = 0; let most = 0;
+  const hiddenTab = async (openerTabId, url) => {
+    opened.push([openerTabId, url]); open += 1; most = Math.max(most, open);
+    await new Promise((r) => setTimeout(r, 30)); open -= 1;
+    if (url.includes('gone')) return { title: '', company: '', location: '', workplaceType: '', employmentType: '', description: 'This job is no longer available.' };
+    return { title: 'AI Engineer', company: 'Playrix', location: 'Remote', workplaceType: '', employmentType: '', description: LONG + LONG };
+  };
+  const { send, until } = setup({ hiddenTab });
+  await send({ type: 'QTS_BULK_ADD_START', text: 'https://careers.app.test/job/1\nhttps://careers.app.test/job/2\nhttps://careers.app.test/job/gone\nhttps://www.linkedin.com/jobs/view/7' });
+  const s = await until((st) => st.rows.every((r) => !['queued', 'reading', 'tab_queued', 'tab_reading'].includes(r.status)));
+  assert.deepEqual(s.rows.map((r) => [r.status, r.job?.company || null]), [['ready', 'Playrix'], ['ready', 'Playrix'], ['needs_tab', null]]);
+  assert.equal(s.notes.closed, 1);
+  assert.equal(most, 1, 'one hidden tab at a time');
+  assert.equal(opened.some(([, u]) => u.includes('linkedin')), false);
+  assert.equal(opened[0][0], 1, 'opened next to the Bulk add page');
+  assert.match(s.rows[2].message, /LinkedIn/);
 });

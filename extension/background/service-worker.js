@@ -697,6 +697,46 @@ async function readJobTextInBackgroundTab(openerTab, url) {
   }
 }
 
+// Bulk add (2026-12-22): a job page that shows its job only in a browser is opened in a hidden
+// background tab next to the Bulk add page, read the way Get JD reads a page (its title, company and
+// the job's text, embedded job boards included), and closed. Get JD itself never runs in that tab.
+async function readJobInHiddenTab(openerTabId, url) {
+  const opener = openerTabId == null ? null : await getTab(openerTabId).catch(() => null);
+  let helperTabId = null;
+  try {
+    const helper = await chrome.tabs.create({
+      url,
+      active: false,
+      ...(opener ? { windowId: opener.windowId, index: opener.index + 1, openerTabId: opener.id } : {}),
+    });
+    helperTabId = helper.id;
+    getJdHelperTabs.add(helperTabId);
+    const deadline = Date.now() + HELPER_TAB_LOAD_TIMEOUT_MS;
+    while ((await getTab(helperTabId))?.status !== 'complete' && Date.now() < deadline) await sleep(250);
+    const target = { tabId: helperTabId, frameIds: [0] };
+    await chrome.scripting.executeScript({ injectImmediately: true, target, func: waitForPageToSettleInPage, args: [700, 6000] }).catch(() => {});
+    const description = (await readVisiblePageText(helperTabId).catch(() => '')).trim();
+    const extraction = await extractJobFromTab(helperTabId, { requireCompany: false }).catch(() => ({}));
+    const pageUrl = (await getTab(helperTabId))?.url || url;
+    const details = extraction?.data ? normalizeDetectedJobData(extraction.data, pageUrl) : {};
+    return {
+      title: String(details.title || '').trim(),
+      company: String(details.company || '').trim(),
+      location: String(details.location || '').trim(),
+      workplaceType: String(details.workplaceType || '').trim(),
+      employmentType: String(details.employmentType || '').trim(),
+      description: description.slice(0, 100_000),
+    };
+  } catch {
+    return null;
+  } finally {
+    if (helperTabId != null) {
+      await chrome.tabs.remove(helperTabId).catch(() => {});
+      getJdHelperTabs.delete(helperTabId);
+    }
+  }
+}
+
 // Get JD's job text. An apply-form page (Lever, Workable, PeopleForce) is read from its description
 // page instead: fetched in place when the site sends the job in its HTML, otherwise loaded in a
 // background tab. applyFormOnly says neither worked, with the description's address to open.

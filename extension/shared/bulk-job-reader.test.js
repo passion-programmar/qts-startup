@@ -163,3 +163,29 @@ test('careers sites Manatal, careerpage.co, Loxo and eRecruiter: never their own
   const e = await readJobLink('https://form.erecruiter.pl/form/8b8b', opts);
   assert.deepEqual([e.job.company, e.job.needsCheck], ['', true]);
 });
+
+test('a company page with ?gh_jid= finds its real Greenhouse board; LinkedIn is always left to the Manager', async () => {
+  const n = net({
+    'https://boards.greenhouse.io/embed/job_app?token=4762430005': { text: '<a href="https://job-boards.greenhouse.io/embed/job_app?for=preciselyinternationaljobs&token=4762430005">x</a>' },
+    'https://boards-api.greenhouse.io/v1/boards/preciselyinternationaljobs/jobs/4762430005': { title: 'Data Scientist', company_name: 'Precisely', content: `<p>${LONG}</p>` },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  const r = await readJobLink('https://www.precisely.com/careers-and-culture/international-jobs/job?gh_jid=4762430005', opts);
+  assert.deepEqual([r.status, r.job.title, r.job.company], ['ok', 'Data Scientist', 'Precisely']);
+  const li = await readJobLink('https://www.linkedin.com/jobs/view/123', opts);
+  assert.deepEqual([li.status, li.manualOnly], ['needs_tab', true]);
+});
+
+test('apply-form links are read from their job page; the link itself is kept', async () => {
+  const { descriptionUrlOf } = require('./bulk-job-reader.js');
+  assert.equal(descriptionUrlOf('https://ytec.jobs.personio.com/job/2930309/apply'), 'https://ytec.jobs.personio.com/job/2930309');
+  assert.equal(descriptionUrlOf('https://dk.teamtailor.com/jobs/8582510-ai-llm-engineer/applications/new?utm_source=x'), 'https://dk.teamtailor.com/jobs/8582510-ai-llm-engineer?utm_source=x');
+  assert.equal(descriptionUrlOf('https://archer-1.app.loxo.co/job/Mzg4/form?source_type=web'), 'https://archer-1.app.loxo.co/job/Mzg4?source_type=web');
+  assert.equal(descriptionUrlOf('https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Remote/DevOps_R1/apply/applyManually'), 'https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/Remote/DevOps_R1');
+  assert.equal(descriptionUrlOf('https://careers.acme.test/jobs/42/apply'), 'https://careers.acme.test/jobs/42');
+  assert.equal(descriptionUrlOf('https://jobs.lever.co/acme/123/apply'), '', 'Lever is read by its id');
+  assert.equal(descriptionUrlOf('https://careers.acme.test/jobs/42'), '');
+  const n = net({ 'https://ytec.jobs.personio.com/job/2930309': { text: `<meta property="og:title" content="Senior DevOps Engineer"><h2>Requirements</h2><p>${LONG}</p><p>${LONG}</p>` } });
+  const r = await readJobLink('https://ytec.jobs.personio.com/job/2930309/apply', { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) });
+  assert.deepEqual([r.status, r.job.title, r.readFrom], ['ok', 'Senior DevOps Engineer', 'https://ytec.jobs.personio.com/job/2930309']);
+});

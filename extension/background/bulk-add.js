@@ -25,6 +25,7 @@
         // A restart stops whatever was in flight: reading starts again, a save is offered again.
         for (const row of state?.rows || []) {
           if (row.status === 'reading') row.status = 'queued';
+          if (row.status === 'tab_reading') row.status = 'tab_queued';
           if (row.status === 'saving') { row.status = 'ready'; row.message = 'Saving stopped. Press Save all again.'; }
         }
         if (state) state.saving = false;
@@ -36,7 +37,7 @@
 
   async function fetchWithTimeout(url, accept) {
     const response = await fetch(url, { credentials: 'omit', redirect: 'follow', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), headers: { Accept: accept } });
-    return { status: response.status, body: await response.text() };
+    return { status: response.status, body: await response.text(), url: response.url };
   }
   const fetchJson = async (url) => {
     const r = await fetchWithTimeout(url, 'application/json');
@@ -45,7 +46,7 @@
   };
   const fetchText = async (url) => {
     const r = await fetchWithTimeout(url, 'text/html,application/xhtml+xml');
-    return { status: r.status, text: r.body };
+    return { status: r.status, text: r.body, url: r.url };
   };
 
   // One request per second per site, PARALLEL links at a time.
@@ -66,7 +67,7 @@
       row.status = 'reading'; running += 1;
       readRow(state.runId, row).catch((error) => {
         row.status = 'error'; row.message = error instanceof Error ? error.message : 'Could not read this link.';
-      }).finally(() => { running -= 1; persist(); pump(); });
+      }).finally(() => { running -= 1; persist(); pump(); pumpTabs(); });
     }
   }
 
@@ -82,11 +83,52 @@
       return;
     }
     if (read.status !== 'ok') {
+      // A page that shows its job only in a browser waits for a hidden tab (LinkedIn never does).
+      if (!read.manualOnly && typeof root.readJobInHiddenTab === 'function') {
+        row.status = 'tab_queued'; row.message = '';
+        return;
+      }
       row.status = read.status === 'unreadable' ? 'needs_tab' : read.status;
       row.message = read.message || '';
       return;
     }
     row.job = read.job;
+    await checkAndHint(runId, row);
+  }
+
+  // Hidden tabs, one at a time, so Chrome is not flooded with tabs and normal reading never waits.
+  let tabBusy = false;
+  function pumpTabs() {
+    if (!state || tabBusy) return;
+    const row = state.rows.find((r) => r.status === 'tab_queued');
+    if (!row) return;
+    tabBusy = true; row.status = 'tab_reading'; persist();
+    readRowInTab(state.runId, row).catch(() => {
+      row.status = 'needs_tab'; row.message = 'This page could not be read: open it in a tab and use Get JD.';
+    }).finally(() => { tabBusy = false; persist(); pumpTabs(); });
+  }
+
+  async function readRowInTab(runId, row) {
+    const reader = root.__qtsBulkJobReader;
+    // An apply form is read from its job page (the form usually has no job text).
+    const page = await root.readJobInHiddenTab(state.openerTabId ?? null, reader.descriptionUrlOf(row.url) || row.url);
+    if (state?.runId !== runId || !state.rows.includes(row)) return;
+    const text = String(page?.description || '');
+    if (reader.looksClosed(text)) {
+      state.rows = state.rows.filter((r) => r !== row);
+      state.notes.closed = (state.notes.closed || 0) + 1;
+      return;
+    }
+    if (!page || !reader.looksLikeJob(text)) {
+      row.status = 'needs_tab'; row.message = 'Even in a tab this page showed no job: open it and use Get JD.';
+      return;
+    }
+    row.job = {
+      title: page.title.slice(0, 500), company: page.company.slice(0, 500), location: page.location.slice(0, 500),
+      description: text, workplaceType: page.workplaceType, employmentType: page.employmentType,
+      // Read from the page as a browser shows it: the title and company are the page's best guess.
+      needsCheck: !page.title || !page.company,
+    };
     await checkAndHint(runId, row);
   }
 
@@ -131,7 +173,7 @@
     return result?.success === true && result.features?.canUseBulkAdd === true;
   }
 
-  async function start(text) {
+  async function start(text, openerTabId = null) {
     if (!(await signedInManager())) return { ok: false, error: 'Sign in as a Manager to add jobs.' };
     if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
     if (state?.saving) return { ok: false, error: 'Saving is still running. Wait for it to finish.' };
@@ -139,6 +181,8 @@
     if (!cleaned.urls.length) return { ok: false, error: 'Paste at least one job link (https://…).' };
     state = {
       runId: `bulk:${Date.now()}`,
+      // Hidden tabs open next to the page Bulk add was started from.
+      openerTabId,
       saving: false,
       notes: { duplicates: cleaned.duplicates.length, invalid: cleaned.invalid.length, tooMany: cleaned.tooMany, closed: 0 },
       rows: cleaned.urls.map((url, index) => ({ id: `r${index + 1}`, url, status: 'queued', message: '', include: false, ticked: [], profiles: [], hint: null, job: null })),
@@ -212,8 +256,8 @@
       await openPanel(sender.tab.id);
       return { ok: true };
     },
-    QTS_BULK_ADD_STATE: async () => { pump(); return { ok: true, state: publicState() }; },
-    QTS_BULK_ADD_START: (msg) => start(msg.text),
+    QTS_BULK_ADD_STATE: async () => { pump(); pumpTabs(); return { ok: true, state: publicState() }; },
+    QTS_BULK_ADD_START: (msg, sender) => start(msg.text, sender.tab.id),
     QTS_BULK_ADD_UPDATE: async (msg) => update(msg),
     QTS_BULK_ADD_SAVE: () => saveAll(),
     QTS_BULK_ADD_RETRY: async (msg) => {

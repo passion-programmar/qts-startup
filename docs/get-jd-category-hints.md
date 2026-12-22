@@ -77,7 +77,13 @@ case-sensitively"; the context rules in ambiguousRules still have to be built in
 Built 2026-12-22: Super Admin turns Bulk add on per Manager (Settings › Managers, `users.can_use_bulk_add`); the
 QTS panel's "Bulk add" reads up to 50 links (`extension/shared/bulk-job-reader.js`, run by
 `extension/background/bulk-add.js`, shown by `extension/content/bulk-add-panel.js`). Closed jobs leave the list
-(only their count shows); pages that need a real tab or a login offer "Open in tab" for the normal Get JD. Checked on
+(only their count shows). Pages that need a browser are read automatically in a hidden background tab (one at a
+time, opened next to the Manager's tab and closed after reading, via `readJobInHiddenTab` in the service worker);
+LinkedIn links are never opened and stay for the Manager; apply-form links are read from their job page first
+(`descriptionUrlOf`); Greenhouse `?gh_jid=` links on company sites are resolved to their real board. Only pages that
+still show no job after the hidden tab offer "Open in tab" for the normal Get JD. On the 225 saved bid links that
+needed a tab (headless test, 2026-12-22): 95 now ready, 6 closed, 51 LinkedIn left, 73 still need a tab (mostly
+Workday). Checked on
 126 live jobs: title and company 100%, full JD 99% (against each page's own JobPosting data). The plan:
 
 The Manager pastes many job links; QTS reads each full job description without opening a tab, gives each job its
