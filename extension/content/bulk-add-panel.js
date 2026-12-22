@@ -193,6 +193,8 @@
       box.append(row.hint?.category
         ? el('div', { className: 'category-hint' }, 'Hint: ', el('strong', { textContent: row.hint.category }), row.hint.subarea ? ` · ${row.hint.subarea}` : '', row.hint.second ? ` · also ${row.hint.second}` : '')
         : el('div', { className: 'muted', textContent: 'No hint (category unclear): tick candidates yourself.', style: 'margin:6px 0 2px' }));
+      // Read from a plain page or an Oracle site: the title or company is a best guess.
+      if (job.needsCheck && READY(row)) box.append(el('div', { className: 'msg', textContent: 'Check the title and company (open All to edit).' }));
       const best = row.profiles.filter((p) => p.hintRank && (p.hintRank <= 3 || p.hintTicked)).sort((a, b) => a.hintRank - b.hintRank);
       if (expanded.has(row.id)) {
         if (best.length) box.append(el('div', { className: 'group-heading', textContent: 'Best fit' }), ...best.map((p) => person(row, p, true)));

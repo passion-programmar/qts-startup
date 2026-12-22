@@ -1,5 +1,5 @@
 // Bulk add (2026-12-22): reads a job link without opening a tab. Public job-board data first (Ashby,
-// Greenhouse, Lever, Workable, SmartRecruiters, Recruitee), else the page's JobPosting data, else the
+// Greenhouse, Lever, Workable, SmartRecruiters, Recruitee, BambooHR, Oracle, Dover, Comeet), else the page's JobPosting data, else the
 // page's text when it reads like a job description. Sites that need a real browser page or a login
 // (LinkedIn, Djinni, Workday, …) come back as "needs_tab". Tried read-only on 1,287 links (2026-12-21).
 // Loaded by the service worker (fetch is the extension's own, with its host permission) and its tests.
@@ -23,6 +23,28 @@
   // Some APIs return HTML that is itself entity-escaped (&lt;p&gt;): decode first, then strip tags.
   const richToText = (s) => htmlToText(/&lt;\w/.test(String(s || '')) ? decode(s) : s);
   const pageTitle = (html) => decode((String(html).match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').replace(/\s+/g, ' ').trim();
+  const metaContent = (html, name) => decode((String(html).match(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']+)`, 'i'))
+    || String(html).match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${name}["']`, 'i')) || [])[1] || '').replace(/\s+/g, ' ').trim();
+  const firstHeading = (html) => htmlToText((String(html).match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '').replace(/\s+/g, ' ').trim();
+  // A careers site's own title is not the job's: "Careers Homepage | Cribl", "ELEKS Vacancies: Lviv…".
+  const SITE_TITLE = /(^|\b)(careers? (home ?page|page|site)|vacancies|job detail|open (positions|roles)|jobs at|explore .* careers|join (our|the) team)\b/i;
+  // "Senior DevOps Engineer | Archer", "Data Engineer - Acme Careers": the job title is the first part.
+  // Also drops an application form's prefix ("Formularz aplikacyjny - …") and "… job in Dubai - Acme".
+  const cleanTitle = (t) => String(t || '').replace(/^(job opportunity:|(formularz aplikacyjny|application form|apply( now)?( for)?)\s*[-–:|])\s*/i, '').replace(/\s+job in\s+.+$/i, '').split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*\b(careers?|jobs?|hiring)\b)/i)[0].replace(/\s+at\s+[^,]+$/i, '').trim();
+  // Careers websites a company's jobs live on: the company is the first part of the address.
+  const ATS_HOSTS = /(^|\.)(teamtailor\.com|peopleforce\.io|personio\.(de|com)|breezy\.hr|talentlyft\.com|recruitee\.com|zohorecruit\.(com|eu|in)|bamboohr\.com|workable\.com|freshteam\.com|homerun\.co|jobs\.personio\.de|careers\.hibob\.com|pinpointhq\.com|applytojob\.com|jazzhr\.com|factorialhr\.com|join\.com)$/i;
+  // (2026-12-22, from the bid links) Careers sites whose company is in the address's path, or nowhere.
+  const PATH_COMPANY_HOSTS = /(^|\.)(careers-page\.com|careerpage\.co)$/i;
+  const NO_COMPANY_HOSTS = /(^|\.)erecruiter\.pl$/i;
+  // Careers sites' own brand names, which they publish as the page's "site name": never the company.
+  const ATS_NAMES = /^(manatal|loxo|careerpage|careers ?page|e-?recruiter|teamtailor|peopleforce|personio|breezy( hr)?|recruitee|workable|bamboo ?hr|talentlyft|zoho ?recruit|jazzhr|pinpoint|homerun|join|freshteam|hibob|careers?|jobs|career ?site|home)$/i;
+  const companyFromHost = (host, pathParts = []) => {
+    const labels = host.replace(/^www\./, '').split('.');
+    if (NO_COMPANY_HOSTS.test(host)) return '';
+    if (PATH_COMPANY_HOSTS.test(host)) return companyFromSlug(labels.length > 2 ? labels[0] : pathParts[0]);
+    if ((ATS_HOSTS.test(host) || /(^|\.)loxo\.co$/i.test(host)) && labels.length > 2) return companyFromSlug(labels[0]);
+    return companyFromSlug(labels.length > 2 && /^(careers?|jobs|apply|hire|work)$/i.test(labels[0]) ? labels[1] : labels[labels.length - 2]);
+  };
   // A board's address name as a company name: "acme-labs-2" → "Acme Labs".
   const companyFromSlug = (slug) => decodeURIComponent(String(slug || '')).replace(/[-_.]+\d*$/, '').replace(/[-_.]+/g, ' ').trim()
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -96,6 +118,8 @@
       const description = String(job.description || '').trim();
       if (description.length < 200) return { status: 'unreadable', source, message: 'The job description is too short to read.' };
       return { status: 'ok', source, job: {
+        // True when the title or company is QTS's best guess: the review asks the Manager to check them.
+        needsCheck: job.needsCheck === true || !String(job.company || '').trim() || !String(job.title || '').trim(),
         title: String(job.title || '').replace(/\s+/g, ' ').trim().slice(0, 500),
         company: String(job.company || '').replace(/\s+/g, ' ').trim().slice(0, 500),
         location: String(job.location || '').trim().slice(0, 500),
@@ -133,7 +157,9 @@
       if (board && /^\d+$/.test(String(id))) {
         for (const api of ['boards-api.greenhouse.io', 'boards-api.eu.greenhouse.io']) {
           const r = await fetchJson(`https://${api}/v1/boards/${encodeURIComponent(board)}/jobs/${id}`);
-          if (r.status === 200 && r.data?.content) return ok('greenhouse', { title: r.data.title, company: r.data.company_name || companyFromSlug(board), location: r.data.location?.name, description: richToText(r.data.content) });
+          // A "Third-Party Job Posts" board names itself, not the company: the board's address does.
+          const thirdParty = /third[\s-]*party/i.test(r.data?.company_name || '');
+          if (r.status === 200 && r.data?.content) return ok('greenhouse', { title: r.data.title, company: (!thirdParty && r.data.company_name) || companyFromSlug(board.replace(/third-?party(board)?|board$/gi, '')), location: r.data.location?.name, description: richToText(r.data.content), needsCheck: thirdParty });
         }
         if (/greenhouse\.io$/.test(host)) return { status: 'closed', source: 'greenhouse', message: 'This job is no longer open.' };
       }
@@ -174,6 +200,56 @@
         if (r.status === 404) return { status: 'closed', source: 'smartrecruiters', message: 'This job is no longer open.' };
       }
     }
+    // BambooHR: the job's own data, and the company's name from its careers info.
+    if (/bamboohr\.com$/.test(host) && parts[0] === 'careers' && /^\d+$/.test(parts[1] || '')) {
+      const r = await fetchJson(`https://${u.hostname}/careers/${parts[1]}/detail`);
+      const job = r.data?.result?.jobOpening;
+      if (r.status === 200 && job) {
+        if (job.jobOpeningStatus && !/open/i.test(job.jobOpeningStatus)) return { status: 'closed', source: 'bamboohr', message: 'This job is no longer open.' };
+        if (!companyNames.has(`bamboohr:${u.hostname}`)) {
+          const info = await fetchJson(`https://${u.hostname}/careers/company-info`);
+          companyNames.set(`bamboohr:${u.hostname}`, info.data?.result?.name || companyFromHost(u.hostname));
+        }
+        const place = job.location || {};
+        return ok('bamboohr', { title: job.jobOpeningName, company: companyNames.get(`bamboohr:${u.hostname}`), location: [place.city, place.state, place.addressCountry].filter(Boolean).join(', '), description: richToText(job.description), employmentType: job.employmentStatusLabel });
+      }
+      if (r.status === 404) return { status: 'closed', source: 'bamboohr', message: 'This job is no longer open.' };
+    }
+    // Oracle Recruiting Cloud: the candidate site's requisition data (no company name: taken from its
+    // "At <Company>…" text when there is one, and marked to check).
+    const oracle = /oraclecloud\.com$/.test(host) && u.pathname.match(/\/sites\/([^/]+)\/(?:[^/]+\/)*job\/(\d+)/);
+    if (oracle) {
+      const r = await fetchJson(`https://${u.hostname}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;siteNumber=${encodeURIComponent(oracle[1])},Id=%22${oracle[2]}%22`);
+      const job = r.data?.items?.[0];
+      if (r.status === 200 && job) {
+        const corporate = richToText(job.CorporateDescriptionStr);
+        const company = (corporate.match(/^(?:at|about)\s+([A-Z][\w&.'\- ]{1,40}?)[,.:]/i) || [])[1] || '';
+        return ok('oracle', { title: job.Title, company, location: job.PrimaryLocation, description: [job.ExternalDescriptionStr, job.ExternalResponsibilitiesStr, job.ExternalQualificationsStr].map(richToText).filter((t) => t.length > 3).concat(corporate).join('\n'), workplaceType: job.WorkplaceType, needsCheck: true });
+      }
+      if (r.status === 200 || r.status === 404) return { status: 'closed', source: 'oracle', message: 'This job is no longer open.' };
+    }
+    // Dover: the application portal's job data.
+    const doverId = /dover\.com$/.test(host) && (u.pathname.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i) || [])[0];
+    if (doverId) {
+      const r = await fetchJson(`https://app.dover.com/api/v1/inbound/application-portal-job/${doverId}`);
+      if (r.status === 200 && r.data?.title) {
+        if (r.data.active === false) return { status: 'closed', source: 'dover', message: 'This job is no longer open.' };
+        const place = (r.data.locations || []).map((l) => l?.name || l?.display_name || '').filter(Boolean).join('; ');
+        return ok('dover', { title: r.data.title, company: r.data.client_name, location: place, description: richToText(r.data.user_provided_description), workplaceType: r.data.workplace_type });
+      }
+      if (r.status === 404) return { status: 'closed', source: 'dover', message: 'This job is no longer open.' };
+    }
+    // Comeet: the job's data is in its page (POSITION_DATA).
+    if (/comeet\.(com|co)$/.test(host) && parts[0] === 'jobs') {
+      const r = await fetchText(rawUrl);
+      const data = (String(r.text).match(/POSITION_DATA\s*=\s*(\{[\s\S]*?\});\s*\n/) || [])[1];
+      let p = null; try { p = data && JSON.parse(data); } catch { /* not JSON */ }
+      if (p?.name) {
+        const details = (p.custom_fields?.details || []).map((d) => `${d.name}\n${richToText(d.value)}`).join('\n');
+        return ok('comeet', { title: p.name, company: p.company_name, location: p.location?.name, description: details, workplaceType: p.workplace_type, employmentType: p.employment_type });
+      }
+      if (r.status === 404) return { status: 'closed', source: 'comeet', message: 'This job is no longer open.' };
+    }
     // Recruitee (also on company domains): /o/<slug> has a public offer API.
     if (parts[0] === 'o' && parts[1]) {
       const r = await fetchJson(`${u.origin}/api/offers/${encodeURIComponent(parts[1])}`);
@@ -186,12 +262,23 @@
     const r = await fetchText(rawUrl);
     if (r.status === 404 || r.status === 410) return { status: 'closed', source: 'page', message: 'This job is no longer open.' };
     if (!(r.status >= 200 && r.status < 400)) return { status: 'needs_tab', source: 'page', message: 'This page could not be read without a browser: open it in a tab and use Get JD.' };
+    // The page's own name for the job and the company: share data first, then the main heading.
+    const siteName = metaContent(r.text, 'og:site_name');
+    const guessTitle = () => {
+      for (const t of [metaContent(r.text, 'og:title'), firstHeading(r.text), pageTitle(r.text)].map(cleanTitle)) if (t && !SITE_TITLE.test(t) && !ATS_NAMES.test(t) && t.length <= 200) return t;
+      return '';
+    };
+    const usableSite = siteName && !ATS_HOSTS.test(`x.${siteName.toLowerCase().replace(/\s+/g, '')}`) && !ATS_NAMES.test(siteName) ? siteName : '';
     const ld = jobPostingFromLd(r.text);
-    if (ld.text.length >= 400) return ok('page-jobposting', { ...ld, description: ld.text, title: ld.title || pageTitle(r.text), company: ld.company || companyFromSlug(host.split('.').slice(-2)[0]) });
+    if (ld.text.length >= 400) {
+      const title = ld.title || guessTitle();
+      const ldCompany = ld.company && !ATS_NAMES.test(ld.company) ? ld.company : '';
+      return ok('page-jobposting', { ...ld, description: ld.text, title, company: ldCompany || usableSite || companyFromHost(host, parts), needsCheck: !ldCompany || !ld.title });
+    }
     const text = htmlToText(r.text);
     if (text.length < 1500 && CLOSED_WORDS.test(text)) return { status: 'closed', source: 'page', message: 'This job is no longer open.' };
     if (text.length >= 800 && /(experience|requirements|responsibilities|qualifications|you will|what you|skills)/i.test(text)) {
-      return ok('page-text', { title: pageTitle(r.text), company: companyFromSlug(host.split('.').slice(-2)[0]), description: text });
+      return ok('page-text', { title: guessTitle(), company: usableSite || companyFromHost(host, parts), description: text, needsCheck: true });
     }
     return { status: 'needs_tab', source: 'page', message: 'This page shows its job only in a browser: open it in a tab and use Get JD.' };
   }

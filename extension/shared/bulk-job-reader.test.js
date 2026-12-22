@@ -103,3 +103,63 @@ test('company from a board name', () => {
   assert.equal(companyFromSlug('acme-labs-2'), 'Acme Labs');
   assert.equal(companyFromSlug('Tools%20for%20Humanity'), 'Tools For Humanity');
 });
+
+test('BambooHR, Oracle, Dover and Comeet are read from their job data', async () => {
+  const comeetPage = `<script>window.POSITION_DATA = ${JSON.stringify({ name: 'Senior Backend Engineer', company_name: 'Acclaim', location: { name: 'Remote' }, custom_fields: { details: [{ name: 'Description', value: `<p>${LONG}</p>` }, { name: 'Requirements', value: '<p>Go, Kafka</p>' }] } })};\n</script>`;
+  const n = net({
+    'https://acme.bamboohr.com/careers/99/detail': { result: { jobOpening: { jobOpeningName: 'Technical AI Developer', jobOpeningStatus: 'Open', description: `<p>${LONG}</p>`, location: { city: 'Riga', addressCountry: 'Latvia' }, employmentStatusLabel: 'Full-Time' } } },
+    'https://acme.bamboohr.com/careers/company-info': { result: { name: 'Verve' } },
+    'https://fa-x.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;siteNumber=CX_1,Id=%22155216%22': { items: [{ Title: 'DevOps Engineer', PrimaryLocation: 'Poland', ExternalDescriptionStr: `<p>${LONG}</p>`, ExternalQualificationsStr: '<p>.</p>', CorporateDescriptionStr: 'At Zensar, we build things.' }] },
+    'https://app.dover.com/api/v1/inbound/application-portal-job/6c0d04bb-ed23-4341-bb6a-d0d5fb475d97': { title: 'Full Stack Engineer', client_name: '3HRsome', active: true, user_provided_description: `<p>${LONG}</p>`, locations: [{ name: 'Europe' }], workplace_type: 'REMOTE' },
+    'https://www.comeet.com/jobs/acclaim/CA.00B/senior-backend-engineer/73.071': { text: comeetPage },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  const bamboo = await readJobLink('https://acme.bamboohr.com/careers/99?src=LinkedIn', opts);
+  assert.deepEqual([bamboo.source, bamboo.job.title, bamboo.job.company, bamboo.job.location], ['bamboohr', 'Technical AI Developer', 'Verve', 'Riga, Latvia']);
+  const oracle = await readJobLink('https://fa-x.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/155216', opts);
+  assert.deepEqual([oracle.source, oracle.job.title, oracle.job.company, oracle.job.needsCheck], ['oracle', 'DevOps Engineer', 'Zensar', true]);
+  assert.ok(!/^\.$/m.test(oracle.job.description), 'placeholder sections are left out');
+  const dover = await readJobLink('https://jobs.dover.com/3hrsome/6c0d04bb-ed23-4341-bb6a-d0d5fb475d97', opts);
+  assert.deepEqual([dover.source, dover.job.title, dover.job.company, dover.job.location], ['dover', 'Full Stack Engineer', '3HRsome', 'Europe']);
+  const comeet = await readJobLink('https://www.comeet.com/jobs/acclaim/CA.00B/senior-backend-engineer/73.071', opts);
+  assert.deepEqual([comeet.source, comeet.job.title, comeet.job.company], ['comeet', 'Senior Backend Engineer', 'Acclaim']);
+  assert.match(comeet.job.description, /Requirements\nGo, Kafka/);
+});
+
+test('plain pages: the job title from share data or the main heading, the company from the site or address; marked to check', async () => {
+  const body = `<h2>Responsibilities</h2><p>${LONG}</p><p>${LONG}</p>`;
+  const n = net({
+    'https://acme.teamtailor.com/jobs/1-devops': { text: `<title>Careers Homepage | Acme</title><meta property="og:title" content="Senior DevOps Engineer | Acme"><body><h1>Senior DevOps Engineer</h1>${body}</body>` },
+    'https://careers.evotym.com/jobs/2': { text: `<title>ELEKS Vacancies: Lviv, Kyiv</title><meta property="og:site_name" content="Evotym"><body><h1>Site Reliability Engineer (Azure)</h1>${body}</body>` },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  const a = await readJobLink('https://acme.teamtailor.com/jobs/1-devops', opts);
+  assert.deepEqual([a.source, a.job.title, a.job.company, a.job.needsCheck], ['page-text', 'Senior DevOps Engineer', 'Acme', true]);
+  const b = await readJobLink('https://careers.evotym.com/jobs/2', opts);
+  assert.deepEqual([b.job.title, b.job.company], ['Site Reliability Engineer (Azure)', 'Evotym']);
+});
+
+test('Greenhouse third-party boards: the company comes from the board, marked to check', async () => {
+  const n = net({ 'https://boards-api.greenhouse.io/v1/boards/cloudbedsthirdpartyboard/jobs/5': { title: 'DevOps Engineer', company_name: 'Third-Party Job Posts', content: `<p>${LONG}</p>` } });
+  const r = await readJobLink('https://job-boards.greenhouse.io/cloudbedsthirdpartyboard/jobs/5', { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) });
+  assert.deepEqual([r.job.company, r.job.needsCheck], ['Cloudbeds', true]);
+});
+
+test('careers sites Manatal, careerpage.co, Loxo and eRecruiter: never their own brand as the company', async () => {
+  const page = (site) => `<meta property="og:site_name" content="${site}"><h1>Cloud Engineer</h1><h2>Requirements</h2><p>${LONG}</p><p>${LONG}</p>`;
+  const n = net({
+    'https://customertimes.careers-page.com/jobs/b0': { text: page('Manatal') },
+    'https://www.careers-page.com/humanit/job/3W': { text: page('Manatal') },
+    'https://careerpage.co/gururo-private-limited/cloud-engineer-gu279': { text: page('Careerpage') },
+    'https://archer-1.app.loxo.co/job/Mzg4': { text: page('Loxo') },
+    'https://form.erecruiter.pl/form/8b8b': { text: page('eRecruiter') },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  const company = async (url) => (await readJobLink(url, opts)).job.company;
+  assert.equal(await company('https://customertimes.careers-page.com/jobs/b0'), 'Customertimes');
+  assert.equal(await company('https://www.careers-page.com/humanit/job/3W'), 'Humanit');
+  assert.equal(await company('https://careerpage.co/gururo-private-limited/cloud-engineer-gu279'), 'Gururo Private Limited');
+  assert.equal(await company('https://archer-1.app.loxo.co/job/Mzg4'), 'Archer');
+  const e = await readJobLink('https://form.erecruiter.pl/form/8b8b', opts);
+  assert.deepEqual([e.job.company, e.job.needsCheck], ['', true]);
+});

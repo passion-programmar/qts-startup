@@ -159,6 +159,8 @@
     if (typeof msg.include === 'boolean') row.include = msg.include && row.ticked.length > 0;
     for (const field of ['title', 'company']) {
       if (typeof msg[field] === 'string' && row.job) row.job[field] = msg[field].replace(/\s+/g, ' ').trim().slice(0, 500);
+      // The Manager has looked at them: no more "check" note.
+      if (typeof msg[field] === 'string' && row.job) row.job.needsCheck = false;
     }
     persist();
     return { ok: true };
