@@ -55,11 +55,12 @@ test("actual PostgreSQL relink statements enforce authorization, lifecycle, CAS 
     create table extension_browsers (id uuid primary key, manager_id uuid);
     create table jobs (id uuid primary key, manager_id uuid, candidate_id uuid, job_title text, company text,
       resume_local_path text, cover_letter_local_path text, generation_status text, status text,
-      generation_lease_expires_at timestamptz, job_url text, title_company_key text, updated_at timestamptz);
+      generation_lease_expires_at timestamptz, job_url text, title_company_key text, updated_at timestamptz,
+      created_at timestamptz default now());
     create table generation_runs (id uuid primary key, job_id uuid, manager_id uuid, status text, created_at timestamptz);
     create table apply_attempts (id uuid primary key, job_id uuid, candidate_id uuid, manager_id uuid, browser_id uuid,
       status text, lease_expires_at timestamptz, submit_granted_at timestamptz, finished_at timestamptz);
-    create table bids (manager_id uuid, candidate_id uuid, job_url text, title_company_key text);
+    create table bids (manager_id uuid, candidate_id uuid, job_url text, title_company_key text, applied_at timestamptz default now());
     insert into users values ('${ids.manager}', 'manager', null, 3, true), ('${ids.candidate}', 'account', null, 1, false);
     insert into profiles values ('${ids.candidate}', 'Old', 'Name');
     insert into extension_browsers values ('${ids.browser}', '${ids.manager}');

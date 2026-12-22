@@ -719,7 +719,22 @@ async function readJobInHiddenTab(openerTabId, url) {
     const extraction = await extractJobFromTab(helperTabId, { requireCompany: false }).catch(() => ({}));
     const pageUrl = (await getTab(helperTabId))?.url || url;
     const details = extraction?.data ? normalizeDetectedJobData(extraction.data, pageUrl) : {};
+    // The page's other names for the job and the company: Bulk add checks them against the job text.
+    const names = (await chrome.scripting.executeScript({
+      target,
+      func: () => {
+        const meta = (name) => document.querySelector(`meta[property="${name}"],meta[name="${name}"]`)?.content || '';
+        return {
+          titles: [meta('og:title'), document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 8).map((h) => h.innerText)]
+            .map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter(Boolean),
+          siteName: meta('og:site_name').trim(),
+        };
+      },
+    }).catch(() => []))?.[0]?.result || {};
     return {
+      url: pageUrl,
+      titles: Array.isArray(names.titles) ? names.titles.slice(0, 10) : [],
+      siteName: String(names.siteName || ''),
       title: String(details.title || '').trim(),
       company: String(details.company || '').trim(),
       location: String(details.location || '').trim(),

@@ -123,12 +123,18 @@
       row.status = 'needs_tab'; row.message = 'Even in a tab this page showed no job: open it and use Get JD.';
       return;
     }
-    row.job = {
-      title: page.title.slice(0, 500), company: page.company.slice(0, 500), location: page.location.slice(0, 500),
-      description: text, workplaceType: page.workplaceType, employmentType: page.employmentType,
-      // Read from the page as a browser shows it: the title and company are the page's best guess.
-      needsCheck: !page.title || !page.company,
-    };
+    // Read from the page as a browser shows it: the title and company are checked against the job
+    // text (a slogan heading or a link is never a title); unsure ones are marked for the Manager.
+    const job = reader.verifyJob({
+      title: String(page.title || ''), company: String(page.company || ''), location: String(page.location || ''),
+      description: text, workplaceType: page.workplaceType || '', employmentType: page.employmentType || '',
+    }, {
+      url: row.url,
+      titles: (Array.isArray(page.titles) ? page.titles : []).map((value) => ({ value, structured: false })),
+      companies: [page.siteName].filter(Boolean),
+    });
+    row.job = { ...job, title: job.title.slice(0, 500), company: job.company.slice(0, 500) };
+    delete row.job.titleStructured;
     await checkAndHint(runId, row);
   }
 

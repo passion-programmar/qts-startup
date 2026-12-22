@@ -8,7 +8,7 @@ Status: **approved**. Steps 1–6 are implemented in code; the database steps st
 |---|---|
 | Matching mode | Chosen **per Manager**. Super Admin assigns Gemini to specific Managers; everyone else uses general mode. The global Manual/Gemini setting is removed. |
 | Job storage | **One table, `jobs`**, one row per account on a job (as today). Rows for the same posting share a `relation_id`, across all Managers. |
-| Same job | Two pages are the **same job** if their `job_key` (cleaned URL or platform ID) matches **or** their `title_company_key` matches. Both rules are hard: an account can never get the same job twice by either. |
+| Same job | Two pages are the **same job** if their `job_key` (cleaned URL or platform ID) matches **or** their `title_company_key` matches. The address rule is hard. Since 2026-12-22 the title + company rule holds for 30 days only (`src/server/jobs/repost-window.ts`): the same title + company at another address, after a job row made or a bid applied 30+ days earlier, is a new job the account can apply to again. |
 | Visibility | Everything a Manager sees is computed from **their own** rows. A posting that only other Managers saved shows as **New job**; its `relation_id` is reused silently. |
 | Description | Two fields: `description` and `page_text`. If `description` exists, use it; otherwise use `page_text`. Saving a `description` clears `page_text`, so a posting never keeps both. |
 | Description sources | Gemini mode: `description` = Gemini's text. General mode: `description` = text read from the page by the extractor. `page_text` (full page `innerText`, plain text) is stored only when no description is available. |
@@ -39,7 +39,7 @@ id | relation_id | job_key            | manager | account  | title        | stat
 ```
 
 Indexes:
-- `UNIQUE (job_key, candidate_id)` and `UNIQUE (title_company_key, candidate_id)`: an account can never get the same job twice, by URL or by title + company. These replace today's two per-Manager/candidate unique indexes (same rules, now on the shared keys).
+- `UNIQUE (job_key, candidate_id)` and `UNIQUE (title_company_key, candidate_id)`: an account can never get the same job twice, by URL or by title + company. (2026-12-22, migration 0126: the title + company indexes are no longer unique; the 30-day rule is checked by the code under the save's advisory lock.) These replace today's two per-Manager/candidate unique indexes (same rules, now on the shared keys).
 - `INDEX (relation_id)`, `INDEX (job_key)`, `INDEX (title_company_key)`; the existing date/status indexes stay.
 
 Effective description everywhere (Generation prompt, Jobs page, exports):

@@ -9,6 +9,7 @@ import { jobHasBid } from "@/server/jobs/job-bids";
 import { deleteJobsMessage, deleteManagerJobs, localResumeFiles, MAX_JOBS_PER_DELETE, type DeleteJobsResult } from "@/server/jobs/delete-jobs";
 import { answerApplication, applyJobAgain } from "@/server/apply/apply-attempts";
 import { computeJobKey, computeTitleCompanyKey } from "@/server/jobs/job-key";
+import { withinRepostWindowOf } from "@/server/jobs/repost-window";
 import { jobStatusChangeError, type JobStatus } from "@/server/jobs/job-status-change";
 import { isHttpUrl, normalizeJobUrl } from "@/server/jobs/job-values";
 import type { RecordActionState } from "@/app/record-action-state";
@@ -58,6 +59,7 @@ export async function updateJobAction(
     generationStatus: jobs.generationStatus,
     relationId: jobs.relationId,
     candidateId: jobs.candidateId,
+    createdAt: jobs.createdAt,
     hasBid: jobHasBid(),
   }).from(jobs)
     .where(and(eq(jobs.id, id), eq(jobs.managerId, manager.id))).limit(1);
@@ -73,6 +75,8 @@ export async function updateJobAction(
   const jobKey = computeJobKey({ url: normalizedUrl, title: jobTitle, company });
   const titleCompanyKey = computeTitleCompanyKey(jobTitle, company) || null;
   // The same job by URL or title + company: shared keys, or the legacy match for rows not backfilled yet.
+  // Title + company only for rows made within 30 days of this one (a later repost is a new job).
+  const nearThisRow = withinRepostWindowOf(jobs.createdAt, existingJob.createdAt);
   const duplicate = await db.select({ id: jobs.id }).from(jobs).where(and(
     eq(jobs.managerId, manager.id),
     eq(jobs.candidateId, candidateId),
@@ -82,9 +86,10 @@ export async function updateJobAction(
       : []),
     or(
       ...(jobKey ? [eq(jobs.jobKey, jobKey)] : []),
-      ...(titleCompanyKey ? [eq(jobs.titleCompanyKey, titleCompanyKey)] : []),
+      ...(titleCompanyKey ? [and(nearThisRow, eq(jobs.titleCompanyKey, titleCompanyKey))] : []),
       sql`regexp_replace(split_part(btrim(${jobs.jobUrl}), '#', 1), '/+$', '') = ${normalizedUrl}`,
       and(
+        nearThisRow,
         sql`lower(btrim(${jobs.jobTitle})) = ${jobTitle.trim().toLowerCase()}`,
         sql`lower(btrim(${jobs.company})) = ${company.trim().toLowerCase()}`,
       ),

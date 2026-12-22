@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { bids, jobs } from "@/db/schema";
 import { computeJobKey, computeTitleCompanyKey, normalizeJobKeyUrl, platformJobKey } from "@/server/jobs/job-key";
 import { isHttpUrl } from "@/server/jobs/job-values";
+import { withinRepostWindow } from "@/server/jobs/repost-window";
 
 export type GetJdIdentity = { jobUrl: string; jobTitle: string; company: string };
 
@@ -28,7 +29,8 @@ function normalizedStoredUrl(column: SQL): SQL {
     from regexp_matches(split_part(btrim(${column}), '#', 1), '^https?://([^/?#]+)([^?#]*)(?:[?]([^#]*))?', 'i') as matched(parts))`;
 }
 
-function identityCondition(identity: GetJdIdentity, url: SQL, title: SQL, company: SQL, titleKey: SQL): SQL {
+// recent: the row's time; a title + company match counts only within 30 days (repost-window.ts).
+function identityCondition(identity: GetJdIdentity, url: SQL, title: SQL, company: SQL, titleKey: SQL, recent: SQL): SQL {
   const normalized = normalizeJobKeyUrl(identity.jobUrl);
   const titleCompany = computeTitleCompanyKey(identity.jobTitle, identity.company);
   const platform = platformJobKey(identity.jobUrl);
@@ -44,7 +46,7 @@ function identityCondition(identity: GetJdIdentity, url: SQL, title: SQL, compan
   const fallbackTitle = sql`regexp_replace(lower(btrim(${title})), '[^[:alnum:]]+', ' ', 'g')`;
   const fallbackCompany = sql`regexp_replace(btrim(regexp_replace(lower(btrim(${company})), '[^[:alnum:]]+', ' ', 'g')), '([[:space:]]+(inc|incorporated|l[[:space:]]*l[[:space:]]*c|ltd|limited|gmbh|corp|corporation|co|company|plc|ag|sa|bv|oy|ab|pty|s[[:space:]]*r[[:space:]]*l))+$', '', 'i')`;
   return sql`(${normalizedStoredUrl(url)} = ${normalized} or ${platformMatch}
-    or (${Boolean(titleCompany)} and (${titleKey} = ${titleCompany}
+    or (${Boolean(titleCompany)} and ${withinRepostWindow(recent)} and (${titleKey} = ${titleCompany}
       or (${titleKey} is null and btrim(${fallbackTitle}) = ${titleCompany.split("|")[0] || ""}
         and btrim(${fallbackCompany}) = ${titleCompany.split("|")[1] || ""}))))`;
 }
@@ -58,8 +60,8 @@ export function globalJobPrecheckQuery(identity: GetJdIdentity, managerId: strin
   const jobKey = computeJobKey({ url: identity.jobUrl, title: identity.jobTitle, company: identity.company });
   return sql`select (
     exists(select 1 from ${jobs} where ${jobs.managerId} = ${managerId} and (${jobs.jobKey} = ${jobKey}
-      or ${identityCondition(identity, sql`${jobs.jobUrl}`, sql`${jobs.jobTitle}`, sql`${jobs.company}`, sql`${jobs.titleCompanyKey}`)}))
+      or ${identityCondition(identity, sql`${jobs.jobUrl}`, sql`${jobs.jobTitle}`, sql`${jobs.company}`, sql`${jobs.titleCompanyKey}`, sql`${jobs.createdAt}`)}))
     or exists(select 1 from ${bids} where ${bids.managerId} = ${managerId}
-      and ${identityCondition(identity, sql`${bids.jobUrl}`, sql`${bids.jobTitle}`, sql`${bids.company}`, sql`${bids.titleCompanyKey}`)})
+      and ${identityCondition(identity, sql`${bids.jobUrl}`, sql`${bids.jobTitle}`, sql`${bids.company}`, sql`${bids.titleCompanyKey}`, sql`${bids.appliedAt}`)})
   ) as skip`;
 }

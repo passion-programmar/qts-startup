@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { cleanLinks, readJobLink, companyFromSlug, MAX_LINKS } = require('./bulk-job-reader.js');
+const { cleanLinks, readJobLink, companyFromSlug, verifyJob, cleanLocation, MAX_LINKS } = require('./bulk-job-reader.js');
 
 const LONG = 'You will build and run our cloud platform. Requirements: 5+ years of experience with AWS, Kubernetes and Terraform. '.repeat(5);
 // A fake network: url → response. Anything else is a 404.
@@ -126,7 +126,7 @@ test('BambooHR, Oracle, Dover and Comeet are read from their job data', async ()
   assert.match(comeet.job.description, /Requirements\nGo, Kafka/);
 });
 
-test('plain pages: the job title from share data or the main heading, the company from the site or address; marked to check', async () => {
+test('plain pages: the job title from share data or the main heading, the company from the site or address; checked against the job text', async () => {
   const body = `<h2>Responsibilities</h2><p>${LONG}</p><p>${LONG}</p>`;
   const n = net({
     'https://acme.teamtailor.com/jobs/1-devops': { text: `<title>Careers Homepage | Acme</title><meta property="og:title" content="Senior DevOps Engineer | Acme"><body><h1>Senior DevOps Engineer</h1>${body}</body>` },
@@ -134,9 +134,44 @@ test('plain pages: the job title from share data or the main heading, the compan
   });
   const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
   const a = await readJobLink('https://acme.teamtailor.com/jobs/1-devops', opts);
-  assert.deepEqual([a.source, a.job.title, a.job.company, a.job.needsCheck], ['page-text', 'Senior DevOps Engineer', 'Acme', true]);
+  assert.deepEqual([a.source, a.job.title, a.job.company, a.job.needsCheck], ['page-text', 'Senior DevOps Engineer', 'Acme', false]);
   const b = await readJobLink('https://careers.evotym.com/jobs/2', opts);
   assert.deepEqual([b.job.title, b.job.company], ['Site Reliability Engineer (Azure)', 'Evotym']);
+});
+
+test('a slogan heading is never the title: the role named in the tab and the job text wins; the menu before the job is dropped', async () => {
+  const page = `<html><head><title>Software Engineer – Linux Systems & Cloud Platform - Allot Careers</title></head><body>
+    <nav>Contact Us</nav><p>Allot Careers // open Position</p><h1>It’s good to be here</h1><p>Spain - Remote</p>
+    <h2>Software Engineer – Linux Systems & Cloud Platform</h2><p>Position: Software Engineer – Linux Systems & Cloud Platform</p>
+    <p>Who we are: Allot is a leader.</p><p>${LONG}</p><p>${LONG}</p></body></html>`;
+  const n = net({ 'https://www.allot.com/careers/vacancy/E1.778': { text: page } });
+  const r = await readJobLink('https://www.allot.com/careers/vacancy/E1.778', { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) });
+  assert.deepEqual([r.job.title, r.job.company, r.job.needsCheck], ['Software Engineer – Linux Systems & Cloud Platform', 'Allot', false]);
+  assert.match(r.job.description, /^Software Engineer – Linux Systems & Cloud Platform\n/);
+  assert.doesNotMatch(r.job.description, /good to be here/);
+});
+
+test('checked jobs: no role-like title or a company only guessed from the link is marked; locations are cleaned', () => {
+  const text = `About the team\n${LONG}`;
+  const slogan = verifyJob({ title: 'Join us and grow', company: '', description: text }, { url: 'https://jobs.example.com/1', titles: [] });
+  assert.equal(slogan.needsCheck, true);
+  const linkOnly = verifyJob({ title: 'Cloud Engineer', company: '', description: `Cloud Engineer\n${LONG}` }, { url: 'https://buckhill.careers.hibob.com/jobs/8bc6' });
+  assert.deepEqual([linkOnly.title, linkOnly.company, linkOnly.needsCheck], ['Cloud Engineer', 'Buckhill', true]);
+  const named = verifyJob({ title: 'https://buckhill.careers.hibob.com/jobs/8bc6', company: '', description: `Cloud Engineer\nBuckhill builds apps.\n${LONG}` },
+    { url: 'https://buckhill.careers.hibob.com/jobs/8bc6', titles: [{ value: 'Careers' }, { value: 'Cloud Engineer' }] });
+  assert.deepEqual([named.title, named.company, named.needsCheck], ['Cloud Engineer', 'Buckhill', false]);
+  // Workday: a local legal entity the address does not name is marked; the company's own name is not.
+  const entity = verifyJob({ title: 'Site Reliability Engineer', company: 'Venafi EOOD', description: `Site Reliability Engineer\nVenafi EOOD\n${LONG}` }, { url: 'https://paloaltonetworks.wd5.myworkdayjobs.com/x/job/Sofia/SRE_1' });
+  assert.deepEqual([entity.company, entity.needsCheck], ['Venafi EOOD', true]);
+  const own = verifyJob({ title: 'SRE Engineer', company: 'Regnology Poland P.S.A', description: `SRE Engineer\n${LONG}` }, { url: 'https://regnology.wd103.myworkdayjobs.com/regnology/job/1' });
+  assert.deepEqual([own.company, own.needsCheck], ['Regnology Poland P.S.A', false]);
+  // Job sites are never the company: jobs.gem.com/<company>, DEV.BG (company unknown → check).
+  const gem = verifyJob({ title: 'Staff Software Engineer', company: 'Gem', description: `Staff Software Engineer\nMotion is hiring.\n${LONG}` }, { url: 'https://jobs.gem.com/motion/am9i' });
+  assert.deepEqual([gem.company, gem.needsCheck], ['Motion', false]);
+  const devbg = verifyJob({ title: 'GenAI Engineer', company: 'DEV.BG', description: `GenAI Engineer\n${LONG}` }, { url: 'https://dev.bg/company/jobads/ict-strypes-genai-engineer-1' });
+  assert.deepEqual([devbg.company, devbg.needsCheck], ['', true]);
+  assert.equal(cleanLocation('Remote Job | Posted on 12/30/2024'), 'Remote');
+  assert.equal(cleanLocation('Berlin, DE'), 'Berlin, DE');
 });
 
 test('Greenhouse third-party boards: the company comes from the board, marked to check', async () => {

@@ -627,7 +627,8 @@ export const jobs = pgTable(
       table.candidateId,
       sql`regexp_replace(split_part(btrim(${table.jobUrl}), '#', 1), '/+$', '')`,
     ),
-    uniqueIndex("jobs_manager_candidate_title_company_unique").on(
+    // Not unique (2026-12-22): the same title + company is a new job after 30 days (repost-window.ts).
+    index("jobs_manager_candidate_title_company_index").on(
       table.managerId,
       table.candidateId,
       sql`lower(btrim(${table.jobTitle}))`,
@@ -635,10 +636,10 @@ export const jobs = pgTable(
     ),
     index("jobs_manager_date_index").on(table.managerId, table.date),
     index("jobs_relation_id_index").on(table.relationId),
-    // An account never gets the same job twice, by URL or by title + company.
-    // Null keys (rows not backfilled yet) never conflict.
+    // An account never gets the same job address twice; the same title + company only once per
+    // 30 days (checked by the code, under the save's lock). Null keys (rows not backfilled yet) never conflict.
     uniqueIndex("jobs_job_key_candidate_unique").on(table.jobKey, table.candidateId),
-    uniqueIndex("jobs_title_company_key_candidate_unique").on(table.titleCompanyKey, table.candidateId),
+    index("jobs_title_company_key_candidate_index").on(table.titleCompanyKey, table.candidateId),
     uniqueIndex("jobs_one_generation_per_browser_unique")
       .on(table.generationBrowserId)
       .where(sql`${table.generationStatus} = 'processing' and ${table.generationBrowserId} is not null`),

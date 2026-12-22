@@ -9,6 +9,7 @@ import { computeJobKey, computeTitleCompanyKey } from "@/server/jobs/job-key";
 import { dailyJobCountSql, dailyJobCountsKey } from "@/server/jobs/daily-job-counts";
 import { getJobRecordDate } from "@/server/jobs/job-record-time-zone";
 import { normalizeJobUrl } from "@/server/jobs/job-values";
+import { SAME_JOB_ROW_SQL, withinRepostWindow } from "@/server/jobs/repost-window";
 import { normalizeEmploymentType, normalizeWorkplaceType } from "@/server/apply/apply-values";
 
 // Shared-jobs model (docs/get-jd-redesign.md): one row per account on a job; rows
@@ -90,12 +91,15 @@ function identityKeys(job: GetJdJobIdentity): JobIdentityKeys {
   };
 }
 
+// The same address is always the same job; the same title + company only within 30 days (repost-window.ts).
 function sameJobCondition(table: typeof jobs, keys: JobIdentityKeys) {
+  const recent = withinRepostWindow(table.createdAt);
   const legacy = and(
     isNull(table.jobKey),
     or(
       sql`regexp_replace(split_part(btrim(${table.jobUrl}), '#', 1), '/+$', '') = ${keys.legacyUrl}`,
       and(
+        recent,
         sql`lower(btrim(${table.jobTitle})) = ${keys.title.toLowerCase()}`,
         sql`lower(btrim(${table.company})) = ${keys.company.toLowerCase()}`,
       ),
@@ -103,17 +107,19 @@ function sameJobCondition(table: typeof jobs, keys: JobIdentityKeys) {
   );
   return or(
     ...(keys.jobKey ? [eq(table.jobKey, keys.jobKey)] : []),
-    ...(keys.titleCompanyKey ? [eq(table.titleCompanyKey, keys.titleCompanyKey)] : []),
+    ...(keys.titleCompanyKey ? [and(recent, eq(table.titleCompanyKey, keys.titleCompanyKey))] : []),
     legacy,
   );
 }
 
-// A bid is the same job by its URL or its title + company (bids keep no job_key).
+// A bid is the same job by its URL (always) or its title + company (applied within 30 days); bids keep no job_key.
 function sameBidCondition(keys: JobIdentityKeys) {
+  const recent = withinRepostWindow(bids.appliedAt);
   return or(
     sql`regexp_replace(split_part(btrim(${bids.jobUrl}), '#', 1), '/+$', '') = ${keys.legacyUrl}`,
-    ...(keys.titleCompanyKey ? [eq(bids.titleCompanyKey, keys.titleCompanyKey)] : []),
+    ...(keys.titleCompanyKey ? [and(recent, eq(bids.titleCompanyKey, keys.titleCompanyKey))] : []),
     and(
+      recent,
       isNull(bids.titleCompanyKey),
       sql`lower(btrim(${bids.jobTitle})) = ${keys.title.toLowerCase()}`,
       sql`lower(btrim(${bids.company})) = ${keys.company.toLowerCase()}`,
@@ -148,11 +154,8 @@ export async function findExpiredApplication(
   return { candidateName: [first.firstName, first.lastName].filter(Boolean).join(" ") || "a candidate", appliedAt: first.appliedAt };
 }
 
-// The same rule in raw SQL for the locked insert ($1 job_key, $2 title_company_key,
-// $3 legacy URL, $4 title, $5 company).
-const SAME_JOB_SQL = `(job_key = $1 OR title_company_key = $2 OR (job_key IS NULL AND (
-  regexp_replace(split_part(btrim(job_url), '#', 1), '/+$', '') = $3
-  OR (lower(btrim(job_title)) = lower($4) AND lower(btrim(company)) = lower($5)))))`;
+// The same rule in raw SQL for the locked insert (repost-window.ts).
+const SAME_JOB_SQL = SAME_JOB_ROW_SQL;
 
 export async function findManagerJobPresence(
   managerId: string,
