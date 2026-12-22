@@ -1,0 +1,99 @@
+# Get JD category hints
+
+Status: built (2026-12-22). The lists in `scripts/data/category-technologies.json` are loaded into the database by
+`npm run db:load:category-skills -- --apply` (each category's list in `categories.skills`, the shared lists and the
+version in the `category_skills` settings row). The extension keeps a copy (`extension/shared/category-hint.js`
+runs the hint locally; it re-downloads only when the version changes) and, in the manual review, shows the hint line,
+lists the best fits first with ① ② ③ and ticks the top 3 plus anyone else within 10% of #1. The Manager reviews and
+can change every tick before Save.
+
+Final test (2026-12-22, 105 new live jobs, 3 independent AI judges): category 88%, best person in the top 3 81%,
+#1 a good pick 93%, exact #1 61%. Ticking the top 3 + within 10% ticks the judges' best person on 85% of jobs.
+Earlier sections below describe the design and earlier test rounds.
+
+## Goal
+
+In Get JD manual mode the Manager picks candidates for a job by hand. The hint shows which category the job belongs to
+and ranks the candidates of that category, so the Manager does not have to read each job description. It is only a
+hint: QTS never picks, hides or blocks a candidate.
+
+## Flow
+
+```text
+Get JD reads the job page: job title + full JD text
+  A. Job title words name a category?            yes → that category
+  B. Otherwise: JD technologies, weighted per category
+  C. Few technologies: category work phrases
+  D. Decide: top score (≥ 3) = category; a second one at ≥ 60% of the top (mixed jobs);
+     Full Stack when frontend (≥ 6) and Backend (≥ 3) technologies both appear;
+     confidence High ≥ 12 · Medium ≥ 6 · Low ≥ 3 · below 3 Unclear (no ranking)
+  E. Candidates of that category (profile category) + Global candidates (fit any job)
+  F. Score each candidate: skills match (later, from the Skills line of Matching Keywords; a skill that is
+     not listed never lowers the score) · sub-area match from previous job titles · recent titles count
+     more · time in that kind of role · level words ignored · headline and "Not:" not used
+  G. Panel: category + confidence, candidates ranked best first; the Manager ticks as today
+```
+
+Categories with lists: DevOps / Cloud, AI / ML (including data engineering), Backend, Full Stack (including
+frontend). Global fits any job and has no list.
+
+## Weights
+
+| Kind | Weight | Examples |
+|---|---|---|
+| Only one category | ×3 | Terraform, PyTorch, Spring Boot, React |
+| Shared by two | ×1 | Node.js, TypeScript, PostgreSQL (Backend + Full Stack); Go (Backend + DevOps) |
+| Everyday (every engineer's JD) | ×0.3 | AWS, S3, IAM, Kubernetes, Docker, Datadog, GitHub Actions |
+| AI assistant names | ×0.3 | Claude, ChatGPT, Copilot, Cursor |
+| Ignored | 0 | GDPR, SOC 2, Salesforce, SAP, Excel, Figma |
+
+Ambiguous names (Go, Spring, Chef, Flux, Ray…) have matching rules in the data file.
+
+## Tests (read-only, 748 real job descriptions: bid jobs + a list of new job links)
+
+| | First lists (341 technologies) | Researched lists (~1,200) |
+|---|---|---|
+| Category found from the JD | 95% | 95% |
+| JD category fits the job title | 85–86% | 87% |
+| High-confidence detections | 56% | 68% |
+| Jobs given two categories | 30% | 26% |
+| Title first, else JD: category given | 98% | 98% |
+
+Earlier tests on the bid history (candidates actually applied with as the answer key): job title, else JD
+technologies, matched against the candidate's profile category (Global = any job) hinted about 90% of the
+candidates the Manager used, about one extra candidate per job. DevOps and AI / ML jobs are near-perfect;
+Backend and Data jobs are weaker, mostly because the Manager applies candidates across roles there.
+
+Known limits: truly vague titles with few technologies stay Unclear (2–3%); mixed jobs (e.g. full-stack work on AI
+agents) get two categories; a company or product name in a JD (e.g. a speech-AI vendor) can tip a job. Open doubts
+from the research: AI wording (AI agents, MCP, generative AI) still pulls a few DevOps and Backend JDs to AI / ML (a
+middle weight for such entries would fix some); "Infrastructure as Code" appears in 28% of JDs and makes a few
+Backend JDs read as DevOps; bare "Oracle", "Shopify", "WordPress", "Vault" and "R" are not matched on their own (in
+these JDs they were mostly company names or other words). In the data file, ambiguous=true means "match
+case-sensitively"; the context rules in ambiguousRules still have to be built into the matcher.
+
+## Next plan (after category hints): bulk add jobs from links
+
+The Manager pastes many job links; QTS reads each full job description without opening a tab, gives each job its
+category hint and suggested candidates, and saves the jobs the Manager confirms. Tried read-only on 1,287 links
+(2026-12-21): about 60% readable this way; the rest need a real tab (JavaScript-only pages, Workday, LinkedIn,
+Djinni) or were closed.
+
+```text
+Manager pastes job links (Get JD panel)
+  ▼
+Clean the list: drop duplicates (same job, other tracking links) and jobs already saved
+  ▼
+Read each link from the extension (own connection), one request per second per site:
+  1. public job-board data (Ashby, Greenhouse, Lever, Workable, SmartRecruiters, Recruitee) → title + full JD
+  2. else the page's JobPosting data → title + full JD
+  3. else the page text, when it reads like a job description
+  4. else "needs a tab" (JavaScript-only, Workday, LinkedIn, Djinni) → open it and use Get JD as today
+  closed job → marked closed, skipped
+  ▼
+Category hint per job: category + sub-area + candidates ranked by their previous titles
+  ▼
+Review list: the Manager ticks candidates per job → Save (the same save as Get JD)
+  ▼
+Saved jobs go to Generation as usual
+```

@@ -12,6 +12,7 @@ import {
 import { isHttpUrl, normalizeJobUrl } from "@/server/jobs/job-values";
 import { globalJobPrecheckQuery, readGetJdIdentity } from "@/server/get-jd/global-precheck";
 import { getPrecheckTickets } from "@/server/get-jd/precheck-ticket";
+import { readCandidateTitles } from "@/server/get-jd/candidate-titles";
 
 const maxManagerAccounts = 100;
 
@@ -96,13 +97,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
 
-    const [duplicateDetails, presence] = await Promise.all([
+    const [duplicateDetails, presence, titles] = await Promise.all([
       findGetJdDuplicateDetails(
         manager.id,
         job,
         candidateRows.map((candidate) => candidate.id),
       ),
       findManagerJobPresence(manager.id, job),
+      // Manual mode: the newest job titles feed the extension's category hint.
+      manualCheck ? readCandidateTitles(candidateRows.map((candidate) => candidate.id)) : null,
     ]);
     const candidateProfiles = candidateRows.map((candidate) => {
       const duplicate = duplicateDetails.get(candidate.id) ?? null;
@@ -122,6 +125,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         rowId: duplicate?.rowId ?? null,
         duplicateKind: duplicate?.kind ?? null,
         jobStatus: duplicate?.jobStatus ?? null,
+        ...(titles ? { titles: titles.get(candidate.id) ?? [] } : {}),
       };
     });
     const allCandidatesAssigned = candidateProfiles.every((candidate) => !candidate.available);

@@ -211,6 +211,8 @@ async function initializeGetJdReviewOnce() {
       .manual-field { display: block; margin: 8px 0; color: #475569; font-weight: 600; }
       .manual-field input, .manual-field textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; color: #111827; font: 12px/1.5 system-ui; }
       .candidate-label { display: inline-block; margin-left: 7px; padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+      .category-hint { margin: 8px 0; padding: 7px 10px; border-radius: 8px; background: #e8f0fe; color: #1e3a8a; font-size: 12px; line-height: 1.4; }
+      .hint-rank { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: #2563eb; color: #ffffff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
       .category-selection { position: sticky; top: 0; z-index: 1; padding: 8px 0; border-bottom: 1px solid #e2e8f0; background: #fff; }
       .category-option { display: inline-flex; align-items: center; gap: 5px; margin: 5px 10px 5px 0; }
       .category-jump { min-height: 0; padding: 0; border: 0; border-radius: 0; color: #334155; background: transparent; font: inherit; font-weight: 500; cursor: pointer; }
@@ -292,6 +294,7 @@ async function initializeGetJdReviewOnce() {
       .profile input { width: 15px; height: 15px; accent-color: #8b7cf6; }
       .profile-name { color: #e6ebf5; font-size: 12.5px; font-weight: 600; }
       .profile .candidate-label { margin-left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; line-height: 15px; }
+      .category-hint { background: #1e3a5f; color: #dbeafe; }
       .profile small { color: #8b9ab3; }
       .profile small:empty { display: none; }
       .profile .saved { color: #6ee7b7; } .profile .failed { color: #fca5a5; }
@@ -1426,6 +1429,24 @@ async function initializeGetJdReviewOnce() {
       if (!isFixedProfile(profile)) groups.get(key).ids.push(profile.id);
     }
     const categoryGroups = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+    // Category hint (manual review): the job's category, and the best fits listed first with ① ② ③
+    // (the top 3, plus anyone else the hint ticked for scoring within 10% of #1).
+    const categoryHint = manualReview ? currentResult?.categoryHint : null;
+    const bestFit = categoryHint
+      ? profiles.filter((profile) => Number(profile.hintRank) >= 1 && (Number(profile.hintRank) <= 3 || profile.hintTicked === true))
+        .sort((a, b) => a.hintRank - b.hintRank)
+      : [];
+    const bestFitIds = new Set(bestFit.map((profile) => profile.id));
+    if (categoryHint?.category) {
+      const hintLine = document.createElement('p');
+      hintLine.className = 'category-hint';
+      const strong = document.createElement('strong');
+      strong.textContent = categoryHint.category;
+      hintLine.append('Hint: ', strong);
+      if (categoryHint.subarea) hintLine.append(` · ${categoryHint.subarea}`);
+      if (categoryHint.second) hintLine.append(` · also ${categoryHint.second}`);
+      elements.profiles.appendChild(hintLine);
+    }
     let manualCategoryGroups = [];
     if (manualReview) {
       manualCategoryGroups = categoryGroups;
@@ -1480,15 +1501,19 @@ async function initializeGetJdReviewOnce() {
       }
       elements.profiles.appendChild(section);
     }
-    const profilesToRender = categoryGroups.flatMap((group) => group.profiles);
+    const profilesToRender = [
+      ...bestFit,
+      ...categoryGroups.flatMap((group) => group.profiles).filter((profile) => !bestFitIds.has(profile.id)),
+    ];
     let previousCategoryKey = null;
     for (const profile of profilesToRender) {
-      const categoryKey = profile.categoryId || 'global';
+      const bestFitProfile = bestFitIds.has(profile.id);
+      const categoryKey = bestFitProfile ? 'best-fit' : (profile.categoryId || 'global');
       if (categoryKey !== previousCategoryKey) {
         const heading = document.createElement('h3');
         heading.className = 'category-group-heading';
         heading.dataset.categoryId = categoryKey;
-        heading.textContent = profile.categoryName || 'Global';
+        heading.textContent = bestFitProfile ? 'Best fit' : (profile.categoryName || 'Global');
         elements.profiles.appendChild(heading);
         previousCategoryKey = categoryKey;
       }
@@ -1497,6 +1522,13 @@ async function initializeGetJdReviewOnce() {
       const details = document.createElement('span');
       details.className = 'profile-name';
       details.textContent = profile.name || 'Candidate';
+      if (bestFitProfile) {
+        const rank = document.createElement('span');
+        rank.className = 'hint-rank';
+        rank.textContent = String(profile.hintRank);
+        rank.setAttribute('aria-label', `Best fit number ${profile.hintRank}`);
+        details.prepend(rank);
+      }
       if (currentResult?.evaluationMode !== 'gemini') {
         const badge = document.createElement('span');
         badge.className = 'candidate-label';
@@ -1514,6 +1546,8 @@ async function initializeGetJdReviewOnce() {
       const saveResult = saveResults.get(profile.id) || profile.saveResult;
       const locked = isLockedProfile(profile);
       category.textContent = [
+        // Best fits are listed above the categories, so their own category is named here.
+        bestFitProfile ? (profile.categoryName || 'Global') : '',
         profile.recommended === true ? 'Recommended' : '',
         currentResult?.evaluationMode === 'gemini' ? (profile.category || 'Uncategorized') : '',
         profile.autoSaved === true ? 'Saved automatically' : '',

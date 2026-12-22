@@ -869,6 +869,13 @@
       "when": 1797873030251,
       "tag": "0123_remove_generation_plugin",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797945989030,
+      "tag": "0124_category_skills",
+      "breakpoints": true
     }
   ]
 }

@@ -65,6 +65,10 @@ export const categories = pgTable(
     // Super Admin's colour for the category (2026-11-28): saving it resets the label colour of every
     // candidate in the category, and new or moved candidates take it. Null = no colour.
     color: text("color"),
+    // Get JD category hint (2026-12-22): this category's skills list (sub-areas with their technologies,
+    // work phrases, job-title words), loaded by scripts/load-category-skills.ts. Null = no list (Global fits any job).
+    // The shared word lists and the list version are the "category_skills" settings row.
+    skills: jsonb("skills"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

@@ -215,7 +215,8 @@ rules and database operations so multiple callers use the same behavior.
 | `/api/extension/generation/*` | Manager bearer token | Supported queue and delivery lifecycle |
 | `/api/extension/apply/*` | Manager bearer token + registered Chrome | Supported Assisted Apply and Auto Apply |
 | `GET /api/extension/get-jd/mode` | Manager bearer token | Supported per-Manager matching mode |
-| `POST /api/extension/get-jd/check` | Manager bearer token | Supported Jobs/Bids precheck |
+| `POST /api/extension/get-jd/check` | Manager bearer token | Supported Jobs/Bids precheck; manual scope adds each candidate's newest 4 job titles for the category hint |
+| `GET /api/extension/get-jd/skills` | Manager bearer token | Category skills lists for the manual-review category hint (`?version=` answers `unchanged`) |
 | `POST /api/extension/get-jd` | Manager bearer token | Gemini evaluation for assigned Managers; see gate warning above |
 | `POST /api/extension/get-jd/save` | Manager bearer token | Supported job save and account selection |
 | `/api/candidates/*` | Undefined legacy contract | Disabled |

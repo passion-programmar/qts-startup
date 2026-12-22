@@ -13,6 +13,7 @@ importScripts(
   '../shared/get-jd-save-payload.js',
   '../shared/get-jd-notifications.js',
   '../shared/get-jd-auto-retry.js',
+  '../shared/category-hint.js',
   '../shared/api-prefetch.js',
   '../shared/custom-gpt.js',
   '../shared/chatgpt-url.js',
@@ -1672,6 +1673,55 @@ async function openGetJdHistoryResult(operationId, sender) {
 }
 
 // Mirrors the server's per-account states; older stored results fall back to duplicateKind.
+// Get JD category hint (manual review, no Gemini): the category skills lists live in the database; this
+// Chrome keeps a copy and asks the server at most every 30 minutes whether they changed (by version).
+const CATEGORY_SKILLS_KEY = 'qtsCategorySkills';
+const CATEGORY_SKILLS_CHECK_MS = 30 * 60 * 1000;
+let categoryHintBuilt = null; // { version, hint }
+
+async function loadCategoryHint() {
+  const stored = (await chrome.storage.local.get([CATEGORY_SKILLS_KEY]))[CATEGORY_SKILLS_KEY];
+  let lists = stored?.lists || null;
+  if (!lists || !(Number(stored.checkedAt) > Date.now() - CATEGORY_SKILLS_CHECK_MS)) {
+    const query = lists?.version ? `?version=${encodeURIComponent(lists.version)}` : '';
+    const response = await workerApiRequest('GET', `/api/extension/get-jd/skills${query}`).catch(() => null);
+    if (response?.success === true && response.available === false) lists = null;
+    else if (response?.success === true && response.unchanged !== true && Array.isArray(response.categories)) {
+      lists = { version: response.version, categories: response.categories, shared: response.shared };
+    }
+    // A failed check keeps the copy and asks again next time.
+    if (response?.success === true) await chrome.storage.local.set({ [CATEGORY_SKILLS_KEY]: { lists, checkedAt: Date.now() } });
+  }
+  if (!lists) return null;
+  if (categoryHintBuilt?.version !== lists.version) {
+    categoryHintBuilt = { version: lists.version, hint: self.__qtsCategoryHint?.createCategoryHint(lists) || null };
+  }
+  return categoryHintBuilt.hint;
+}
+
+/**
+ * Ranks the candidates for the job and ticks the 3 best fits plus anyone else within 10% of #1 (any
+ * category, no limit), among those who can still get the job. Never blocks the review: without lists or a category, no hint.
+ */
+async function applyCategoryHint(profiles, job) {
+  try {
+    const hint = await loadCategoryHint();
+    const result = hint?.hintForJob(job, profiles);
+    if (!result) return { profiles, tickedIds: [], categoryHint: null };
+    const ranks = new Map(result.ranked.map((r) => [r.id, r.rank]));
+    const ticked = new Set(result.tickedIds);
+    const tickedIds = profiles.filter((p) => ticked.has(p.id) && getJdProfileState(p) === 'available').map((p) => p.id);
+    return {
+      profiles: profiles.map((p) => (ranks.has(p.id) ? { ...p, hintRank: ranks.get(p.id), ...(tickedIds.includes(p.id) ? { hintTicked: true } : {}) } : p)),
+      tickedIds,
+      categoryHint: { category: result.category, subarea: result.subarea || null, second: result.second || null },
+    };
+  } catch (error) {
+    console.warn('[QTS Get JD] Category hint skipped:', error);
+    return { profiles, tickedIds: [], categoryHint: null };
+  }
+}
+
 function getJdProfileState(profile) {
   if (profile?.state) return profile.state;
   if (profile?.autoSaved) return 'has_job';
@@ -2280,10 +2330,13 @@ async function startManualGetJdFromDraft(tabId, tab, current, panelJob) {
     job: { jobUrl: tab.url, jobTitle: title, company },
   });
   if (check.success !== true) return { ok: false, error: check.message || 'QTS could not load the candidates.' };
-  const profiles = Array.isArray(check.profiles) ? check.profiles.filter((profile) => profile && typeof profile.id === 'string') : [];
-  if (!profiles.some((profile) => !GET_JD_FIXED_STATES.has(getJdProfileState(profile)))) {
+  const checkedProfiles = Array.isArray(check.profiles) ? check.profiles.filter((profile) => profile && typeof profile.id === 'string') : [];
+  if (!checkedProfiles.some((profile) => !GET_JD_FIXED_STATES.has(getJdProfileState(profile)))) {
     return { ok: false, error: 'No active candidates are available. Check candidate status and profile experience in QTS.' };
   }
+  // Category hint: who fits this job best is ranked and ticked; the Manager reviews before Save.
+  const hinted = await applyCategoryHint(checkedProfiles, { title, description: draftJob.description });
+  const profiles = hinted.profiles;
   const { fromDraft: _fromDraft, closesAt: _closesAt, keptOpen: _keptOpen, ...rest } = current;
   await saveGetJdResult(tabId, {
     ...rest,
@@ -2302,8 +2355,13 @@ async function startManualGetJdFromDraft(tabId, tab, current, panelJob) {
       job: { title, company, description: draftJob.description, jobUrl: tab.url },
     },
     profiles,
-    // Candidates who have the job already start ticked; unticking one removes it on Save.
-    selectedProfileIds: profiles.filter((profile) => getJdProfileState(profile) !== 'available').map((profile) => profile.id),
+    // Candidates who have the job already start ticked (unticking one removes it on Save), and so do
+    // the category hint's picks.
+    selectedProfileIds: [...new Set([
+      ...profiles.filter((profile) => getJdProfileState(profile) !== 'available').map((profile) => profile.id),
+      ...hinted.tickedIds,
+    ])],
+    categoryHint: hinted.categoryHint,
     jobDescription: draftJob.description,
     updatedAt: Date.now(),
   });
@@ -2730,9 +2788,16 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
     }
     if (!(await isGetJdActive())) return;
 
-    const profiles = Array.isArray(result.profiles)
+    const checkedProfiles = Array.isArray(result.profiles)
       ? result.profiles.filter((profile) => profile && typeof profile.id === 'string')
       : [];
+    // Category hint: who fits this job best is ranked and ticked; the Manager reviews before Save.
+    const hinted = await applyCategoryHint(checkedProfiles, {
+      title: extractedJobDetails.title,
+      description: extractedJobDetails.description,
+    });
+    const profiles = hinted.profiles;
+    if (!(await isGetJdActive())) return;
     const matchingProfileIds = new Set(
       Array.isArray(result.matchingProfileIds)
         ? result.matchingProfileIds.filter((id) => typeof id === 'string')
@@ -2785,14 +2850,17 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       })),
       summaryText: result.summary?.text || '',
       // Accounts that already have the job start checked; unchecking one removes it on Save.
+      // The category hint's picks start checked too.
       selectedProfileIds: [
         ...new Set([
           ...profiles
             .filter((profile) => getJdProfileState(profile) !== 'available')
             .map((profile) => profile.id),
           ...recommendedProfileIds,
+          ...hinted.tickedIds,
         ]),
       ],
+      categoryHint: hinted.categoryHint,
       jobDescription: extractedJobDetails.description,
     });
   } catch (error) {
