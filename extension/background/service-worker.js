@@ -720,20 +720,31 @@ async function readJobInHiddenTab(openerTabId, url) {
     const pageUrl = (await getTab(helperTabId))?.url || url;
     const details = extraction?.data ? normalizeDetectedJobData(extraction.data, pageUrl) : {};
     // The page's other names for the job and the company: Bulk add checks them against the job text.
-    const names = (await chrome.scripting.executeScript({
-      target,
-      func: () => {
-        const meta = (name) => document.querySelector(`meta[property="${name}"],meta[name="${name}"]`)?.content || '';
-        return {
-          titles: [meta('og:title'), document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 8).map((h) => h.innerText)]
-            .map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter(Boolean),
-          siteName: meta('og:site_name').trim(),
-        };
-      },
-    }).catch(() => []))?.[0]?.result || {};
+    // (2026-12-22) A job shown in an embedded job board (iframe): that frame's address and headings too,
+    // so Bulk add can read the board's own job data and check the title against the job inside it.
+    const readNames = () => {
+      const meta = (name) => document.querySelector(`meta[property="${name}"],meta[name="${name}"]`)?.content || '';
+      return {
+        titles: [meta('og:title'), document.title, ...[...document.querySelectorAll('h1,h2')].slice(0, 8).map((h) => h.innerText)]
+          .map((t) => String(t || '').replace(/\s+/g, ' ').trim()).filter(Boolean),
+        siteName: meta('og:site_name').trim(),
+      };
+    };
+    const names = (await chrome.scripting.executeScript({ target, func: readNames }).catch(() => []))?.[0]?.result || {};
+    const boardFrames = ((await chrome.webNavigation.getAllFrames({ tabId: helperTabId }).catch(() => null)) || [])
+      .filter((frame) => {
+        if (frame.frameId === 0) return false;
+        try { return JOB_BOARD_FRAME_HOST.test(new URL(frame.url).hostname); } catch { return false; }
+      }).slice(0, 3);
+    const frameNames = boardFrames.length
+      ? (await chrome.scripting.executeScript({ target: { tabId: helperTabId, frameIds: boardFrames.map((f) => f.frameId) }, func: readNames }).catch(() => []))
+        .flatMap((result) => result?.result?.titles || [])
+      : [];
     return {
       url: pageUrl,
-      titles: Array.isArray(names.titles) ? names.titles.slice(0, 10) : [],
+      frameUrls: boardFrames.map((frame) => frame.url),
+      // Headings inside the job board first: there, the job's own title is the main heading.
+      titles: [...frameNames, ...(Array.isArray(names.titles) ? names.titles : [])].slice(0, 16),
       siteName: String(names.siteName || ''),
       title: String(details.title || '').trim(),
       company: String(details.company || '').trim(),

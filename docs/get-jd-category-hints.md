@@ -76,7 +76,7 @@ case-sensitively"; the context rules in ambiguousRules still have to be built in
 
 Built 2026-12-22: Super Admin turns Bulk add on per Manager (Settings › Managers, `users.can_use_bulk_add`); the
 QTS panel's "Bulk add" reads up to 50 links (`extension/shared/bulk-job-reader.js`, run by
-`extension/background/bulk-add.js`, shown by `extension/content/bulk-add-panel.js`). Closed jobs leave the list
+`extension/background/bulk-add.js`, shown on its own full extension page `extension/bulk/bulk-add.html`, opened in a tab from the launcher since 2026-12-22: the list on the left, the chosen job with every candidate and its whole text on the right). Closed jobs leave the list
 (only their count shows). Pages that need a browser are read automatically in a hidden background tab (one at a
 time, opened next to the Manager's tab and closed after reading, via `readJobInHiddenTab` in the service worker);
 LinkedIn links are never opened and stay for the Manager; apply-form links are read from their job page first
@@ -86,6 +86,15 @@ needed a tab (headless test, 2026-12-22): 95 now ready, 6 closed, 51 LinkedIn le
 Workday). Checked on
 126 live jobs: title and company 100%, full JD 99% (against each page's own JobPosting data). The plan:
 
+Judge test (2026-12-23): accuracy is measured against the live job page, never against what QTS saved
+(saved rows can be wrong). 103 saved bid links (used only as a list of real jobs) were read by Bulk add, and 3
+independent AI judges compared each title, company and job text with what a browser showed. After the fixes:
+title 100 of 100 judged right, company 100 right (1 split: a recruiter posting that names its client), job text
+89 full, 0 partial or wrong (the rest could not be checked: the live page was blocked or blank for the judges).
+Fixed from the judges' findings: security walls ("you have been blocked") are never a job; closed notices in
+several languages ("Offer expired", "inte längre aktiv") remove the job; application forms are never the job
+text; jobs in an embedded job board (iframe) are read from that board; Oracle sites name their company; job
+sites and careers software (Justjoin, Factorial, Otta) are never the company; legal text is cut from names.
 The Manager pastes many job links; QTS reads each full job description without opening a tab, gives each job its
 category hint and suggested candidates, and saves the jobs the Manager confirms. Tried read-only on 1,287 links
 (2026-12-21): about 60% readable this way; the rest need a real tab (JavaScript-only pages, Workday, LinkedIn,

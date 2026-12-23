@@ -6,8 +6,9 @@ const vm = require('node:vm');
 
 // Bulk add in the service worker, against a fake Chrome, a fake network and a fake QTS server.
 const LONG = 'Requirements: 5+ years with AWS, Kubernetes and Terraform. You will own our cloud platform. '.repeat(6);
+const LAUNCHER = { id: 'qts', tab: { id: 4, index: 2, windowId: 7 }, frameId: 0, url: 'https://jobs.example.test/somewhere' };
 function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
-  const session = {}; const listeners = []; const api = []; const tabs = [];
+  const session = {}; const listeners = []; const api = []; const tabs = []; const openTabs = []; const focused = [];
   const ctx = {
     console, URL, AbortSignal, setTimeout, clearTimeout, Promise, Map, Set, JSON, Date, Math, Error,
     fetch: async (url) => {
@@ -18,12 +19,17 @@ function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
       return { status: 404, text: async () => '' };
     },
     chrome: {
-      runtime: { id: 'qts', onMessage: { addListener: (fn) => listeners.push(fn) } },
+      runtime: { id: 'qts', getURL: (p) => `chrome-extension://qts/${p}`, onMessage: { addListener: (fn) => listeners.push(fn) } },
       storage: {
         session: { get: async (keys) => Object.fromEntries(keys.filter((k) => k in session).map((k) => [k, session[k]])), set: async (o) => Object.assign(session, JSON.parse(JSON.stringify(o))), remove: async (k) => { delete session[k]; } },
         local: { get: async () => (signedIn ? { authExpiresAt: Date.now() + 60_000, qtsSessionUser: { role: 'manager' } } : {}) },
       },
-      tabs: { create: async (o) => { tabs.push(o); return { id: 9 }; } },
+      tabs: {
+        create: async (o) => { tabs.push(o); return { id: 9 }; },
+        query: async ({ url }) => openTabs.filter((t) => t.url === url),
+        update: async (id, o) => { focused.push([id, o]); return { id }; },
+      },
+      windows: { update: async () => ({}) },
       scripting: { executeScript: async () => [] },
     },
     workerApiRequest: async (method, route, body) => {
@@ -48,13 +54,14 @@ function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
   ctx.self = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
   for (const file of ['bulk-job-reader.js', '../background/bulk-add.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), ctx, { filename: file });
-  const send = (msg, sender = { id: 'qts', tab: { id: 1 }, frameId: 0 }) => new Promise((resolve) => {
+  // Messages come from the Bulk add page (its own tab, id 1); the launcher is a content script on a web page.
+  const send = (msg, sender = { id: 'qts', tab: { id: 1 }, frameId: 0, url: 'chrome-extension://qts/bulk/bulk-add.html' }) => new Promise((resolve) => {
     // Copied out of the sandbox, so plain comparisons work.
     const handled = listeners.some((fn) => fn(msg, sender, (r) => resolve(r === undefined ? r : JSON.parse(JSON.stringify(r)))) === true);
     if (!handled) resolve(undefined);
   });
   const until = async (check) => { for (let i = 0; i < 100; i += 1) { const r = await send({ type: 'QTS_BULK_ADD_STATE' }); if (check(r.state)) return r.state; await new Promise((s) => setTimeout(s, 20)); } throw Error('timed out'); };
-  return { send, until, api, tabs, session };
+  return { send, until, api, tabs, session, openTabs, focused };
 }
 
 test('paste â†’ read â†’ check â†’ hint â†’ change ticks â†’ Save all saves the ticked candidates', async () => {
@@ -91,11 +98,15 @@ test('signed out: nothing starts; other senders are refused; Clear empties the l
   assert.match((await out.send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1' })).error, /Sign in/);
   // Not switched on by Super Admin: the panel does not open and nothing starts.
   const off = setup({ assigned: false });
-  assert.match((await off.send({ type: 'QTS_OPEN_BULK_ADD' })).error, /not turned on/);
+  assert.match((await off.send({ type: 'QTS_OPEN_BULK_ADD' }, LAUNCHER)).error, /not turned on/);
+  assert.match((await off.send({ type: 'QTS_BULK_ADD_ACCESS' })).error, /not turned on/);
   assert.match((await off.send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1' })).error, /not turned on/);
   const { send, until, tabs } = setup();
   assert.equal((await send({ type: 'QTS_BULK_ADD_START', text: 'no links here' })).ok, false);
-  assert.match((await send({ type: 'QTS_BULK_ADD_STATE' }, { id: 'other', tab: { id: 1 }, frameId: 0 })).error, /QTS panel/);
+  assert.match((await send({ type: 'QTS_BULK_ADD_STATE' }, { id: 'other', tab: { id: 1 }, frameId: 0, url: 'chrome-extension://qts/bulk/bulk-add.html' })).error, /its own QTS page/);
+  // A web page's content script may open the page, but never read or change the list.
+  assert.match((await send({ type: 'QTS_BULK_ADD_STATE' }, LAUNCHER)).error, /its own QTS page/);
+  assert.match((await send({ type: 'QTS_BULK_ADD_START', text: 'https://jobs.ashbyhq.com/acme/j1' }, LAUNCHER)).error, /its own QTS page/);
   await send({ type: 'QTS_BULK_ADD_START', text: 'https://www.linkedin.com/jobs/view/5' });
   const s = await until((st) => st.rows[0].status === 'needs_tab');
   await send({ type: 'QTS_BULK_ADD_OPEN', rowId: s.rows[0].id });
@@ -122,4 +133,26 @@ test('pages that need a browser are read in a hidden tab, one at a time; LinkedI
   assert.equal(opened.some(([, u]) => u.includes('linkedin')), false);
   assert.equal(opened[0][0], 1, 'opened next to the Bulk add page');
   assert.match(s.rows[2].message, /LinkedIn/);
+});
+
+test('the launcher opens Bulk add as its own page next to the tab, or brings the open one forward', async () => {
+  const { send, tabs, openTabs, focused } = setup();
+  assert.equal((await send({ type: 'QTS_OPEN_BULK_ADD' }, LAUNCHER)).ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(tabs[0])), { url: 'chrome-extension://qts/bulk/bulk-add.html', active: true, windowId: 7, index: 3, openerTabId: 4 });
+  openTabs.push({ id: 12, windowId: 7, url: 'chrome-extension://qts/bulk/bulk-add.html' });
+  assert.equal((await send({ type: 'QTS_OPEN_BULK_ADD' }, LAUNCHER)).ok, true);
+  assert.equal(tabs.length, 1, 'no second Bulk add tab');
+  assert.deepEqual(JSON.parse(JSON.stringify(focused)), [[12, { active: true }]]);
+  assert.equal((await send({ type: 'QTS_BULK_ADD_ACCESS' })).ok, true);
+});
+
+test('hidden tab: a job inside an embedded job board is read from the board, or from the frame\'s text alone', async () => {
+  const hiddenTab = async (openerTabId, url) => (url.endsWith('/1')
+    ? { frameUrls: ['https://jobs.ashbyhq.com/acme/j1'], titles: ['Careers'], title: '', company: '', location: '', description: 'Careers at Acme\n\nJob from the embedded job board:\n' + LONG }
+    : { frameUrls: ['https://boards.example-ats.test/x'], titles: ['Join us', 'Platform Engineer'], title: '', company: 'Beta', location: '', description: 'Menu\nAbout Beta\nNews\n\nJob from the embedded job board:\nPlatform Engineer\nBeta\n' + LONG + LONG });
+  const { send, until } = setup({ hiddenTab });
+  await send({ type: 'QTS_BULK_ADD_START', text: 'https://careers.app.test/job/1\nhttps://careers.app.test/job/2' });
+  const s = await until((st) => st.rows.every((r) => r.status === 'ready'));
+  assert.deepEqual(s.rows.map((r) => [r.job.title, r.job.company]), [['Senior DevOps Engineer', 'Acme'], ['Platform Engineer', 'Beta']]);
+  assert.match(s.rows[1].job.description, /^Platform Engineer/);
 });

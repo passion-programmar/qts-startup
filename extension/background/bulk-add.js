@@ -1,11 +1,11 @@
-// Bulk add (2026-12-22): the Manager pastes up to 50 job links in the QTS panel; this reads each job
+// Bulk add (2026-12-22): the Manager pastes up to 50 job links on the Bulk add page; this reads each job
 // without opening a tab (shared/bulk-job-reader.js), checks Jobs/Bids for each candidate (the manual
 // Get JD check), ranks and ticks candidates with the category hint, and saves the jobs the Manager
 // keeps with the same save as Get JD. One run at a time; its state survives a worker restart.
 // Uses the service worker's workerApiRequest, applyCategoryHint and getJdProfileState.
 (function initBulkAdd(root) {
   const STATE_KEY = 'qtsBulkAdd';
-  const PANEL_FILE = 'content/bulk-add-panel.js';
+  const PAGE_FILE = 'bulk/bulk-add.html';
   const PARALLEL = 4;
   const SITE_GAP_MS = 1000;
   const FETCH_TIMEOUT_MS = 20_000;
@@ -113,14 +113,26 @@
     // An apply form is read from its job page (the form usually has no job text).
     const page = await root.readJobInHiddenTab(state.openerTabId ?? null, reader.descriptionUrlOf(row.url) || row.url);
     if (state?.runId !== runId || !state.rows.includes(row)) return;
-    const text = String(page?.description || '');
-    if (reader.looksClosed(text)) {
+    // A job shown in an embedded job board (iframe): that board's own job data is exact, so it is read first.
+    for (const frameUrl of (Array.isArray(page?.frameUrls) ? page.frameUrls : []).slice(0, 2)) {
+      const inFrame = await reader.readJobLink(frameUrl, { fetchJson, fetchText, ashbyBoards, companyNames, fromFrame: true }).catch(() => null);
+      if (state?.runId !== runId || !state.rows.includes(row)) return;
+      if (inFrame?.status === 'ok') { row.job = inFrame.job; await checkAndHint(runId, row); return; }
+    }
+    // Else the job's text: when it sits in the embedded board, that part alone (the page around it is
+    // the company's site).
+    const [outer, inner = ''] = String(page?.description || '').split(/\n\nJob from the embedded job board:\n/);
+    const text = reader.looksLikeJob(inner) ? inner : String(page?.description || '');
+    if (!inner && reader.looksClosed(outer)) {
       state.rows = state.rows.filter((r) => r !== row);
       state.notes.closed = (state.notes.closed || 0) + 1;
       return;
     }
     if (!page || !reader.looksLikeJob(text)) {
-      row.status = 'needs_tab'; row.message = 'Even in a tab this page showed no job: open it and use Get JD.';
+      row.status = 'needs_tab';
+      row.message = page && reader.looksBlocked(text)
+        ? 'This site blocked the reading: open it in a tab and use Get JD.'
+        : 'Even in a tab this page showed no job: open it and use Get JD.';
       return;
     }
     // Read from the page as a browser shows it: the title and company are checked against the job
@@ -250,19 +262,38 @@
     return { ok: true };
   }
 
-  async function openPanel(tabId) {
-    const target = { tabId, frameIds: [0] };
-    await chrome.scripting.executeScript({ injectImmediately: true, target, files: [PANEL_FILE] });
-    await chrome.scripting.executeScript({ injectImmediately: true, target, func: () => globalThis.__qtsBulkAddPanel?.open() });
+  // (2026-12-22) Bulk add is its own full extension page (bulk/bulk-add.html), not a narrow panel: one
+  // tab, opened next to the page the launcher was used on, or brought forward when already open.
+  async function openPage(fromTab) {
+    const url = chrome.runtime.getURL(PAGE_FILE);
+    const [existing] = await chrome.tabs.query({ url }).catch(() => []);
+    if (existing?.id != null) {
+      await chrome.tabs.update(existing.id, { active: true });
+      if (existing.windowId != null) await Promise.resolve(chrome.windows?.update(existing.windowId, { focused: true })).catch(() => {});
+      return;
+    }
+    await chrome.tabs.create({ url, active: true, ...(fromTab ? { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id } : {}) });
   }
 
   const HANDLERS = {
     QTS_OPEN_BULK_ADD: async (msg, sender) => {
+      if (!(await signedInManager())) return { ok: false, error: 'Sign in as a Manager to add jobs.' };
       if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
-      await openPanel(sender.tab.id);
+      await openPage(sender.tab);
+      return { ok: true };
+    },
+    // The page asks once when it opens: may this Manager use Bulk add?
+    QTS_BULK_ADD_ACCESS: async () => {
+      if (!(await signedInManager())) return { ok: false, error: 'Sign in to QTS as a Manager, then reload this page.' };
+      if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
       return { ok: true };
     },
     QTS_BULK_ADD_STATE: async () => { pump(); pumpTabs(); return { ok: true, state: publicState() }; },
+    // One job in full (the list carries only the start of each job's text).
+    QTS_BULK_ADD_ROW: async (msg) => {
+      const row = state?.rows.find((r) => r.id === msg.rowId);
+      return row?.job ? { ok: true, description: row.job.description } : { ok: false, error: 'This job is no longer in the list.' };
+    },
     QTS_BULK_ADD_START: (msg, sender) => start(msg.text, sender.tab.id),
     QTS_BULK_ADD_UPDATE: async (msg) => update(msg),
     QTS_BULK_ADD_SAVE: () => saveAll(),
@@ -295,8 +326,13 @@
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const handler = HANDLERS[msg?.type];
     if (!handler) return false;
-    if (sender?.id !== chrome.runtime.id || sender.tab?.id == null || sender.frameId !== 0) {
-      sendResponse({ ok: false, error: 'Bulk add works from the QTS panel on a web page.' });
+    // The launcher (a content script in a page's top frame) may only open the page; everything else
+    // comes from the Bulk add page itself.
+    const fromPage = String(sender?.url || '').startsWith(chrome.runtime.getURL(PAGE_FILE));
+    const allowedSender = sender?.id === chrome.runtime.id && sender.tab?.id != null && sender.frameId === 0
+      && (msg.type === 'QTS_OPEN_BULK_ADD' || fromPage);
+    if (!allowedSender) {
+      sendResponse({ ok: false, error: 'Bulk add works from its own QTS page.' });
       return false;
     }
     load().then(() => handler(msg, sender)).then(sendResponse, (error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : 'Bulk add failed.' }));

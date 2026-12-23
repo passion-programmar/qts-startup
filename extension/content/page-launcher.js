@@ -2963,7 +2963,8 @@ async function initializeQtsPageLauncher() {
       if (!(await syncSessionAction())) { showSignInForm(); return; }
       setOpen(false);
       const response = await chrome.runtime.sendMessage({ type: 'QTS_OPEN_BULK_ADD' }).catch(() => null);
-      if (!response?.ok) showToast(response?.error || 'Bulk add could not open on this page.');
+      // Bulk add is its own QTS page in a new tab (or the open one is brought forward).
+      if (!response?.ok) showToast(response?.error || 'Bulk add could not open.');
       return;
     }
     if (action === 'text_highlights') {

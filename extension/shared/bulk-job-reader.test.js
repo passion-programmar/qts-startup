@@ -171,6 +171,12 @@ test('checked jobs: no role-like title or a company only guessed from the link i
   const devbg = verifyJob({ title: 'GenAI Engineer', company: 'DEV.BG', description: `GenAI Engineer\n${LONG}` }, { url: 'https://dev.bg/company/jobads/ict-strypes-genai-engineer-1' });
   assert.deepEqual([devbg.company, devbg.needsCheck], ['', true]);
   assert.equal(cleanLocation('Remote Job | Posted on 12/30/2024'), 'Remote');
+  // (Seen on the Bulk add page, 2026-12-22) a form label is never the company; "&amp;" is decoded; a job
+  // text that starts with its title gives the title when the page's own names do not.
+  const label = verifyJob({ title: '', company: 'Company', location: 'UK Remote &amp; Travel', description: `Senior Software Developer (AI focused)\nRemote · Worldwide\nOverview\n${LONG}` },
+    { url: 'https://apply.example.com/jobs/42', titles: [{ value: 'Careers' }] });
+  assert.deepEqual([label.title, label.company, label.location], ['Senior Software Developer (AI focused)', 'Example', 'UK Remote & Travel']);
+  assert.equal(label.needsCheck, true, 'the company is only the link\'s guess');
   assert.equal(cleanLocation('Berlin, DE'), 'Berlin, DE');
 });
 
@@ -223,4 +229,46 @@ test('apply-form links are read from their job page; the link itself is kept', a
   const n = net({ 'https://ytec.jobs.personio.com/job/2930309': { text: `<meta property="og:title" content="Senior DevOps Engineer"><h2>Requirements</h2><p>${LONG}</p><p>${LONG}</p>` } });
   const r = await readJobLink('https://ytec.jobs.personio.com/job/2930309/apply', { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) });
   assert.deepEqual([r.status, r.job.title, r.readFrom], ['ok', 'Senior DevOps Engineer', 'https://ytec.jobs.personio.com/job/2930309']);
+});
+
+test('a company page with its job in an embedded job board (iframe) is read from that board', async () => {
+  const n = net({
+    'https://acme.example/careers/backend': { text: `<html><head><title>Careers | Acme</title></head><body><h1>Join Acme</h1><p>We are hiring.</p>
+      <iframe id="grnhse_iframe" src="https://boards.greenhouse.io/embed/job_app?for=acme&amp;token=4321"></iframe></body></html>` },
+    'https://boards-api.greenhouse.io/v1/boards/acme/jobs/4321': { title: 'Backend Engineer (Go)', company_name: 'Acme', location: { name: 'Berlin' }, content: `<p>${LONG}</p>` },
+  });
+  const r = await readJobLink('https://acme.example/careers/backend', { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) });
+  assert.deepEqual([r.status, r.source, r.job.title, r.job.company, r.job.location, r.readFrom],
+    ['ok', 'greenhouse', 'Backend Engineer (Go)', 'Acme', 'Berlin', 'https://boards.greenhouse.io/embed/job_app?for=acme&token=4321']);
+});
+
+test('judge test fixes: blocked pages, closed notices, forms, Oracle site name, link names, job sites and legal text', async () => {
+  const body = `<p>${LONG}</p><p>${LONG}</p>`;
+  const n = net({
+    'https://hiringcafe.com/job/x': { text: '<html><title>Attention Required! | Cloudflare</title><body><h1>Sorry, you have been blocked</h1><p>You are unable to access hiringcafe.com. Cloudflare Ray ID: 123</p></body></html>' },
+    'https://careers.carla.se/jobs/1-senior-frontend-engineer': { text: `<html><body><h1>Senior Frontend Engineer</h1><p>Jobbannonsen är inte längre aktiv</p>${body}</body></html>` },
+    'https://justjoin.it/job-offer/billennium-senior-genai-engineer': { text: `<html><head><title>Senior GenAI Engineer – Python - Billennium</title></head><body><h1>Senior GenAI Engineer – Python</h1><p>Billennium</p>${body}</body></html>` },
+    'https://irisai.factorial.com/job_posting/senior-ai-engineer-1': { text: `<html><head><title>Senior AI Engineer</title><meta property="og:site_name" content="Factorial"></head><body><h1>Senior AI Engineer</h1><p>At Iris.ai, we build agents.</p>${body}</body></html>` },
+    'https://fa-x.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;siteNumber=CX_1,Id=%223721%22': { items: [{ Title: 'DevSecOps Engineer', PrimaryLocation: 'Spain', ExternalDescriptionStr: `<p>${LONG}</p>` }] },
+    'https://fa-x.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/': { text: '<html><head><meta property="og:site_name" content="Akamai Career Site"/><title>Akamai Career Site</title></head></html>' },
+    'https://api.smartrecruiters.com/v1/companies/jobmobz1/postings/744000168309985': { name: 'Cloud Infrastructure Engineer', company: { name: 'Job Mobz' }, jobAd: { sections: { companyDescription: { text: '<p>About the Role: build platforms.</p>' }, jobDescription: { text: `<p>${LONG}</p>` } } } },
+    'https://thecodest.recruitee.com/api/offers/data-engineer-8': { offer: { title: 'Data Engineer', company_name: 'Codest Ltd. Company No. 12590542, VAT number: GB363431020', description: `<p>${LONG}</p>` } },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  assert.equal((await readJobLink('https://hiringcafe.com/job/x', opts)).status, 'needs_tab');
+  assert.equal((await readJobLink('https://careers.carla.se/jobs/1-senior-frontend-engineer', opts)).status, 'closed');
+  const jj = await readJobLink('https://justjoin.it/job-offer/billennium-senior-genai-engineer', opts);
+  assert.deepEqual([jj.job.title, jj.job.company, jj.job.needsCheck], ['Senior GenAI Engineer – Python', 'Billennium', false]);
+  const fa = await readJobLink('https://irisai.factorial.com/job_posting/senior-ai-engineer-1', opts);
+  assert.deepEqual([fa.job.company, fa.job.needsCheck], ['Iris.ai', false]);
+  const or = await readJobLink('https://fa-x.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/3721', opts);
+  assert.deepEqual([or.job.title, or.job.company, or.job.needsCheck], ['DevSecOps Engineer', 'Akamai', false]);
+  const sr = await readJobLink('https://jobs.smartrecruiters.com/jobmobz1/744000168309985-cloud-infrastructure-engineer', opts);
+  assert.match(sr.job.description, /^About the Role: build platforms\./);
+  const rc = await readJobLink('https://thecodest.recruitee.com/o/data-engineer-8', opts);
+  assert.equal(rc.job.company, 'Codest Ltd.');
+  // An application form is never a job's text; a blocked page is never a job.
+  const { looksLikeJob, looksBlocked } = require('./bulk-job-reader.js');
+  assert.equal(looksLikeJob(`Senior Backend Engineer\nThe fields marked with * are mandatory.\nSalutation *\nThis field is required\nUpload your CV\nPlease select\nYears of experience\n${'x '.repeat(400)}`), false);
+  assert.equal(looksBlocked('Sorry, you have been blocked. You are unable to access example.com. Cloudflare Ray ID: 1'), true);
 });
