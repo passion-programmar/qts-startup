@@ -117,7 +117,13 @@
     for (const frameUrl of (Array.isArray(page?.frameUrls) ? page.frameUrls : []).slice(0, 2)) {
       const inFrame = await reader.readJobLink(frameUrl, { fetchJson, fetchText, ashbyBoards, companyNames, fromFrame: true }).catch(() => null);
       if (state?.runId !== runId || !state.rows.includes(row)) return;
-      if (inFrame?.status === 'ok') { row.job = inFrame.job; await checkAndHint(runId, row); return; }
+      if (inFrame?.status === 'ok' && reader.FRAME_SOURCES.has(inFrame.source)) { row.job = inFrame.job; await checkAndHint(runId, row); return; }
+      // The page's embedded board says the job is gone (Greenhouse shows its whole list instead).
+      if ((inFrame?.status === 'closed' && reader.FRAME_SOURCES.has(inFrame.source)) || /greenhouse\.io\/.*[?&]error=true/.test(frameUrl)) {
+        state.rows = state.rows.filter((r) => r !== row);
+        state.notes.closed = (state.notes.closed || 0) + 1;
+        return;
+      }
     }
     // Else the job's text: when it sits in the embedded board, that part alone (the page around it is
     // the company's site).

@@ -272,3 +272,48 @@ test('judge test fixes: blocked pages, closed notices, forms, Oracle site name, 
   assert.equal(looksLikeJob(`Senior Backend Engineer\nThe fields marked with * are mandatory.\nSalutation *\nThis field is required\nUpload your CV\nPlease select\nYears of experience\n${'x '.repeat(400)}`), false);
   assert.equal(looksBlocked('Sorry, you have been blocked. You are unable to access example.com. Cloudflare Ray ID: 1'), true);
 });
+
+test('judge test round 2: closed Greenhouse jobs, not-found pages, code as text, tenant company names', async () => {
+  const body = `<p>${LONG}</p><p>${LONG}</p>`;
+  const n = net({
+    // A company page whose Greenhouse job is gone: the board exists, the job does not.
+    'https://www.spektrum-group.com/jobs?gh_jid=5059041101': { text: `<html><body><h1>Jobs</h1>${body}</body></html>` },
+    'https://boards.greenhouse.io/embed/job_app?token=5059041101': { text: '<a href="https://job-boards.eu.greenhouse.io/embed/job_board?for=spektrum&error=true">list</a>' },
+    'https://www.dropbox.jobs/en/jobs/8394046/x': { text: `<html><head><title>Page Not Found | Dropbox Careers</title></head><body><h1>Page Not Found</h1><p>Sorry, the page you requested could not be found</p>${body}</body></html>` },
+    'https://www.aplitrak.com/?adid=abc': { text: `<html><body><p>This position is no longer open for applications</p><h1>Senior AI Software Engineer</h1>${body}</body></html>` },
+    'https://jobs.ericsson.com/careers/job/1': { text: `<html><body><pre>{"themeOptions": {"customTheme": {${Array.from({ length: 60 }, (_, i) => `"k${i}": "v"`).join(', ')}}}, "requirements": "experience"}</pre></body></html>` },
+    'https://nextaillabs.factorial.es/job_posting/senior-platform-engineer-1': { text: `<html><head><title>Senior Platform Engineer</title></head><body><h1>Senior Platform Engineer</h1><p>Nextail is a SaaS company for fashion retailers.</p>${body}</body></html>` },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  assert.equal((await readJobLink('https://www.spektrum-group.com/jobs?gh_jid=5059041101', opts)).status, 'closed');
+  assert.equal((await readJobLink('https://www.dropbox.jobs/en/jobs/8394046/x', opts)).status, 'closed');
+  assert.equal((await readJobLink('https://www.aplitrak.com/?adid=abc', opts)).status, 'closed');
+  assert.equal((await readJobLink('https://jobs.ericsson.com/careers/job/1', opts)).status, 'needs_tab');
+  const nx = await readJobLink('https://nextaillabs.factorial.es/job_posting/senior-platform-engineer-1', opts);
+  assert.deepEqual([nx.job.company, nx.job.needsCheck], ['Nextail', false]);
+  // Workday: the company in the address, spelled as the job text has it, beats a local legal entity.
+  const pan = verifyJob({ title: 'Senior Site Reliability Engineer', company: 'Venafi EOOD', description: `Senior Site Reliability Engineer\nAt Palo Alto Networks®, we protect our digital way of life.\n${LONG}` },
+    { url: 'https://paloaltonetworks.wd5.myworkdayjobs.com/panwexternalcareers/job/Sofia/SRE_JR-1' });
+  assert.deepEqual([pan.company, pan.needsCheck], ['Palo Alto Networks', false]);
+  // A careers site's banner as its name ("Work at Chess.com!") gives the company inside it.
+  const chess = verifyJob({ title: 'Software Engineer, ChessKid', company: '', description: `Software Engineer, ChessKid\nChess.com is the #1 chess site.\n${LONG}` }, { url: 'https://ats.rippling.com/chess/jobs/674e', companies: ['Work at Chess.com!'] });
+  assert.deepEqual([chess.company, chess.needsCheck], ['Chess.com', false]);
+});
+
+test('fresh-jobs judge test: a company page\'s own sections after a Greenhouse job are kept; language labels leave company names', async () => {
+  const lastLine = 'Fastidious approach to CRM hygiene and clear weekly sales forecasting.';
+  const n = net({
+    'https://boards-api.greenhouse.io/v1/boards/stripe/jobs/7576967': { title: 'Account Executive', company_name: 'Stripe', content: `<p>${LONG}</p><ul><li>${lastLine}</li></ul>` },
+    'https://stripe.com/jobs/search?gh_jid=7576967': { text: `<html><body><nav>Products</nav><p>${LONG}</p><ul><li>${lastLine}</li></ul>
+      <h2>In-office expectations</h2><p>Office-assigned Stripes spend at least 50% of the time in their local office.</p>
+      <h2>Pay and benefits</h2><p>The annual US base salary range for this role is $312,000 - $468,000.</p>
+      <a>Apply now</a><footer>Products and pricing</footer></body></html>` },
+    'https://boards-api.greenhouse.io/v1/boards/wolt/jobs/1': { title: 'Backend Engineer', company_name: 'Wolt - English', content: `<p>${LONG}</p>` },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  const st = await readJobLink('https://stripe.com/jobs/search?gh_jid=7576967', opts);
+  assert.match(st.job.description, /In-office expectations[\s\S]*Pay and benefits[\s\S]*\$312,000/);
+  assert.doesNotMatch(st.job.description, /Apply now|Products and pricing/);
+  const wo = await readJobLink('https://job-boards.greenhouse.io/wolt/jobs/1', opts);
+  assert.equal(wo.job.company, 'Wolt');
+});

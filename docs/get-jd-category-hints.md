@@ -72,6 +72,15 @@ Backend JDs read as DevOps; bare "Oracle", "Shopify", "WordPress", "Vault" and "
 these JDs they were mostly company names or other words). In the data file, ambiguous=true means "match
 case-sensitively"; the context rules in ambiguousRules still have to be built into the matcher.
 
+## Estimated skills (2026-12-23)
+
+The Manager's idea: each candidate gets estimated skills from the skill list, the technologies of the sub-areas
+their titles show (newer titles count more). The job's technologies (requirements weighted more) are compared
+with them one by one, and that match (0–1, ×6) adds to the title score; the tick rule is unchanged. Measured on
+378 judged jobs (124 web, 255 saved bids): ticked people who fit 90/79/77% → 92/82/81%, suitable people ticked
+81/71/68% → 82/73/71%, best person ticked 96/85/80% → 95/87/81%. Tried and dropped (no gain): title families,
+seniority/years, wider pools, ignoring the newest or oldest title, a fixed score or match line, ticking #3 only
+when close to #1. Real per-candidate skills (a Skills field) would be the next step if more is wanted.
 ## Bulk add jobs from links
 
 Built 2026-12-22: Super Admin turns Bulk add on per Manager (Settings › Managers, `users.can_use_bulk_add`); the
@@ -95,6 +104,17 @@ Fixed from the judges' findings: security walls ("you have been blocked") are ne
 several languages ("Offer expired", "inte längre aktiv") remove the job; application forms are never the job
 text; jobs in an embedded job board (iframe) are read from that board; Oracle sites name their company; job
 sites and careers software (Justjoin, Factorial, Otta) are never the company; legal text is cut from names.
+Second judge set (2026-12-23, 102 other saved bid links): after fixes, title 99 of 99 judged right, company 97 of
+98 (the last one, a careers banner "Work at Chess.com!", is fixed since), job text 74 full, none partial or
+wrong. Fixed from it: a closed Greenhouse job on a company page (its board shows the whole list) is closed; from
+an iframe only one job's own board data counts; "Page not found" and "no longer open for applications" pages are
+closed; page code (JSON) is never job text; Factorial on every domain; on a company's Workday address the
+company is the one in the address as the text spells it ("Palo Alto Networks", not a local legal entity), and
+Workday entity codes ("PL01 …") are cut.
+Fresh jobs (2026-12-23): 101 live tech jobs from 40 companies' own job boards and careers pages (Greenhouse,
+Ashby, Lever, SmartRecruiters, Workday, Oracle, Recruitee; Stripe, OpenAI, Airbnb, Datadog, Salesforce, Akamai, …),
+judged the same way: title 100 of 100 judged right, company 101 of 101, job text 88 full and 1 partial (Stripe: its
+page adds "In-office expectations" and "Pay and benefits" after the Greenhouse job; such sections are now kept).
 The Manager pastes many job links; QTS reads each full job description without opening a tab, gives each job its
 category hint and suggested candidates, and saves the jobs the Manager confirms. Tried read-only on 1,287 links
 (2026-12-21): about 60% readable this way; the rest need a real tab (JavaScript-only pages, Workday, LinkedIn,

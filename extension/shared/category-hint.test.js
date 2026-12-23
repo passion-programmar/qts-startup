@@ -90,3 +90,18 @@ test('the service worker loads the hint and the api worker allows the skills rou
   const api = fs.readFileSync(path.join(__dirname, 'api-worker.js'), 'utf8');
   assert.match(api, /get-jd\\\/skills/);
 });
+
+test('estimated skills: the job\'s technologies, one by one, move up the candidate whose titles show them', () => {
+  // A plain "DevOps Engineer" job: the SRE and the Kubernetes engineer have the same title score; the job text
+  // asks for Kubernetes tools, so the one whose titles show Kubernetes work comes first.
+  const k8sJob = hint.hintForJob({ title: 'DevOps Engineer', description: 'Requirements: Kubernetes, Helm, ArgoCD and Kustomize in production. You will run our Kubernetes clusters with Helm and ArgoCD.' }, [
+    person('sre', 'DevOps / Cloud', 'Site Reliability Engineer', 'DevOps Engineer'),
+    person('k8s', 'DevOps / Cloud', 'Kubernetes Engineer', 'DevOps Engineer'),
+  ]);
+  assert.deepEqual(k8sJob.ranked.map((r) => r.id), ['k8s', 'sre']);
+  const sreJob = hint.hintForJob({ title: 'DevOps Engineer', description: 'Requirements: Prometheus, Grafana, PagerDuty and incident response. You will own SLOs, alerting and on-call with Prometheus and Grafana.' }, [
+    person('sre', 'DevOps / Cloud', 'Site Reliability Engineer', 'DevOps Engineer'),
+    person('k8s', 'DevOps / Cloud', 'Kubernetes Engineer', 'DevOps Engineer'),
+  ]);
+  assert.deepEqual(sreJob.ranked.map((r) => r.id), ['sre', 'k8s']);
+});

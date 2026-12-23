@@ -156,3 +156,11 @@ test('hidden tab: a job inside an embedded job board is read from the board, or 
   assert.deepEqual(s.rows.map((r) => [r.job.title, r.job.company]), [['Senior DevOps Engineer', 'Acme'], ['Platform Engineer', 'Beta']]);
   assert.match(s.rows[1].job.description, /^Platform Engineer/);
 });
+
+test('hidden tab: a company page whose embedded Greenhouse board says the job is gone (error=true) is closed', async () => {
+  const hiddenTab = async () => ({ frameUrls: ['https://job-boards.eu.greenhouse.io/embed/job_board?for=spektrum&error=true'], titles: ['Jobs'], title: '', company: '', location: '', description: 'Jobs\n\nJob from the embedded job board:\n112 jobs\n' + LONG });
+  const { send, until } = setup({ hiddenTab });
+  await send({ type: 'QTS_BULK_ADD_START', text: 'https://careers.app.test/jobs?gh_jid=5059041101' });
+  const s = await until((st) => st.rows.length === 0);
+  assert.equal(s.notes.closed, 1);
+});

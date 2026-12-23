@@ -4,6 +4,9 @@
 // scoring within 10% of #1, any category, no limit. It is only a hint: the Manager reviews and changes
 // anything before Save.
 // Tested on 255 live jobs against 3 independent judges (2026-12-22). Loaded by the service worker and its tests.
+// (2026-12-23, the Manager's idea) Each candidate also gets estimated skills: the skill list's technologies of the
+// sub-areas their titles show (newer titles count more). The job's technologies are compared with them one by one;
+// that match adds to the title score. On 378 judged jobs: fewer weak ticks and fewer missed fits on every set.
 (function initCategoryHint(root) {
   const DEVOPS = 'DevOps / Cloud', AI = 'AI / ML', BACK = 'Backend', FULL = 'Full Stack';
   // Ticked: the 3 best fits, plus anyone else scoring within 10% of #1 (any category, no limit).
@@ -11,7 +14,7 @@
   const TICK_RATIO = 0.9;
   const MAX_TITLES = 4;
   const RECENCY = [1, 0.7, 0.5, 0.35];
-  const P = { home: 1, tok: 2, neighbour: 0.6, second: 0.5, coreMin: 9, coreLead: 1.5 };
+  const P = { home: 1, tok: 2, neighbour: 0.6, second: 0.5, coreMin: 9, coreLead: 1.5, skills: 6, otherTitle: 0.3 };
 
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const wordsRegex = (names, caseSensitive) => new RegExp(`(?<![A-Za-z0-9])(${names.map(esc).join('|')})(?![A-Za-z0-9])`, caseSensitive ? '' : 'i');
@@ -94,9 +97,11 @@
     const catNames = categories.map((c) => c.name);
     const listed = new Set(catNames.map((n) => n.toLowerCase()));
     const tech = [];
+    const SUB_TECH = {}; // "Category|Sub-area" → its technologies (keys)
     for (const c of categories) for (const sa of c.skills.subareas) for (const t of sa.technologies || []) {
       const names = namesOf(t); if (!names.length) continue;
-      tech.push({ re: wordsRegex(names, t.ambiguous === true), cats: [c.name], sub: sa.name, w: 3, wCat: c.name === AI && USES_AI.test(t.name) ? 1 : 3, frontend: c.name === FULL });
+      (SUB_TECH[`${c.name}|${sa.name}`] ??= []).push(names[0].toLowerCase());
+      tech.push({ key: names[0].toLowerCase(), re: wordsRegex(names, t.ambiguous === true), cats: [c.name], sub: sa.name, w: 3, wCat: c.name === AI && USES_AI.test(t.name) ? 1 : 3, frontend: c.name === FULL });
     }
     for (const t of lists.shared?.shared || []) {
       const names = namesOf(t); const cats = (t.categories || []).filter((n) => listed.has(String(n).toLowerCase()));
@@ -130,7 +135,7 @@
       title = String(title || '');
       const sections = sectionsOf(text);
       const fromTitle = catsOfTitle(title);
-      const score = Object.fromEntries(catNames.map((c) => [c, 0])); let frontend = 0; const subScore = {};
+      const score = Object.fromEntries(catNames.map((c) => [c, 0])); let frontend = 0; const subScore = {}; const jobTech = {};
       for (const t of tech) {
         let mult = 0; for (const sec of sections) if (sec.mult > mult && t.re.test(sec.text)) mult = sec.mult;
         if (!mult) continue;
@@ -138,6 +143,8 @@
         if (t.frontend) frontend += (t.wCat ?? t.w) * mult;
         // Inside the category, "uses AI" words count fully for the sub-area.
         if (t.sub) subScore[`${t.cats[0]}|${t.sub}`] = (subScore[`${t.cats[0]}|${t.sub}`] || 0) + t.w * mult;
+        // The job's own technologies, each with its section's weight (requirements count more).
+        if (t.key) jobTech[t.key] = Math.max(jobTech[t.key] || 0, mult);
       }
       let cats = fromTitle;
       if (cats.includes(FULL) && /full[\s-]?stack|fullstack|front[\s-]?end|frontend|\b(angular|react|vue|next\.?js|svelte)\b/i.test(title)) cats = [FULL, ...cats.filter((c) => c !== FULL)];
@@ -169,7 +176,22 @@
         const other = Object.entries(score).filter(([c]) => c !== main).sort((a, b) => b[1] - a[1])[0];
         if (other && other[1] >= 6 && other[1] >= score[main] * 0.6) second = other[0];
       }
-      return { category: main, subarea: sub, second, title };
+      return { category: main, subarea: sub, second, title, jobTech };
+    }
+
+    // A candidate's estimated skills: the technologies of the sub-areas their titles show (a title with only a
+    // category counts that category's technologies a little), newer titles more. Returns 0–1: how much of the
+    // job's technologies (weighted) they cover.
+    function skillsMatch(jobTech, titles) {
+      const wanted = Object.entries(jobTech || {}); const total = wanted.reduce((s, [, w]) => s + w, 0);
+      if (!total) return 0;
+      const has = {};
+      titles.forEach((t, i) => {
+        const r = RECENCY[i]; let found = false;
+        for (const x of subsOfTitle(t.title)) for (const k of SUB_TECH[`${x.c}|${x.s}`] || []) { has[k] = Math.max(has[k] || 0, r); found = true; }
+        if (!found) for (const c of candidateCats(t.title)) for (const [key, keys] of Object.entries(SUB_TECH)) if (key.startsWith(`${c}|`)) for (const k of keys) has[k] = Math.max(has[k] || 0, P.otherTitle * r);
+      });
+      return wanted.reduce((s, [k, w]) => s + w * (has[k] || 0), 0) / total;
     }
 
     function rankCandidates(job, profiles) {
@@ -189,6 +211,7 @@
           if (job.second && cats.includes(job.second)) score += P.second * r;
         });
         score += Math.min(subYears, 10) * 0.1;
+        score += P.skills * skillsMatch(job.jobTech, titles);
         const home = category === job.category;
         if (home) score += P.home;
         const inPool = home || fitsAny || subMatch
