@@ -12,7 +12,7 @@ function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
   const ctx = {
     console, URL, AbortSignal, setTimeout, clearTimeout, Promise, Map, Set, JSON, Date, Math, Error,
     fetch: async (url) => {
-      const jobs = { 'https://api.ashbyhq.com/posting-api/job-board/acme': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG }] } };
+      const jobs = { 'https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG }] } };
       if (jobs[url]) return { status: 200, text: async () => JSON.stringify(jobs[url]) };
       // A site that draws its job with JavaScript: the page itself is an empty shell.
       if (url.startsWith('https://careers.app.test/')) return { status: 200, url, text: async () => '<html><body><div id="root"></div></body></html>' };

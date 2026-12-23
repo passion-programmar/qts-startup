@@ -24,7 +24,7 @@ test('pasted text becomes unique links: tracking tags dropped, duplicates and ju
 });
 
 test('Ashby: one board call serves every job of that company; a missing job is closed', async () => {
-  const n = net({ 'https://api.ashbyhq.com/posting-api/job-board/acme': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG, workplaceType: 'Remote', employmentType: 'FullTime' }] } });
+  const n = net({ 'https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true': { jobs: [{ id: 'j1', title: 'Senior DevOps Engineer', location: 'Remote', descriptionPlain: LONG, workplaceType: 'Remote', employmentType: 'FullTime' }] } });
   const boards = new Map();
   const a = await readJobLink('https://jobs.ashbyhq.com/acme/j1', { ...n, fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n), ashbyBoards: boards });
   assert.equal(a.status, 'ok');
@@ -85,7 +85,7 @@ test('a request with no answer is not a crash: a closed Greenhouse job stays "cl
 test('Ashby and Lever: the company name comes from the job page (read once per board), else the board name', async () => {
   const ld = (name) => `<script type="application/ld+json">${JSON.stringify({ '@type': 'JobPosting', title: 'x', description: 'y', hiringOrganization: { name } })}</script>`;
   const n = net({
-    'https://api.ashbyhq.com/posting-api/job-board/newlantern': { jobs: [{ id: 'a1', title: 'Platform Engineer', jobUrl: 'https://jobs.ashbyhq.com/newlantern/a1', descriptionPlain: LONG }, { id: 'a2', title: 'SRE', jobUrl: 'https://jobs.ashbyhq.com/newlantern/a2', descriptionPlain: LONG }] },
+    'https://api.ashbyhq.com/posting-api/job-board/newlantern?includeCompensation=true': { jobs: [{ id: 'a1', title: 'Platform Engineer', jobUrl: 'https://jobs.ashbyhq.com/newlantern/a1', descriptionPlain: LONG }, { id: 'a2', title: 'SRE', jobUrl: 'https://jobs.ashbyhq.com/newlantern/a2', descriptionPlain: LONG }] },
     'https://jobs.ashbyhq.com/newlantern/a1': { text: ld('New Lantern') },
     'https://api.lever.co/v0/postings/acronaviation/l1': { text: 'Cloud Engineer', hostedUrl: 'https://jobs.lever.co/acronaviation/l1', descriptionPlain: LONG, salaryDescriptionPlain: 'Salary: 100k-120k' },
     'https://jobs.lever.co/acronaviation/l1': { text: ld('Acron Aviation') },
@@ -316,4 +316,15 @@ test('fresh-jobs judge test: a company page\'s own sections after a Greenhouse j
   assert.doesNotMatch(st.job.description, /Apply now|Products and pricing/);
   const wo = await readJobLink('https://job-boards.greenhouse.io/wolt/jobs/1', opts);
   assert.equal(wo.job.company, 'Wolt');
+});
+
+test('fresh-jobs round 2: the Lever HTML description is read (its plain text can drop a paragraph); the Ashby pay range is kept', async () => {
+  const n = net({
+    'https://api.lever.co/v0/postings/zoox/l1': { text: 'Data Scientist', hostedUrl: 'https://jobs.lever.co/zoox/l1', description: `<p>Intro one.</p><p>You'll develop the algorithms that run our robotaxi fleet.</p><p>${LONG}</p>`, descriptionPlain: `Intro one.\n${LONG}`, lists: [] },
+    'https://jobs.lever.co/zoox/l1': { text: '<html></html>' },
+    'https://api.ashbyhq.com/posting-api/job-board/openai?includeCompensation=true': { jobs: [{ id: 'o1', title: 'Research Engineer', jobUrl: 'https://jobs.ashbyhq.com/openai/o1', descriptionPlain: LONG, compensation: { compensationTierSummary: '$302K – $385K • Offers Equity' } }] },
+  });
+  const opts = { fetchJson: n.fetchJson.bind(n), fetchText: n.fetchText.bind(n) };
+  assert.match((await readJobLink('https://jobs.lever.co/zoox/l1', opts)).job.description, /robotaxi fleet/);
+  assert.match((await readJobLink('https://jobs.ashbyhq.com/openai/o1', opts)).job.description, /Compensation: \$302K – \$385K • Offers Equity$/);
 });

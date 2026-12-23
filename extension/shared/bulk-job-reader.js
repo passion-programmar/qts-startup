@@ -316,6 +316,8 @@
     // A request that gets no answer (network error, timeout) counts as status 0, never as a crash.
     const fetchJson = (url) => getJson(url).catch(() => ({ status: 0, data: null }));
     const fetchText = (url) => getText(url).catch(() => ({ status: 0, text: '' }));
+    // A pay range the job text does not already state is added at its end.
+    const withPay = (text, pay) => (pay && !String(text).includes(String(pay).split(/[•–-]/)[0].trim()) ? `${text}\nCompensation: ${pay}` : text);
     // (2026-12-23, judge test) A company page that shows a job board's job may add its own sections after it
     // (Stripe: "In-office expectations", "Pay and benefits"): those are part of the job too.
     const withPageSections = async (description, pageUrl) => {
@@ -378,14 +380,15 @@
       const org = /ashbyhq\.com$/.test(host) ? decodeURIComponent(parts[0]) : host.split('.').slice(-2)[0];
       const id = /ashbyhq\.com$/.test(host) ? parts[1] : ashbyJid;
       if (!ashbyBoards.has(org)) {
-        const r = await fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(org)}`);
+        // (2026-12-23) With the pay range, which Ashby pages show but the plain description leaves out.
+        const r = await fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(org)}?includeCompensation=true`);
         ashbyBoards.set(org, r.status === 200 && Array.isArray(r.data?.jobs) ? r.data.jobs : null);
       }
       const jobs = ashbyBoards.get(org);
       if (jobs) {
         const job = jobs.find((j) => j.id === id || String(j.jobUrl || '').includes(id));
         if (!job) return { status: 'closed', source: 'ashby', message: 'This job is no longer open.' };
-        return ok('ashby', { title: job.title, company: await companyOf('ashby', org, job.jobUrl || rawUrl), location: job.location, description: job.descriptionPlain || richToText(job.descriptionHtml), workplaceType: job.workplaceType || (job.isRemote ? 'Remote' : ''), employmentType: job.employmentType });
+        return ok('ashby', { title: job.title, company: await companyOf('ashby', org, job.jobUrl || rawUrl), location: job.location, description: withPay(job.descriptionPlain || richToText(job.descriptionHtml), job.compensation?.compensationTierSummary), workplaceType: job.workplaceType || (job.isRemote ? 'Remote' : ''), employmentType: job.employmentType });
       }
     }
     // Greenhouse (its own board pages, and company pages that carry ?gh_jid=).
@@ -422,14 +425,14 @@
         if (/[?&]error=true/.test(String(embed.url || ''))) return { status: 'closed', source: 'greenhouse', message: 'This job is no longer open.' };
       }
     }
-    // Lever: the public postings API.
+    // Lever: the public postings API. (The HTML description is used: Lever's plain text can drop a paragraph.)
     if (/lever\.co$/.test(host) && parts.length >= 2) {
       const api = host.startsWith('jobs.eu.') ? 'api.eu.lever.co' : 'api.lever.co';
       const r = await fetchJson(`https://${api}/v0/postings/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`);
       if (r.status === 200 && r.data) {
         const d = r.data;
         const lists = (d.lists || []).map((l) => `${l.text}\n${richToText(l.content)}`).join('\n');
-        return ok('lever', { title: d.text, company: await companyOf('lever', parts[0], d.hostedUrl || rawUrl), location: d.categories?.location, description: [d.openingPlain && !String(d.descriptionPlain || '').includes(d.openingPlain.slice(0, 80)) ? d.openingPlain : '', d.descriptionPlain || richToText(d.description), lists, d.additionalPlain || '', d.salaryDescriptionPlain || richToText(d.salaryDescription)].join('\n'), workplaceType: d.workplaceType, employmentType: d.categories?.commitment });
+        return ok('lever', { title: d.text, company: await companyOf('lever', parts[0], d.hostedUrl || rawUrl), location: d.categories?.location, description: [d.openingPlain && !String(d.descriptionPlain || '').includes(d.openingPlain.slice(0, 80)) ? d.openingPlain : '', richToText(d.description) || d.descriptionPlain || '', lists, richToText(d.additional) || d.additionalPlain || '', d.salaryDescriptionPlain || richToText(d.salaryDescription)].join('\n'), workplaceType: d.workplaceType, employmentType: d.categories?.commitment });
       }
       if (r.status === 404) return { status: 'closed', source: 'lever', message: 'This job is no longer open.' };
     }
