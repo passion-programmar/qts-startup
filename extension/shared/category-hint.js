@@ -23,36 +23,63 @@
   const USES_AI = /^(ai agents?|agentic( ai)?|multi-agent( systems)?|llms?|large language models?|mcp|model context protocol|generative ai|genai|gen ai|foundation models?|conversational ai|agent frameworks?|ai assistants?|chatbots?|copilots?)$/i;
 
   // Title → sub-area, for job titles and candidates' titles.
+  // (2026-12-23) Extended from real job titles (saved bids and jobs, and 40 companies' job boards). The first
+  // match in a category is that title's sub-area, so specific rules come before general ones.
   const TITLE_SUB = [
-    [AI, 'LLM / GenAI', /\b(llm|llms|gen ?ai|generative|agentic|agents?|prompt)\b/i],
+    [AI, 'LLM / GenAI', /\b(llm|llms|gen ?ai|generative|agentic|agents?|prompt|knowledge engineer|context engineer|ai safety|ai evaluation|evals?)\b/i],
     [AI, 'Speech & Audio', /\b(speech|asr|tts|audio|voice)\b/i],
-    [AI, 'Computer Vision', /\b(computer vision|vision|image|imaging|perception)\b/i],
+    [AI, 'Computer Vision', /\b(computer vision|vision|image|imaging|perception|cv)\b/i],
     [AI, 'NLP', /\b(nlp|natural language|computational linguist)\b/i],
-    [AI, 'MLOps & ML Infrastructure', /\b(mlops|llmops|ml platform|ml infrastructure|ai platform)\b/i],
-    [AI, 'Data Engineering', /\b(data engineer|data engineering|etl|data platform)\b/i],
-    [AI, 'Data Science', /\b(data scientist|data science|statistician)\b/i],
+    [AI, 'Search, Ranking & Recommendation', /\b(search engineer|search relevance|search quality|relevance|ranking|recommend\w*|recsys|personali[sz]ation)\b/i],
+    [AI, 'Robotics, Autonomy & Reinforcement Learning', /\b(robotics?|robots?|autonomy|autonomous|reinforcement learning|rl engineer|motion planning|simulation)\b/i],
+    [AI, 'MLOps & ML Infrastructure', /\b(mlops|llmops|ml platform|ml infrastructure|ai platform|inference|model serving|on-device)\b/i],
+    [AI, 'Data Engineering', /\b(data engineer|data engineering|data developer|etl|data platform|analytics engineer|analytical engineer|big data|data architect|data warehouse|dwh|databricks|snowflake|spark)\b/i],
+    [AI, 'Data Science', /\b(data scientist|data science|statistician|decision scientist|quantitative|quant researcher|forecasting|abuse scientist|measurement scientist)\b/i],
     [AI, 'Analytics & BI', /\b(analyst|analytics|bi)\b/i],
-    [AI, 'ML Engineering & Deep Learning', /\b(machine learning|ml|mle|deep learning|applied ai|ai)\b/i],
-    [DEVOPS, 'Site Reliability & Incident Management', /\b(sre|site reliability|reliability|production engineer)\b/i],
-    [DEVOPS, 'Platform Engineering & Developer Experience', /\bplatform\b/i],
-    [DEVOPS, 'Kubernetes & Containers', /\b(kubernetes|k8s|containers?|openshift)\b/i],
-    [DEVOPS, 'Infrastructure as Code & Configuration Management', /\b(automation|terraform|infrastructure as code|iac)\b/i],
-    [DEVOPS, 'CI/CD, GitOps & Release Engineering', /\b(release|build|ci\/cd)\b/i],
-    [DEVOPS, 'DevSecOps & Cloud Security', /\b(devsecops|security|secops)\b/i],
-    [DEVOPS, 'Observability & Monitoring', /\b(observability|monitoring)\b/i],
-    [DEVOPS, 'FinOps & Cloud Cost', /\bfinops\b/i],
-    [DEVOPS, 'Linux, Systems & On-prem Infrastructure', /\b(systems|sysadmin|linux|infrastructure support)\b/i],
+    [AI, 'ML Engineering & Deep Learning', /\b(machine learning|ml|mle|deep learning|applied ai|ai|aiml|research engineer|research scientist|applied scientist)\b/i],
+    [DEVOPS, 'Database Administration & Reliability', /\b(dba|database admin\w*|database reliability|dbre|database operations|database support)\b/i],
+    [DEVOPS, 'IT Systems, Identity & Tools Administration', /\b(atlassian|jira|confluence|m365|microsoft 365|office 365|okta|identity (and|&) access|iam|identity engineer|it (systems|ops|operations|support)|endpoint|workplace engineer)\b/i],
+    [DEVOPS, 'Site Reliability & Incident Management', /\b(sre|site reliability|reliability|production engineer|chaos|incident)\b/i],
+    [DEVOPS, 'HPC & GPU Infrastructure', /\b(hpc|high[- ]performance computing|gpu infrastructure|gpu platform|gpu clusters?|heterogeneous computing)\b/i],
+    [DEVOPS, 'Platform Engineering & Developer Experience', /\b(platform|developer experience|devex|engineering productivity|developer productivity)\b/i],
+    [DEVOPS, 'Kubernetes & Containers', /\b(kubernetes|k8s|containers?|openshift|orchestration|cluster|docker)\b/i],
+    [DEVOPS, 'Infrastructure as Code & Configuration Management', /\b(automation|terraform|infrastructure as code|iac|ansible|puppet|chef|crossplane|configuration management|control plane)\b/i],
+    [DEVOPS, 'CI/CD, GitOps & Release Engineering', /\b(release|build|ci\/cd|deployment engineer|gitops|jenkins)\b/i],
+    [DEVOPS, 'DevSecOps & Cloud Security', /\b(devsecops|security|secops|cyber)\b/i],
+    [DEVOPS, 'Observability & Monitoring', /\b(observability|monitoring|(?<!web )performance engineer\w*)\b/i],
+    [DEVOPS, 'FinOps & Cloud Cost', /\b(finops|cloud cost)\b/i],
+    [DEVOPS, 'Networking & Service Mesh', /\b(network|networking|lan|wan|noc|cdn|dns|firewalls?|service mesh|sd-wan)\b/i],
+    [DEVOPS, 'Linux, Systems & On-prem Infrastructure', /\b(systems|system engineer|system administrator|sysadmin|linux|infrastructure support|data ?cent(er|re)|datacenter|storage|backup|on-?prem\w*|bare[- ]?metal|virtuali[sz]ation|vmware|windows server)\b/i],
     [DEVOPS, 'Cloud Infrastructure & Architecture', /\b(cloud|aws|azure|gcp|infrastructure|infra)\b/i],
+    [BACK, 'C / C++ & systems programming', /(\bc\+\+|\bc\/c\+\+|\bcpp\b|\bembedded\b|\bfirmware\b|\bsystems programm\w*|\bsystems software\b|\blow[- ]latency\b|\bkernel\b|\bdevice drivers?\b|\bgpu software\b|\beda\b|\bcompilers?\b|\bdevelopment tools software\b)/i],
+    [BACK, 'Enterprise platforms (Salesforce, SAP, ServiceNow, NetSuite)', /\b(salesforce|apex|lightning|mulesoft|sap|abap|servicenow|netsuite|dynamics 365|dynamics crm|power platform|power apps)\b/i],
+    [BACK, 'Blockchain & Web3', /\b(blockchain|web3|solidity|smart contracts?|crypto|defi|ethereum|solana)\b/i],
     [BACK, 'Java / JVM (Spring, Kotlin)', /\b(java|kotlin|spring|jvm)\b/i],
     [BACK, '.NET / C#', /(\.net|\bc#|\bdotnet)/i],
     [BACK, 'Python backend (Django, FastAPI, Flask)', /\b(python|django|fastapi)\b/i],
-    [BACK, 'Node.js / TypeScript backend', /\b(node|nodejs|node\.js)\b/i],
+    [BACK, 'Node.js / TypeScript backend', /\b(node|nodejs|node\.js|nestjs)\b/i],
     [BACK, 'Go & Rust backend', /\b(go|golang|rust)\b/i],
-    [BACK, 'PHP & Ruby backend (Laravel, Symfony, Rails)', /\b(php|ruby|rails|laravel)\b/i],
+    [BACK, 'PHP & Ruby backend (Laravel, Symfony, Rails)', /\b(php|ruby|rails|laravel|symfony)\b/i],
+    [BACK, 'Elixir, Scala, functional & mainframe', /\b(scala|elixir|erlang|clojure|haskell|cobol|mainframe)\b/i],
+    [BACK, 'Messaging, streaming & workflows', /\b(streaming|kafka|messaging|event[- ]driven)\b/i],
+    [BACK, 'NoSQL, caching & search', /\b(elasticsearch|opensearch|solr|redis|nosql|search (backend|infrastructure|platform)|data search)\b/i],
+    [BACK, 'Relational databases & SQL', /\b(database (developer|engineer)|sql|pl\/sql|t-sql|postgres\w*|mysql|oracle (developer|database))\b/i],
+    [BACK, 'APIs, integration, auth & payments', /\b(apis?|integrations?|middleware|payments?|billing|checkout)\b/i],
+    [BACK, 'Architecture & distributed systems', /\b(software architect|backend architect|enterprise architect|technical architect|application architect|distributed systems?|microservices?)\b/i],
+    [FULL, 'Cross-platform, desktop & browser extensions (web tech)', /\b(react native|ionic|electron|desktop|browser extensions?|chrome extensions?|cordova|capacitor)\b/i],
     [FULL, 'React ecosystem', /\b(react|next\.?js)\b/i],
     [FULL, 'Angular ecosystem', /\bangular\b/i],
     [FULL, 'Vue ecosystem', /\b(vue|nuxt)\b/i],
-    [FULL, 'Full-stack JavaScript/TypeScript & BaaS', /\b(full[\s-]?stack|mern|javascript|typescript)\b/i],
+    [FULL, 'Svelte, Solid, Astro & legacy frameworks', /\b(svelte|sveltekit|solidjs|astro|jquery|ember)\b/i],
+    [FULL, 'Native mobile (iOS, Android, Flutter)', /\b(ios|android|mobile|flutter|swift|swiftui|kotlin multiplatform)\b/i],
+    [FULL, 'QA & test automation', /\b(qa|sdet|test automation|automation tester|test engineer|testing engineer|quality engineer|quality assurance|engineer in test|software tester|tester)\b/i],
+    [FULL, 'CMS & e-commerce', /\b(wordpress|shopify|magento|drupal|webflow|aem|sitecore|cms|e-?commerce|woocommerce|bigcommerce)\b/i],
+    [FULL, 'Web graphics, animation & data visualization', /\b(creative (developer|technologist)|webgl|three\.?js|data visuali[sz]ation|graphics|animation)\b/i],
+    [FULL, 'Styling, UI libraries, design systems & accessibility', /\b(design engineer|design systems?|ux engineer|ui\/ux|accessibility)\b/i],
+    [FULL, 'Front-end tooling, testing & performance', /\b(web performance|frontend platform|frontend infrastructure|front-end tooling|build tooling)\b/i],
+    [FULL, 'Server-side web frameworks & server-rendered UI', /\b(blazor|htmx|livewire|hotwire|thymeleaf)\b/i],
+    [FULL, 'Full-stack JavaScript/TypeScript & BaaS', /(\bfull[\s_-]?stack|\bmern\b|\bjavascript\b|\btypescript\b)/i],
+    [FULL, 'Core web platform & rendering', /\b(front[\s-]?end|frontend|ui (engineer|developer)|web (developer|engineer)|website)\b/i],
   ];
   const DEVOPS_CORE = ['Infrastructure as Code & Configuration Management', 'Kubernetes & Containers', 'CI/CD, GitOps & Release Engineering'];
   const NEIGHBOUR = { [BACK]: FULL, [FULL]: BACK };
@@ -127,7 +154,7 @@
     // A title with no category word but a plain developer role counts for Backend and Full Stack.
     const candidateCats = (title) => {
       const c = catsOfTitle(title);
-      return c.length || !/\b(software (engineer|developer)|developer|programmer|swe|sde)\b/i.test(title) ? c : [BACK, FULL];
+      return c.length || !/\b(software (engineer|developer)|developer|programmer|swe|sde|software development engineer|forward deployed|member of technical staff|founding engineer|product engineer|applications? (engineer|developer)|distinguished engineer|tech(nical)? lead)\b/i.test(title) ? c : [BACK, FULL];
     };
     const overlap = (jobT, title) => { if (!jobT.size) return 0; const t = toks(title); let n = 0; for (const w of jobT) if (t.has(w)) n += 1; return n / jobT.size; };
 
@@ -147,7 +174,7 @@
         if (t.key) jobTech[t.key] = Math.max(jobTech[t.key] || 0, mult);
       }
       let cats = fromTitle;
-      if (cats.includes(FULL) && /full[\s-]?stack|fullstack|front[\s-]?end|frontend|\b(angular|react|vue|next\.?js|svelte)\b/i.test(title)) cats = [FULL, ...cats.filter((c) => c !== FULL)];
+      if (cats.includes(FULL) && /full[\s-]?stack|fullstack|front[\s-]?end|frontend|\b(angular|react|vue|next\.?js|svelte|ios|android|mobile|flutter|swift|qa|sdet|test automation|quality engineer|engineer in test|tester)\b/i.test(title)) cats = [FULL, ...cats.filter((c) => c !== FULL)];
       if (cats.includes(AI) && /\b(ai|ml|llm|machine learning)[\s/&-]+platform\b/i.test(title)) cats = [AI, ...cats.filter((c) => c !== AI)];
       if (!cats.length) {
         const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]);

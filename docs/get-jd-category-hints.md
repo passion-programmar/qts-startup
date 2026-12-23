@@ -81,6 +81,19 @@ with them one by one, and that match (0–1, ×6) adds to the title score; the t
 81/71/68% → 82/73/71%, best person ticked 96/85/80% → 95/87/81%. Tried and dropped (no gain): title families,
 seniority/years, wider pools, ignoring the newest or oldest title, a fixed score or match line, ticking #3 only
 when close to #1. Real per-candidate skills (a Skills field) would be the next step if more is wanted.
+## Real-world job titles (2026-12-23)
+
+The skill lists were grown from real job titles (900 from saved bids and jobs, 2,804 from 40 companies' job
+boards), inside the 4 categories: 9 new sub-areas (DevOps: Database Administration & Reliability; IT Systems,
+Identity & Tools Administration · AI / ML: Search, Ranking & Recommendation; Robotics, Autonomy & Reinforcement
+Learning · Backend: C / C++ & systems programming; Enterprise platforms (Salesforce, SAP, ServiceNow, NetSuite);
+Blockchain & Web3 · Full Stack: Native mobile (iOS, Android, Flutter); QA & test automation), their technologies,
+more title words, and title rules for existing sub-areas (network, storage, data center, DBA, inference, research,
+payments, streaming, frontend, …). General titles (Software Engineer, Forward Deployed Engineer, Founding Engineer,
+Member of Technical Staff, …) count for Backend and Full Stack; the job text decides. Titles QTS reads to a
+sub-area: saved bids and jobs 78% → 84%, job-board engineering titles 56% → 70%. On the 378 judged jobs nothing
+got worse (best candidate ticked 95/87/81% → 94/89/83%). Salesforce, MuleSoft, ServiceNow, SAP and NetSuite moved
+from the ignore list to Backend. The full title list: the planning file in the session notes.
 ## Bulk add jobs from links
 
 Built 2026-12-22: Super Admin turns Bulk add on per Manager (Settings › Managers, `users.can_use_bulk_add`); the

@@ -2125,6 +2125,278 @@
               "ambiguous": false
             }
           ]
+        },
+        {
+          "name": "Database Administration & Reliability",
+          "technologies": [
+            {
+              "name": "Oracle Data Guard",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Oracle RMAN",
+              "aliases": [
+                "RMAN"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Oracle Exadata",
+              "aliases": [
+                "Exadata"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Oracle Enterprise Manager",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SQL Server Always On",
+              "aliases": [
+                "Always On availability groups",
+                "AlwaysOn"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SQL Server administration",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SQL Server Management Studio",
+              "aliases": [
+                "SSMS"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "PostgreSQL administration",
+              "aliases": [
+                "Postgres DBA",
+                "PostgreSQL DBA"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Patroni",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "PgBouncer",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "pgBackRest",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "PostgreSQL replication",
+              "aliases": [
+                "streaming replication",
+                "logical replication"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "MySQL replication",
+              "aliases": [
+                "MySQL DBA"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Galera Cluster",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "ProxySQL",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "MongoDB administration",
+              "aliases": [
+                "MongoDB Ops Manager",
+                "MongoDB DBA"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "AWS Database Migration Service",
+              "aliases": [
+                "AWS DMS"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "database performance tuning",
+              "aliases": [
+                "query tuning",
+                "database tuning"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "database backup and recovery",
+              "aliases": [
+                "point-in-time recovery",
+                "PITR"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "database high availability",
+              "aliases": [
+                "database failover"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "database administration",
+              "aliases": [
+                "DBA"
+              ],
+              "ambiguous": false
+            }
+          ]
+        },
+        {
+          "name": "IT Systems, Identity & Tools Administration",
+          "technologies": [
+            {
+              "name": "Microsoft Intune",
+              "aliases": [
+                "Intune"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Jamf",
+              "aliases": [
+                "Jamf Pro"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Group Policy",
+              "aliases": [
+                "GPO",
+                "Group Policy Objects"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Microsoft 365 administration",
+              "aliases": [
+                "M365 administration",
+                "Office 365 administration"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Exchange Online",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Google Workspace administration",
+              "aliases": [
+                "G Suite administration"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SCIM provisioning",
+              "aliases": [
+                "SCIM"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Okta administration",
+              "aliases": [
+                "Okta Workflows"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SailPoint",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "CyberArk",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Jira administration",
+              "aliases": [
+                "Jira admin"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Confluence administration",
+              "aliases": [
+                "Confluence admin"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Atlassian administration",
+              "aliases": [
+                "Atlassian Cloud administration",
+                "Atlassian admin"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Jira Service Management",
+              "aliases": [
+                "JSM"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "ScriptRunner",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "ITIL",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "ITSM",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "mobile device management",
+              "aliases": [
+                "MDM"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "endpoint management",
+              "aliases": [
+                "UEM",
+                "unified endpoint management"
+              ],
+              "ambiguous": false
+            }
+          ]
         }
       ],
       "workPhrases": [
@@ -2207,7 +2479,50 @@
         "AWS Engineer",
         "Azure Engineer",
         "GCP Engineer",
-        "Azure Administrator"
+        "Azure Administrator",
+        "Database Administrator",
+        "DBA",
+        "Database Reliability",
+        "DBRE",
+        "Database Operations",
+        "Database Support",
+        "Atlassian Administrator",
+        "Jira Administrator",
+        "Confluence Administrator",
+        "Microsoft 365 Administrator",
+        "M365 Administrator",
+        "Okta Administrator",
+        "Identity and Access",
+        "IAM Engineer",
+        "Identity Engineer",
+        "IT Systems Engineer",
+        "IT Ops",
+        "IT Operations",
+        "IT Support Engineer",
+        "Cloud Security Engineer",
+        "Infrastructure Security",
+        "Cyber Defense",
+        "Chaos Engineer",
+        "Incident Manager",
+        "Deployment Engineer",
+        "GitOps",
+        "Developer Experience",
+        "Engineering Productivity",
+        "Storage and Backup",
+        "Backup Engineer",
+        "Bare Metal",
+        "Bare-Metal",
+        "On-Prem",
+        "On-Premise",
+        "LAN",
+        "WAN",
+        "Network Systems",
+        "Cloud Network",
+        "GPU Infrastructure",
+        "Control Plane",
+        "Container Platform",
+        "Configuration Management",
+        "Performance Engineer"
       ]
     },
     {
@@ -5994,6 +6309,201 @@
               "ambiguous": false
             }
           ]
+        },
+        {
+          "name": "Search, Ranking & Recommendation",
+          "technologies": [
+            {
+              "name": "two-tower model",
+              "aliases": [
+                "dual encoder"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "candidate generation",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "NDCG",
+              "aliases": [
+                "nDCG"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "CTR prediction",
+              "aliases": [
+                "click-through rate prediction"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "embedding-based retrieval",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "TorchRec",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "NVIDIA Merlin",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "LightFM",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "ScaNN",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "query expansion",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "personalization models",
+              "aliases": [
+                "personalization engine"
+              ],
+              "ambiguous": false
+            }
+          ]
+        },
+        {
+          "name": "Robotics, Autonomy & Reinforcement Learning",
+          "technologies": [
+            {
+              "name": "ROS",
+              "aliases": [
+                "ROS 2",
+                "ROS2",
+                "Robot Operating System"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "Gazebo",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Isaac Sim",
+              "aliases": [
+                "NVIDIA Isaac"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Isaac Lab",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "PyBullet",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Webots",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "CARLA simulator",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "MoveIt",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "motion planning",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "path planning",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "model predictive control",
+              "aliases": [
+                "MPC"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "Kalman filter",
+              "aliases": [
+                "extended Kalman filter",
+                "EKF"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "robot control",
+              "aliases": [
+                "robotic control"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "autonomous driving",
+              "aliases": [
+                "self-driving",
+                "autonomous vehicles"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "ADAS",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "imitation learning",
+              "aliases": [
+                "behavior cloning"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "sim-to-real",
+              "aliases": [
+                "sim2real"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Gymnasium",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "robot manipulation",
+              "aliases": [
+                "robotic manipulation"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Autoware",
+              "aliases": [],
+              "ambiguous": false
+            }
+          ]
         }
       ],
       "workPhrases": [
@@ -6089,7 +6599,29 @@
         "Data Integration",
         "Data Infrastructure",
         "Product Analyst",
-        "Reporting Analyst"
+        "Reporting Analyst",
+        "AIML",
+        "AI/ML",
+        "CV Engineer",
+        "Ranking",
+        "Relevance Engineer",
+        "Recommendation Systems",
+        "Recommender Systems",
+        "Robotics",
+        "Autonomy",
+        "Autonomous",
+        "Reinforcement Learning",
+        "Motion Planning",
+        "Knowledge Engineer",
+        "Context Engineer",
+        "AI Safety",
+        "AI Evaluation",
+        "Quantitative Researcher",
+        "Quant Researcher",
+        "Forecasting",
+        "Analytical Engineer",
+        "Model Serving",
+        "On-Device ML"
       ]
     },
     {
@@ -7360,6 +7892,471 @@
               "ambiguous": false
             }
           ]
+        },
+        {
+          "name": "C / C++ & systems programming",
+          "technologies": [
+            {
+              "name": "C++",
+              "aliases": [
+                "C++11",
+                "C++14",
+                "C++17",
+                "C++20",
+                "C++23",
+                "Modern C++",
+                "CPP"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "C programming",
+              "aliases": [
+                "ANSI C",
+                "C99",
+                "C11",
+                "Embedded C"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "STL",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Boost C++ Libraries",
+              "aliases": [
+                "Boost.Asio"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Valgrind",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "AddressSanitizer",
+              "aliases": [
+                "sanitizers"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "multithreading",
+              "aliases": [
+                "multi-threading",
+                "concurrency control"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "lock-free programming",
+              "aliases": [
+                "lock-free"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "low-latency systems",
+              "aliases": [
+                "low latency",
+                "ultra-low latency"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Linux kernel",
+              "aliases": [
+                "kernel development",
+                "kernel modules"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "device drivers",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "POSIX",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "RTOS",
+              "aliases": [
+                "real-time operating system"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "FreeRTOS",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Zephyr RTOS",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "embedded Linux",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Yocto",
+              "aliases": [
+                "Yocto Project"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Buildroot",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "firmware development",
+              "aliases": [
+                "firmware"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "microcontrollers",
+              "aliases": [
+                "MCU"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "ARM Cortex-M",
+              "aliases": [
+                "ARM Cortex"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "STM32",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "OpenCL",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SIMD",
+              "aliases": [
+                "AVX",
+                "AVX-512"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "LLVM",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Clang",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "DPDK",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "high-frequency trading",
+              "aliases": [
+                "HFT"
+              ],
+              "ambiguous": false
+            }
+          ]
+        },
+        {
+          "name": "Enterprise platforms (Salesforce, SAP, ServiceNow, NetSuite)",
+          "technologies": [
+            {
+              "name": "Salesforce",
+              "aliases": [
+                "Salesforce Platform",
+                "Force.com"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Apex",
+              "aliases": [
+                "Salesforce Apex"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "Lightning Web Components",
+              "aliases": [
+                "LWC",
+                "Salesforce Lightning"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Visualforce",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SOQL",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Sales Cloud",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Service Cloud",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Salesforce CPQ",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "MuleSoft",
+              "aliases": [
+                "Anypoint Platform",
+                "MuleSoft Anypoint"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "DataWeave",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "ABAP",
+              "aliases": [
+                "SAP ABAP"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP S/4HANA",
+              "aliases": [
+                "S/4HANA"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP HANA",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP BTP",
+              "aliases": [
+                "SAP Business Technology Platform"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP Fiori",
+              "aliases": [
+                "SAPUI5"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SAP Integration Suite",
+              "aliases": [
+                "SAP CPI"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "ServiceNow",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "NetSuite",
+              "aliases": [
+                "Oracle NetSuite"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "SuiteScript",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SuiteCloud",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Microsoft Dynamics 365",
+              "aliases": [
+                "Dynamics 365",
+                "Dynamics CRM"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Power Apps",
+              "aliases": [
+                "PowerApps"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Power Automate",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Power Platform",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Dataverse",
+              "aliases": [],
+              "ambiguous": false
+            }
+          ]
+        },
+        {
+          "name": "Blockchain & Web3",
+          "technologies": [
+            {
+              "name": "Solidity",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Ethereum",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "smart contracts",
+              "aliases": [
+                "smart contract"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "EVM",
+              "aliases": [
+                "Ethereum Virtual Machine"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "Hardhat",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "OpenZeppelin",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "web3.js",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "ethers.js",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Solana",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Anchor framework",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "DeFi",
+              "aliases": [
+                "decentralized finance"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "NFT",
+              "aliases": [
+                "NFTs"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "IPFS",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Chainlink",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Hyperledger Fabric",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Cosmos SDK",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "zero-knowledge proofs",
+              "aliases": [
+                "ZK proofs",
+                "zk-SNARKs",
+                "zkSNARKs"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "blockchain",
+              "aliases": [
+                "distributed ledger"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Web3",
+              "aliases": [],
+              "ambiguous": true
+            }
+          ]
         }
       ],
       "workPhrases": [
@@ -7439,7 +8436,34 @@
         "Database Developer",
         "PL/SQL",
         "COBOL",
-        "Mainframe Developer"
+        "Mainframe Developer",
+        "C++",
+        "C/C++",
+        "Systems Programmer",
+        "Systems Software",
+        "Low Latency",
+        "Low-Latency",
+        "Embedded Software",
+        "Firmware",
+        "Salesforce",
+        "Apex Developer",
+        "Lightning Developer",
+        "MuleSoft",
+        "SAP",
+        "ABAP",
+        "ServiceNow",
+        "NetSuite",
+        "Dynamics 365",
+        "Blockchain",
+        "Smart Contract",
+        "Solidity",
+        "Web3",
+        "Payments Engineer",
+        "Streaming Engineer",
+        "Kafka",
+        "Software Architect",
+        "Backend Architect",
+        "Elasticsearch"
       ]
     },
     {
@@ -9003,6 +10027,325 @@
               "ambiguous": false
             }
           ]
+        },
+        {
+          "name": "Native mobile (iOS, Android, Flutter)",
+          "technologies": [
+            {
+              "name": "Swift",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "SwiftUI",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "UIKit",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Objective-C",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Xcode",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "CocoaPods",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Swift Package Manager",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Core Data",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "XCTest",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "iOS SDK",
+              "aliases": [
+                "iOS development"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Android SDK",
+              "aliases": [
+                "Android development"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Jetpack Compose",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Android Studio",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Kotlin Coroutines",
+              "aliases": [
+                "coroutines"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Retrofit",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Dagger Hilt",
+              "aliases": [
+                "Hilt"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Flutter",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Dart",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Riverpod",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Kotlin Multiplatform",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "App Store Connect",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "TestFlight",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Fastlane",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Google Play Console",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Firebase Crashlytics",
+              "aliases": [
+                "Crashlytics"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "push notifications",
+              "aliases": [
+                "APNs",
+                "Firebase Cloud Messaging"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Bitrise",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "mobile app development",
+              "aliases": [
+                "mobile development"
+              ],
+              "ambiguous": false
+            }
+          ]
+        },
+        {
+          "name": "QA & test automation",
+          "technologies": [
+            {
+              "name": "Selenium",
+              "aliases": [
+                "Selenium WebDriver",
+                "Selenium Grid"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Appium",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "WebdriverIO",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "TestNG",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Cucumber",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Gherkin",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "BDD",
+              "aliases": [
+                "behavior-driven development",
+                "behaviour-driven development"
+              ],
+              "ambiguous": true
+            },
+            {
+              "name": "REST Assured",
+              "aliases": [
+                "RestAssured"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "JMeter",
+              "aliases": [
+                "Apache JMeter"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "k6",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Gatling",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Locust",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "Allure Report",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Robot Framework",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "TestRail",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Karate DSL",
+              "aliases": [
+                "Karate framework"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "Katalon",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "BrowserStack",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Sauce Labs",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "LambdaTest",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "SoapUI",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "XCUITest",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "Espresso",
+              "aliases": [],
+              "ambiguous": true
+            },
+            {
+              "name": "test automation",
+              "aliases": [
+                "automated testing",
+                "test automation framework"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "regression testing",
+              "aliases": [],
+              "ambiguous": false
+            },
+            {
+              "name": "load testing",
+              "aliases": [
+                "performance testing"
+              ],
+              "ambiguous": false
+            },
+            {
+              "name": "contract testing",
+              "aliases": [
+                "Pact"
+              ],
+              "ambiguous": false
+            }
+          ]
         }
       ],
       "workPhrases": [
@@ -9076,7 +10419,28 @@
         "AEM Developer",
         "Sitecore Developer",
         "Accessibility Engineer",
-        "Web Performance Engineer"
+        "Web Performance Engineer",
+        "iOS",
+        "Android",
+        "Mobile Developer",
+        "Mobile Engineer",
+        "Mobile Software",
+        "Flutter",
+        "Swift",
+        "SwiftUI",
+        "QA Engineer",
+        "QA Automation",
+        "Test Automation",
+        "SDET",
+        "Engineer in Test",
+        "Test Engineer",
+        "Quality Engineer",
+        "Quality Assurance",
+        "Electron",
+        "Browser Extension",
+        "Data Visualization",
+        "WebGL",
+        "Website"
       ]
     }
   ],
@@ -11494,23 +12858,11 @@
       "reason": "Security practice; there is no Security category. 'OWASP Top 10 for LLM Applications' is AI / ML."
     },
     {
-      "name": "Salesforce / Apex / LWC / Lightning Web Components / Salesforce Lightning / Sales Cloud / MuleSoft",
-      "reason": "CRM and its integration platform. Skip 'Lightning Web Components' before matching Web Components."
-    },
-    {
       "name": "HubSpot / Zendesk / Intercom / Freshdesk / Gong / Marketo / Mailchimp",
       "reason": "Business tools"
     },
     {
-      "name": "ServiceNow",
-      "reason": "ITSM"
-    },
-    {
-      "name": "SAP / S/4HANA / ABAP / SAP Fiori",
-      "reason": "ERP"
-    },
-    {
-      "name": "Oracle EBS / Oracle Fusion / Oracle Cloud ERP / Oracle HCM / NetSuite / PeopleSoft / JD Edwards",
+      "name": "Oracle EBS / Oracle Fusion / Oracle Cloud ERP / Oracle HCM / PeopleSoft / JD Edwards",
       "reason": "ERP. Bare 'Oracle' in a database list is Backend."
     },
     {
@@ -12100,5 +13452,5 @@
       "rule": "Bare CS 'Stripe' only next to payments/billing/checkout; never bare PayPal (6 of 9 hits were client lists). NEG: 'Twilio Segment' (marketing data), Twilio or Stripe as employer or customer."
     }
   ],
-  "summary": "Final lists: DevOps / Cloud 281 entries in 12 sub-areas, AI / ML 467 in 9, Backend 177 in 12 and Full Stack 202 in 12, plus 78 shared (x1), 137 everyday, 38 AI-assistant and 51 ignore entries, and 116 matching rules that cover all 268 ambiguous names. Beyond the current lists, the research added the families they lacked: IaC, GitOps, platform, observability, on-prem and HPC tools for DevOps; agents, evals, vector search, speech, vision, BI and data-engineering tools for AI / ML; framework, database and messaging names for Backend; React, Vue and Angular ecosystems, CMS and front-end tooling for Full Stack; and the merge added Spack, Lmod, Warewulf, Open OnDemand, CICS, JCL, z/OS and Firestore. Conflicts between the reviews were settled on your 748 JDs: C#, Ruby, ClickHouse, pytest, Pydantic, ETL, data visualization and Cloudflare Workers became shared because their hits split across roles, Redis and Django stay Backend-only, Kong is DevOps-only, and cloud container registries, AKS, GKE, Cloud Run, ELK, Snyk and on-call are everyday. Bare 'Oracle', 'Shopify', 'WordPress', 'Vault', 'Kong', 'R' and 'Less' are no longer match forms, because most of their hits were company names, R&D, 'Azure Key Vault', 'Hong Kong' or sentence starts; ambiguous=true now means 'match case-sensitively', with the common case variants listed as aliases. With the coordinator's check (everyday not counted, Full Stack rule) the merged lists fit the job title in 525 of 601 titled JDs against 516 for the current lists (87% vs 86%), high-confidence results rise from 56% to 68%, and two-category results fall from 31% to 26%. Open doubts: AI-tool wording (AI agents, MCP, generative AI) still pulls a few DevOps and Backend JDs to AI / ML, and an x1 middle tier would fix 3 more of them but needs a per-entry weight; Infrastructure as Code is in 28% of JDs and makes a few Backend JDs read as DevOps; Shopify and WordPress now rarely fire, since every bare mention in these JDs was a company name; and the context rules still have to be built into the matcher."
+  "summary": "Final lists: DevOps / Cloud 281 entries in 12 sub-areas, AI / ML 467 in 9, Backend 177 in 12 and Full Stack 202 in 12, plus 78 shared (x1), 137 everyday, 38 AI-assistant and 51 ignore entries, and 116 matching rules that cover all 268 ambiguous names. Beyond the current lists, the research added the families they lacked: IaC, GitOps, platform, observability, on-prem and HPC tools for DevOps; agents, evals, vector search, speech, vision, BI and data-engineering tools for AI / ML; framework, database and messaging names for Backend; React, Vue and Angular ecosystems, CMS and front-end tooling for Full Stack; and the merge added Spack, Lmod, Warewulf, Open OnDemand, CICS, JCL, z/OS and Firestore. Conflicts between the reviews were settled on your 748 JDs: C#, Ruby, ClickHouse, pytest, Pydantic, ETL, data visualization and Cloudflare Workers became shared because their hits split across roles, Redis and Django stay Backend-only, Kong is DevOps-only, and cloud container registries, AKS, GKE, Cloud Run, ELK, Snyk and on-call are everyday. Bare 'Oracle', 'Shopify', 'WordPress', 'Vault', 'Kong', 'R' and 'Less' are no longer match forms, because most of their hits were company names, R&D, 'Azure Key Vault', 'Hong Kong' or sentence starts; ambiguous=true now means 'match case-sensitively', with the common case variants listed as aliases. With the coordinator's check (everyday not counted, Full Stack rule) the merged lists fit the job title in 525 of 601 titled JDs against 516 for the current lists (87% vs 86%), high-confidence results rise from 56% to 68%, and two-category results fall from 31% to 26%. Open doubts: AI-tool wording (AI agents, MCP, generative AI) still pulls a few DevOps and Backend JDs to AI / ML, and an x1 middle tier would fix 3 more of them but needs a per-entry weight; Infrastructure as Code is in 28% of JDs and makes a few Backend JDs read as DevOps; Shopify and WordPress now rarely fire, since every bare mention in these JDs was a company name; and the context rules still have to be built into the matcher. 2026-12-23: real-world job-title coverage added inside the 4 categories (9 sub-areas: Database Administration & Reliability, IT Systems, Identity & Tools Administration, Search, Ranking & Recommendation, Robotics, Autonomy & Reinforcement Learning, C / C++ & systems programming, Enterprise platforms, Blockchain & Web3, Native mobile, QA & test automation) and title words; now DevOps / Cloud 321 in 14, AI / ML 498 in 11, Backend 250 in 15, Full Stack 257 in 14."
 }
