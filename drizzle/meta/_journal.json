@@ -897,6 +897,13 @@
       "when": 1798106347975,
       "tag": "0127_auto_apply_one_candidate_at_a_time",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1798107499040,
+      "tag": "0128_apply_claim_repost_window",
+      "breakpoints": true
     }
   ]
 }

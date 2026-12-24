@@ -7994,23 +7994,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // The panel's Generation card: "Open" brings the ChatGPT tab writing the job to the front.
   // The panel's counts for today (URL · JOB · APPLY), asked for while it is open.
   if (msg.type === 'QTS_DAILY_COUNTS') {
+    // (2026-12-24, the Manager) ready: each account's ready counts come with it (the panel's "all 31"),
+    // in this same request, so they stay fresh while Auto Apply works without an extra call.
+    const askCounts = () => workerApiRequest('GET', `/api/extension/stats${msg.ready === true ? '?ready=1' : ''}`)
+      .then((result) => sendResponse(result?.success
+        ? { ok: true, urls: result.urls, jobs: result.jobs, applied: result.applied, ...(result.ready ? { ready: result.ready } : {}) }
+        : { ok: false, error: result?.message || "Could not read today's counts." }))
+      .catch(() => sendResponse({ ok: false }));
     // The panel's timed refresh asks nothing while the Manager is away from the PC (2026-11-28).
     if (msg.timed === true) {
       self.__qtsIdlePacing.isAway().then((away) => {
         if (away) { sendResponse({ ok: true, skipped: true }); return; }
-        workerApiRequest('GET', '/api/extension/stats')
-          .then((result) => sendResponse(result?.success
-            ? { ok: true, urls: result.urls, jobs: result.jobs, applied: result.applied }
-            : { ok: false, error: result?.message || "Could not read today's counts." }))
-          .catch(() => sendResponse({ ok: false }));
+        askCounts();
       }).catch(() => sendResponse({ ok: true, skipped: true }));
       return true;
     }
-    workerApiRequest('GET', '/api/extension/stats')
-      .then((result) => sendResponse(result?.success
-        ? { ok: true, urls: result.urls, jobs: result.jobs, applied: result.applied }
-        : { ok: false, error: result?.message || 'Could not read today\'s counts.' }))
-      .catch(() => sendResponse({ ok: false }));
+    askCounts();
     return true;
   }
   if (msg.type === 'QTS_SHOW_GENERATION') {

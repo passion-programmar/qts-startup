@@ -1029,6 +1029,38 @@ async function initializeQtsPageLauncher() {
     return Number(account?.counts?.[mode]) || 0;
   }
 
+  // (2026-12-24, the Manager) Fresh ready counts, brought with Today's counts: each mode's "all N" moves
+  // while Auto Apply works. An account missing from them has nothing ready now (blocked, or no category).
+  function applyReadyCounts(ready) {
+    if (!candidate.loaded) return;
+    let changed = false;
+    for (const account of candidate.accounts) {
+      const fresh = ready[account.id] || {};
+      const counts = Object.fromEntries(WORK_MODES.map((mode) => [mode, Number(fresh[mode]) || 0]));
+      if (WORK_MODES.some((mode) => readyCount(account, mode) !== counts[mode])) {
+        account.counts = { ...account.counts, ...counts };
+        changed = true;
+      }
+    }
+    if (changed) renderCandidate();
+  }
+
+  // (2026-12-24) An Auto Apply job ended: a submitted one leaves the job lists already opened (their
+  // "all N" counts the list), and Today's counts, with the ready counts, are asked again. Only the tab
+  // being looked at reacts (a hidden tab's panel is inactive), and the panel asks at most every 5 s.
+  function autoApplyJobEnded(run) {
+    if (run?.submitted === true && run.jobId) {
+      for (const mode of ['apply', 'auto_apply']) {
+        const picker = workPickers.get(mode);
+        if (!picker?.loaded || !picker.jobs.some((job) => job.id === run.jobId)) continue;
+        picker.jobs = picker.jobs.filter((job) => job.id !== run.jobId);
+        picker.selected.delete(run.jobId);
+        updateWorkPicker(mode);
+      }
+    }
+    refreshDailyCounts();
+  }
+
   function chosenAccount() {
     return candidate.accounts.find((account) => account.id === candidate.select.value) || null;
   }
@@ -2879,7 +2911,8 @@ async function initializeQtsPageLauncher() {
       if (!active || !launcher.classList.contains('open') || !launcher.classList.contains('signed-in')) return;
       countsAskedAt = Date.now();
       // (timed: the 10-minute refresh, which the worker skips while the Manager is away from the PC.)
-      const reply = await chrome.runtime.sendMessage({ type: 'QTS_DAILY_COUNTS', ...(timed ? { timed: true } : {}) })
+      // (2026-12-24) ready: each account's ready counts come back too, so "all 31" stays fresh (no extra call).
+      const reply = await chrome.runtime.sendMessage({ type: 'QTS_DAILY_COUNTS', ...(timed ? { timed: true } : {}), ...(candidate.loaded ? { ready: true } : {}) })
         .catch((error) => ({ ok: false, error: error instanceof Error ? error.message : String(error) }));
       if (!reply?.ok) {
         const message = String(reply?.error || reply?.message || 'Unknown error.');
@@ -2913,6 +2946,7 @@ async function initializeQtsPageLauncher() {
         value.textContent = text;
         if (changed) { value.classList.remove('fresh'); void value.offsetWidth; value.classList.add('fresh'); }
       }
+      if (reply.ready && typeof reply.ready === 'object') applyReadyCounts(reply.ready);
     }, wait);
   }
   // While the panel is open the counts stay fresh; closed, nothing is asked.
@@ -3358,6 +3392,8 @@ async function initializeQtsPageLauncher() {
       || changes.qtsGetJdNotificationState || changes.authExpiresAt || changes.qtsSessionUser) refreshModeActions();
     // An application ended (submitted or not): APPLY may have changed.
     if (changes.qtsApplyState) refreshDailyCounts();
+    const autoLast = changes.qtsAutoApplyState?.newValue?.last;
+    if (autoLast?.endedAt && autoLast.endedAt !== changes.qtsAutoApplyState.oldValue?.last?.endedAt) autoApplyJobEnded(autoLast);
   };
   const onRuntimeMessage = (message) => {
     if (!active) return;

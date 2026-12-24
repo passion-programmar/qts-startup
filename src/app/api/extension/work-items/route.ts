@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { categories, jobs, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getExtensionManager } from "@/lib/extension-auth";
-import { countedAutoApply, hasEligibleExperienceCount, readyApply, readyAutoApply, readyGeneration, readyGenerationJob } from "@/server/work/work-eligibility";
+import { hasEligibleExperienceCount, readyApply, readyAutoApply, readyGeneration } from "@/server/work/work-eligibility";
+import { readyCountColumns, readyCountsOf } from "@/server/work/ready-counts";
 import { matchesManagerCustomUrl } from "@/server/work/custom-urls";
 import { isWorkId } from "@/server/work/work-selection";
 
@@ -38,11 +39,8 @@ export async function GET(request: Request): Promise<NextResponse> {
         linkedinStatus: profiles.linkedinStatus,
         // The Djinni signal (2026-12-06): the pinned Easy Apply panel also offers the "live" accounts.
         djinniStatus: profiles.djinniStatus,
-        qualified: sql<boolean>`${qualified}`,
-        generation: sql<number>`count(${jobs.id}) filter (where ${readyGenerationJob(new Date())})::int`,
-        apply: sql<number>`count(${jobs.id}) filter (where ${readyApply()})::int`,
-        // LinkedIn jobs are in this count, but never in Auto Apply's job list (readyAutoApply) or opened.
-        autoApply: sql<number>`count(${jobs.id}) filter (where ${countedAutoApply()})::int`,
+        // The ready counts (ready-counts.ts): the same ones Today's counts bring back fresh.
+        ...readyCountColumns(),
       })
         .from(users)
         .innerJoin(profiles, eq(profiles.userId, users.id))
@@ -60,11 +58,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         categoryName: account.categoryName || "Global",
         linkedinStatus: account.linkedinStatus || "live",
         djinniStatus: account.djinniStatus || "none",
-        counts: {
-          generation: account.qualified === true ? Number(account.generation) || 0 : 0,
-          apply: Number(account.apply) || 0,
-          auto_apply: account.qualified === true ? Number(account.autoApply) || 0 : 0,
-        },
+        counts: readyCountsOf(account),
       })) });
     }
     if (candidateId === null && !everyAccount) {
