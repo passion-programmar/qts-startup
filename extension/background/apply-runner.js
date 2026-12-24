@@ -1413,9 +1413,23 @@ async function reachApplicationForm(tab, onTab, application, { handleAccountStep
     if (start.frameUrl) {
       const frameFrom = (await getTab(tab.id))?.url || '';
       // (A Greenhouse form embedded with its board named: the job's own Greenhouse page, 2026-12-01.)
-      await chrome.tabs.update(tab.id, { url: greenhouseHostedForm(start.frameUrl) || start.frameUrl });
+      const hosted = greenhouseHostedForm(start.frameUrl);
+      await chrome.tabs.update(tab.id, { url: hosted || start.frameUrl });
       await pause(300);
       await waitReady(tab.id, 45 * 1000, frameFrom);
+      // A company with no public Greenhouse board (Okta, 2026-12-20) sends its job page back to its own site,
+      // where the form is in the frame again: QTS went round in circles and never reached the form. The
+      // frame's own address is opened then (as for a gh_jid job link, below), which shows the form.
+      if (hosted) {
+        const landed = (await getTab(tab.id))?.url || '';
+        const stayed = (() => { try { return /(^|\.)greenhouse\.io$/.test(new URL(landed).hostname); } catch { return false; } })();
+        if (!stayed || !(await directFormShows(tab.id, 8000))) {
+          diag('frame-form-opened', { host: siteHost(start.frameUrl), from: siteHost(landed) });
+          await chrome.tabs.update(tab.id, { url: start.frameUrl });
+          await pause(300);
+          await waitReady(tab.id, 45 * 1000, landed);
+        }
+      }
       continue;
     }
     // Auto Apply: the start link read instead of clicked: its address opens in this tab (no new tab to
