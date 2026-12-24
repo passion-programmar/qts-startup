@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const LONG = 'Requirements: 5+ years with AWS, Kubernetes and Terraform. You will own our cloud platform. '.repeat(6);
 const LAUNCHER = { id: 'qts', tab: { id: 4, index: 2, windowId: 7 }, frameId: 0, url: 'https://jobs.example.test/somewhere' };
 function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
-  const session = {}; const listeners = []; const api = []; const tabs = []; const openTabs = []; const focused = [];
+  const session = {}; const listeners = []; const api = []; const tabs = []; const openTabs = []; const focused = []; const removed = [];
   const ctx = {
     console, URL, AbortSignal, setTimeout, clearTimeout, Promise, Map, Set, JSON, Date, Math, Error,
     fetch: async (url) => {
@@ -25,8 +25,9 @@ function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
         local: { get: async () => (signedIn ? { authExpiresAt: Date.now() + 60_000, qtsSessionUser: { role: 'manager' } } : {}) },
       },
       tabs: {
-        create: async (o) => { tabs.push(o); return { id: 9 }; },
-        query: async ({ url }) => openTabs.filter((t) => t.url === url),
+        create: async (o) => { tabs.push(o); const t = { id: 9, url: o.url }; if (String(o.url).includes('/bulk/')) openTabs.push(t); return t; },
+        query: async (q = {}) => (q.url ? openTabs.filter((t) => t.url === q.url) : openTabs),
+        remove: async (id) => { removed.push(id); },
         update: async (id, o) => { focused.push([id, o]); return { id }; },
       },
       windows: { update: async () => ({}) },
@@ -61,7 +62,7 @@ function setup({ signedIn = true, assigned = true, hiddenTab = null } = {}) {
     if (!handled) resolve(undefined);
   });
   const until = async (check) => { for (let i = 0; i < 100; i += 1) { const r = await send({ type: 'QTS_BULK_ADD_STATE' }); if (check(r.state)) return r.state; await new Promise((s) => setTimeout(s, 20)); } throw Error('timed out'); };
-  return { send, until, api, tabs, session, openTabs, focused };
+  return { send, until, api, tabs, session, openTabs, focused, removed };
 }
 
 test('paste â†’ read â†’ check â†’ hint â†’ change ticks â†’ Save all saves the ticked candidates', async () => {
@@ -136,14 +137,17 @@ test('pages that need a browser are read in a hidden tab, one at a time; LinkedI
 });
 
 test('the launcher opens Bulk add as its own page next to the tab, or brings the open one forward', async () => {
-  const { send, tabs, openTabs, focused } = setup();
+  const { send, tabs, openTabs, focused, removed } = setup();
   assert.equal((await send({ type: 'QTS_OPEN_BULK_ADD' }, LAUNCHER)).ok, true);
   assert.deepEqual(JSON.parse(JSON.stringify(tabs[0])), { url: 'chrome-extension://qts/bulk/bulk-add.html', active: true, windowId: 7, index: 3, openerTabId: 4 });
   openTabs.push({ id: 12, windowId: 7, url: 'chrome-extension://qts/bulk/bulk-add.html' });
   assert.equal((await send({ type: 'QTS_OPEN_BULK_ADD' }, LAUNCHER)).ok, true);
   assert.equal(tabs.length, 1, 'no second Bulk add tab');
-  assert.deepEqual(JSON.parse(JSON.stringify(focused)), [[12, { active: true }]]);
-  assert.equal((await send({ type: 'QTS_BULK_ADD_ACCESS' })).ok, true);
+  // The open page (9) comes forward; an extra copy (12) is closed: one Bulk add page only.
+  assert.deepEqual(JSON.parse(JSON.stringify(focused)), [[9, { active: true }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(removed)), [12]);
+  // The open page itself may use Bulk add.
+  assert.equal((await send({ type: 'QTS_BULK_ADD_ACCESS' }, { id: 'qts', tab: { id: 9 }, frameId: 0, url: 'chrome-extension://qts/bulk/bulk-add.html' })).ok, true);
 });
 
 test('hidden tab: a job inside an embedded job board is read from the board, or from the frame\'s text alone', async () => {
@@ -163,4 +167,29 @@ test('hidden tab: a company page whose embedded Greenhouse board says the job is
   await send({ type: 'QTS_BULK_ADD_START', text: 'https://careers.app.test/jobs?gh_jid=5059041101' });
   const s = await until((st) => st.rows.length === 0);
   assert.equal(s.notes.closed, 1);
+});
+
+test('Scan from the QTS panel: one Bulk add page shows the links; a second Scan adds only new links there; a second page copy closes', async () => {
+  const { send, until, tabs, openTabs, focused, removed } = setup();
+  const first = await send({ type: 'QTS_BULK_ADD_SCAN', text: 'https://jobs.ashbyhq.com/acme/j1' }, LAUNCHER);
+  assert.equal(first.ok, true);
+  assert.equal(tabs.length, 1, 'the Bulk add page opened');
+  assert.equal(tabs[0].url, 'chrome-extension://qts/bulk/bulk-add.html');
+  await until((st) => st.rows[0].status === 'ready');
+  // Scan again: the same tab comes forward; only the new link is added.
+  const second = await send({ type: 'QTS_BULK_ADD_SCAN', text: 'https://jobs.ashbyhq.com/acme/j1\nhttps://www.linkedin.com/jobs/view/5' }, LAUNCHER);
+  assert.deepEqual([second.ok, second.added], [true, 1]);
+  assert.equal(tabs.length, 1, 'no second Bulk add page');
+  assert.equal(JSON.parse(JSON.stringify(focused)).at(-1)[0], 9);
+  const s2 = await until((st) => st.rows.length === 2 && st.rows[1].status === 'needs_tab');
+  assert.equal(s2.rows[0].status, 'ready', 'the first job kept');
+  // A second copy of the page (opened by hand) hands over to the first and closes.
+  openTabs.push({ id: 15, url: 'chrome-extension://qts/bulk/bulk-add.html' });
+  const copy = await send({ type: 'QTS_BULK_ADD_ACCESS' }, { id: 'qts', tab: { id: 15 }, frameId: 0, url: 'chrome-extension://qts/bulk/bulk-add.html' });
+  assert.equal(copy.duplicate, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(removed)), [15]);
+  // More than 50: refused (the panel blocks it too).
+  assert.match((await send({ type: 'QTS_BULK_ADD_SCAN', text: Array.from({ length: 52 }, (_, i) => 'https://jobs.ashbyhq.com/acme/x' + i).join('\n') }, LAUNCHER)).error, /Only 50 links .* Remove 2/);
+  // Nothing to scan: refused, no page.
+  assert.match((await send({ type: 'QTS_BULK_ADD_SCAN', text: 'no links' }, LAUNCHER)).error, /Paste at least one job link/);
 });

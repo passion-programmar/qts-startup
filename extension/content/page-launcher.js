@@ -254,6 +254,27 @@ async function initializeQtsPageLauncher() {
     .custom-buttons { justify-content: flex-end; }
     .custom-card .custom-buttons { justify-content: flex-start; }
     .custom-error { color: #fca5a5; font: 600 11.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .bulk-box { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid rgb(129 140 248 / .35); border-radius: 14px; background: linear-gradient(180deg, rgb(99 102 241 / .10), rgb(11 19 34 / .95) 46%); box-shadow: 0 10px 28px -14px rgb(99 102 241 / .55), inset 0 1px 0 rgb(255 255 255 / .04); animation: bulk-box-in .18s ease-out; }
+    .bulk-box[hidden] { display: none; }
+    @keyframes bulk-box-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    .bulk-box-head { display: flex; align-items: center; gap: 10px; }
+    .bulk-box-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; box-shadow: 0 4px 12px -4px rgb(99 102 241 / .7); }
+    .bulk-box-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .bulk-box-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .bulk-box-name { color: #f1f5f9; font: 700 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .bulk-box-hint { color: #8a99b4; font: 500 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; }
+    .bulk-box-count { margin-left: auto; padding: 3px 8px; border: 1px solid rgb(148 163 184 / .2); border-radius: 999px; background: rgb(15 23 42 / .6); color: #8a99b4; font: 650 10.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; transition: color .2s, border-color .2s, background .2s; }
+    .bulk-box-count.on { border-color: rgb(129 140 248 / .5); background: rgb(99 102 241 / .16); color: #c7d2fe; }
+    textarea.bulk-box-input { min-height: 112px; font: 500 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .bulk-box-error:empty { display: none; }
+    .bulk-box-error.warn { color: #fdba74; }
+    .bulk-box-count.over { border-color: rgb(249 115 22 / .55); background: rgb(249 115 22 / .14); color: #fdba74; }
+    .bulk-box-scan:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+    .bulk-box-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .bulk-box-actions .custom-btn { min-height: 32px; padding: 6px 16px; border-radius: 10px; }
+    .bulk-box-scan { box-shadow: 0 6px 16px -8px rgb(99 102 241 / .9); }
+    .bulk-box-scan:hover:not(:disabled) { filter: brightness(1.08); }
+    .bulk-box-cancel { background: transparent; }
     .custom-notice { color: #fdba74; font: 600 11.5px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; }
     .custom-card { display: flex; flex-direction: column; gap: 4px; padding: 9px 10px; border: 1px solid #243047; border-left: 3px solid #a855f7; border-radius: 10px; background: #0b1322; }
     .custom-card.ready { border-left-color: #10b981; }
@@ -517,6 +538,64 @@ async function initializeQtsPageLauncher() {
       .main, .action, .launcher, .sign-in-form iframe { transition: none; }
       .main { animation: none !important; }
     }
+    /* (2026-12-23, the Manager's design, clean for the dark panel) Each card keeps the panel's dark body; its action's
+       color is a crisp gradient border, bright at the top-left by the icon and fading across. No glow halos or colored
+       patches (they smudge on dark). Brighter on hover and while the mode runs. --rgb is the color, --edge-a its strength. */
+    .action.get-jd, .row:has(> .action.get-jd) { --rgb: 14 165 233; }
+    .action.generation, .work-row[data-mode="generation"] { --rgb: 168 85 247; }
+    .action.apply, .work-row[data-mode="apply"] { --rgb: 16 185 129; }
+    .action.auto-apply, .work-row[data-mode="auto_apply"] { --rgb: 59 130 246; }
+    .action.bulk-add { --rgb: 124 108 246; --tint: rgb(124 108 246 / .2); --ink: #c4b5fd; }
+    .action.text-highlights { --rgb: 245 158 11; }
+    .action.page-exclusions { --rgb: 99 102 241; }
+    .action.custom-urls { --rgb: 20 184 166; }
+    .action.apply-pdf-folder { --rgb: 236 72 153; }
+    .action.logout { --rgb: 244 63 94; }
+    .work-group, .stats { --rgb: 129 140 248; }
+    .custom-row { --rgb: 167 139 250; }
+    .row:has(> .action.get-jd), .work-group, .custom-row, .stats, .tools-grid .action, .menu-foot .action.logout {
+      --card: linear-gradient(180deg, rgb(17 26 46 / .96), rgb(11 19 34 / .98));
+      --edge: linear-gradient(135deg, rgb(var(--rgb) / var(--edge-a, .62)), rgb(var(--rgb) / .1) 55%, rgb(var(--rgb) / calc(var(--edge-a, .62) * .45)));
+      border-color: transparent;
+      background: var(--card) padding-box, var(--edge) border-box;
+      box-shadow: 0 10px 22px -16px rgb(0 0 0 / .7);
+      transition: box-shadow .2s ease, transform .2s ease;
+    }
+    .work-group, .stats { --edge-a: .5; }
+    .menu-foot .action.logout { --edge-a: .55; }
+    .row:has(> .action.get-jd):hover, .custom-row:hover, .tools-grid .action:hover:not(:disabled) { --edge-a: .95; }
+    .tools-grid .action:hover:not(:disabled) { transform: translateY(-1px); }
+    /* Bulk add: its filled icon, like the open box. */
+    .action.bulk-add .action-icon { background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; }
+    /* Running: the edge at full color, the green running strip and a faint flat tint. */
+    .row:has(> .action.get-jd.running) { --edge-a: 1; background: linear-gradient(rgb(var(--rgb) / .07), rgb(var(--rgb) / .07)) padding-box, var(--card) padding-box, var(--edge) border-box; box-shadow: inset 3px 0 0 #10b981, 0 10px 22px -16px rgb(0 0 0 / .7); }
+    .work-group:has(.work-row > .action.running) { --rgb: 16 185 129; --edge-a: .85; }
+    .work-group .row.work-row:has(> .action.running) { background: rgb(var(--rgb) / .07); box-shadow: inset 3px 0 0 #10b981; }
+    /* Needs you / failed keep their warning colors and strip. */
+    .menu .row:has(.action-tag.needs) { --rgb: 249 115 22; --edge-a: .9; box-shadow: inset 3px 0 0 #f97316; }
+    .menu .row:has(.action-tag.failed) { --rgb: 239 68 68; --edge-a: .9; box-shadow: inset 3px 0 0 #ef4444; }
+    /* The Custom card's footer (2026-12-23, the Manager's pick): Bulk add | Easy Apply list, split by a line, each an
+       icon and its name. Without Bulk add (Super Admin has not turned it on) the list fills it. The paste box opens
+       in the footer's place, styled like the Easy Apply form. */
+    .custom-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid rgb(148 163 184 / .13); }
+    .custom-foot > [hidden] { display: none !important; }
+    .custom-foot:has(> .action.bulk-add[hidden]) > .custom-list-link { grid-column: 1 / -1; }
+    .custom-row.bulk-open > .custom-foot { display: none; }
+    .custom-foot .job-tile { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 46px; margin: 0; padding: 8px 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: #e6ebf5; text-align: left; cursor: pointer; transition: background .15s ease; }
+    .custom-foot > .action.bulk-add:not([hidden]) { border-right: 1px solid rgb(148 163 184 / .13); }
+    .custom-foot .job-tile:hover:not(:disabled) { border-color: rgb(148 163 184 / .13); background: rgb(var(--rgb) / .08); }
+    .custom-foot .job-tile:focus-visible { outline: 2px solid #a5b4fc; outline-offset: -2px; }
+    .custom-foot .job-tile .action-icon, .custom-foot .job-tile .custom-list-icon { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 8px; color: #fff; box-shadow: none; }
+    .custom-foot .job-tile .action-icon svg, .custom-foot .job-tile .custom-list-icon svg { width: 15px; height: 15px; }
+    .custom-foot .job-tile-words { display: flex; min-width: 0; }
+    .custom-foot .job-tile-name { overflow: hidden; color: #f1f5f9; font: 700 12.5px/1.2 Inter, ui-sans-serif, system-ui, sans-serif; white-space: nowrap; text-overflow: ellipsis; }
+    .custom-list-link { --rgb: 56 189 248; }
+    .custom-foot .custom-list-icon { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
+    .custom-foot .custom-list-go { position: absolute; top: 5px; left: 31px; width: 15px; height: 15px; margin: 0; border: 1px solid #0b1322; border-radius: 5px; background: #13203a; color: #7dd3fc; font-size: 9px; }
+    .custom-foot .custom-list-link:hover .custom-list-go { background: #0ea5e9; color: #fff; }
+    .custom-foot:has(> .action.bulk-add[hidden]) .custom-list-go { top: 50%; right: 12px; left: auto; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; transform: translateY(-50%); }
+    .custom-row > .bulk-box { margin: 0 12px 12px; border: 1px solid #243047; border-radius: 12px; background: #0b1322; box-shadow: none; }
+    @media (prefers-reduced-motion: reduce) { .tools-grid .action:hover:not(:disabled) { transform: none; } }
 `;
 
   const launcher = document.createElement('div');
@@ -633,6 +712,7 @@ async function initializeQtsPageLauncher() {
 
   // The Custom row's parts (its button, form and cards), set when the row is built below.
   let customUi = null;
+  let bulkUi = null; // (2026-12-23) Bulk add's paste box, in the panel under its button.
   // In this order; tools show only for a Manager assigned them.
   const actions = [
     ['Work'],
@@ -692,6 +772,9 @@ async function initializeQtsPageLauncher() {
   const candidate = { select: candidateSelect, accounts: [], loaded: false };
   // Tools sit in a two-column grid after their heading; who is signed in sits beside Sign Out.
   const toolsGrid = Object.assign(document.createElement('div'), { className: 'tools-grid' });
+  // (2026-12-23, the Manager's pick) The Custom card's footer: Bulk add (only when Super Admin turned it on for the
+  // Manager) on the left, the Easy Apply list on the right; alone, the list fills the footer.
+  const customFoot = Object.assign(document.createElement('div'), { className: 'custom-foot' });
   const who = Object.assign(document.createElement('div'), { className: 'who', hidden: true });
   const whoAvatar = Object.assign(document.createElement('span'), { className: 'who-avatar' });
   const whoName = Object.assign(document.createElement('span'), { className: 'who-name' });
@@ -734,16 +817,14 @@ async function initializeQtsPageLauncher() {
       const form = Object.assign(document.createElement('div'), { className: 'custom-form', hidden: true });
       const cards = Object.assign(document.createElement('div'), { className: 'custom-cards' });
       // (2026-12-03) The Easy Apply and djinni jobs as a full page of the QTS site, in a new tab.
-      const listLink = Object.assign(document.createElement('button'), { type: 'button', className: 'custom-list-link', title: 'Open the Easy Apply and djinni list in a new tab' });
+      const listLink = Object.assign(document.createElement('button'), { type: 'button', className: 'custom-list-link job-tile', title: 'Open the Easy Apply and djinni list in a new tab' });
       const listIcon = Object.assign(document.createElement('span'), { className: 'pick-icon' });
       setIcon(listIcon, 'pick_list');
       // (2026-12-10 redesign) An icon tile, the name with a short line under it, and an arrow chip.
       listIcon.className = 'pick-icon custom-list-icon';
-      const listWords = Object.assign(document.createElement('span'), { className: 'custom-list-words' });
-      listWords.append(
-        Object.assign(document.createElement('span'), { className: 'custom-list-name', textContent: 'LinkedIn Easy Apply & Djinni Apply' }),
-        Object.assign(document.createElement('span'), { className: 'custom-list-hint', textContent: 'Open the full job list' }),
-      );
+      // (2026-12-23, the Manager) Half of the card's footer now: a short name, no line under it.
+      const listWords = Object.assign(document.createElement('span'), { className: 'custom-list-words job-tile-words' });
+      listWords.append(Object.assign(document.createElement('span'), { className: 'custom-list-name job-tile-name', textContent: 'Easy Apply list' }));
       listLink.append(listIcon, listWords, Object.assign(document.createElement('span'), { className: 'custom-list-go', textContent: '↗' }));
       listLink.addEventListener('click', () => openEasyApplyPage(easyPin.candidateId || ''));
       // (2026-12-10, the user) Easy Apply / Djinni / Message (a recruiter's message) as radio options on one line
@@ -777,7 +858,8 @@ async function initializeQtsPageLauncher() {
       const head = Object.assign(document.createElement('div'), { className: 'custom-head' });
       // (2026-12-10, the user: no "Custom" title; the options sit beside the icon.)
       head.append(iconElement, kinds, button);
-      row.append(head, form, listLink, cards);
+      customFoot.append(listLink);
+      row.append(head, form, cards, customFoot);
       customUi = { row, button, form, cards, radios };
       menuList.appendChild(row);
       continue;
@@ -829,6 +911,16 @@ async function initializeQtsPageLauncher() {
         continue;
       }
       menuList.appendChild(row);
+      continue;
+    }
+    if (action === 'bulk_add') {
+      // Bulk add: the left half of the Custom card's footer (its name only); its paste box opens in that card,
+      // in the footer's place, while open.
+      button.classList.add('job-tile');
+      labelElement.className = 'job-tile-words';
+      labelElement.replaceChildren(Object.assign(document.createElement('span'), { className: 'job-tile-name', textContent: label }));
+      customFoot.prepend(button);
+      bulkUi = buildBulkBox(customUi?.row || customFoot);
       continue;
     }
     (action === 'session' ? menuFoot : TOOL_ACTIONS.includes(action) ? toolsGrid : menuList).appendChild(button);
@@ -958,6 +1050,7 @@ async function initializeQtsPageLauncher() {
   const easyApplyWithAi = () => handApplied();
 
   function chooseCustomKind(value) {
+    closeBulkBox({ clear: true });
     customDraft.kind = value;
     if (!custom.open) { toggleCustomForm({ focusForm: false }); customToTop(); return; }
     custom.error = '';
@@ -981,6 +1074,91 @@ async function initializeQtsPageLauncher() {
       }
       menuList.scrollTo({ top, behavior: 'smooth' });
     });
+  }
+
+  // Bulk add (2026-12-23, the Manager's design): the button opens a paste box in the panel; Scan reads the links
+  // and shows them on the Bulk add page (one tab only: an open one comes forward); Cancel brings the button back.
+  // (2026-12-23) row is the Custom card: open, the box takes the footer's place; Cancel brings the footer back.
+  // One thing open at a time: the box closes the Easy Apply / Djinni / Message form, and choosing one closes the box.
+  function buildBulkBox(row) {
+    const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+    const icon = el('span', { className: 'bulk-box-icon' });
+    setIcon(icon, 'bulk_add');
+    const count = el('span', { className: 'bulk-box-count', textContent: '0 links' });
+    const input = el('textarea', { className: 'custom-input bulk-box-input', placeholder: 'https://jobs.example.com/…\nhttps://boards.greenhouse.io/…', spellcheck: false });
+    input.setAttribute('aria-label', 'Job links');
+    const error = el('div', { className: 'custom-error bulk-box-error', role: 'alert' });
+    const cancel = el('button', { type: 'button', className: 'custom-btn bulk-box-cancel', textContent: 'Cancel' });
+    const scan = el('button', { type: 'button', className: 'custom-btn primary bulk-box-scan', textContent: 'Scan' });
+    const box = el('div', { className: 'bulk-box', hidden: true },
+      el('div', { className: 'bulk-box-head' }, icon,
+        el('span', { className: 'bulk-box-words' }, el('span', { className: 'bulk-box-name', textContent: 'Bulk add' }), el('span', { className: 'bulk-box-hint', textContent: 'Paste job links, one per line (up to 50)' })),
+        count),
+      input, error, el('div', { className: 'bulk-box-actions' }, cancel, scan));
+    row.append(box);
+    // The same job counts once: tracking tags, # parts and a trailing slash do not make a new link (as Bulk add reads them).
+    const TRACKING = /^(utm_\w+|gh_src|source|src|ref|referrer|lever-source|lever-origin|trk|trackingid|refid|mc_\w+|fbclid|gclid|origin|coref|applysourceoverride)$/i;
+    const linkKey = (raw) => {
+      try {
+        const url = new URL(raw.replace(/[).;\]]+$/, ''));
+        url.hash = '';
+        for (const key of [...url.searchParams.keys()]) if (TRACKING.test(key)) url.searchParams.delete(key);
+        if (/ashbyhq\.com$/i.test(url.hostname)) url.pathname = url.pathname.replace(/\/application\/?$/, '');
+        url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+        return url.hostname.toLowerCase() + url.pathname + url.search;
+      } catch { return null; }
+    };
+    const links = () => new Set((input.value.match(/https?:\/\/[^\s<>"'`,]+/gi) || []).map(linkKey).filter(Boolean)).size;
+    // More than 50 links: warned, and Scan stays off until the Manager removes some (the Manager's choice, 2026-12-23).
+    const MAX = 50;
+    const showCount = () => {
+      const n = links();
+      const over = n > MAX;
+      count.textContent = over ? `${n} links · max ${MAX}` : `${n} link${n === 1 ? '' : 's'}`;
+      count.classList.toggle('on', n > 0 && !over);
+      count.classList.toggle('over', over);
+      scan.disabled = over;
+      error.classList.toggle('warn', over);
+      error.textContent = over ? `Only ${MAX} links can be scanned at once. Remove ${n - MAX}, then Scan; paste the rest in a second Scan.` : '';
+    };
+    input.addEventListener('input', showCount);
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.stopPropagation(); closeBulkBox({ clear: true }); }
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) scan.click();
+    });
+    // Cancel empties the box: Bulk add opens empty again.
+    cancel.addEventListener('click', () => closeBulkBox({ clear: true }));
+    scan.addEventListener('click', async () => {
+      if (!links()) { error.textContent = 'Paste at least one job link.'; input.focus(); return; }
+      if (links() > MAX) { showCount(); return; }
+      scan.disabled = true; scan.textContent = 'Scanning…';
+      const response = await chrome.runtime.sendMessage({ type: 'QTS_BULK_ADD_SCAN', text: input.value }).catch(() => null);
+      scan.textContent = 'Scan'; showCount();
+      if (!response?.ok) { error.textContent = response?.error || 'Bulk add could not start.'; return; }
+      closeBulkBox({ clear: true });
+      setOpen(false);
+    });
+    return { row, box, input, count, error, scan };
+  }
+  function openBulkBox() {
+    if (!bulkUi) return;
+    if (custom.open) toggleCustomForm({ focusForm: false });
+    bulkUi.row.classList.add('bulk-open');
+    bulkUi.box.hidden = false;
+    setTimeout(() => {
+      bulkUi.box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      bulkUi.input.focus({ preventScroll: true });
+    }, 0);
+  }
+  function closeBulkBox({ clear = false } = {}) {
+    if (!bulkUi) return;
+    bulkUi.row.classList.remove('bulk-open');
+    bulkUi.box.hidden = true;
+    bulkUi.error.textContent = '';
+    if (clear) {
+      bulkUi.input.value = ''; bulkUi.count.textContent = '0 links'; bulkUi.count.classList.remove('on', 'over');
+      bulkUi.scan.disabled = false; bulkUi.error.classList.remove('warn');
+    }
   }
 
   function toggleCustomForm({ focusForm = true } = {}) {
@@ -2270,7 +2448,10 @@ async function initializeQtsPageLauncher() {
       applyPdfFolderButton.hidden = response?.ok !== true;
     }
     // Bulk add shows only for a Manager Super Admin switched it on for.
-    if (bulkAddButton) bulkAddButton.hidden = response?.ok !== true || response.canUseBulkAdd !== true;
+    if (bulkAddButton) {
+      bulkAddButton.hidden = response?.ok !== true || response.canUseBulkAdd !== true;
+      if (bulkAddButton.hidden) closeBulkBox();
+    }
     if (autoApplyRow) {
       // Apply set to Off in Settings hides Auto Apply (ChatGPT and AI APIs both show it; they only pick
       // its AI). A run already going stays visible so the Manager can still stop it, and an unknown
@@ -2961,10 +3142,8 @@ async function initializeQtsPageLauncher() {
     }
     if (action === 'bulk_add') {
       if (!(await syncSessionAction())) { showSignInForm(); return; }
-      setOpen(false);
-      const response = await chrome.runtime.sendMessage({ type: 'QTS_OPEN_BULK_ADD' }).catch(() => null);
-      // Bulk add is its own QTS page in a new tab (or the open one is brought forward).
-      if (!response?.ok) showToast(response?.error || 'Bulk add could not open.');
+      // (2026-12-23) A paste box opens under the button; Scan there reads the links and shows the Bulk add page.
+      openBulkBox();
       return;
     }
     if (action === 'text_highlights') {

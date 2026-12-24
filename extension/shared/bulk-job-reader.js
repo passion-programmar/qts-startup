@@ -7,7 +7,8 @@
   const MAX_LINKS = 50;
   const MAX_DESCRIPTION = 100_000;
   const NEEDS_TAB_HOSTS = /(^|\.)(linkedin\.com|djinni\.co|myworkdayjobs\.com|indeed\.com|glassdoor\.com|wellfound\.com|angel\.co)$/i;
-  const TRACKING_PARAMS = /^(utm_\w+|gh_src|source|src|ref|referrer|lever-source|lever-origin|trk|trackingid|refid|mc_\w+|fbclid|gclid)$/i;
+  // Tags that only say where a click came from (2026-12-23: also Deel's origin, Comeet's coref, LinkedIn's applySourceOverride).
+  const TRACKING_PARAMS = /^(utm_\w+|gh_src|source|src|ref|referrer|lever-source|lever-origin|trk|trackingid|refid|mc_\w+|fbclid|gclid|origin|coref|applysourceoverride)$/i;
   // (2026-12-22, judge test) A security wall instead of the page ("Sorry, you have been blocked"): never a job.
   const BLOCK_WORDS = /you have been blocked|attention required|just a moment\.\.\.|verify (that )?you are (a )?human|checking (if the site connection is secure|your browser)|enable javascript and cookies to continue|cloudflare ray id|performance & security by cloudflare|access denied|request blocked|are you a robot|press (and|&) hold/i;
   // A page that says its job is closed, near its top, in the languages seen on job links.

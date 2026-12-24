@@ -270,18 +270,53 @@
 
   // (2026-12-22) Bulk add is its own full extension page (bulk/bulk-add.html), not a narrow panel: one
   // tab, opened next to the page the launcher was used on, or brought forward when already open.
-  async function openPage(fromTab) {
+  // Only one Bulk add page at a time: an open one is brought forward (any extra copy is closed).
+  async function pageTabs() {
     const url = chrome.runtime.getURL(PAGE_FILE);
-    const [existing] = await chrome.tabs.query({ url }).catch(() => []);
-    if (existing?.id != null) {
-      await chrome.tabs.update(existing.id, { active: true });
-      if (existing.windowId != null) await Promise.resolve(chrome.windows?.update(existing.windowId, { focused: true })).catch(() => {});
-      return;
+    const tabs = (await chrome.tabs.query({}).catch(() => [])).filter((t) => String(t.url || t.pendingUrl || '').startsWith(url));
+    return tabs.sort((a, b) => a.id - b.id);
+  }
+  async function focusTab(tab) {
+    await chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+    if (tab.windowId != null) await Promise.resolve(chrome.windows?.update(tab.windowId, { focused: true })).catch(() => {});
+  }
+  async function openPage(fromTab) {
+    const [first, ...extra] = await pageTabs();
+    if (first) {
+      for (const t of extra) await chrome.tabs.remove(t.id).catch(() => {});
+      await focusTab(first);
+      return first;
     }
-    await chrome.tabs.create({ url, active: true, ...(fromTab ? { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id } : {}) });
+    return chrome.tabs.create({ url: chrome.runtime.getURL(PAGE_FILE), active: true, ...(fromTab ? { windowId: fromTab.windowId, index: fromTab.index + 1, openerTabId: fromTab.id } : {}) });
+  }
+
+  // (2026-12-23) Scan from the QTS panel: the links pasted there are read; the Bulk add page opens (or comes
+  // forward) to show them. A list already there keeps its jobs and gets only the new links.
+  async function scan(text, fromTab) {
+    if (!(await signedInManager())) return { ok: false, error: 'Sign in as a Manager to add jobs.' };
+    if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
+    if (state?.saving) return { ok: false, error: 'Saving is still running. Wait for it to finish.' };
+    const cleaned = root.__qtsBulkJobReader.cleanLinks(text);
+    if (!cleaned.urls.length) return { ok: false, error: 'Paste at least one job link (https://…).' };
+    if (cleaned.tooMany) return { ok: false, error: `Only ${cleaned.urls.length} links can be scanned at once. Remove ${cleaned.tooMany}, then Scan.` };
+    const page = await openPage(fromTab);
+    if (state?.rows?.length) {
+      const have = new Set(state.rows.map((r) => r.url));
+      const fresh = cleaned.urls.filter((u) => !have.has(u));
+      let next = state.rows.reduce((n, r) => Math.max(n, Number(String(r.id).slice(1)) || 0), 0);
+      state.rows.push(...fresh.map((url) => ({ id: `r${(next += 1)}`, url, status: 'queued', message: '', include: false, ticked: [], profiles: [], hint: null, job: null })));
+      state.notes.duplicates = (state.notes.duplicates || 0) + cleaned.duplicates.length + (cleaned.urls.length - fresh.length);
+      state.notes.invalid = (state.notes.invalid || 0) + cleaned.invalid.length;
+      state.notes.tooMany = (state.notes.tooMany || 0) + cleaned.tooMany;
+      if (page?.id != null) state.openerTabId = page.id;
+      await persist(); pump();
+      return { ok: true, added: fresh.length };
+    }
+    return start(text, page?.id ?? null);
   }
 
   const HANDLERS = {
+    QTS_BULK_ADD_SCAN: (msg, sender) => scan(String(msg.text || ''), sender.tab),
     QTS_OPEN_BULK_ADD: async (msg, sender) => {
       if (!(await signedInManager())) return { ok: false, error: 'Sign in as a Manager to add jobs.' };
       if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
@@ -289,7 +324,13 @@
       return { ok: true };
     },
     // The page asks once when it opens: may this Manager use Bulk add?
-    QTS_BULK_ADD_ACCESS: async () => {
+    QTS_BULK_ADD_ACCESS: async (msg, sender) => {
+      const [first] = await pageTabs();
+      if (first && first.id !== sender.tab.id) {
+        await focusTab(first);
+        chrome.tabs.remove(sender.tab.id).catch(() => {});
+        return { ok: false, duplicate: true, error: 'Bulk add is already open in another tab.' };
+      }
       if (!(await signedInManager())) return { ok: false, error: 'Sign in to QTS as a Manager, then reload this page.' };
       if (!(await allowed())) return { ok: false, error: 'Bulk add is not turned on for you. Ask your Super Admin.' };
       return { ok: true };
@@ -336,7 +377,7 @@
     // comes from the Bulk add page itself.
     const fromPage = String(sender?.url || '').startsWith(chrome.runtime.getURL(PAGE_FILE));
     const allowedSender = sender?.id === chrome.runtime.id && sender.tab?.id != null && sender.frameId === 0
-      && (msg.type === 'QTS_OPEN_BULK_ADD' || fromPage);
+      && (msg.type === 'QTS_OPEN_BULK_ADD' || msg.type === 'QTS_BULK_ADD_SCAN' || fromPage);
     if (!allowedSender) {
       sendResponse({ ok: false, error: 'Bulk add works from its own QTS page.' });
       return false;

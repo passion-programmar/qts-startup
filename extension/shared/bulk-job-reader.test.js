@@ -328,3 +328,9 @@ test('fresh-jobs round 2: the Lever HTML description is read (its plain text can
   assert.match((await readJobLink('https://jobs.lever.co/zoox/l1', opts)).job.description, /robotaxi fleet/);
   assert.match((await readJobLink('https://jobs.ashbyhq.com/openai/o1', opts)).job.description, /Compensation: \$302K – \$385K • Offers Equity$/);
 });
+
+test('pasted groups: headings ignored; the same job with tracking tags (origin, coref, applySourceOverride) counts once', () => {
+  const c = cleanLinks('AI / ML (2)\nhttps://jobs.deel.com/offsec/job-details/6b7c/application\nhttps://www.allot.com/careers/vacancy/E1.778?coref=1.11.p02\n\nGlobal (3)\nhttps://jobs.deel.com/offsec/job-details/6b7c/application?origin=98ad\nhttps://www.allot.com/careers/vacancy/E1.778\nhttps://careers.wisertech.com/job/Remote-DevOps-(Azure-&-K8s)/1358297357?applySourceOverride=LinkedIn');
+  assert.deepEqual(c.urls, ['https://jobs.deel.com/offsec/job-details/6b7c/application', 'https://www.allot.com/careers/vacancy/E1.778', 'https://careers.wisertech.com/job/Remote-DevOps-(Azure-&-K8s)/1358297357']);
+  assert.equal(c.duplicates.length, 2);
+});
