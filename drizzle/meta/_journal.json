@@ -890,6 +890,13 @@
       "when": 1797970658296,
       "tag": "0126_same_job_after_30_days",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1798106347975,
+      "tag": "0127_auto_apply_one_candidate_at_a_time",
+      "breakpoints": true
     }
   ]
 }
