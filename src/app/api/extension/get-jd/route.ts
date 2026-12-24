@@ -56,8 +56,6 @@ type CandidateProfileForEvaluation = {
   // The profile's experience, current job first: title, company and months (see careerTimelineSql).
   // The candidate's country from the profile (null when not filled in), for remote eligibility.
   country: string | null;
-  // The Manager's Matching Keywords (profiles.jd_matching), null when empty.
-  matchingKeywords: string | null;
   // Education is not sent: matching is on work experience only.
   employmentTimeline: CareerTimelineEntry[];
   // Every company in the candidate's career (current and previous); a job there is never saved for them.
@@ -233,7 +231,6 @@ async function evaluateGetJdPage(
       country: candidate.country,
       // The candidate's Label (People), 2026-12-11: jobs in that field are not rejected.
       ...(candidate.category ? { label: candidate.category } : {}),
-      ...(candidate.matchingKeywords ? { matchingKeywords: candidate.matchingKeywords } : {}),
       employmentTimeline: candidate.employmentTimeline,
     }));
     // Gemini gets the JD and the candidates only; the URL stays on the server.
@@ -448,7 +445,6 @@ async function loadManagerCandidateProfiles(
       lastName: profiles.lastName,
       category: profiles.managerCategory,
       country: sql<string | null>`nullif(btrim(${profiles.country}), '')`,
-      matchingKeywords: sql<string | null>`nullif(btrim(${profiles.jdMatching}), '')`,
       // Title, company and months only: matching compares job titles.
       employmentTimeline: careerTimelineSql(profiles.userId),
       // Every company in the candidate's career, current and previous.
@@ -486,7 +482,6 @@ async function loadManagerCandidateProfiles(
         .slice(0, 300),
       category: row.category || null,
       country: row.country,
-      matchingKeywords: row.matchingKeywords ? row.matchingKeywords.slice(0, 2000) : null,
       employmentTimeline: row.employmentTimeline,
       employers: Array.isArray(row.employers) ? row.employers.filter((name): name is string => typeof name === "string") : [],
     })),

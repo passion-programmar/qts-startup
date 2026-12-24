@@ -43,7 +43,7 @@ import { formatProfileMonth } from "@/server/users/profile-values";
 import { LINKEDIN_STATUS_LABELS, LINKEDIN_STATUSES, linkedInStatusOf, type LinkedInStatus } from "@/server/users/linkedin-status";
 import { createUserAction, type UserActionState, updateCandidateProfileAction } from "@/app/users/actions";
 import { FormMessage, TextField } from "@/app/users/form-fields";
-import { CountrySelect } from "@/app/users/country-select";
+import { AddressFields } from "@/app/users/address-fields";
 import { LINKEDIN_PROFILE_ITEMS, linkedInProfileStepColor } from "@/server/users/linkedin-profile";
 
 const initialState: UserActionState = { error: null, success: null };
@@ -64,8 +64,6 @@ export type CandidateProfileValues = {
   candidateEmail: string | null;
   phone: string | null;
   headline: string | null;
-  /** Get JD's Matching Keywords (profiles.jd_matching). */
-  matchingKeywords?: string | null;
   linkedinUrl: string | null;
   country: string | null;
   city: string | null;
@@ -170,6 +168,38 @@ function useChangeTracking() {
   const markOnClick = useCallback((event: React.MouseEvent) => {
     if ((event.target as HTMLElement).closest("[data-changes-form]")) changedRef.current = true;
   }, []);
+
+  // (2026-12-23, the Manager) Unsaved typing is never lost by leaving: closing the tab or reloading
+  // shows the browser's "Leave site?", and a link anywhere on the page (sidebar, header) asks like
+  // Cancel does. Nothing asks once the form is saved or was not changed.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!changedRef.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const onLinkClick = (event: MouseEvent) => {
+      if (!changedRef.current || event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // opens a new tab
+      const link = (event.target as HTMLElement | null)?.closest?.("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
+      const to = new URL(link.href, window.location.href);
+      if (to.pathname === window.location.pathname && to.search === window.location.search) return; // same page
+      if (window.confirm("Discard unsaved changes? You changed this form but have not saved it.")) {
+        changedRef.current = false;
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onLinkClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onLinkClick, true);
+    };
+  }, []);
+
   return { changedRef, handlers: { onChangeCapture: mark, onInputCapture: mark, onClickCapture: markOnClick } };
 }
 
@@ -215,6 +245,7 @@ function CandidateActions({
           )}
           onClick={() => {
             if (changedRef.current && !window.confirm("Discard unsaved changes? You changed this form but have not saved it.")) return;
+            changedRef.current = false; // already asked: closing the tab must not ask again
             leaveCandidatePage(router, false);
           }}
           type="button"
@@ -415,16 +446,8 @@ function CandidateFormBody({
             <div className="sm:col-span-2 xl:col-span-3">
               <TextField autoComplete="organization-title" defaultValue={candidate?.headline ?? ""} id={fieldId("headline")} label="Professional headline" maxLength={256} name="headline" />
             </div>
-            {/* Get JD matches jobs to the candidate by these (2026-12-09); stored in profiles.jd_matching. */}
-            <TextAreaField
-              className="sm:col-span-2 xl:col-span-3"
-              defaultValue={candidate?.matchingKeywords ?? ""}
-              id={fieldId("matchingKeywords")}
-              label="Matching Keywords"
-              maxLength={2000}
-              name="matchingKeywords"
-              placeholder={"DevOps Engineer, SRE, Platform Engineer, Cloud Infrastructure, Kubernetes\nNot: Data Engineer, ML Engineer, Full Stack"}
-            />
+            {/* (2026-12-23, the Manager) No Matching Keywords box: Get JD matches on the Label and
+                work history. Old keywords stay in profiles.jd_matching, unused. */}
           </div>
         </FormSection>
 
@@ -438,9 +461,7 @@ function CandidateFormBody({
 
         <FormSection copy sectionKey="address">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <CountrySelect defaultValue={candidate?.country ?? ""} id={fieldId("country")} label="Country" name="country" />
-            <TextField autoComplete="address-level2" defaultValue={candidate?.city ?? ""} id={fieldId("city")} label="City" maxLength={120} name="city" />
-            <TextField autoComplete="address-level1" defaultValue={candidate?.province ?? ""} id={fieldId("province")} label="Province / state" maxLength={120} name="province" />
+            <AddressFields defaultCity={candidate?.city ?? ""} defaultCountry={candidate?.country ?? ""} defaultProvince={candidate?.province ?? ""} fieldId={fieldId} />
             <div className="sm:col-span-2">
               <TextField autoComplete="street-address" defaultValue={candidate?.addressLine1 ?? ""} id={fieldId("addressLine1")} label="Address line 1" maxLength={256} name="addressLine1" />
             </div>

@@ -360,7 +360,6 @@ export function NewSetupTab() {
             <ul className="list-disc space-y-1 pl-5">
               <li>Name, email, phone, headline, LinkedIn and GitHub, address, city, country, nationality, category.</li>
               <li>Work history: <b>at least three</b> experiences, or Generation never picks the candidate&apos;s jobs. Education too.</li>
-              <li><b>Matching Keywords</b>: what Get JD&apos;s AI matches the job against.</li>
               <li>Status <b>Active</b>: only active candidates get jobs. LinkedIn and Djinni status: <b>Applying</b> / <b>Live</b> where Easy Apply or djinni jobs are wanted.</li>
             </ul>
           </Step>

@@ -57,7 +57,6 @@ export async function createUserAction(
   const candidateEmail = readText(formData, "candidateEmail", 320);
   const phone = readText(formData, "phone", 64);
   const headline = readText(formData, "headline", 256);
-  const matchingKeywords = readText(formData, "matchingKeywords", 2000);
   const linkedinUrl = readText(formData, "linkedinUrl", 2048);
   const country = readText(formData, "country", 120);
   const city = readText(formData, "city", 120);
@@ -212,7 +211,7 @@ export async function createUserAction(
         new_profile as (
           insert into profiles (
             user_id, category_id, manager_category, manager_category_color, first_name, last_name, birthday, pdf_template, candidate_email, phone,
-            headline, jd_matching, linkedin_url, country, city, province, address_line_1,
+            headline, linkedin_url, country, city, province, address_line_1,
             postal_code, linkedin_status, linkedin_status_changed_at, linkedin_profile_checks,
             djinni_status, djinni_status_changed_at,
             nationality, languages, github_url, portfolio_url, gender, ethnicity,
@@ -225,7 +224,7 @@ export async function createUserAction(
             ${firstName}, ${lastName},
             ${birthday || null}::date, ${pdfTemplate},
             ${candidateEmail ? candidateEmail.toLowerCase() : null},
-            ${phone || null}, ${headline || null}, ${matchingKeywords || null}, ${normalizedLinkedInUrl || null},
+            ${phone || null}, ${headline || null}, ${normalizedLinkedInUrl || null},
             ${country || null}, ${city || null}, ${province || null},
             ${addressLine1 || null}, ${postalCode || null},
             coalesce(${newLinkedInStatus || null}::text, 'none'), now(),
@@ -354,8 +353,6 @@ export async function updateCandidateProfileAction(
     candidateEmail: readText(formData, "candidateEmail", limits.candidateEmail),
     phone: readText(formData, "phone", limits.phone),
     headline: readText(formData, "headline", limits.headline),
-    // Get JD's Matching Keywords (2026-12-09); a form without the box leaves the saved ones as they are.
-    matchingKeywords: formData.has("matchingKeywords") ? readText(formData, "matchingKeywords", 2000) : null,
     linkedinUrl: readText(formData, "linkedinUrl", limits.linkedinUrl),
     country: readText(formData, "country", limits.country),
     city: readText(formData, "city", limits.city),
@@ -396,10 +393,6 @@ export async function updateCandidateProfileAction(
     })
   ) {
     return { ...emptyState, error: "One or more profile fields are missing or too long." };
-  }
-  const keywordsValue = formData.get("matchingKeywords");
-  if (keywordsValue !== null && (typeof keywordsValue !== "string" || keywordsValue.length > 2000)) {
-    return { ...emptyState, error: "Matching Keywords can be at most 2,000 characters." };
   }
   if (values.linkedinStatus && !isLinkedInStatus(values.linkedinStatus)) {
     return { ...emptyState, error: "Choose Live, Applying or Blocked for the LinkedIn status." };
@@ -494,7 +487,6 @@ export async function updateCandidateProfileAction(
           pdf_template = ${values.pdfTemplate},
           candidate_email = ${values.candidateEmail ? values.candidateEmail.toLowerCase() : null},
           phone = ${values.phone || null}, headline = ${values.headline || null},
-          jd_matching = case when ${values.matchingKeywords !== null} then ${values.matchingKeywords || null} else profiles.jd_matching end,
           linkedin_url = ${normalizedLinkedInUrl || null}, country = ${values.country || null},
           city = ${values.city || null}, province = ${values.province || null},
           address_line_1 = ${values.addressLine1 || null}, postal_code = ${values.postalCode || null},

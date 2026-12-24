@@ -19,13 +19,14 @@ test("saved Get JD prompt defines remote eligibility, extraction, and an explana
   assert.match(prompt, /job\.reason must contain 1–2 clear sentences/);
   assert.match(prompt, /Never invent information or use details from secondary listings/);
   assert.match(prompt, /If work arrangement is unspecified, leave workplaceType empty/);
-  assert.match(prompt, /Evaluate each candidate independently using only the primary job and that candidate's own jdMatching field/);
+  assert.match(prompt, /Evaluate each candidate independently using only the primary job and that candidate's own label and employmentTimeline/);
+  assert.doesNotMatch(prompt, /jdMatching/);
   assert.match(prompt, /If the page is invalid or no candidates match, return an empty matchingProfileIndexes array/);
   assert.match(prompt, /Do not return a separate passesJobPolicy field/);
   assert.match(prompt, /"isRemote": true/);
   assert.match(prompt, /"matchingProfileIndexes": \[0\]/);
   assert.match(prompt, /Related or recommended job listings do not invalidate the primary posting/);
-  assert.match(prompt, /Never use candidate names, categories, other candidates' notes, residency, or geographic eligibility/);
+  assert.match(prompt, /Never use candidate names, other candidates' data, residency, or geographic eligibility/);
   assert.match(prompt, /Put the result explanation only in job\.reason/);
 });
 

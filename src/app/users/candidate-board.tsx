@@ -366,7 +366,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               : `${inCategory.length} ${inCategory.length === 1 ? "candidate" : "candidates"} · ${inactiveNote}`}
           </span>
           {/* (2026-12-09) Each candidate's career titles in this tab, for writing a new candidate's
-              career and Matching Keywords with ChatGPT. */}
+              career with ChatGPT. */}
           {!onRemoved && inCategory.length ? (
             <Button
               className="ml-3 shrink-0"
