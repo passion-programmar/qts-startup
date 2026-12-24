@@ -1,0 +1,6 @@
+output/
+chrome-profile*/
+report.json
+*.log
+probe.js
+probe-result.txt
