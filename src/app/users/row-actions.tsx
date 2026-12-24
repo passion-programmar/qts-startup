@@ -196,7 +196,7 @@ const LINKEDIN_GLYPH =
 
 /**
  * The LinkedIn status as a logo (2026-12-05): Applying = solid blue with a glow (used for Easy Apply),
- * Live = blue outline with a green dot (works, not used to apply), Blocked = grey with a red ⊘.
+ * Live = blue outline with a green dot (works, not used to apply), Blocked = faint outline with a red ⊘.
  * None = faint grey dashed outline. "list" is the People list size, "menu" the menu and form size.
  */
 export function LinkedInStatusIcon({ status, size = "list" }: { status: LinkedInStatus; size?: "list" | "menu" }) {
@@ -220,9 +220,11 @@ export function LinkedInStatusIcon({ status, size = "list" }: { status: LinkedIn
           <path d={LINKEDIN_GLYPH} fill="currentColor" />
         </svg>
       ) : (
-        <svg className="size-full text-slate-400 dark:text-slate-500" viewBox="0 0 24 24">
-          <rect fill="currentColor" height="24" rx="5" width="24" />
-          <path d={LINKEDIN_GLYPH} fill="#fff" />
+        // (2026-12-24) Blocked like Djinni's: flat, a thin edge and a faint glyph, not a light grey
+        // fill (the dark theme flips slate, so the old fill came out pale with white letters).
+        <svg className="size-full text-fg-faint" viewBox="0 0 24 24">
+          <rect className="stroke-line" fill="none" height="23" rx="4.5" strokeWidth="1" width="23" x=".5" y=".5" />
+          <path d={LINKEDIN_GLYPH} fill="currentColor" />
         </svg>
       )}
       {status === "live" ? (
@@ -395,10 +397,11 @@ export function DjinniWordmark({ muted = false, className }: { muted?: boolean; 
 }
 
 /**
- * The Djinni status as a filled logo tile, like LinkedIn's (2026-12-06): Live = the logo's own black with
- * the white word, the flag and a green dot; Blocked = grey with a red ⊘; None = faint grey in a dashed
- * outline. "list" is the People list (the whole word, LinkedIn's 22 px height), "menu" the menu's small
- * square (the flag alone).
+ * The Djinni status as a logo tile, like LinkedIn's (2026-12-06). (2026-12-24) In the app's surface
+ * colours, not black and grey fills (black was a hole on the dark card, and the grey came out light
+ * because the dark theme flips slate): Live = a raised chip with the bright word, the flag and a green
+ * dot; Blocked = flat and faint with a red ⊘; None = faint in a dashed outline. "list" is the People
+ * list (the whole word, LinkedIn's 22 px height), "menu" the menu's small square (the flag alone).
  */
 export function DjinniStatusIcon({ status, size = "list" }: { status: DjinniStatus; size?: "list" | "menu" }) {
   const mark = size === "list"
@@ -416,11 +419,10 @@ export function DjinniStatusIcon({ status, size = "list" }: { status: DjinniStat
         "relative inline-flex shrink-0 items-center justify-center rounded-[5px] border",
         size === "list" ? "h-[22px] px-1.5" : "size-[18px]",
         status === "live"
-          // A thin light edge keeps the black tile visible in the dark theme.
-          ? "border-transparent bg-[#141414] text-white ring-1 ring-inset ring-white/25"
+          ? "border-transparent bg-line-soft text-fg ring-1 ring-inset ring-slate-300"
           : status === "blocked"
-            ? "border-transparent bg-slate-400 text-white dark:bg-slate-500"
-            : "border-dashed border-slate-400/70 text-slate-400 opacity-80 dark:border-slate-500 dark:text-slate-500",
+            ? "border-transparent text-fg-faint ring-1 ring-inset ring-line"
+            : "border-dashed border-slate-300 text-fg-faint opacity-80",
       )}
     >
       {mark}

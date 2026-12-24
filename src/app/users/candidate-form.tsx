@@ -271,12 +271,13 @@ function CandidateActions({
 // The Add candidate page's form (opened in its own tab from the list). A saved candidate closes the tab
 // or goes back to the list, where the new row appears.
 // Next keeps a left page alive (Activity), so each save gives the next visit a fresh, empty form.
-export function CandidateCreateForm({ categories = [] }: { categories?: CategoryOption[] }) {
+// djinniEnabled (2026-12-24): the Super Admin assigned Djinni to this Manager, so the Djinni status shows.
+export function CandidateCreateForm({ categories = [], djinniEnabled = false }: { categories?: CategoryOption[]; djinniEnabled?: boolean }) {
   const [formKey, setFormKey] = useState(0);
-  return <CandidateCreateFormFields categories={categories} key={formKey} onCreated={() => setFormKey((key) => key + 1)} />;
+  return <CandidateCreateFormFields categories={categories} djinniEnabled={djinniEnabled} key={formKey} onCreated={() => setFormKey((key) => key + 1)} />;
 }
 
-function CandidateCreateFormFields({ categories, onCreated }: { categories: CategoryOption[]; onCreated: () => void }) {
+function CandidateCreateFormFields({ categories, djinniEnabled, onCreated }: { categories: CategoryOption[]; djinniEnabled: boolean; onCreated: () => void }) {
   const router = useRouter();
   const { changedRef, handlers: changeHandlers } = useChangeTracking();
   const [state, formAction, isPending] = useActionState(
@@ -309,6 +310,7 @@ function CandidateCreateFormFields({ categories, onCreated }: { categories: Cate
           />
         }
         categories={categories}
+        djinniEnabled={djinniEnabled}
       />
     </form>
   );
@@ -319,10 +321,12 @@ export function CandidateEditForm({
   candidate,
   categories = [],
   readOnly = false,
+  djinniEnabled = false,
 }: {
   candidate: CandidateProfileValues;
   categories?: CategoryOption[];
   readOnly?: boolean;
+  djinniEnabled?: boolean;
 }) {
   const { changedRef, handlers: changeHandlers } = useChangeTracking();
   // Opened right after Add candidate (?saved=1): say it was created.
@@ -364,6 +368,7 @@ export function CandidateEditForm({
         }
         candidate={candidate}
         categories={categories}
+        djinniEnabled={djinniEnabled}
         readOnly={readOnly}
       />
     </form>
@@ -403,11 +408,13 @@ function CandidateFormBody({
   candidate,
   categories,
   readOnly = false,
+  djinniEnabled,
 }: {
   actions: ReactNode;
   candidate?: CandidateProfileValues;
   categories: CategoryOption[];
   readOnly?: boolean;
+  djinniEnabled: boolean;
 }) {
   const fieldId = (field: string) => (candidate ? `${field}-${candidate.userId}` : field);
   const managerCategoryColor = candidate?.managerCategoryColor ?? "";
@@ -495,7 +502,8 @@ function CandidateFormBody({
             <div className="flex flex-wrap items-start gap-x-10 gap-y-4 sm:col-span-2 xl:col-span-3">
               <LinkedInStatusField value={candidate?.linkedinStatus} />
               <LinkedInProfileField idPrefix={fieldId("linkedinProfile")} value={candidate?.linkedinProfileChecks ?? []} />
-              <DjinniStatusField value={candidate?.djinniStatus} />
+              {/* Only for a Manager the Super Admin assigned Djinni to (2026-12-24). */}
+              {djinniEnabled ? <DjinniStatusField value={candidate?.djinniStatus} /> : null}
             </div>
           </div>
         </FormSection>

@@ -25,6 +25,7 @@ import { readApplicationFacts } from "@/server/users/application-facts";
 import { isManagerCategoryColor } from "@/server/users/manager-category-color";
 import { isLinkedInStatus } from "@/server/users/linkedin-status";
 import { isDjinniStatus } from "@/server/users/djinni-status";
+import { managerCanUseDjinni } from "@/server/users/djinni-access";
 import { cleanLinkedInProfileChecks } from "@/server/users/linkedin-profile";
 import { openLoginPassword, sealLoginPassword } from "@/server/users/login-password";
 
@@ -119,8 +120,9 @@ export async function createUserAction(
     expectedRole === "account" ? normalizeLinkedInProfile(linkedinUrl) : "";
   // The Add candidate page chooses the LinkedIn status (2026-11-28); a new candidate starts at None.
   const newLinkedInStatus = expectedRole === "account" ? readText(formData, "linkedinStatus", 16) : "";
-  // And the Djinni status (2026-12-06); a new candidate starts at None.
-  const newDjinniStatus = expectedRole === "account" ? readText(formData, "djinniStatus", 16) : "";
+  // And the Djinni status (2026-12-06); a new candidate starts at None. (2026-12-24) Only a Manager the
+  // Super Admin assigned Djinni to sets it; anyone else's new candidate starts at None.
+  const newDjinniStatus = expectedRole === "account" && await managerCanUseDjinni(actor.id) ? readText(formData, "djinniStatus", 16) : "";
   // The ticked LinkedIn profile items (2026-12-05, optional): none ticked = not filled in (null).
   const newLinkedInProfileChecks = expectedRole === "account" ? cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks")) : null;
   // Application facts and diversity answers can be filled on the Add candidate page too (2026-11-28).
@@ -362,7 +364,8 @@ export async function updateCandidateProfileAction(
     managerCategory: readText(formData, "managerCategory", limits.managerCategory),
     managerCategoryColor: readText(formData, "managerCategoryColor", limits.managerCategoryColor),
     linkedinStatus: readText(formData, "linkedinStatus", 16),
-    djinniStatus: readText(formData, "djinniStatus", 16),
+    // (2026-12-24) Only with Djinni assigned by the Super Admin; otherwise the saved status stays as it is.
+    djinniStatus: await managerCanUseDjinni(actor.id) ? readText(formData, "djinniStatus", 16) : "",
     // The ticked LinkedIn profile items (2026-12-05); "" = none ticked (not filled in).
     linkedinProfileChecks: cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks"))?.join(",") ?? "",
   };
@@ -786,6 +789,10 @@ export async function setDjinniStatusAction(
   const actor = await requireUser();
   if (actor.role !== "manager") {
     return { ...emptyState, error: "Only Managers can change the Djinni status." };
+  }
+  // (2026-12-24) Only a Manager the Super Admin assigned Djinni to.
+  if (!(await managerCanUseDjinni(actor.id))) {
+    return { ...emptyState, error: "Djinni is not turned on for you. Ask the Super Admin." };
   }
   const userId = readText(formData, "userId", 64);
   const status = readText(formData, "djinniStatus", 16);

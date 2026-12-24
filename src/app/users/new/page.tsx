@@ -6,6 +6,7 @@ import { PageHeader } from "@/app/ui/page-header";
 import { CandidateCreateForm } from "@/app/users/candidate-form";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { managerCanUseDjinni } from "@/server/users/djinni-access";
 
 export const instant = false;
 
@@ -19,10 +20,13 @@ export default async function NewCandidatePage() {
   if (!actor) redirect("/login");
   if (actor.role !== "manager") redirect("/users");
 
-  const candidateCategories = await db
-    .select({ id: categories.id, name: categories.name, color: categories.color, isDefault: categories.isDefault })
-    .from(categories)
-    .orderBy(asc(categories.name));
+  const [candidateCategories, djinniEnabled] = await Promise.all([
+    db
+      .select({ id: categories.id, name: categories.name, color: categories.color, isDefault: categories.isDefault })
+      .from(categories)
+      .orderBy(asc(categories.name)),
+    managerCanUseDjinni(actor.id),
+  ]);
 
   return (
     <main className="py-1">
@@ -30,7 +34,7 @@ export default async function NewCandidatePage() {
         back={{ href: "/users", label: "People" }}
         title="Add New candidate"
       />
-      <CandidateCreateForm categories={candidateCategories} />
+      <CandidateCreateForm categories={candidateCategories} djinniEnabled={djinniEnabled} />
     </main>
   );
 }

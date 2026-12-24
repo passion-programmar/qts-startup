@@ -78,6 +78,29 @@ export function WorkspaceShellClient({
     setSidebarPeek(false);
   }
   useEffect(() => () => { if (peekTimer.current) clearTimeout(peekTimer.current); }, []);
+  // (2026-12-24) The account menu (a <details>) closes on a click or tap outside it, on Escape, and
+  // when a page opens from it; a <details> otherwise stays open until its own button is clicked again.
+  const accountMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const close = () => { if (accountMenu.current?.open) accountMenu.current.open = false; };
+    const onPointerDown = (event: PointerEvent) => {
+      if (accountMenu.current && !accountMenu.current.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !accountMenu.current?.open) return;
+      close();
+      accountMenu.current.querySelector("summary")?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+  useEffect(() => {
+    if (accountMenu.current?.open) accountMenu.current.open = false;
+  }, [pathname]);
   useEffect(() => {
     if (!sidebarPeek) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closePeek(); };
@@ -169,8 +192,7 @@ export function WorkspaceShellClient({
         </div>
         {showClocks ? <div className="hidden xl:block"><WorkspaceClocks compact /></div> : null}
         <div className="workspace-header__actions">
-          <span className="workspace-status"><span aria-hidden="true" />Connected</span>
-          <details className="workspace-account">
+          <details className="workspace-account" ref={accountMenu}>
             <summary className="workspace-account__trigger">
               <UserAvatar className="workspace-avatar" user={user} />
               <span className="workspace-account__identity"><strong>{user.displayName}</strong><span>{roleLabels[user.role]}</span></span>

@@ -7,6 +7,7 @@ import {
   updateManagerApplyAction,
   updateManagerBulkAddAccessAction,
   updateManagerChatGptUrlAction,
+  updateManagerDjinniAccessAction,
   updateManagerGeminiMatchingAction,
   updateManagerJobDetectionUrlAccessAction,
   updateManagerPageExclusionAccessAction,
@@ -102,6 +103,7 @@ const CONTROLS: Record<SwitchSetting, {
   pageExclusions: { action: updateManagerPageExclusionAccessAction, field: "enabled", onValue: "true", offValue: "false" },
   jobDetectionUrls: { action: updateManagerJobDetectionUrlAccessAction, field: "enabled", onValue: "true", offValue: "false" },
   bulkAdd: { action: updateManagerBulkAddAccessAction, field: "enabled", onValue: "true", offValue: "false" },
+  djinni: { action: updateManagerDjinniAccessAction, field: "enabled", onValue: "true", offValue: "false" },
 };
 
 // One setting of one Manager: it saves as soon as it is switched, and only a failure adds text,

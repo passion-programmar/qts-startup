@@ -126,6 +126,9 @@ export const users = pgTable(
     // Super Admin's per-Manager switch (2026-12-22): Bulk add in the extension (paste many job links,
     // each read, hinted and saved after review). Off hides it.
     canUseBulkAdd: boolean("can_use_bulk_add").default(false).notNull(),
+    // Super Admin's per-Manager switch (2026-12-24): Djinni on the People page (the status column, its
+    // filter and the candidate form's field). Off hides it, and the Djinni status cannot be changed.
+    canUseDjinni: boolean("can_use_djinni").default(false).notNull(),
     applyAiMode: text("apply_ai_mode").default("chatgpt").notNull(),
     // Super Admin's per-Manager switch: Auto Apply answers through Gemini/Groq instead of ChatGPT.
     // Separate from Get JD matching and the assisted Apply AI choice; off means nothing changes.

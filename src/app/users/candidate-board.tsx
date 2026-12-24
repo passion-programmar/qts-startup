@@ -1,11 +1,11 @@
 "use client";
 
 // A Manager's candidates (People page): djinni + LinkedIn status filters, a search box, category
-// tabs, and a short table (Candidate · Label · Contact · Country · Djinni · LinkedIn + bar · Active · ⋯). Everything filters in the
+// tabs, and a short table (Candidate · Label · Contact · Djinni · flag + LinkedIn + bar · Active · ⋯). Everything filters in the
 // browser; only the category is kept in the address, so a refresh keeps it.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Mail, Phone, Search, Trash2, UserPlus, X } from "lucide-react";
+import { Check, Copy, History, Mail, Phone, Search, UserPlus, X } from "lucide-react";
 import { Button, LinkButton } from "@/app/ui/button";
 import { PaginatedTable } from "@/app/components/paginated-table";
 import { Badge, Count } from "@/app/ui/badge";
@@ -218,7 +218,7 @@ function Segment({
     <button
       aria-pressed={active}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors",
+        "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs font-semibold transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
         active ? "bg-card text-fg shadow-sm ring-1 ring-line" : "text-fg-muted hover:text-fg",
       )}
@@ -232,7 +232,16 @@ function Segment({
   );
 }
 
-export function CandidateBoard({ candidates, initialCategory }: { candidates: CandidateRowData[]; initialCategory: string }) {
+export function CandidateBoard({
+  candidates,
+  initialCategory,
+  djinniEnabled = false,
+}: {
+  candidates: CandidateRowData[];
+  initialCategory: string;
+  /** (2026-12-24) The Super Admin assigned Djinni to this Manager: its filter and column show. */
+  djinniEnabled?: boolean;
+}) {
   const [category, setCategory] = useState(initialCategory);
   const [linkedin, setLinkedin] = useState<LinkedInStatus | "all">("all");
   const [djinni, setDjinni] = useState<DjinniStatus | "all">("all");
@@ -313,8 +322,9 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
         <div className="flex flex-wrap items-center border-b border-line pr-4 max-sm:pb-2.5">
           {/* (2026-12-20) The tabs wrap onto a second line instead of scrolling out of sight, so every
               category and Removed stay visible on a laptop window; on a phone they take the whole row,
-              with the buttons under them. */}
-          <nav aria-label="Candidate categories" className="flex min-w-0 flex-1 flex-wrap px-2 max-sm:basis-full">
+              with the buttons under them. (2026-12-24) Tighter tabs, so on a 1366px laptop at 100% zoom
+              the tabs, the note and both buttons share one line. */}
+          <nav aria-label="Candidate categories" className="flex min-w-0 flex-1 flex-wrap px-1.5 max-sm:basis-full">
             {[{ key: "all", label: "All", count: live.length, color: null }, ...categoryTabs].map((tab) => {
               const open = tab.key === activeCategory;
               const color = tab.color && HEX_COLOR.test(tab.color) ? tab.color : null;
@@ -322,7 +332,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 <button
                   aria-current={open ? "page" : undefined}
                   className={cn(
-                    "relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-medium transition-colors",
+                    "relative inline-flex shrink-0 items-center gap-1.5 px-2.5 py-3 text-sm font-medium transition-colors",
                     open ? "text-fg" : "text-fg-muted hover:text-fg",
                   )}
                   key={tab.key}
@@ -345,13 +355,14 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
             <button
               aria-current={onRemoved ? "page" : undefined}
               className={cn(
-                "relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-medium transition-colors",
+                "relative inline-flex shrink-0 items-center gap-1.5 px-2.5 py-3 text-sm font-medium transition-colors",
                 onRemoved ? "text-fg" : "text-fg-muted hover:text-fg",
               )}
               onClick={() => pickCategory(REMOVED)}
               type="button"
             >
-              <Trash2 aria-hidden="true" className="size-3.5" />
+              {/* (2026-12-24) A history icon, not a bin: the tab is the record of past candidates. */}
+              <History aria-hidden="true" className="size-3.5" />
               Removed
               <Count value={removed.length} />
               <span
@@ -360,10 +371,9 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               />
             </button>
           </nav>
+          {/* (2026-12-24) Without the total: the open tab's badge already shows it. */}
           <span className="hidden shrink-0 pl-3 text-xs text-fg-faint xl:inline">
-            {onRemoved
-              ? `${inCategory.length} removed · read-only`
-              : `${inCategory.length} ${inCategory.length === 1 ? "candidate" : "candidates"} · ${inactiveNote}`}
+            {onRemoved ? `${inCategory.length} removed · read-only` : inactiveNote}
           </span>
           {/* (2026-12-09) Each candidate's career titles in this tab, for writing a new candidate's
               career with ChatGPT. */}
@@ -399,9 +409,11 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
           </LinkButton>
         </div>
 
-        {/* Row 2: search on the left, the LinkedIn filter on the right. */}
-        <div className="flex flex-col gap-2 p-2.5 lg:flex-row lg:items-center">
-          <label className="relative min-w-0 lg:w-80 lg:shrink-0">
+        {/* Row 2: search on the left, the LinkedIn filter on the right. (2026-12-24) The search box
+            narrows (down to 14rem) so at 100% zoom on a laptop the filters stay on its line; when even
+            that is too tight, the filters move to a line of their own and the search box widens again. */}
+        <div className="flex flex-col gap-2 p-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4">
+          <label className="relative min-w-0 lg:min-w-56 lg:max-w-80 lg:flex-1">
             <span className="sr-only">Search candidates</span>
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-faint" />
             <input
@@ -455,7 +467,9 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 Clear filters
               </button>
             ) : null}
-            {/* The Djinni filter (2026-12-06), its logo as the label, before LinkedIn's. */}
+            {/* The Djinni filter (2026-12-06), its logo as the label, before LinkedIn's. Only when the
+                Super Admin assigned Djinni to this Manager (2026-12-24). */}
+            {djinniEnabled ? (
             <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0" title="Djinni">
               <DjinniWordmark className="text-[12.5px]" />
@@ -475,6 +489,7 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
               ))}
             </div>
             </div>
+            ) : null}
             <div className="flex min-w-0 items-center gap-2.5">
             <span className="shrink-0 text-xs font-semibold text-fg-muted">LinkedIn</span>
             <div aria-label="LinkedIn status filter" className="inline-flex min-w-0 flex-wrap gap-0.5 rounded-control border border-line bg-subtle p-0.5" role="group">
@@ -573,12 +588,14 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
         dense
         columns={[
           { label: "Candidate", className: "w-[19%]" },
-          { label: "Label", className: "w-[14%]" },
-          { label: "Contact", className: "w-[22%]" },
-          { label: "Country", className: "w-[6%]" },
+          // Without Djinni its width goes to Label and Contact.
+          { label: "Label", className: djinniEnabled ? "w-[14%]" : "w-[18%]" },
+          { label: "Contact", className: djinniEnabled ? "w-[24%]" : "w-[29%]" },
           // (2026-12-06) Djinni, then LinkedIn with its profile bar beside the badge (no Profile column).
-          { label: "Djinni", className: "w-[9%]" },
-          { label: "LinkedIn", className: "w-[17%]" },
+          // (2026-12-24) No Country column: the flag sits left of the LinkedIn badge. Djinni only for a
+          // Manager the Super Admin assigned it to.
+          ...(djinniEnabled ? [{ label: "Djinni", className: "w-[9%]" }] : []),
+          { label: "LinkedIn", className: "w-[21%]" },
           { label: "Active", className: "w-[8%]" },
           { label: "Actions", className: "w-[5%] text-right", header: <span className="sr-only">Actions</span> },
         ]}
@@ -624,10 +641,8 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 </div>
               ) : <span className="block text-fg-faint">No phone</span>}
             </div>,
-            // The profile country's flag, between Contact and LinkedIn (2026-12-05); hover shows the name.
-            <CountryFlag code={candidate.countryCode} key="country" name={candidate.country} />,
-            // Djinni (2026-12-06): its badge opens its status menu.
-            candidate.deleted ? (
+            // Djinni (2026-12-06): its badge opens its status menu. Only when assigned (2026-12-24).
+            ...(!djinniEnabled ? [] : [candidate.deleted ? (
               <span className="text-xs text-fg-faint" key="djinni">—</span>
             ) : (
               <DjinniStatusMenu
@@ -637,10 +652,14 @@ export function CandidateBoard({ candidates, initialCategory }: { candidates: Ca
                 status={candidate.djinniStatus}
                 userId={candidate.id}
               />
-            ),
+            )]),
             // LinkedIn: its badge with the profile checklist bar beside it (2026-12-06; not filled in =
-            // the bar empty).
+            // the bar empty). (2026-12-24) The profile country's flag first; hover shows the name.
             <div className="flex items-center gap-1.5" key="linkedin">
+              {candidate.countryCode || candidate.country
+                ? <CountryFlag className="mr-1 shrink-0" code={candidate.countryCode} name={candidate.country} />
+                // No country: an empty slot the flag's width, so the LinkedIn badges stay in line.
+                : <span aria-hidden="true" className="mr-1 w-6 shrink-0" />}
               {candidate.deleted ? (
                 <span className="text-xs text-fg-faint">—</span>
               ) : (

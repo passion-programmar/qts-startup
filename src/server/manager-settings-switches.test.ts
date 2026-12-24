@@ -12,7 +12,7 @@ const action = "async(_state,data)=>{window.saved.push(Object.fromEntries(data))
 
 test("each Manager switch sends its opposite value, and Apply-dependent ones wait for Apply", { skip: !chrome, timeout: 60000 }, async () => {
   const mocks: Record<string, string> = {
-    "@/app/settings/actions": ["updateManagerApplyAction", "updateManagerBulkAddAccessAction", "updateManagerChatGptUrlAction", "updateManagerGeminiMatchingAction", "updateManagerJobDetectionUrlAccessAction", "updateManagerPageExclusionAccessAction", "updateManagerServerUrlAction", "updateManagerTextHighlightAccessAction"]
+    "@/app/settings/actions": ["updateManagerApplyAction", "updateManagerBulkAddAccessAction", "updateManagerChatGptUrlAction", "updateManagerDjinniAccessAction", "updateManagerGeminiMatchingAction", "updateManagerJobDetectionUrlAccessAction", "updateManagerPageExclusionAccessAction", "updateManagerServerUrlAction", "updateManagerTextHighlightAccessAction"]
       .map((name) => `export const ${name}=${action};`).join(""),
     "@/app/settings/prompt-forms": "import {createElement} from 'react';export const ActionFeedback=({state})=>state.error||state.success?createElement('p',{role:'alert'},state.error||state.success):null;",
   };
@@ -32,6 +32,7 @@ test("each Manager switch sends its opposite value, and Apply-dependent ones wai
         h(ManagerSettingSwitch,{...base,setting:'autoApplyApi',on:false,disabledReason:'Turn Apply on first'}),
         h(ManagerChatGptUrlCell,{...base,chatGptUrl:'https://chatgpt.com/'}),
         h(ManagerSettingSwitch,{...base,setting:'bulkAdd',on:false}),
+        h(ManagerSettingSwitch,{...base,setting:'djinni',on:true}),
       ));` },
     plugins: [{ name: "fixtures", setup(builder) {
       builder.onResolve({ filter: /.*/ }, ({ path }) => path in mocks ? { path, namespace: "fixture", } : undefined);
@@ -89,6 +90,10 @@ test("each Manager switch sends its opposite value, and Apply-dependent ones wai
     // Bulk add (2026-12-22): Super Admin's per-Manager switch.
     await click("Bulk add for Ann", 8);
     assert.deepEqual((await saved())[7], { managerId: "m1", enabled: "true" });
+
+    // Djinni (2026-12-24): on turns off.
+    await click("Djinni for Ann", 9);
+    assert.deepEqual((await saved())[8], { managerId: "m1", enabled: "false" });
 
   } finally { await browser.close(); }
 });

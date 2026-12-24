@@ -612,6 +612,41 @@ export async function updateManagerBulkAddAccessAction(
   };
 }
 
+// Djinni (2026-12-24): Super Admin turns it on per Manager; off hides Djinni on the People page.
+export async function updateManagerDjinniAccessAction(
+  _previousState: PromptActionState,
+  formData: FormData,
+): Promise<PromptActionState> {
+  const actor = await requireUser();
+  if (actor.role !== "super_admin") {
+    return { ...emptyState, error: "Only Super Admin can assign Djinni." };
+  }
+  const managerId = readText(formData, "managerId", 36);
+  const enabledValue = formData.get("enabled");
+  if (!isUuid(managerId) || (enabledValue !== "true" && enabledValue !== "false")) {
+    return { ...emptyState, error: "Select a valid Manager and permission value." };
+  }
+  try {
+    const [manager] = await db
+      .update(users)
+      .set({ canUseDjinni: enabledValue === "true", updatedAt: new Date() })
+      .where(and(eq(users.id, managerId), eq(users.role, "manager"), isNull(users.blockedAt)))
+      .returning({ id: users.id });
+    if (!manager) {
+      return { ...emptyState, error: "That active Manager was not found." };
+    }
+  } catch (error) {
+    logPromptActionFailure("updating Djinni access", error);
+    return { ...emptyState, error: "The Manager's Djinni permission could not be updated." };
+  }
+  revalidatePath("/settings");
+  revalidatePath("/users");
+  return {
+    error: null,
+    success: enabledValue === "true" ? "Djinni was turned on for the Manager." : "Djinni was turned off for the Manager.",
+  };
+}
+
 export async function updateManagerPageExclusionAccessAction(
   _previousState: PromptActionState,
   formData: FormData,

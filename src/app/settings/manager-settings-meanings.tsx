@@ -1,4 +1,4 @@
-import { Ban, Bot, Brain, ClipboardCheck, Globe, Highlighter, Link2, ListPlus, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { Ban, Bot, Brain, BriefcaseBusiness, ClipboardCheck, Globe, Highlighter, Link2, ListPlus, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
 
 type ManagerSetting = {
   column: string;
@@ -66,6 +66,15 @@ export const MANAGER_SETTINGS = {
     summary: "Paste up to 50 job links in the extension: each job is read, gets its category hint and ticked best fits, and is saved after the Manager reviews it.",
     onMeaning: "The Manager sees Bulk add in the QTS panel.",
     offMeaning: "Bulk add is hidden.",
+  },
+  djinni: {
+    column: "Djinni",
+    on: "On",
+    off: "Off",
+    icon: BriefcaseBusiness,
+    summary: "Each candidate's djinni.co account status (None, Live, Blocked) on the People page.",
+    onMeaning: "The Manager sees the Djinni column, its filter and the candidate form's Djinni status, and can change them.",
+    offMeaning: "Djinni is hidden on the People page and the status cannot be changed.",
   },
   textHighlights: {
     column: "Text highlights",

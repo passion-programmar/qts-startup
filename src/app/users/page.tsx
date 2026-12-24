@@ -12,6 +12,7 @@ import { getCurrentUser } from "@/lib/session";
 import { countryCodeOf } from "@/server/users/country-code";
 import { linkedInStatusOf } from "@/server/users/linkedin-status";
 import { djinniStatusOf } from "@/server/users/djinni-status";
+import { managerCanUseDjinni } from "@/server/users/djinni-access";
 import { linkedInProfileCompletion } from "@/server/users/linkedin-profile";
 import { openLoginPassword } from "@/server/users/login-password";
 
@@ -110,12 +111,12 @@ export default async function UsersPage({
   `);
 
   return actor.role === "manager"
-    ? <CandidateList requestedCategory={requestedCategory} rows={result.rows} />
+    ? <CandidateList djinniEnabled={await managerCanUseDjinni(actor.id)} requestedCategory={requestedCategory} rows={result.rows} />
     : <StaffList actorId={actor.id} actorRole={actor.role} rows={result.rows} />;
 }
 
 // A Manager's candidates: status cards, search and category tabs over a short table (candidate-board.tsx).
-async function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; requestedCategory: string }) {
+async function CandidateList({ rows, requestedCategory, djinniEnabled }: { rows: UserRow[]; requestedCategory: string; djinniEnabled: boolean }) {
   // Deleted candidates are listed on the Removed tab with their bid count (2026-12-05): one grouped
   // read, and only when there are deleted candidates.
   const deletedIds = rows.filter((row) => row.role === "account" && row.deleted_at).map((row) => row.id);
@@ -162,7 +163,8 @@ async function CandidateList({ rows, requestedCategory }: { rows: UserRow[]; req
     <main className="space-y-4 py-1">
       <PageHeader title="Candidate accounts" />
       {/* Add candidate sits in the board's sticky tab bar (2026-12-05). */}
-      <CandidateBoard candidates={candidates} initialCategory={requestedCategory} />
+      {/* Djinni shows only for a Manager the Super Admin assigned it to (2026-12-24). */}
+      <CandidateBoard candidates={candidates} djinniEnabled={djinniEnabled} initialCategory={requestedCategory} />
     </main>
   );
 }

@@ -8,6 +8,7 @@ import { CandidateEditForm } from "@/app/users/candidate-form";
 import { loadManagerCandidateProfile } from "@/app/users/candidate-profile";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/session";
+import { managerCanUseDjinni } from "@/server/users/djinni-access";
 
 export const instant = false;
 
@@ -28,9 +29,11 @@ export default async function EditCandidatePage({
   if (actor.role !== "manager" && !viewOnly) redirect("/users");
 
   const { id } = await params;
-  const [loaded, candidateCategories] = await Promise.all([
+  // Djinni shows for the Super Admin and for a Manager it is assigned to (2026-12-24).
+  const [loaded, candidateCategories, djinniEnabled] = await Promise.all([
     loadManagerCandidateProfile(viewOnly ? null : actor.id, id),
     db.select({ id: categories.id, name: categories.name, color: categories.color, isDefault: categories.isDefault }).from(categories).orderBy(asc(categories.name)),
+    viewOnly ? true : managerCanUseDjinni(actor.id),
   ]);
   if (!loaded) notFound();
   const { candidate, deleted } = loaded;
@@ -47,6 +50,7 @@ export default async function EditCandidatePage({
       <CandidateEditForm
         candidate={candidate}
         categories={candidateCategories}
+        djinniEnabled={djinniEnabled}
         key={createHash("sha1").update(JSON.stringify(loaded)).digest("hex")}
         readOnly={deleted || viewOnly}
       />
