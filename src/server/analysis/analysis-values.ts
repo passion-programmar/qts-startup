@@ -1,14 +1,23 @@
 // The Overview's time ranges and period labels. No server imports, so the page, the charts and the
 // tests share them.
 
-// Week: one week, Monday to Sunday, day by day (this week first; ?back=N goes N weeks earlier).
-// Month and Year: the last 12 months or 5 years, the current one included.
+// The Time range menu, in its order. "week": one calendar week, Monday to Sunday, day by day (this
+// week first; ?back=N goes N weeks earlier). (2026-12-24) The last 7, 14 or 30 days end today, a day
+// each; the last 3 months are its 13 weeks (this one included), a week each; the last 12 months and
+// the last 2 years (24 months) a month each, the current one included. "span" names the window in
+// "vs the … before". The 2 years keep the key "year" (it was 5 years, a year each).
 export const analysisRanges = {
-  week: { label: "Week", anchor: "week", bucket: "day", step: "1 day", count: 7 },
-  month: { label: "Month", anchor: "month", bucket: "month", step: "1 month", count: 12 },
-  year: { label: "Year", anchor: "year", bucket: "year", step: "1 year", count: 5 },
+  week: { label: "This week", anchor: "week", bucket: "day", step: "1 day", count: 7, span: "week" },
+  d7: { label: "Last 7 days", anchor: "day", bucket: "day", step: "1 day", count: 7, span: "7 days" },
+  d14: { label: "Last 14 days", anchor: "day", bucket: "day", step: "1 day", count: 14, span: "14 days" },
+  d30: { label: "Last 30 days", anchor: "day", bucket: "day", step: "1 day", count: 30, span: "30 days" },
+  m3: { label: "Last 3 months", anchor: "week", bucket: "week", step: "1 week", count: 13, span: "13 weeks" },
+  month: { label: "Last 12 months", anchor: "month", bucket: "month", step: "1 month", count: 12, span: "12 months" },
+  year: { label: "Last 2 years", anchor: "month", bucket: "month", step: "1 month", count: 24, span: "2 years" },
 } as const;
 export type AnalysisRange = keyof typeof analysisRanges;
+// (2026-12-24) The Overview opens on the last 30 days.
+export const defaultAnalysisRange: AnalysisRange = "d30";
 
 // The time zones days, weeks and "today" are counted in. CET unless another is chosen (?tz=).
 // CET follows Central European summer time too (CEST), as Berlin does.
@@ -23,12 +32,15 @@ export type AnalysisView = { range: AnalysisRange; weeksBack: number; zone: Anal
 
 const maxWeeksBack = 520;
 
-/** Reads ?range=, ?back= and ?tz= from the address; this week in CET unless asked otherwise. */
+/** Reads ?range=, ?back= and ?tz= from the address; the last 30 days in CET unless asked otherwise. */
 export function parseAnalysisView(raw: Record<string, string | string[] | undefined>): AnalysisView {
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
   const rangeValue = first(raw.range);
-  const range: AnalysisRange = rangeValue === "month" || rangeValue === "year" ? rangeValue : "week";
   const back = Number.parseInt(first(raw.back), 10);
+  // An older address with only ?back=N (a past week, before 30 days became the default) still opens that week.
+  const range: AnalysisRange = Object.hasOwn(analysisRanges, rangeValue)
+    ? (rangeValue as AnalysisRange)
+    : !rangeValue && back > 0 ? "week" : defaultAnalysisRange;
   const zoneValue = first(raw.tz);
   const zone: AnalysisZone = Object.hasOwn(analysisZones, zoneValue) ? (zoneValue as AnalysisZone) : defaultAnalysisZone;
   return { range, weeksBack: range === "week" && Number.isFinite(back) && back > 0 ? Math.min(back, maxWeeksBack) : 0, zone };
@@ -41,11 +53,11 @@ export function windowStartOffset(view: AnalysisView): string {
   return `${count - 1} ${bucket}s`;
 }
 
-/** The Overview address for a view: this week in CET is plain "/". */
+/** The Overview address for a view: the last 30 days in CET is plain "/". */
 export function analysisHref(view: AnalysisView): string {
   const params = new URLSearchParams();
-  if (view.range !== "week") params.set("range", view.range);
-  else if (view.weeksBack > 0) params.set("back", String(view.weeksBack));
+  if (view.range !== defaultAnalysisRange) params.set("range", view.range);
+  if (view.range === "week" && view.weeksBack > 0) params.set("back", String(view.weeksBack));
   if (view.zone !== defaultAnalysisZone) params.set("tz", view.zone);
   const query = params.toString();
   return query ? `/?${query}` : "/";
@@ -56,19 +68,20 @@ const longMonthNames = ["January", "February", "March", "April", "May", "June", 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /**
- * A period's start ("2026-11-09") as the axis label ("Mon 9", "Apr 26", "2026") and the full name
- * the tooltip and table use ("Monday, Nov 9, 2026", "April 2026", "2026").
+ * A period's start ("2026-11-09") as the axis label ("Mon 9", "Nov 9", "Apr 26", "2026") and the full
+ * name the tooltip and table use ("Monday, Nov 9, 2026", "Week of Nov 9, 2026", "April 2026", "2026").
+ * A week or the last 7 days name the weekday; 14 or 30 days the month, as they cross months.
  */
 export function periodLabels(start: string, range: AnalysisRange): { short: string; full: string } {
   const year = start.slice(0, 4);
   const month = Number(start.slice(5, 7)) - 1;
-  if (range === "year") return { short: year, full: year };
-  if (range === "week") {
-    const date = new Date(`${start}T00:00:00Z`);
-    const dayName = dayNames[date.getUTCDay()];
-    return { short: `${dayName.slice(0, 3)} ${date.getUTCDate()}`, full: `${dayName}, ${monthNames[month]} ${date.getUTCDate()}, ${year}` };
-  }
-  return { short: `${monthNames[month]} ${year.slice(2)}`, full: `${longMonthNames[month]} ${year}` };
+  if (range === "month" || range === "year") return { short: `${monthNames[month]} ${year.slice(2)}`, full: `${longMonthNames[month]} ${year}` };
+  const date = new Date(`${start}T00:00:00Z`);
+  const day = `${monthNames[month]} ${date.getUTCDate()}`;
+  if (range === "m3") return { short: day, full: `Week of ${day}, ${year}` };
+  const dayName = dayNames[date.getUTCDay()];
+  const full = `${dayName}, ${day}, ${year}`;
+  return { short: range === "week" || range === "d7" ? `${dayName.slice(0, 3)} ${date.getUTCDate()}` : day, full };
 }
 
 /** A week from its Monday ("2026-11-09"): "Nov 9 – Nov 15, 2026". */
@@ -80,7 +93,8 @@ export function weekSpan(monday: string): string {
 }
 
 // Bids each Manager aims for per day (a day in the chosen zone), shown as today's progress on the Overview.
-export const DAILY_BID_TARGET = 300;
+// (2026-12-24) 500, up from 300.
+export const DAILY_BID_TARGET = 500;
 
 export type Change = { direction: "up" | "down" | "same"; text: string } | null;
 
@@ -94,11 +108,10 @@ export function changeVsPrevious(current: number, previous: number): Change {
 }
 
 
-/** What the comparison is against, e.g. "vs last week, same point" or "vs the 12 months before". */
+/** What the comparison is against, e.g. "vs last week, same days", "vs the 30 days before". */
 export function previousLabel(view: AnalysisView): string {
   if (view.range === "week") return view.weeksBack === 0 ? "vs last week, same days" : "vs the week before";
-  const { bucket, count } = analysisRanges[view.range];
-  return `vs the ${count} ${bucket}s before`;
+  return `vs the ${analysisRanges[view.range].span} before`;
 }
 
 /** Total, average per period (one decimal) and the busiest period of a series. */

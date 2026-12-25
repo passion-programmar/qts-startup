@@ -31,7 +31,7 @@ export default async function NewCandidatePage() {
   return (
     <main className="py-1">
       <PageHeader
-        back={{ href: "/users", label: "People" }}
+        back={{ href: "/users", label: "Candidates" }}
         title="Add New candidate"
       />
       <CandidateCreateForm categories={candidateCategories} djinniEnabled={djinniEnabled} />

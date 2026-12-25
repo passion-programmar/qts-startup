@@ -22,7 +22,7 @@ export function LoginForm() {
           className="mb-2 block text-xs font-semibold text-fg-soft"
           htmlFor="loginName"
         >
-          Login name
+          Name
         </label>
         <div className="relative">
           <UserRound className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-faint" />

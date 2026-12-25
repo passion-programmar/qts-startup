@@ -34,6 +34,7 @@ import { ThemeSwitch } from "@/app/components/theme-switch";
 import { UserAvatar } from "@/app/components/user-avatar";
 import { WorkspaceClocks } from "@/app/components/workspace-clocks";
 import type { StaffSession } from "@/lib/session";
+import { separateLoginName } from "@/lib/login-name";
 
 const roleLabels: Record<StaffSession["role"], string> = {
   super_admin: "Super Admin",
@@ -45,6 +46,8 @@ type NavigationItem = { label: string; href: string; icon: typeof Users };
 
 const overviewItem: NavigationItem = { label: "Overview", href: "/", icon: LayoutDashboard };
 const peopleItem: NavigationItem = { label: "People", href: "/users", icon: Users };
+// (2026-12-24) A Manager's /users lists only their candidates, so it is called Candidates for them.
+const candidatesItem: NavigationItem = { label: "Candidates", href: "/users", icon: Users };
 const profileItem: NavigationItem = { label: "My profile", href: "/profile", icon: UserRound };
 
 // Pages that show without the sidebar even when signed in: the resume preview is loaded in a frame.
@@ -129,7 +132,7 @@ export function WorkspaceShellClient({
           { label: "Jobs", href: "/jobs", icon: BriefcaseBusiness },
           { label: "Bids", href: "/bids", icon: FileCheck2 },
           { label: "Interviews", href: "/interviews", icon: CalendarClock },
-          peopleItem,
+          candidatesItem,
         ]
       : user.role === "admin"
         ? [overviewItem, peopleItem, { label: "Callers", href: "/callers", icon: Headset }]
@@ -199,7 +202,7 @@ export function WorkspaceShellClient({
               <ChevronDown size={15} className="workspace-account__chevron" aria-hidden="true" />
             </summary>
             <div className="workspace-account__menu">
-              <div className="workspace-account__heading"><UserAvatar className="workspace-avatar" user={user} /><div><strong>{user.displayName}</strong><span>{roleLabels[user.role]} · @{user.loginName}</span></div></div>
+              <div className="workspace-account__heading"><UserAvatar className="workspace-avatar" user={user} /><div><strong>{user.displayName}</strong><span>{roleLabels[user.role]}{separateLoginName(user.displayName, user.loginName) ? ` · @${user.loginName}` : ""}</span></div></div>
               <Link href="/profile"><UserRound size={16} aria-hidden="true" />My profile</Link>
               <form action={logoutAction}><LogoutButton /></form>
             </div>

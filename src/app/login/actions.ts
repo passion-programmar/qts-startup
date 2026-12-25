@@ -22,7 +22,7 @@ export type LoginState = {
 
 const allowedRoles = ["super_admin", "admin", "manager"] as const;
 const invalidCredentials: LoginState = {
-  error: "The login name or password is incorrect.",
+  error: "The name or password is incorrect.",
 };
 
 export async function loginAction(

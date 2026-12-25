@@ -15,6 +15,7 @@ import { djinniStatusOf } from "@/server/users/djinni-status";
 import { managerCanUseDjinni } from "@/server/users/djinni-access";
 import { linkedInProfileCompletion } from "@/server/users/linkedin-profile";
 import { openLoginPassword } from "@/server/users/login-password";
+import { separateLoginName } from "@/lib/login-name";
 
 export const instant = false;
 
@@ -209,7 +210,7 @@ function StaffList({ rows, actorId, actorRole }: { rows: UserRow[]; actorId: str
       const directReports = directReportsByUserId.get(person.id) ?? [];
       const replacementUsers = (peersByParentAndRole.get(`${person.parent_user_id ?? "root"}:${person.role}`) ?? [])
         .filter((peer) => peer.id !== person.id && peer.role === person.role && peer.parent_user_id === person.parent_user_id && !peer.blocked_at)
-        .map((peer) => ({ id: peer.id, name: `${userName(peer)} (@${peer.login_name ?? "no username"})` }));
+        .map((peer) => ({ id: peer.id, name: separateLoginName(userName(peer), peer.login_name) ? `${userName(peer)} (@${peer.login_name})` : userName(peer) }));
       actions[person.id] = (
         <>
           <CredentialResetForm loginName={person.login_name} savedPassword={openLoginPassword(person.login_password_sealed)} userId={person.id} />

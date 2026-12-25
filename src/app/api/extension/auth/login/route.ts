@@ -15,7 +15,7 @@ import {
 
 const invalidCredentials = {
   success: false,
-  message: "The login name or password is incorrect.",
+  message: "The name or password is incorrect.",
 };
 
 export async function POST(request: Request): Promise<NextResponse> {

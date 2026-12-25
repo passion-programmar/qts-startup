@@ -67,9 +67,9 @@ export async function createCustomJob(managerId: string, browserId: string, inpu
     .leftJoin(profiles, eq(profiles.userId, users.id))
     .where(and(eq(users.id, input.candidateId), eq(users.parentUserId, managerId), eq(users.role, "account"))).limit(1);
   if (!owned) return { ok: false as const, reason: "This candidate is not one of your accounts." };
-  // The Djinni button: only a candidate marked Live on Djinni (People › Djinni), as Generation requires.
+  // The Djinni button: only a candidate marked Live on Djinni (Candidates › Djinni), as Generation requires.
   if (input.djinni && owned.djinniStatus !== "live") {
-    return { ok: false as const, reason: "This candidate is not marked Live on Djinni (People › Djinni)." };
+    return { ok: false as const, reason: "This candidate is not marked Live on Djinni (Candidates › Djinni)." };
   }
   // Never a job at a company in the candidate's career, current or previous (the user's rule, 2026-12-09).
   const employer = employerMatchingCompany(owned.employers, input.company);

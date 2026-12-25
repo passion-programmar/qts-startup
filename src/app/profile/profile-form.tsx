@@ -11,12 +11,11 @@ const initialState: ProfileState = { error: null, success: null };
 
 type ProfileFormProps = {
   displayName: string;
-  loginName: string;
   // The person's own sign-in password, shown as dots (eye to read it); null until it is kept.
   savedPassword: string | null;
 };
 
-export function ProfileForm({ displayName, loginName, savedPassword }: ProfileFormProps) {
+export function ProfileForm({ displayName, savedPassword }: ProfileFormProps) {
   const [state, formAction, isPending] = useActionState(
     updateProfileAction,
     initialState,
@@ -30,10 +29,11 @@ export function ProfileForm({ displayName, loginName, savedPassword }: ProfileFo
             className="mb-2 block text-xs font-semibold text-slate-700"
             htmlFor="displayName"
           >
-            Display name
+            Name
           </label>
+          {/* (2026-12-24) One name: shown everywhere and used to sign in (no separate login name). */}
           <input
-            autoComplete="name"
+            autoComplete="username"
             className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
             defaultValue={displayName}
             id="displayName"
@@ -42,26 +42,7 @@ export function ProfileForm({ displayName, loginName, savedPassword }: ProfileFo
             required
           />
         </div>
-        <div>
-          <label
-            className="mb-2 block text-xs font-semibold text-slate-700"
-            htmlFor="loginName"
-          >
-            Login name
-          </label>
-          <input
-            autoComplete="username"
-            className="h-11 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none transition focus:border-indigo-400 focus:ring-4 focus:ring-indigo-100"
-            defaultValue={loginName}
-            id="loginName"
-            maxLength={128}
-            name="loginName"
-            required
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
+        {/* (2026-12-24) Name and password side by side. */}
         <PasswordField
           autoComplete="new-password"
           defaultValue={savedPassword ?? undefined}

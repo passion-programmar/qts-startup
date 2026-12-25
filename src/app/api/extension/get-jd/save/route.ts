@@ -113,7 +113,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       if (notLive.length) {
         const names = notLive.map((entry) => [entry.firstName, entry.lastName].filter(Boolean).join(" ") || "Candidate").join(", ");
         return jsonResponse(
-          { success: false, message: `Not marked Live on Djinni (People › Djinni): ${names}. A djinni job is saved only for Live candidates.` },
+          { success: false, message: `Not marked Live on Djinni (Candidates › Djinni): ${names}. A djinni job is saved only for Live candidates.` },
           409,
         );
       }

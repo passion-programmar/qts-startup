@@ -356,7 +356,7 @@ export function NewSetupTab() {
       <Part description="Signed in as each Manager, on the new site. QTS only works for candidates that are filled in here." icon={<UserPlus />} number={8} title="Candidates (Manager)">
         <ol className="space-y-6">
           <Step number={26} title="Add the candidates">
-            <p><b>People</b> → add a candidate. Fill everything the job sites ask for:</p>
+            <p><b>Candidates</b> → add a candidate. Fill everything the job sites ask for:</p>
             <ul className="list-disc space-y-1 pl-5">
               <li>Name, email, phone, headline, LinkedIn and GitHub, address, city, country, nationality, category.</li>
               <li>Work history: <b>at least three</b> experiences, or Generation never picks the candidate&apos;s jobs. Education too.</li>

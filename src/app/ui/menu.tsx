@@ -195,21 +195,28 @@ export function MenuItem({
 }
 
 /** A Menu item that opens a page; newTab opens it in a new browser tab and keeps this one. */
-export function MenuLink({ href, icon, newTab = false, children }: { href: string; icon?: ReactNode; newTab?: boolean; children: ReactNode }) {
+/**
+ * A menu choice that opens an address. (2026-12-24) "checked" marks the current one with a tick (a
+ * radio choice, focused when the menu opens); scroll={false} keeps the page where it is.
+ */
+export function MenuLink({ href, icon, newTab = false, checked, scroll, children }: { href: string; icon?: ReactNode; newTab?: boolean; checked?: boolean; scroll?: boolean; children: ReactNode }) {
   const close = useContext(MenuCloseContext);
   return (
     <Link
+      aria-checked={checked}
       className={cn(itemClass, "text-fg-soft")}
       data-menu-item=""
       href={href}
       onClick={() => close(false)}
       rel={newTab ? "noopener" : undefined}
-      role="menuitem"
+      role={checked === undefined ? "menuitem" : "menuitemradio"}
+      scroll={scroll}
       target={newTab ? "_blank" : undefined}
     >
       {icon ? <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span> : null}
       <span className="min-w-0 flex-1 font-medium">{children}</span>
       {newTab ? <ExternalLink aria-label="opens in a new tab" className="size-3.5 shrink-0 text-fg-faint" /> : null}
+      {checked ? <Check aria-hidden="true" className="size-4 shrink-0 text-primary-text" /> : null}
     </Link>
   );
 }

@@ -7,6 +7,7 @@ import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { UserAvatar } from "@/app/components/user-avatar";
 import { Badge } from "@/app/ui/badge";
 import { cn } from "@/app/ui/cn";
+import { separateLoginName } from "@/lib/login-name";
 
 export type PeopleTreeUser = {
   id: string;
@@ -50,7 +51,7 @@ function StaffName({ user }: { user: PeopleTreeUser }) {
         <span className="truncate font-semibold text-fg">{user.name}</span>
         {user.blocked ? <Badge tone="danger">Blocked</Badge> : null}
       </span>
-      <span className="block truncate text-xs text-fg-muted">{user.login ? `@${user.login}` : "No login name"}</span>
+      {separateLoginName(user.name, user.login) ? <span className="block truncate text-xs text-fg-muted">@{user.login}</span> : null}
     </span>
   );
 }

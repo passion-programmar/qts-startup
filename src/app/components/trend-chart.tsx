@@ -45,8 +45,9 @@ export function TrendChart({ points, kind, color, unit, label }: { points: Trend
   const yAt = (value: number) => margin.top + plotHeight - (value / top) * plotHeight;
   const baseline = margin.top + plotHeight;
   const barWidth = Math.max(4, Math.min(24, band * 0.6));
-  // On a narrow chart only every other period is named, ending on the latest.
-  const labelEvery = band < 44 ? 2 : 1;
+  // Only as many periods are named as fit (about 52 px each), counted back from the latest (2026-12-24:
+  // 30 days on a narrow chart name every third or fourth day).
+  const labelEvery = Math.max(1, Math.ceil(52 / band));
   const last = count - 1;
 
   function pick(event: PointerEvent<SVGSVGElement>) {
@@ -155,25 +156,7 @@ export function TrendChart({ points, kind, color, unit, label }: { points: Trend
         ) : null}
       </div>
 
-      <details className="mt-2 text-xs text-fg-muted">
-        <summary className="cursor-pointer select-none hover:text-fg">Show as table</summary>
-        <table className="mt-2 w-full text-left">
-          <thead>
-            <tr className="border-b border-line-soft">
-              <th className="py-1 font-medium">Period</th>
-              <th className="py-1 text-right font-medium capitalize">{unit}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((point) => (
-              <tr className="border-b border-line-soft last:border-0" key={point.full}>
-                <td className="py-1 text-fg-soft">{point.full}</td>
-                <td className="py-1 text-right text-fg tabular-nums">{formatValue(point.value)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      {/* (2026-12-24) No "Show as table": hovering, or the arrow keys on the chart, read each period. */}
     </div>
   );
 }

@@ -1,10 +1,11 @@
-import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, FileCheck2, ListOrdered, Minus, Target, TrendingDown, TrendingUp, Trophy } from "lucide-react";
+import { CalendarClock, CalendarRange, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileCheck2, ListOrdered, Minus, Target, TrendingDown, TrendingUp, Trophy } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { TrendChart, type TrendPoint } from "@/app/components/trend-chart";
 import { buttonClass, LinkButton } from "@/app/ui/button";
 import { Card, CardHeader } from "@/app/ui/card";
 import { PageHeader } from "@/app/ui/page-header";
+import { Menu, MenuLink } from "@/app/ui/menu";
 import { LinkTabs } from "@/app/ui/tabs";
 import type { StaffSession } from "@/lib/session";
 import {
@@ -284,11 +285,11 @@ export function ManagerOverviewView({ analysis, view }: { analysis: ManagerAnaly
   const bidPoints: TrendPoint[] = labelled.map((point) => ({ short: point.short, full: point.full, value: point.bids }));
   const roundPoints: TrendPoint[] = labelled.map((point) => ({ short: point.short, full: point.full, value: point.interviews }));
   const bidTotal = seriesSummary(bidPoints.map((point) => point.value)).total;
-  const { bucket, count } = analysisRanges[range];
+  const { bucket, span } = analysisRanges[range];
   const monday = analysis.points[0]?.start ?? "";
   const windowText = range === "week"
     ? (view.weeksBack === 0 ? "this week" : `the week of ${monday ? weekSpan(monday) : "–"}`)
-    : `the last ${count} ${bucket}s`;
+    : `the last ${span}`;
   const previousText = previousLabel(view);
 
   return (
@@ -300,15 +301,26 @@ export function ManagerOverviewView({ analysis, view }: { analysis: ManagerAnaly
       <TodayCard bids={analysis.today.bids} interviews={analysis.today.interviews} zoneLabel={analysisZones[view.zone].label} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <LinkTabs
-          className="w-fit max-w-full"
-          items={(Object.keys(analysisRanges) as AnalysisRange[]).map((key) => ({
-            href: analysisHref({ ...view, range: key, weeksBack: 0 }),
-            label: analysisRanges[key].label,
-            active: key === range,
-          }))}
-          label="Group by"
-        />
+        {/* (2026-12-24) One Time range menu: this week (with its arrows), the last 7, 14 or 30 days, the
+            last 3 months, 12 months or 5 years. */}
+        <Menu
+          label="Time range"
+          trigger={(
+            <>
+              <CalendarRange aria-hidden="true" className="size-4 text-fg-muted" />
+              <span className="text-fg-muted">Time range</span>
+              <span className="font-semibold text-fg">{analysisRanges[range].label}</span>
+              <ChevronDown aria-hidden="true" className="size-4 text-fg-muted" />
+            </>
+          )}
+          triggerClassName={buttonClass({ size: "sm", variant: "secondary", className: "h-9 gap-2 px-3 text-sm font-medium" })}
+        >
+          {(Object.keys(analysisRanges) as AnalysisRange[]).map((key) => (
+            <MenuLink checked={key === range} href={analysisHref({ ...view, range: key, weeksBack: 0 })} key={key} scroll={false}>
+              {analysisRanges[key].label}
+            </MenuLink>
+          ))}
+        </Menu>
         {range === "week" ? <WeekStepper monday={monday} view={view} /> : null}
         {/* The zone days and "today" are counted in; the same week stays chosen. (2026-12-20) Named on
             screen, "Count days in", so it is clear what the switch changes. */}
@@ -326,7 +338,8 @@ export function ManagerOverviewView({ analysis, view }: { analysis: ManagerAnaly
         </div>
       </div>
 
-      <section aria-label="Bids and interviews over time" className="grid gap-4 lg:grid-cols-2">
+      {/* (2026-12-24) The two charts one under the other, each the full width. */}
+      <section aria-label="Bids and interviews over time" className="grid gap-4">
         <ChartCard bucket={bucket} description={`Bids you submitted, per ${bucket}.`} icon={<FileCheck2 />} previous={analysis.previous.bids} previousText={previousText} title="Bid submissions" values={bidPoints.map((point) => point.value)}>
           <TrendChart color="var(--chart-bids)" kind="bar" label={`Bid submissions per ${bucket}`} points={bidPoints} unit="bids" />
         </ChartCard>

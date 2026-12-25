@@ -193,12 +193,12 @@ async function evaluateGetJdPage(
           success: false,
           message: djinniJob
             ? easyApply?.candidateId
-              ? "This candidate is not marked Live on Djinni (People › Djinni), or is not ready: a name, an email and at least three experience records are needed."
-              : "No candidate is marked Live on Djinni (People › Djinni), or none of them is ready: each needs a name, an email and at least three experience records."
+              ? "This candidate is not marked Live on Djinni (Candidates › Djinni), or is not ready: a name, an email and at least three experience records are needed."
+              : "No candidate is marked Live on Djinni (Candidates › Djinni), or none of them is ready: each needs a name, an email and at least three experience records."
             : easyApply?.candidateId
-            ? "This candidate is not set to Applying on LinkedIn (People › LinkedIn), or is not ready: a name, an email and at least three experience records are needed."
+            ? "This candidate is not set to Applying on LinkedIn (Candidates › LinkedIn), or is not ready: a name, an email and at least three experience records are needed."
             : easyApply
-            ? "No candidate is set to Applying on LinkedIn (People › LinkedIn), or none of them is ready: each needs a name, an email and at least three experience records."
+            ? "No candidate is set to Applying on LinkedIn (Candidates › LinkedIn), or none of them is ready: each needs a name, an email and at least three experience records."
             : "No active candidate is ready for Get JD: each needs a name, an email and at least three experience records.",
         },
         409,
@@ -462,9 +462,9 @@ async function loadManagerCandidateProfiles(
         hasEligibleExperienceCount(),
         sql`btrim(coalesce(${profiles.candidateEmail}, '')) <> ''`,
         sql`btrim(concat_ws(' ', ${profiles.firstName}, ${profiles.lastName})) <> ''`,
-        // Easy Apply: only the accounts the Manager marked "Applying" (People › LinkedIn).
+        // Easy Apply: only the accounts the Manager marked "Applying" (Candidates › LinkedIn).
         ...(linkedinApplyingOnly ? [eq(profiles.linkedinStatus, "applying")] : []),
-        // A djinni.co job: only the candidates marked Live on Djinni (People › Djinni).
+        // A djinni.co job: only the candidates marked Live on Djinni (Candidates › Djinni).
         ...(djinniLiveOnly ? [eq(profiles.djinniStatus, "live")] : []),
         // Easy Apply for one chosen candidate: only that one is checked.
         ...(candidateId ? [eq(profiles.userId, candidateId)] : []),

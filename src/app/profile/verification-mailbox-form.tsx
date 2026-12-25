@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { PlugZap, Trash2 } from "lucide-react";
+import { CircleCheck, PlugZap, Trash2 } from "lucide-react";
 import { saveVerificationMailboxAction, type ProfileState } from "@/app/profile/actions";
 import { LoadingIcon } from "@/app/components/loading-icon";
 import { PasswordField } from "@/app/components/password-field";
@@ -27,11 +27,14 @@ export function VerificationMailboxForm({
 
   return (
     <form action={formAction} className="space-y-5">
-      <p className="text-xs text-slate-500">
-        {saved
-          ? `Connected: ${address}.`
-          : "No mailbox yet. Apply leaves codes and links sent by email to you until one is saved."}
-      </p>
+      {saved ? (
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-semibold text-success-text ring-1 ring-inset ring-success-ring">
+          <CircleCheck aria-hidden="true" className="size-3.5" />
+          Connected: {address}
+        </p>
+      ) : (
+        <p className="text-xs text-slate-500">No mailbox yet. Apply leaves codes and links sent by email to you until one is saved.</p>
+      )}
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="verificationMailAddress">Mailbox address</label>
@@ -53,7 +56,7 @@ export function VerificationMailboxForm({
           label="App password (16 letters)"
           name="verificationMailPassword"
         />
-        <div className="sm:col-span-2">
+        <div>
           <label className={labelClass} htmlFor="verificationMailHost">IMAP server (leave empty for Gmail)</label>
           <input
             autoComplete="off"

@@ -1294,8 +1294,8 @@ async function initializeQtsPageLauncher() {
       // and the chosen account's label colour as the accent on its left.
       const accountSelect = Object.assign(document.createElement('select'), { className: 'work-account custom-account' });
       accountSelect.append(Object.assign(new Option(!candidate.loaded ? 'Loading accounts…'
-        : noneApplying ? (djinni ? 'No account is Live on Djinni (People › Djinni)'
-          : `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (People › LinkedIn)`)
+        : noneApplying ? (djinni ? 'No account is Live on Djinni (Candidates › Djinni)'
+          : `No account is set to ${customDraft.kind === 'easy_apply' ? 'Easy Apply' : 'Live or Easy Apply'} (Candidates › LinkedIn)`)
           : aiPicks ? (djinni ? 'All Djinni Live candidates' : 'All Applying candidates')
             // Message (2026-12-10, the Manager): one candidate must be chosen; once chosen, this first
             // line cancels the choice.

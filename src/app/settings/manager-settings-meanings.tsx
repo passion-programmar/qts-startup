@@ -1,4 +1,5 @@
 import { Ban, Bot, Brain, BriefcaseBusiness, ClipboardCheck, Globe, Highlighter, Link2, ListPlus, MousePointerClick, Power, ScanSearch, Tags, type LucideIcon } from "lucide-react";
+import { separateLoginName } from "@/lib/login-name";
 
 type ManagerSetting = {
   column: string;
@@ -72,9 +73,9 @@ export const MANAGER_SETTINGS = {
     on: "On",
     off: "Off",
     icon: BriefcaseBusiness,
-    summary: "Each candidate's djinni.co account status (None, Live, Blocked) on the People page.",
+    summary: "Each candidate's djinni.co account status (None, Live, Blocked) on the Candidates page.",
     onMeaning: "The Manager sees the Djinni column, its filter and the candidate form's Djinni status, and can change them.",
-    offMeaning: "Djinni is hidden on the People page and the status cannot be changed.",
+    offMeaning: "Djinni is hidden on the Candidates page and the status cannot be changed.",
   },
   textHighlights: {
     column: "Text highlights",
@@ -247,7 +248,7 @@ export function ManagerIdentity({ displayName, loginName }: { displayName: strin
       </span>
       <div className="min-w-0">
         <div className="truncate text-[13px] font-semibold text-slate-900" title={name}>{name}</div>
-        <div className="truncate text-[11px] text-slate-500">@{loginName ?? "unknown"}</div>
+        {separateLoginName(displayName, loginName) ? <div className="truncate text-[11px] text-slate-500">@{loginName}</div> : null}
       </div>
     </div>
   );

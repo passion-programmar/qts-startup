@@ -91,8 +91,8 @@ export function CreateUserForm({ role }: CreateUserFormProps) {
             <TextField
               autoComplete="off"
               id="loginName"
-              label="Username"
-              maxLength={128}
+              label="Name"
+              maxLength={120}
               name="loginName"
               required
             />
@@ -163,8 +163,8 @@ export function CredentialResetForm({
           autoComplete="off"
           defaultValue={loginName}
           id={`resetLogin-${userId}`}
-          label="Login name"
-          maxLength={128}
+          label="Name"
+          maxLength={120}
           name="loginName"
         />
         <PasswordField

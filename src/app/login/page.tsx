@@ -59,7 +59,7 @@ export default async function LoginPage() {
           </div>
           <div className="rounded-card border border-line bg-card p-6 shadow-md sm:p-8">
             <h1 className="text-2xl font-bold tracking-tight text-fg">Welcome back</h1>
-            <p className="mt-1.5 text-sm text-fg-muted">Sign in with your QTS login name and password.</p>
+            <p className="mt-1.5 text-sm text-fg-muted">Sign in with your QTS name and password.</p>
             <LoginForm />
           </div>
         </section>

@@ -39,13 +39,14 @@ export async function updateProfileAction(
 ): Promise<ProfileState> {
   const actor = await requireUser();
   const displayName = readText(formData, "displayName", 120);
-  const loginName = readText(formData, "loginName", 128);
+  // (2026-12-24) The name is also the login name: one name to show and to sign in with.
+  const loginName = displayName;
   // The Password box shows the saved password (2026-12-06), so there is no separate "current password":
   // left as it is (or empty), the password stays; anything else becomes the new password.
   const password = readSecret(formData, "password");
 
-  if (!displayName || !loginName) {
-    return { error: "Complete the required fields.", success: null };
+  if (!displayName) {
+    return { error: "Enter your name.", success: null };
   }
 
   const [account] = await db
@@ -88,7 +89,7 @@ export async function updateProfileAction(
   } catch (error) {
     if (isUniqueViolation(error)) {
       return {
-        error: "That login name is already in use.",
+        error: "That name is already in use. Names are used to sign in, so each must be different.",
         success: null,
       };
     }

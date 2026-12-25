@@ -18,6 +18,7 @@ export function ConfirmDialog({
   triggerSize = "sm",
   triggerIcon,
   triggerLabel,
+  triggerClassName,
   disabled = false,
 }: {
   title: string;
@@ -30,6 +31,8 @@ export function ConfirmDialog({
   triggerSize?: ButtonSize;
   triggerIcon?: ReactNode;
   triggerLabel?: string;
+  /** Extra classes for the trigger, e.g. an icon-only button; with triggerLabel it also gets that as its tooltip. */
+  triggerClassName?: string;
   disabled?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,7 +50,9 @@ export function ConfirmDialog({
     <>
       <Button
         aria-label={triggerLabel}
+        className={triggerClassName}
         disabled={disabled}
+        title={triggerClassName ? triggerLabel : undefined}
         icon={triggerIcon}
         onClick={() => dialog.current?.showModal()}
         ref={triggerRef}

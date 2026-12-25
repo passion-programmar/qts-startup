@@ -122,7 +122,8 @@ export async function createUserAction(
   const newLinkedInStatus = expectedRole === "account" ? readText(formData, "linkedinStatus", 16) : "";
   // And the Djinni status (2026-12-06); a new candidate starts at None. (2026-12-24) Only a Manager the
   // Super Admin assigned Djinni to sets it; anyone else's new candidate starts at None.
-  const newDjinniStatus = expectedRole === "account" && await managerCanUseDjinni(actor.id) ? readText(formData, "djinniStatus", 16) : "";
+  const sentDjinniStatus = expectedRole === "account" ? readText(formData, "djinniStatus", 16) : "";
+  const newDjinniStatus = sentDjinniStatus && await managerCanUseDjinni(actor.id) ? sentDjinniStatus : "";
   // The ticked LinkedIn profile items (2026-12-05, optional): none ticked = not filled in (null).
   const newLinkedInProfileChecks = expectedRole === "account" ? cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks")) : null;
   // Application facts and diversity answers can be filled on the Add candidate page too (2026-11-28).
@@ -166,7 +167,7 @@ export async function createUserAction(
   } else if (!loginName) {
     return {
       ...emptyState,
-      error: "Enter a login name for the staff account.",
+      error: "Enter a name for the staff account.",
     };
   }
 
@@ -278,7 +279,8 @@ export async function createUserAction(
       await db.insert(users).values({
         role: expectedRole,
         parentUserId: actor.id,
-        displayName: expectedRole === "admin" ? "Admin" : "Manager",
+        // (2026-12-24) One name, shown and used to sign in (it was "Admin" / "Manager" before).
+        displayName: loginName,
         loginName,
         passwordHash,
         loginPasswordSealed: sealLoginPassword(password),
@@ -291,7 +293,7 @@ export async function createUserAction(
         error:
           expectedRole === "account"
             ? "That candidate email is already in use."
-            : "That login name is already in use.",
+            : "That name is already in use. Names are used to sign in, so each must be different.",
       };
     }
     logUserActionFailure("creating a user", error);
@@ -365,7 +367,7 @@ export async function updateCandidateProfileAction(
     managerCategoryColor: readText(formData, "managerCategoryColor", limits.managerCategoryColor),
     linkedinStatus: readText(formData, "linkedinStatus", 16),
     // (2026-12-24) Only with Djinni assigned by the Super Admin; otherwise the saved status stays as it is.
-    djinniStatus: await managerCanUseDjinni(actor.id) ? readText(formData, "djinniStatus", 16) : "",
+    djinniStatus: await djinniStatusIfAllowed(actor.id, readText(formData, "djinniStatus", 16)),
     // The ticked LinkedIn profile items (2026-12-05); "" = none ticked (not filled in).
     linkedinProfileChecks: cleanLinkedInProfileChecks(formData.getAll("linkedinProfileChecks"))?.join(",") ?? "",
   };
@@ -599,7 +601,8 @@ export async function updateUserCredentialsAction(
   }
 
   const userId = readText(formData, "userId", 64);
-  const loginName = readText(formData, "loginName", 128);
+  // (2026-12-24) The name is shown and used to sign in: renaming changes both.
+  const loginName = readText(formData, "loginName", 120);
   const password = readSecret(formData, "password");
   if (!isUuid(userId)) {
     return { ...emptyState, error: "Select a valid staff account." };
@@ -607,7 +610,7 @@ export async function updateUserCredentialsAction(
   if (!loginName && !password) {
     return {
       ...emptyState,
-      error: "Enter a login name or a new password.",
+      error: "Enter a name or a new password.",
     };
   }
   if (password && password.length < minimumPasswordLength) {
@@ -640,7 +643,7 @@ export async function updateUserCredentialsAction(
     const [updatedUser] = await db
       .update(users)
       .set({
-        ...(loginName ? { loginName } : {}),
+        ...(loginName ? { loginName, displayName: loginName } : {}),
         ...(loginPasswordSealed ? { loginPasswordSealed } : {}),
         ...(passwordHash
           ? {
@@ -670,7 +673,7 @@ export async function updateUserCredentialsAction(
     if (isUniqueViolation(error)) {
       return {
         ...emptyState,
-        error: "That login name is already in use.",
+        error: "That name is already in use. Names are used to sign in, so each must be different.",
       };
     }
     logUserActionFailure("updating staff credentials", error);
@@ -782,6 +785,11 @@ export async function setLinkedInStatusAction(
  * The djinni.co account signal (None / Live / Blocked, 2026-12-06), set by the candidate's own Manager
  * only. Only Live candidates get djinni jobs (Get JD, Generation, the Easy Apply page and pinned panel).
  */
+// A sent Djinni status counts only for a Manager the Super Admin assigned Djinni to (asked only when one was sent).
+async function djinniStatusIfAllowed(managerId: string, sent: string): Promise<string> {
+  return sent && await managerCanUseDjinni(managerId) ? sent : "";
+}
+
 export async function setDjinniStatusAction(
   _previousState: UserActionState,
   formData: FormData,
