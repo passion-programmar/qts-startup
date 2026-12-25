@@ -612,8 +612,8 @@ async function readJobBoardFrameText(tabId, pageText, original = false) {
 
 // The job's text, shown or collapsed, without the site's header, footer, menus, or cookie banners,
 // with any embedded job board's text after it.
-async function readVisiblePageText(tabId, original = false) {
-  await waitForJobText(tabId);
+async function readVisiblePageText(tabId, original = false, { waited = false } = {}) {
+  if (!waited) await waitForJobText(tabId);
   let pageText = '', pageError;
   try { [pageText = ''] = await readJobTextInFrames(tabId, [0], original); }
   catch (error) {
@@ -623,6 +623,40 @@ async function readVisiblePageText(tabId, original = false) {
   const frameText = await readJobBoardFrameText(tabId, pageText, original);
   if (!frameText && pageError) throw pageError;
   return frameText ? `${pageText}\n\nJob from the embedded job board:\n${frameText}` : pageText;
+}
+
+// (2026-12-24, the Manager) The visible job in a tab: its page and any embedded job board read as a person
+// sees them (Show more opened, a logo by its name, nothing hidden), with each one's candidate titles and
+// company names. null when nothing could be read.
+const VISIBLE_JOB_MIN_TEXT = 300;
+async function readVisibleJobInTab(tabId) {
+  await waitForJobText(tabId);
+  const read = async (frameIds) => {
+    const target = { tabId, frameIds };
+    await chrome.scripting.executeScript({ injectImmediately: true, target, files: [JOB_PAGE_TEXT_FILE] }).catch(() => {});
+    const results = await chrome.scripting.executeScript({ target, func: () => globalThis.__qtsReadVisibleJob?.() || null }).catch(() => []);
+    return (results || []).map((entry) => entry?.result).filter((job) => job && typeof job.text === 'string');
+  };
+  const [page = null] = await read([0]);
+  const boardFrameIds = async () => ((await chrome.webNavigation.getAllFrames({ tabId }).catch(() => null)) || []).filter((frame) => {
+    if (frame.frameId === 0) return false;
+    try { return JOB_BOARD_FRAME_HOST.test(new URL(frame.url).hostname); } catch { return false; }
+  }).map((frame) => frame.frameId).slice(0, 3);
+  // A job board the page shows in a frame that is still loading (or drawing its job): looked at again
+  // for a few seconds, until the job's text shows.
+  const boardPending = async () => (await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] },
+    func: (source) => [...document.querySelectorAll('iframe[src]')].some((frame) => { try { return new RegExp(source, 'i').test(new URL(frame.src).hostname); } catch { return false; } }),
+    args: [JOB_BOARD_FRAME_HOST.source] }).catch(() => []))?.[0]?.result === true;
+  let boards = [];
+  for (let waited = 0; ; waited += 800) {
+    const boardIds = await boardFrameIds();
+    boards = boardIds.length ? await read(boardIds) : [];
+    if (boards.some((b) => b.text.length >= VISIBLE_JOB_MIN_TEXT) || waited >= 8000) break;
+    if (!boardIds.length && !(await boardPending())) break;
+    await sleep(800);
+  }
+  if (!page && !boards.length) return null;
+  return { page: page || { text: '', titles: [], companies: [] }, boards };
 }
 
 // Pages that build the job with scripts (Workable) show only their cookie banner for a few seconds
@@ -715,7 +749,11 @@ async function readJobInHiddenTab(openerTabId, url) {
     while ((await getTab(helperTabId))?.status !== 'complete' && Date.now() < deadline) await sleep(250);
     const target = { tabId: helperTabId, frameIds: [0] };
     await chrome.scripting.executeScript({ injectImmediately: true, target, func: waitForPageToSettleInPage, args: [700, 6000] }).catch(() => {});
-    const description = (await readVisiblePageText(helperTabId).catch(() => '')).trim();
+    // (2026-12-24) The visible job first (Show more opened, a logo by its name, nothing hidden); the page
+    // text as before when it gives almost nothing.
+    const visible = await readVisibleJobInTab(helperTabId).catch(() => null);
+    const visibleText = visible ? self.__qtsBulkJobReader.visibleJobOf(visible.page, visible.boards, url).text.trim() : '';
+    const description = visibleText.length >= VISIBLE_JOB_MIN_TEXT ? visibleText : (await readVisiblePageText(helperTabId, false, { waited: Boolean(visible) }).catch(() => '')).trim();
     const extraction = await extractJobFromTab(helperTabId, { requireCompany: false }).catch(() => ({}));
     const pageUrl = (await getTab(helperTabId))?.url || url;
     const details = extraction?.data ? normalizeDetectedJobData(extraction.data, pageUrl) : {};
@@ -743,11 +781,13 @@ async function readJobInHiddenTab(openerTabId, url) {
     return {
       url: pageUrl,
       frameUrls: boardFrames.map((frame) => frame.url),
-      // Headings inside the job board first: there, the job's own title is the main heading.
-      titles: [...frameNames, ...(Array.isArray(names.titles) ? names.titles : [])].slice(0, 16),
+      // Headings inside the job board first: there, the job's own title is the main heading. The visible
+      // job's candidates lead (shown headings only).
+      titles: [...new Set([...(visible?.boards || []).flatMap((b) => b.titles || []), ...(visible?.page?.titles || []), ...frameNames, ...(Array.isArray(names.titles) ? names.titles : [])])].slice(0, 16),
+      companies: [...new Set([...(visible?.boards || []).flatMap((b) => b.companies || []), ...(visible?.page?.companies || [])])].slice(0, 10),
       siteName: String(names.siteName || ''),
-      title: String(details.title || '').trim(),
-      company: String(details.company || '').trim(),
+      title: String(details.title || visible?.boards?.[0]?.title || visible?.page?.title || '').trim(),
+      company: String(details.company || visible?.boards?.[0]?.company || visible?.page?.company || '').trim(),
       location: String(details.location || '').trim(),
       workplaceType: String(details.workplaceType || '').trim(),
       employmentType: String(details.employmentType || '').trim(),
@@ -790,7 +830,18 @@ async function readGetJdJobText(tabId, url) {
     }
     return { text: '', descriptionUrl, applyFormOnly: true };
   }
-  return { text: await readVisiblePageText(tabId, true), descriptionUrl: '', applyFormOnly: false };
+  // (2026-12-24) The visible job first (its heading, company and logo, and the whole description); the
+  // description reader as before when it gives almost nothing.
+  const visible = await readVisibleJobInTab(tabId).catch(() => null);
+  if (visible) {
+    const { text } = self.__qtsBulkJobReader.visibleJobOf(visible.page, visible.boards, url);
+    if (text.trim().length >= VISIBLE_JOB_MIN_TEXT) {
+      if (text.length > 100_000) throw new Error('The original job description exceeds the 100,000-character limit. Nothing was truncated or saved.');
+      return { text, descriptionUrl: '', applyFormOnly: false, visible };
+    }
+  }
+  // (The visible reader already waited for the job's text: not again.)
+  return { text: await readVisiblePageText(tabId, true, { waited: Boolean(visible) }), descriptionUrl: '', applyFormOnly: false, visible };
 }
 
 // Runs in the page. Resolves once the DOM has been quiet for quietMs (or after maxMs),
@@ -2262,17 +2313,27 @@ async function isGetJdSkipSite(url) {
 // The job the Manager checks before Gemini: the page's full JD and the title and company read
 // from the page (its job data or heading). Every field can be changed in the panel.
 // listPage: a search page showing one selected job (LinkedIn, Indeed), which must stay open.
-async function readGetJdDraftJob(tabId, url, description) {
+async function readGetJdDraftJob(tabId, url, description, visible = null) {
   // The tab's last job-page check (often the highlighter's) while the page has not changed since.
   const evaluation = await evaluateJobPageUnlessUnchanged(tabId, url).catch(() => null);
   const found = evaluation?.identity || {};
   const listPage = evaluation?.listPage === true;
+  // (2026-12-24, the Manager) The title and company the visible job names, checked against its text
+  // (verifyJob, as Bulk add does); the page check's own guess is one more candidate and the fallback.
+  const checked = visible?.page ? self.__qtsBulkJobReader.visibleJobOf({
+    ...visible.page,
+    titles: [...(visible.page.titles || []), found.jobTitle].filter(Boolean),
+    companies: [...(visible.page.companies || []), found.company].filter(Boolean),
+  }, visible.boards, url) : null;
+  const title = String(checked?.title || found.jobTitle || '').trim().slice(0, 500);
+  const company = String(checked?.company || found.company || '').trim().slice(0, 500);
   return {
     draftJob: {
       jobUrl: url,
-      title: String(found.jobTitle || '').trim().slice(0, 500),
-      company: String(found.company || '').trim().slice(0, 500),
-      description: String(description || ''),
+      title,
+      company,
+      // The company and title first when the job's text does not name them (Gemini reads them from it).
+      description: self.__qtsBulkJobReader.withJobHeader(String(description || ''), title, company),
     },
     listPage,
     // A job page for sure (job data, or a titled description), never only "plausible": only such a page is
@@ -2356,7 +2417,7 @@ async function handleGetJdDraftAction(tabId, msg) {
     const jobText = await readGetJdJobText(tabId, url);
     if (jobText.applyFormOnly) return { ok: false, error: 'This page has only the application form. Open the job description instead.' };
     if (jobText.text.length > 100_000) return { ok: false, error: 'The JD exceeds the 100,000-character limit. Nothing was truncated.' };
-    const { draftJob: found } = await readGetJdDraftJob(tabId, url, jobText.text);
+    const { draftJob: found } = await readGetJdDraftJob(tabId, url, jobText.text, jobText.visible);
     // The JD is read again; a title or company the page didn't give before is filled in.
     const draftJob = {
       ...current.draftJob,
@@ -2617,7 +2678,7 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
       }
       if (jobText.text.length > 100_000) throw new Error('The original JD exceeds the 100,000-character limit. Nothing was truncated or saved.');
       if (!(await isGetJdActive()) || (await getTab(tabId))?.url !== url) return;
-      const { draftJob, listPage: draftListPage, surelyJob } = await readGetJdDraftJob(tabId, url, jobText.text);
+      const { draftJob, listPage: draftListPage, surelyJob } = await readGetJdDraftJob(tabId, url, jobText.text, jobText.visible);
       getJdFinishedPageByTab.set(tabId, { url, listPage: draftListPage });
       // (2026-12-05, the Manager's rule) A job whose own text is clearly not in English is never saved and no
       // AI is asked: the tab shows why and stays open. Only the job's text is judged (never the site's menus or
@@ -2833,6 +2894,17 @@ async function processGetJdPage(tabId, url, documentId = '', options = {}) {
     const extractedJobDetails = normalizeDetectedJobData(extraction.data, pageUrl);
     const originalJob = await readGetJdJobText(tabId, url).catch(() => ({ text: '' }));
     extractedJobDetails.description = originalJob.text || '';
+    // (2026-12-24) The title and company the visible job names, checked against its text; the page's own when it names none.
+    if (originalJob.visible?.page) {
+      const checked = self.__qtsBulkJobReader.visibleJobOf({
+        ...originalJob.visible.page,
+        titles: [...(originalJob.visible.page.titles || []), extractedJobDetails.title].filter(Boolean),
+        companies: [...(originalJob.visible.page.companies || []), extractedJobDetails.company].filter(Boolean),
+      }, originalJob.visible.boards, pageUrl);
+      if (checked.title) extractedJobDetails.title = checked.title;
+      if (checked.company) extractedJobDetails.company = checked.company;
+    }
+    extractedJobDetails.description = self.__qtsBulkJobReader.withJobHeader(extractedJobDetails.description, extractedJobDetails.title, extractedJobDetails.company);
     if (extractedJobDetails.description.length > 100_000) throw new Error('The original JD exceeds the 100,000-character limit. Nothing was truncated or saved.');
     // Detection already passed; only a blocked-URL rule added meanwhile stops the check here.
     if (await isPageBlockedForManager(url)) {

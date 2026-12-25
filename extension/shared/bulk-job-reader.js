@@ -47,12 +47,15 @@
   const PATH_COMPANY_HOSTS = /(^|\.)(careers-page\.com|careerpage\.co)$/i;
   const NO_COMPANY_HOSTS = /(^|\.)(erecruiter\.pl|dev\.bg|justjoin\.it|hiringcafe\.com|aplitrak\.com)$/i;
   // Job sites whose address holds the company after a fixed part: jobs.gem.com/<company>, cord.com/u/<company>.
-  const PATH_AFTER = [[/(^|\.)jobs\.gem\.com$/i, 0], [/(^|\.)cord\.(com|co)$/i, 1]];
+  const PATH_AFTER = [[/(^|\.)jobs\.gem\.com$/i, 0], [/(^|\.)cord\.(com|co)$/i, 1],
+    // (2026-12-24) The company's board name in the path: jobs.dover.com/acme, comeet.com/jobs/acme, join.com/companies/acme.
+    [/(^|\.)jobs\.dover\.com$/i, 0], [/(^|\.)comeet\.(com|co)$/i, 1], [/(^|\.)jobs\.(eu\.)?lever\.co$/i, 0], [/(^|\.)jobs\.ashbyhq\.com$/i, 0],
+    [/(^|\.)(job-)?boards(\.eu)?\.greenhouse\.io$/i, 0], [/(^|\.)jobs\.smartrecruiters\.com$/i, 0], [/(^|\.)apply\.workable\.com$/i, 0], [/(^|\.)join\.com$/i, 1]];
   // Sites where a company's jobs live under its own name in the address (acme.wd5.myworkdayjobs.com):
   // a company name the address does not confirm (a local legal entity, a recruiter) is marked to check.
   const TENANT_HOSTS = /(^|\.)(myworkdayjobs\.com|myworkdaysite\.com|icims\.com|bamboohr\.com|teamtailor\.com|personio\.(de|com)|recruitee\.com|careers\.hibob\.com|breezy\.hr|factorial(hr)?\.[a-z]{2,3})$/i;
   // Careers sites' own brand names, which they publish as the page's "site name": never the company.
-  const ATS_NAMES = /^(manatal|loxo|careerpage|careers ?page|e-?recruiter|teamtailor|peopleforce|personio|breezy( hr)?|recruitee|workable|bamboo ?hr|talentlyft|zoho ?recruit|jazzhr|pinpoint|homerun|join|freshteam|hibob|gem|cord|dev\.?bg|viterbit|factorial( ?hr)?|just ?join( ?it)?|hiring ?cafe|greenhouse|lever|ashby|smart ?recruiters|workday|icims|jobvite|rippling|dover|comeet|otta|aplitrak|broadbean|careers?|jobs|career ?site|home)$/i;
+  const ATS_NAMES = /^(manatal|loxo|careerpage|careers ?page|e-?recruiter|teamtailor|peopleforce|personio|breezy( hr)?|recruitee|workable|bamboo ?hr|talentlyft|zoho ?recruit|jazzhr|pinpoint|homerun|join|freshteam|hibob|gem|cord|dev\.?bg|viterbit|factorial( ?hr)?|just ?join( ?it)?|hiring ?cafe|greenhouse|lever|ashby|smart ?recruiters|workday|icims|jobvite|rippling|dover|comeet|spark ?hire( recruit)?( jobs)?|otta|aplitrak|broadbean|careers?|jobs|career ?site|home)$/i;
   const companyFromHost = (host, pathParts = []) => {
     const labels = host.replace(/^www\./, '').split('.');
     if (NO_COMPANY_HOSTS.test(host)) return '';
@@ -70,7 +73,7 @@
   // title, tab name, headings, "Position:" line) is scored: it should name a role and be in the job text.
   const ROLE_WORDS = /\b(engineer(ing)?|developer|programmer|architect|scientist|analyst|manager|lead|head of|director|specialist|consultant|administrator|admin|designer|devops|devsecops|mlops|sre|qa|sdet|tester|intern(ship)?|officer|technician|expert|owner|coordinator|researcher|associate|recruiter|writer|strategist|executive|vp|cto|principal|trainee|apprentice|advocate|evangelist|operator|support|entwickler(in)?|ingenieur(in)?|desarrollador(a)?|programista|in[żz]ynier|d[ée]veloppeur(se)?|ing[ée]nieur|sviluppatore|ontwikkelaar)s?\b/i;
   // Form labels and empty values a page shows where a name would be: never a title or a company.
-  const PLACEHOLDER = /^(company( name)?|employer|organi[sz]ation|job title|title|position|role|job|untitled|n\/?a|none|null|undefined|unknown|not specified|tbd|-+)$/i;
+  const PLACEHOLDER = /^(company( name)?|employer|organi[sz]ation|job title|title|position|role|job|untitled|n\/?a|none|null|undefined|unknown|not specified|tbd|-+|.*\{\{[^}]*\}\}.*)$/i; // (2026-12-24: also an unfilled page template, "{{company.name}}")
   const LABELED_TITLE = /^(position|job title|role|title|vacancy|stanowisko|poste)\s*[:–—-]\s*(.{3,140})$/i;
   const looseText = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
   // "Data Engineer – Platform - Acme Careers" → also "Data Engineer – Platform" (an en dash can be part of the title).
@@ -151,7 +154,9 @@
         .find(([left]) => looseText(left) === key);
       if (!m) continue;
       const rest = m[1].split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*\b(careers?|jobs?|hiring)\b)/i)[0].replace(/\s*(careers?|jobs?)$/i, '').trim();
-      if (rest && rest.length <= 80 && !ATS_NAMES.test(rest) && !PLACEHOLDER.test(rest) && !ROLE_WORDS.test(rest)) return rest;
+      // (Not a careers site's label: "Jobs (ua)", "Careers Portal".)
+      const bare = rest.replace(/^(?:jobs?|careers?|work(?:ing)?)\s+(?:at|@|with)\s+/i, '').replace(/\s*\([^)]*\)\s*$/, '');
+      if (rest && rest.length <= 80 && bare && !ATS_NAMES.test(bare) && !/^(careers?|jobs?|vacancies)\b/i.test(bare) && !PLACEHOLDER.test(rest) && !ROLE_WORDS.test(rest)) return rest;
     }
     return '';
   }
@@ -219,6 +224,46 @@
       needsCheck: job.needsCheck === true || !title.sure || !picked.sure,
       titleStructured: undefined,
     };
+  }
+
+  /**
+   * (2026-12-24, the Manager) A tab's visible job (__qtsReadVisibleJob on its page and on any embedded job
+   * board): one text, as Get JD sends it to Gemini, and the title and company checked against it.
+   * page/boards: { text, title, titleStructured, company, location, titles, companies }.
+   */
+  function visibleJobOf(page, boards = [], url = '') {
+    const compact = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const pageText = String(page?.text || '');
+    const inner = (Array.isArray(boards) ? boards : []).filter((b) => String(b?.text || '').length >= 300
+      && !compact(pageText).includes(compact(b.text).slice(0, 200)));
+    const text = inner.length ? `${pageText}\n\nJob from the embedded job board:\n${inner.map((b) => b.text).join('\n\n')}` : pageText;
+    // The job inside an embedded board, when there is one; the page around it is the company's site (its logo counts).
+    const board = inner.find((b) => looksLikeJob(b.text));
+    const main = board || page || {};
+    const list = (value) => (Array.isArray(value) ? value.map(String) : []);
+    // A page title that wraps the job's ("Job Application for X at Acme", "Job opportunity: X at Acme"): the job's own.
+    const unwrap = (value) => {
+      const m = /^(?:job application for|application for|apply for|job opportunity:|job:|vacancy:|we(?:'|’)re hiring:?|join us as(?: an?)?)\s+(.+?)(?:\s+(?:at|@)\s+[^|–—]{2,60}(?:\s*[|–—].*)?)?$/i.exec(String(value || '').trim());
+      return m ? m[1].trim() : String(value || '').trim();
+    };
+    const job = verifyJob({
+      title: String(main.title || ''), titleStructured: main.titleStructured === true,
+      company: String(main.company || ''), location: String(main.location || ''), description: board ? String(board.text) : pageText,
+    }, { url, titles: [...new Set([...[...list(board?.titles), ...list(page?.titles)].map(unwrap), ...list(board?.titles), ...list(page?.titles)])].map((value) => ({ value })), companies: [...list(board?.companies), ...list(page?.companies)] });
+    return { text, title: job.title, company: job.company, location: job.location, needsCheck: job.needsCheck };
+  }
+
+  /**
+   * (2026-12-24, the Manager) The job's text with its checked company and title as the first lines when
+   * the text does not name them (a company shown only in the tab's name, the address or an unlabeled
+   * logo), so Gemini reads them too. An empty text stays empty.
+   */
+  function withJobHeader(text, title, company) {
+    const body = String(text || '');
+    if (!body.trim()) return body;
+    const whole = ` ${looseText(body)} `;
+    const missing = [company, title].map((value) => String(value || '').trim()).filter((value) => looseText(value) && !whole.includes(` ${looseText(value)} `));
+    return missing.length ? `${missing.join('\n')}\n${body}` : body;
   }
 
   // (2026-12-22) Apply-form links whose job page is at a known address next to the form. The link
@@ -569,7 +614,7 @@
   const looksLikeCode = (text) => { const t = String(text).slice(0, 20000); return /^\s*[[{]/.test(t) || (t.match(/"[\w$-]+"\s*:/g) || []).length > 40; };
   const looksLikeJob = (text) => String(text).length >= 600 && !looksBlocked(text) && !looksLikeForm(text) && !looksLikeCode(text) && /(experience|requirements|responsibilities|qualifications|you will|what you|skills)/i.test(String(text));
 
-  const api = { FRAME_SOURCES, cleanLinks, readJobLink, descriptionUrlOf, htmlToText, companyFromSlug, looksClosed, looksBlocked, looksLikeJob, verifyJob, cleanLocation, jobBoardFramesOf, JOB_BOARD_FRAME_HOST, MAX_LINKS };
+  const api = { FRAME_SOURCES, cleanLinks, readJobLink, descriptionUrlOf, htmlToText, companyFromSlug, looksClosed, looksBlocked, looksLikeJob, verifyJob, visibleJobOf, withJobHeader, cleanLocation, jobBoardFramesOf, JOB_BOARD_FRAME_HOST, MAX_LINKS };
   root.__qtsBulkJobReader = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

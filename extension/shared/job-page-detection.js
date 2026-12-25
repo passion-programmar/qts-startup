@@ -90,7 +90,10 @@
   function inspectJobPage() {
     const root = ['.jobs-search__job-details', '.jobsearch-JobComponent', '[data-testid="jobsearch-ViewjobPaneWrapper"]', 'main', '[role="main"]', 'article']
       .map((selector) => document.querySelector(selector)).find(Boolean) || document.body;
-    const heading = String(root?.querySelector('h1, [role="heading"][aria-level="1"]')?.textContent || document.querySelector('h1')?.textContent || '').trim();
+    // (2026-12-24) A shown heading first: a hidden dialog's ("Are You Still With Us?") is not the job's title.
+    const shownH1 = (scope) => [...(scope?.querySelectorAll('h1, [role="heading"][aria-level="1"]') || [])]
+      .find((h) => h.textContent.trim() && (typeof h.checkVisibility !== 'function' || h.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })));
+    const heading = String((shownH1(root) || shownH1(document) || root?.querySelector('h1, [role="heading"][aria-level="1"]') || document.querySelector('h1'))?.textContent || '').trim();
     const records = [];
     const add = (value) => {
       if (Array.isArray(value)) return value.forEach(add);

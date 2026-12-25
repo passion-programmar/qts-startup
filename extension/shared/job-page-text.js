@@ -99,7 +99,7 @@
     return tag === 'FORM' && element.querySelectorAll('input:not([type="hidden"]), select, textarea').length >= 2;
   }
 
-  function collectText(root, lenient = false, preserve = false) {
+  function collectText(root, lenient = false, preserve = false, visible = false) {
     const parts = [];
     const newline = () => parts.push('\n');
     const visit = (node) => {
@@ -110,6 +110,14 @@
       }
       if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
       if (node.nodeType === Node.ELEMENT_NODE) {
+        // (2026-12-24) Visible only: what is hidden (a closed dialog, a collapsed copy) is not read,
+        // and a company shown as its logo is read as its name.
+        if (visible && !isShown(node)) return;
+        if (visible && LOGO_TAGS.has(node.tagName)) {
+          const name = logoName(node);
+          if (name) { newline(); parts.push(name); newline(); }
+          return;
+        }
         if (SKIPPED_TAGS.has(node.tagName) || isPageChrome(node, lenient)) return;
         if (node.tagName === 'BR') return newline();
       }
@@ -245,6 +253,143 @@
     return text;
   }
 
+  // ---- (2026-12-24, the Manager) The visible job: what a person sees of the job, as plain text ----
+  // The job's own part of the page (its heading, company, location and the whole description, with
+  // "Show more" opened), never hidden text or the page's code; a company shown as a logo counts by its
+  // name. With it: the page's candidate titles and company names, for the built-in check (verifyJob).
+  const LOGO_TAGS = new Set(['IMG', 'SVG', 'PICTURE']);
+  const LOGO_MARK = /logo|brand/i;
+  const NOT_A_LOGO_NAME = /^(?:home|homepage|back|menu|icon|image|img|photo|picture|avatar|profile|banner|header|footer|close|search|logo|careers?|jobs?|job board|apply|share|linkedin|facebook|twitter|x|instagram|youtube|tiktok|glassdoor|call|call us|phone|telephone|e-?mail|mail|contact(?: us)?|chat|whatsapp|telegram|location|map|language|flag|cart|login|log in|sign in|user)$/i;
+  // Words of a logo file's name, not of the company ("Spryker Logo weiß png-2", "Spektrum - colour-1").
+  const LOGO_FILE_WORDS = /(?<![\p{L}\p{N}])(?:colou?r(?:ed)?|white|black|weiß|weiss|schwarz|dark|light|negative|positive|inverse|inverted|mono(?:chrome)?|rgb|cmyk|transparent|horizontal|vertical|retina|small|large|png|jpe?g|svg|webp|gif|v\d+|\d+x)(?![\p{L}\p{N}])/giu;
+  // Names that are a careers site's label, not the employer ("Akamai Career Site" → "Akamai"; "Jobs" → none).
+  const COMPANY_SITE_WORDS = /\s*[-–|:]?\s*\b(?:careers?|jobs?|job board|vacancies)(?:\s+(?:site|page|portal|center|centre|hub))?\s*(?:\([^)]*\))?$/i;
+  const NOT_A_COMPANY_NAME = /^(?:careers?|jobs?|home|apply|spark ?hire(?: recruit)?(?: jobs)?|greenhouse|lever|ashby|workable|smartrecruiters|workday|teamtailor|personio|recruitee|dover|comeet|join|bamboohr|breezy(?: hr)?|jazzhr|pinpoint|manatal|peopleforce)$/i;
+  const SHOW_MORE = /^\+?\s*(?:show|read|see|view)\s+(?:more|full|all|the full|entire)(?:\s+(?:details?|description|text|info(?:rmation)?|job description))?\s*[+…›>▾▼⌄]?$|^(?:…|\.\.\.)?\s*more$|^expand(?: all)?$/i;
+  const NOT_SHOW_MORE = /\b(?:jobs?|positions?|openings?|roles?|vacanc\w*|careers?|results?|locations?|offices?|reviews?)\b/i;
+  const COMPANY_SELECTORS = '[data-testid="company-name"], [data-company-name], .company-name, [itemprop="hiringOrganization"] [itemprop="name"], [data-automation-id="company"], [data-ui="company-name"]';
+  const GENERIC_HEADING = /^(?:apply(?: now)?|job details?|job description|overview|we(?:'|’)re hiring!?|join (?:us|our team)!?|careers?|open positions?|about (?:us|the role|the job|the company)|background to our organi[sz]ation)$/i;
+
+  /** Shown on screen: not display:none, visibility:hidden or fully transparent (a display:contents box counts as shown). */
+  function isShown(element) {
+    if (typeof element.checkVisibility !== 'function') return true;
+    if (element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return true;
+    const view = element.ownerDocument?.defaultView;
+    return Boolean(view && view.getComputedStyle(element).display === 'contents');
+  }
+
+  const clean = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+  const shownText = (element) => clean(element?.innerText ?? element?.textContent);
+  const loose = (value) => clean(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  /** A logo's company name ("Acme logo" → "Acme"); '' when the image is not a logo or names nothing. */
+  function logoName(element) {
+    const link = element.closest('a');
+    const raw = clean(element.getAttribute('alt') || element.getAttribute('aria-label') || element.getAttribute('title')
+      || element.querySelector?.('title')?.textContent || link?.getAttribute('aria-label') || link?.getAttribute('title') || '');
+    if (!raw) return '';
+    const marks = [raw, element.getAttribute('class'), element.id, element.getAttribute('src'), link?.getAttribute('class'), element.parentElement?.getAttribute('class')].join(' ');
+    if (!LOGO_MARK.test(marks) && !element.closest('header, [role="banner"]')) return '';
+    const name = raw.replace(/[_]+/g, ' ').replace(/\b(?:company|corporate|brand|main|site|header|footer|primary|secondary|white|dark|light|colou?r|full|small)?\s*logo(?:type|s)?\b/gi, ' ').replace(LOGO_FILE_WORDS, ' ').replace(/[-_\s]+\d+$/, '')
+      .replace(/^\s*(?:of|for)\b|\b(?:of|for|image|icon)\s*$/gi, ' ').replace(/[_|:]+/g, ' ').replace(/\s+-\s*$|^\s*-\s+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (name.length < 2 || name.length > 60 || NOT_A_LOGO_NAME.test(name) || /^(?:back|go|return) to\b|^https?:/i.test(name)) return '';
+    return name;
+  }
+
+  /** The site's own logos (its header, the top of the page): the company a careers site belongs to. */
+  function siteLogos(doc) {
+    const names = [];
+    for (const element of doc.querySelectorAll('header img, [role="banner"] img, header svg, [role="banner"] svg, img[class*="logo" i], img[alt*="logo" i], img[id*="logo" i], a[class*="logo" i] img, a[class*="logo" i] svg, [class*="logo" i] > img, [class*="logo" i] > svg')) {
+      if (names.length >= 3) break;
+      if (!isShown(element)) continue;
+      const box = element.getBoundingClientRect();
+      if (box.top > 600 || box.width < 8) continue;
+      const name = logoName(element);
+      if (name && !names.some((n) => loose(n) === loose(name))) names.push(name);
+    }
+    return names;
+  }
+
+  /** Opens the job's "Show more" / "Read more" and its closed sections; how many were opened. */
+  function openShowMore(scope) {
+    let opened = 0;
+    for (const details of scope.querySelectorAll('details:not([open])')) {
+      if (opened >= 12) break;
+      if (isShown(details) && !details.closest('nav, footer, form')) { details.open = true; opened += 1; }
+    }
+    for (const element of scope.querySelectorAll('button, [role="button"], a:not([href]), a[href="#"], a[href^="javascript:"]')) {
+      if (opened >= 12) break;
+      if (element.disabled || element.getAttribute('aria-expanded') === 'true' || element.closest('form, nav, footer, [role="navigation"]')) continue;
+      const text = clean(element.innerText || element.getAttribute('aria-label') || '');
+      if (!text || text.length > 40 || !SHOW_MORE.test(text) || NOT_SHOW_MORE.test(text) || !isShown(element)) continue;
+      try { element.click(); opened += 1; } catch { /* a button that will not open: read what shows */ }
+    }
+    return opened;
+  }
+
+  /** The job's title heading as shown: the one the page's job data names, else the first shown h1 that is not a slogan. */
+  function titleHeading(doc, postings) {
+    const shown = [...doc.querySelectorAll('h1, [role="heading"][aria-level="1"]')].filter((h) => isShown(h) && shownText(h).length >= 3);
+    const named = postings.map((p) => loose(p.title)).filter(Boolean);
+    return shown.find((h) => named.includes(loose(shownText(h)))) || shown.find((h) => !GENERIC_HEADING.test(shownText(h))) || null;
+  }
+
+  /** The company a page names in its own words: "About Acme", "© 2025 Acme Inc." */
+  function namedCompanies(doc) {
+    const found = [];
+    for (const heading of doc.querySelectorAll('h2, h3, h4, strong, b')) {
+      if (found.length >= 2) break;
+      const m = /^about\s+(?!us\b|the\b|this\b|you\b|our\b|your\b|me\b|it\b|role\b|job\b|position\b|team\b|company\b)(.{2,60}?)[\s:!.?]*$/i.exec(clean(heading.textContent));
+      if (m && isShown(heading)) found.push(m[1]);
+    }
+    const fine = clean([...doc.querySelectorAll('footer, [role="contentinfo"]')].map((f) => f.innerText || '').join(' ')).slice(-3000);
+    const copyright = /©\s*(?:(?:19|20)\d{2}(?:\s*[-–]\s*(?:19|20)\d{2})?[.,]?\s*)?(?!(?:19|20)\d{2})(\p{L}[^©|,.\n]{1,60}?)(?=\.?\s*(?:all rights|\||,|$|\.\s))/u.exec(fine);
+    if (copyright && !/^all rights\b/i.test(copyright[1])) found.push(copyright[1].trim());
+    return found;
+  }
+
+  async function readVisibleJob(doc = document) {
+    const postings = jobPostings(doc);
+    const mainOf = () => [...doc.querySelectorAll('main, [role="main"], #mainContent, #main-content, #main')]
+      .find((element) => isShown(element) && clean(element.innerText || '').length >= 300) || doc.body;
+    if (!doc.body) return null;
+    if (openShowMore(mainOf()) > 0) await new Promise((resolve) => setTimeout(resolve, 450));
+    const heading = titleHeading(doc, postings);
+    let root = mainOf();
+    // The job's heading outside the page's main region (a header bar holds the title): the whole page.
+    if (heading && root !== doc.body && !root.contains(heading)) root = doc.body;
+    // Kept as written (repeated lines too): hidden copies of the same content are not read at all.
+    let text = collectText(root, false, true, true);
+    if (text.length < 300 && root !== doc.body) text = collectText(doc.body, false, true, true);
+    if (text.length < 300) text = collectText(doc.body, true, true, true);
+    // The site's logo names first, when the job's text does not already start with them.
+    const logos = siteLogos(doc);
+    const lead = logos.filter((name) => !loose(text.slice(0, 2000)).includes(loose(name)));
+    if (lead.length) text = `${lead.join('\n')}\n${text}`;
+    const headingText = shownText(heading);
+    const posting = postings.find((p) => loose(p.title) && loose(p.title) === loose(headingText)) || (postings.length === 1 ? postings[0] : null);
+    const meta = (name) => clean(doc.querySelector(`meta[property="${name}"],meta[name="${name}"]`)?.content);
+    const companyElement = [...doc.querySelectorAll(COMPANY_SELECTORS)].find((element) => isShown(element) && shownText(element).length >= 2);
+    const place = (location) => {
+      const address = location?.address || location;
+      return typeof address === 'string' ? address : [address?.addressLocality, address?.addressRegion, address?.addressCountry?.name || address?.addressCountry].filter((part) => typeof part === 'string' && part.trim()).join(', ');
+    };
+    const unique = (values) => [...new Set(values.map(clean).filter((value) => value && value.length <= 200))];
+    const companyName = (value) => { const name = clean(value).replace(COMPANY_SITE_WORDS, '').trim(); return /\p{L}{2}/u.test(name) && !NOT_A_COMPANY_NAME.test(name) ? name : ''; };
+    const shownHeadings = [...doc.querySelectorAll('h1, h2')].filter(isShown).slice(0, 6).map(shownText);
+    return {
+      // Never cut: a job over the limit is refused by its reader ("exceeds the 100,000-character limit"), not trimmed.
+      text,
+      title: headingText || clean(posting?.title),
+      titleStructured: Boolean(posting && loose(posting.title) === loose(headingText)),
+      company: companyName(posting?.hiringOrganization?.name || shownText(companyElement)),
+      location: posting ? [].concat(posting.jobLocation || []).map(place).filter(Boolean).join(' | ') : '',
+      titles: unique([posting?.title, headingText, ...shownHeadings, meta('og:title'), doc.title]),
+      companies: unique([posting?.hiringOrganization?.name, shownText(companyElement), ...logos, meta('og:site_name'), meta('application-name'), ...namedCompanies(doc)].map(companyName)),
+      logos,
+    };
+  }
+
   async function readJobPageTextFrom(url, original = false) {
     const response = await fetch(url, { credentials: 'same-origin', redirect: 'follow' });
     if (!response.ok) return '';
@@ -256,4 +401,5 @@
   global.__qtsReadJobPageText = () => readJobPageText();
   global.__qtsReadOriginalJobDescription = () => readOriginalJobDescription();
   global.__qtsReadJobPageTextFrom = readJobPageTextFrom;
+  global.__qtsReadVisibleJob = () => readVisibleJob();
 })(typeof globalThis !== 'undefined' ? globalThis : self);

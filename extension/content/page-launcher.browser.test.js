@@ -20,6 +20,7 @@ const until = async (label, check) => {
 const ID='11111111-1111-4111-8111-111111111111';
 const APPLIED_ID='22222222-2222-4222-8222-222222222222';
 const NEW_ID='33333333-3333-4333-8333-333333333333';
+const visibleJd=(text)=>String(text).startsWith('Software Engineer\nExample\n')&&String(text).includes(ORIGINAL);
 const ORIGINAL=['Responsibilities: Build Python services using FastAPI and PostgreSQL. Preserve deployment automation, testing, technical requirements and benefits.',
 'Qualifications: Production engineering experience. Unicode locations: S\u00e3o Paulo and Wroc\u0142aw. Full-time remote work. Salary and employment conditions remain as written.',
 'Technical detail repeated on purpose: preserve this complete source sentence without removal.',
@@ -102,7 +103,9 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     await until('extracted duplicate check',()=>prechecks().length===before+1);
     assert.equal(prechecks().length,before+1,'the existing page reader checks the extracted job identity before showing the panel');assert.equal(gemini().length,0,'Gemini is never called automatically');
     const draft=(await result(background.id)).draftJob;
-    assert.deepEqual([draft.jobUrl,draft.title,draft.company,draft.description],[base+'/jobs/ctrl-background','Software Engineer','Example',ORIGINAL]);
+    assert.deepEqual([draft.jobUrl,draft.title,draft.company],[base+'/jobs/ctrl-background','Software Engineer','Example']);
+    // (2026-12-24) The visible job: its heading and company first, then the original description word for word (repeats kept).
+    assert.ok(visibleJd(draft.description),'the visible job holds its heading, company and the whole original description: '+JSON.stringify(draft.description));
     assert.equal(background.active,false);assert.equal(await worker.evaluate(async id=>(await chrome.scripting.executeScript({target:{tabId:id},func:()=>Boolean(document.querySelector('[data-qts-page-launcher]'))}))[0].result,background.id),false);
     const EDITED='\n\nEdited by the Manager.';
     const inTab=(id,msg)=>worker.evaluate(async(id,msg)=>(await chrome.scripting.executeScript({target:{tabId:id},func:m=>chrome.runtime.sendMessage(m),args:[msg]}))[0].result,id,msg);
@@ -157,7 +160,7 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     const redirect=await worker.evaluate(async url=>chrome.tabs.create({url,active:false}),base+'/redirect');
     await until('redirect final document',async()=>(await result(redirect.id))?.status==='draft');assert.equal(prechecks().at(-1).body.job.jobUrl,base+'/jobs/redirect-final');
     const late=await worker.evaluate(async url=>chrome.tabs.create({url,active:false}),base+'/jobs/late');
-    await until('late-loaded posting',async()=>(await result(late.id))?.status==='draft');assert.equal((await result(late.id)).draftJob.description,ORIGINAL);
+    await until('late-loaded posting',async()=>(await result(late.id))?.status==='draft');assert.ok(visibleJd((await result(late.id)).draftJob.description));
     for(const bypassCache of [false,true]){const checksBefore=prechecks().length;await worker.evaluate(async(id,bypassCache)=>chrome.tabs.reload(id,{bypassCache}),await tabId(pages[1]),bypassCache);await until('old-tab normal/hard refresh precheck',()=>prechecks().length===checksBefore+1);await until('refresh done',async()=>['draft','duplicate'].includes((await result(await tabId(pages[1])))?.status));}
     assert.equal(gemini().length,1,'reading pages never calls Gemini');
     const beforeOverflow=gemini().length;
@@ -171,7 +174,7 @@ test('active launcher, new background tabs/reloads, one global precheck and orig
     await new Promise(r=>setTimeout(r,1000));const second=await session.send('Performance.getMetrics');const metrics=list=>Object.fromEntries(list.metrics.map(m=>[m.name,m.value]));const a=metrics(first),b=metrics(second);
     fs.mkdirSync(path.join(root,'.pdf-verification'),{recursive:true});fs.writeFileSync(path.join(root,'.pdf-verification/get-jd-resource-observation.json'),JSON.stringify({scope:'synthetic local Chrome idle background tab; no baseline comparison',sampleSeconds:1,taskDurationDeltaSeconds:b.TaskDuration-a.TaskDuration,jsHeapBefore:a.JSHeapUsedSize,jsHeapAfter:b.JSHeapUsedSize,requestDelta:requests.length-count,launcherMounted:await visible(pages[2])},null,2));
     assert.equal(requests.some(r=>r.path.includes('/generation/')||r.path.includes('/apply/')),false);
-    assert.equal(await result(late.id).then(r=>r.draftJob.description),ORIGINAL);
+    assert.ok(visibleJd(await result(late.id).then(r=>r.draftJob.description)));
     // The page's Get JD state lives only while its tab is open.
     await worker.evaluate(async id=>chrome.tabs.remove(id),late.id);
     await until('closed tab forgotten',async()=>(await result(late.id))===undefined);

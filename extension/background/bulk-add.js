@@ -149,7 +149,8 @@
     }, {
       url: row.url,
       titles: (Array.isArray(page.titles) ? page.titles : []).map((value) => ({ value, structured: false })),
-      companies: [page.siteName].filter(Boolean),
+      // (2026-12-24) The visible job's company names (job data, logo, "About …", copyright), then the site's name.
+      companies: [...(Array.isArray(page.companies) ? page.companies : []), page.siteName].filter(Boolean),
     });
     row.job = { ...job, title: job.title.slice(0, 500), company: job.company.slice(0, 500) };
     delete row.job.titleStructured;
