@@ -132,6 +132,9 @@
 
 /* White text sits on solid accents, so it stays white even though --color-white is now dark. */
 .dark .text-white, .dark .hover\:text-white:hover { color: #fff; }
+/* (2026-12-25) Faded white on a coloured tab (an active tab's description or count) stays white in dark. */
+.dark .text-white\/75 { color: rgb(255 255 255 / 75%); }
+.dark .text-white\/80 { color: rgb(255 255 255 / 80%); }
 /* Dark slate buttons become light in dark mode, so their label turns dark. */
 .dark .bg-slate-900.text-white { color: #0f172a; }
 /* Solid 700 backgrounds (button hovers) stay deep rather than turning into the light text shade. */

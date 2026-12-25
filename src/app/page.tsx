@@ -1,12 +1,13 @@
-import { BriefcaseBusiness, History, Tags, Users } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Tags, Users } from "lucide-react";
 import { sql } from "drizzle-orm";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { ManagerOverview } from "@/app/components/manager-overview";
-import { PaginatedTable } from "@/app/components/paginated-table";
 import { PeopleTree, type PeopleTreeUser } from "@/app/components/people-tree";
 import { peopleTreeSummary } from "@/app/components/people-tree-summary";
-import { Badge } from "@/app/ui/badge";
+import { RecentSignIns, type StaffSignIns } from "@/app/components/recent-sign-ins";
 import { Card, CardHeader } from "@/app/ui/card";
+import { cn } from "@/app/ui/cn";
 import { PageHeader } from "@/app/ui/page-header";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
@@ -31,8 +32,9 @@ type WorkspaceUserRow = {
 
 type LoginHistoryRow = {
   user_id: string;
+  role: string;
   display_name: string | null;
-  login_name: string | null;
+  avatar_updated_at: Date | string | null;
   logged_in_at: Date | string;
 };
 
@@ -46,23 +48,45 @@ function asDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
 
-function formatDateTime(value: Date | string): string {
-  const date = asDate(value);
-  if (Number.isNaN(date.getTime())) return "Unknown date";
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+function plural(count: number, word: string): string {
+  return `${count} ${count === 1 ? word : `${word}s`}`;
 }
 
-function StatTile({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
-  return (
-    <Card className="flex items-start justify-between gap-3">
-      <div>
+const tileTones = {
+  primary: "bg-primary-soft text-primary-text ring-primary-ring",
+  success: "bg-success-soft text-success-text ring-success-ring",
+  warning: "bg-warning-soft text-warning-text ring-warning-ring",
+};
+
+// (2026-12-25, the Manager) A count with a line saying what is in it, a soft coloured icon, and a link to
+// the page where those people or categories are managed.
+function StatTile({ label, value, detail, icon, tone, href }: {
+  label: string;
+  value: number;
+  detail: string;
+  icon: ReactNode;
+  tone: keyof typeof tileTones;
+  href?: string;
+}) {
+  const body = (
+    <>
+      <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-fg-muted">{label}</p>
-        <p className="mt-2 text-3xl font-semibold tracking-tight text-fg tabular-nums">{value}</p>
+        <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-control ring-1 [&>svg]:size-4.5", tileTones[tone])}>{icon}</span>
       </div>
-      <span className="flex size-11 items-center justify-center rounded-control bg-linear-to-br from-indigo-500 to-violet-500 text-white shadow-md shadow-indigo-500/20 [&>svg]:size-5">
-        {icon}
-      </span>
-    </Card>
+      <p className="-mt-1 text-3xl font-semibold tracking-tight text-fg tabular-nums">{value}</p>
+      <p className="mt-2 flex items-center justify-between gap-2 text-xs text-fg-muted">
+        <span className="truncate">{detail}</span>
+        {href ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 -translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" /> : null}
+      </p>
+    </>
+  );
+  return href ? (
+    <Link className="group block min-w-0 rounded-card border border-line bg-card p-5 shadow-sm transition hover:border-primary-ring hover:shadow-md sm:p-6" href={href}>
+      {body}
+    </Link>
+  ) : (
+    <Card>{body}</Card>
   );
 }
 
@@ -110,7 +134,7 @@ export default async function Home({
     // every sign-in ever recorded.
     canViewBlocked
       ? db.execute<LoginHistoryRow>(sql`
-          select users.id as user_id, users.display_name, users.login_name, recent.logged_in_at
+          select users.id as user_id, users.role, users.display_name, users.avatar_updated_at, recent.logged_in_at
           from users
           cross join lateral (
             select login_history.logged_in_at
@@ -127,10 +151,28 @@ export default async function Home({
   const workspaceUsers = visibleResult.rows;
   const activeUsers = workspaceUsers.filter((user) => !user.blocked_at);
   const candidateCount = activeUsers.filter((user) => user.role === "account").length;
-  const staffCount = activeUsers.filter((user) => user.role !== "account").length;
-  const blockedCount = workspaceUsers.filter((user) => user.blocked_at).length;
+  const inactiveCandidates = workspaceUsers.filter((user) => user.role === "account" && user.blocked_at).length;
+  // Team members: the staff below the viewer, as in the list below.
+  const team = activeUsers.filter((user) => user.role !== "account" && user.role !== "super_admin" && user.id !== currentUser.id);
+  const teamDetail = [
+    [team.filter((user) => user.role === "admin").length, "admin"],
+    [team.filter((user) => user.role === "manager").length, "manager"],
+  ].filter(([count]) => count).map(([count, word]) => plural(count as number, word as string)).join(" · ") || "No one yet";
+  const categoriesInUse = new Set(activeUsers.filter((user) => user.role === "account" && user.category_name).map((user) => user.category_name)).size;
   const categoryCount = categoryResult.rows[0]?.count ?? 0;
-  const recentLogins = loginResult.rows;
+  // One line per staff member, newest sign-in first (the rows already come newest first).
+  const signIns = new Map<string, StaffSignIns>();
+  for (const login of loginResult.rows) {
+    const person = signIns.get(login.user_id) ?? {
+      id: login.user_id,
+      name: login.display_name ?? "Staff user",
+      role: login.role,
+      avatarVersion: login.avatar_updated_at ? asDate(login.avatar_updated_at).getTime() : null,
+      times: [],
+    };
+    person.times.push(asDate(login.logged_in_at));
+    signIns.set(login.user_id, person);
+  }
   // Everyone below the viewer, grouped Admin → Manager → candidates.
   const treeUsers: PeopleTreeUser[] = workspaceUsers
     .filter((user) => user.role !== "super_admin" && user.id !== currentUser.id)
@@ -153,47 +195,39 @@ export default async function Home({
       />
 
       <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-3">
-        <StatTile icon={<Users />} label="Team members" value={staffCount} />
+        <StatTile detail={teamDetail} href="/users" icon={<Users />} label="Team members" tone="primary" value={team.length} />
         {/* (2026-12-20) "Active": blocked candidates are not counted here, but the list below counts them. */}
-        <StatTile icon={<BriefcaseBusiness />} label="Active candidates" value={candidateCount} />
-        <StatTile icon={<Tags />} label="Categories" value={categoryCount} />
+        <StatTile
+          detail={inactiveCandidates ? `${inactiveCandidates} inactive · ${candidateCount + inactiveCandidates} in all` : "All active"}
+          href="/users"
+          icon={<BriefcaseBusiness />}
+          label="Active candidates"
+          tone="success"
+          value={candidateCount}
+        />
+        <StatTile
+          detail={`${categoriesInUse} in use`}
+          href={canViewBlocked ? "/categories" : undefined}
+          icon={<Tags />}
+          label="Categories"
+          tone="warning"
+          value={categoryCount}
+        />
       </section>
 
       <Card flush className="overflow-hidden">
+        {/* (2026-12-25) The counts under the title; inactive candidates show on each row, so the
+            "N blocked" line under the list is gone. */}
         <CardHeader
-          actions={<Badge tone="primary">{peopleTreeSummary(treeUsers)}</Badge>}
           className="border-b border-line-soft px-5 py-4 sm:px-6"
+          description={peopleTreeSummary(treeUsers)}
           icon={<Users />}
           title="People in your workspace"
         />
         <PeopleTree profileLinks={canViewBlocked} users={treeUsers} />
-        {canViewBlocked && (
-          <div className="border-t border-line-soft px-6 py-3 text-[11px] text-fg-muted">{blockedCount} blocked</div>
-        )}
       </Card>
 
-      {canViewBlocked ? (
-        <Card flush className="overflow-hidden">
-          <CardHeader className="border-b border-line-soft px-5 py-4" description="The last five sign-ins of each staff member." icon={<History />} title="Recent sign-ins" />
-          <PaginatedTable
-            embedded
-            columns={[
-              { label: "Name", className: "w-[35%]" },
-              { label: "Login", className: "w-[25%]" },
-              { label: "Signed in", className: "w-[40%]" },
-            ]}
-            emptyMessage="No sign-ins"
-            rows={recentLogins.map((login, index) => ({
-              id: `${login.user_id}-${asDate(login.logged_in_at).getTime()}-${index}`,
-              cells: [
-                login.display_name ?? "Staff user",
-                `@${login.login_name ?? "unknown"}`,
-                <time key="signed-in">{formatDateTime(login.logged_in_at)}</time>,
-              ],
-            }))}
-          />
-        </Card>
-      ) : null}
+      {canViewBlocked ? <RecentSignIns now={new Date()} staff={[...signIns.values()]} /> : null}
     </main>
   );
 }

@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { Archive, Ban, ChevronDown, Clock, Info, ListChecks, MessageSquareText, type LucideIcon } from "lucide-react";
+import { Archive, Ban, ChevronDown, Clock, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { ActionRow } from "@/app/settings/action-row";
 import { Badge as UiBadge } from "@/app/ui/badge";
 import { Card, CardHeader } from "@/app/ui/card";
 import { jobRecordTimeZoneOptions } from "@/server/jobs/job-record-time-zones";
-import { GlobalPromptForm, PromptVersionPicker, type PromptVersion } from "@/app/settings/prompt-forms";
+import { type PromptVersion } from "@/app/settings/prompt-forms";
+import { type ManagerPrompts, PromptLibrary, type PromptTask } from "@/app/settings/prompt-library";
 import { ManagerApplyChoice, ManagerChatGptUrlCell, ManagerServerUrlCell, ManagerSettingSwitch } from "@/app/settings/manager-settings";
 import {
   applyChoiceOf,
@@ -110,6 +111,7 @@ function loadManagers() {
       serverUrl: users.serverUrl,
       autoSubmit: users.autoSubmit,
       applyReviewMode: users.applyReviewMode,
+      avatarUpdatedAt: users.avatarUpdatedAt,
     })
     .from(users)
     .where(and(eq(users.role, "manager"), isNull(users.blockedAt)))
@@ -260,7 +262,7 @@ export async function ManagersTab() {
           const managerName = managerNameOf(manager);
           return {
             id: manager.id,
-            search: { name: manager.displayName ?? "", login: manager.loginName ?? "" },
+            search: { name: manager.displayName ?? manager.loginName ?? "" },
             cells: [
               managerCell(manager),
               <ManagerApplyChoice choice={applyChoiceOf(manager)} key="apply" managerId={manager.id} managerName={managerName} />,
@@ -275,7 +277,7 @@ export async function ManagersTab() {
             ],
           };
         })}
-        searchFields={[{ key: "name", label: "Name" }, { key: "login", label: "Login" }]}
+        searchFields={[{ key: "name", label: "Name" }]}
       />
       <PdfTemplateGrid
         columns={templateGrid.columns}
@@ -305,6 +307,7 @@ export async function PromptsTab() {
         promptTemplate: prompts.promptTemplate,
         version: prompts.version,
         isDefault: prompts.isDefault,
+        createdAt: prompts.createdAt,
       })
       .from(prompts)
       .where(and(eq(prompts.isActive, true), isNull(prompts.ownerManagerId)))
@@ -353,143 +356,41 @@ export async function PromptsTab() {
   }
   const promptsByPurpose = (provider: string, purpose: string) =>
     activePrompts.filter((prompt) => prompt.provider === provider && prompt.purpose === purpose);
+  // (2026-12-25) One screen: the tasks and the Managers on the left, the one picked on the right.
+  const tasks: PromptTask[] = promptGroups.map((group) => ({
+    key: `${group.provider}-${group.purpose}`,
+    provider: group.provider,
+    purpose: group.purpose,
+    title: group.title,
+    note: "note" in group ? group.note : undefined,
+    prompts: promptsByPurpose(group.provider, group.purpose).map((prompt) => ({
+      id: prompt.id,
+      promptGroupId: prompt.promptGroupId,
+      name: prompt.name,
+      promptTemplate: prompt.promptTemplate,
+      version: prompt.version,
+      isDefault: prompt.isDefault,
+      savedOn: prompt.createdAt.toISOString().slice(0, 10),
+      // Only ChatGPT résumé prompts keep a version history to choose from.
+      versions: prompt.purpose === "document_generation" ? versionsByGroup.get(prompt.promptGroupId) ?? [] : [],
+    })),
+  }));
+  const managers: ManagerPrompts[] = managerRows.map((manager) => ({
+    id: manager.id,
+    name: managerNameOf(manager),
+    avatarVersion: manager.avatarUpdatedAt ? manager.avatarUpdatedAt.getTime() : null,
+    prompts: groupVersions(managerPromptRows.filter((row) => row.ownerManagerId === manager.id)).map((prompt) => ({
+      promptGroupId: prompt.promptGroupId,
+      name: prompt.name,
+      version: prompt.version,
+      promptTemplate: prompt.promptTemplate,
+      savedOn: prompt.versions.find((version) => version.isActive)?.savedOn ?? "",
+      versions: prompt.versions,
+    })),
+  }));
+  const defaultPrompt = activePrompts.find((prompt) => prompt.provider === "openai" && prompt.purpose === "document_generation" && prompt.isDefault);
 
-  return (
-    <section>
-      <TabIntro title="Global prompt library">
-        Managers write their own ChatGPT prompts. One without any uses the ChatGPT prompt marked Global default.
-      </TabIntro>
-      <div className="space-y-4">
-        {promptGroups.map((group) => {
-          const groupPrompts = promptsByPurpose(group.provider, group.purpose);
-          const isChatGpt = group.provider === "openai";
-          return (
-            <Card key={`${group.provider}-${group.purpose}`}>
-              {/* A new key after each added prompt empties the Create form for the next one. */}
-              <ActionRow
-                actions={[{
-                  id: "create",
-                  label: "Create new prompt",
-                  icon: "create",
-                  primary: true,
-                  content: (
-                    <GlobalPromptForm
-                      key={`new-${groupPrompts.length}`}
-                      name=""
-                      promptTemplate=""
-                      provider={group.provider}
-                      purpose={group.purpose}
-                      showHeading={false}
-                    />
-                  ),
-                }]}
-              >
-                <CardTitle
-                  icon={MessageSquareText}
-                  title={
-                    <span className="flex flex-wrap items-center gap-2">
-                      {group.title}
-                      <Badge tone={isChatGpt ? "emerald" : "sky"}>{isChatGpt ? "ChatGPT" : "Gemini"}</Badge>
-                    </span>
-                  }
-                >
-                  {groupPrompts.length === 1 ? "1 prompt" : `${groupPrompts.length} prompts`}
-                </CardTitle>
-              </ActionRow>
-              {"note" in group && (
-                <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-5 text-slate-500">{group.note}</p>
-              )}
-              <ul className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
-                {groupPrompts.length === 0 && (
-                  <li className="py-3 text-xs text-amber-700">No prompt for this task yet. Use Create new prompt.</li>
-                )}
-                {groupPrompts.map((prompt) => {
-                  const versions = versionsByGroup.get(prompt.promptGroupId) ?? [];
-                  return (
-                    <li className="py-3" key={prompt.id}>
-                      <ActionRow
-                        actions={[
-                          {
-                            id: "edit",
-                            label: "Edit",
-                            icon: "edit",
-                            content: (
-                              <GlobalPromptForm
-                                isDefault={prompt.isDefault}
-                                name={prompt.name}
-                                promptGroupId={prompt.promptGroupId}
-                                promptTemplate={prompt.promptTemplate}
-                                provider={prompt.provider}
-                                purpose={prompt.purpose}
-                                showHeading={false}
-                                version={prompt.version}
-                              />
-                            ),
-                          },
-                          // Only ChatGPT document prompts keep a version history to choose from.
-                          ...(prompt.purpose === "document_generation" && versions.length
-                            ? [{
-                                id: "versions",
-                                label: `Versions (${versions.length})`,
-                                icon: "versions" as const,
-                                content: <PromptVersionPicker bare versions={versions} />,
-                              }]
-                            : []),
-                        ]}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[13px] font-medium text-slate-800">{prompt.name}</span>
-                          <Badge>v{prompt.version}</Badge>
-                          {prompt.isDefault && <Badge tone="indigo">Global default</Badge>}
-                        </div>
-                      </ActionRow>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
-          );
-        })}
-      </div>
-
-      <Card className="mt-8">
-        <CardTitle icon={ListChecks} title="Managers' own prompts">
-          The ChatGPT prompts each Manager wrote on the Prompts page. Super Admin can only read them.
-        </CardTitle>
-        <div className="mt-4">
-        <PaginatedTable
-          columns={[
-            { label: "Manager", className: "w-[24%]" },
-            { label: "Own prompts", className: "w-[76%]" },
-          ]}
-          emptyMessage="No active Managers"
-          rows={managerRows.map((manager) => {
-            const ownPrompts = groupVersions(managerPromptRows.filter((row) => row.ownerManagerId === manager.id));
-            return {
-              id: manager.id,
-              search: { name: manager.displayName ?? "", login: manager.loginName ?? "" },
-              cells: [
-                managerCell(manager),
-                <div className="min-w-0 space-y-2" key="own-prompts">
-                  {ownPrompts.length === 0 ? (
-                    <span className="text-xs text-slate-500">None · uses the default prompt</span>
-                  ) : ownPrompts.map((prompt) => (
-                    <div className="space-y-1" key={prompt.promptGroupId}>
-                      <p className="text-xs font-medium text-slate-700">{prompt.name} · v{prompt.version}</p>
-                      <PromptVersionPicker readOnly versions={prompt.versions} />
-                    </div>
-                  ))}
-                </div>,
-              ],
-            };
-          })}
-          embedded
-          searchFields={[{ key: "name", label: "Name" }, { key: "login", label: "Login" }]}
-        />
-        </div>
-      </Card>
-    </section>
-  );
+  return <PromptLibrary defaultPromptName={defaultPrompt?.name ?? null} managers={managers} tasks={tasks} />;
 }
 
 export async function GeneralTab() {

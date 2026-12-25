@@ -35,7 +35,8 @@ export function CardHeader({
         ) : null}
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold tracking-tight text-fg">{title}</h2>
-          {description ? <p className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</p> : null}
+          {/* A div, not a p: some descriptions hold paragraphs of their own (Settings, 2026-12-25). */}
+          {description ? <div className="mt-0.5 text-[13px] leading-5 text-fg-muted">{description}</div> : null}
         </div>
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
