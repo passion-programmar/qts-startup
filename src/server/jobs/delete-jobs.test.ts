@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 type Query = { sql: string; params: unknown[] };
-const fixture = { deleted: [] as { id: string }[], kept: [] as { generationStatus: string; hasBid: boolean }[], deletes: [] as Query[], selects: [] as Query[] };
+const fixture = { deleted: [] as { id: string }[], kept: [] as { generating: boolean; hasBid: boolean }[], deletes: [] as Query[], selects: [] as Query[] };
 (globalThis as Record<string, unknown>).__qtsDeleteJobsFixture = fixture;
 (globalThis as Record<string, unknown>).__qtsDialect = new PgDialect();
 
@@ -52,16 +52,20 @@ test("selected jobs are deleted in one statement, only the Manager's own and onl
   const [statement] = fixture.deletes;
   assert.match(statement.sql, /"jobs"\."id" in \(\$1, \$2\)/);
   assert.match(statement.sql, /"jobs"\."manager_id" = \$3/);
-  assert.match(statement.sql, /"jobs"\."generation_status" <> \$4/);
+  // A job a Chrome is making stays; one with no hold (never held, or released) goes. The guard never
+  // gives NULL, which "not" would turn into "keep" (2026-12-25), and no longer reads "processing".
+  assert.match(statement.sql, /not \("jobs"\."generation_lease_expires_at" is not null and "jobs"\."generation_lease_expires_at" > now\(\) and "jobs"\."generation_status" <> 'completed'\)/);
+  assert.doesNotMatch(statement.sql, /processing/);
   assert.match(statement.sql, /not exists \(\s*select 1 from "bids"/);
-  assert.deepEqual(statement.params.slice(0, 4), [jobA, jobB, manager, "processing"]);
+  assert.deepEqual(statement.params.slice(0, 3), [jobA, jobB, manager]);
+  assert.ok(!statement.params.includes("processing"));
   // Everything went, so the kept jobs are never read.
   assert.equal(fixture.selects.length, 0);
 });
 
 test("jobs that stay are read once to say why: generating, applied, or not found", async () => {
   fixture.deleted = [{ id: jobA }];
-  fixture.kept = [{ generationStatus: "processing", hasBid: false }];
+  fixture.kept = [{ generating: true, hasBid: false }];
   const result = await deleteJobs.deleteManagerJobs(manager, [jobA, jobB, jobC]);
   assert.deepEqual(result, { deleted: 1, generating: 1, applied: 0, other: 1, resumeFiles: [] });
   assert.equal(fixture.selects.length, 1);
@@ -69,8 +73,12 @@ test("jobs that stay are read once to say why: generating, applied, or not found
   assert.ok(fixture.selects[0].params.includes(manager), "only the Manager's own jobs are looked up");
 
   fixture.deleted = [];
-  fixture.kept = [{ generationStatus: "completed", hasBid: true }];
+  fixture.kept = [{ generating: false, hasBid: true }];
   assert.deepEqual(await deleteJobs.deleteManagerJobs(manager, [jobA]), { deleted: 0, generating: 0, applied: 1, other: 0, resumeFiles: [] });
+
+  // A job both being made and applied is counted once, as being made.
+  fixture.kept = [{ generating: true, hasBid: true }];
+  assert.deepEqual(await deleteJobs.deleteManagerJobs(manager, [jobA]), { deleted: 0, generating: 1, applied: 0, other: 0, resumeFiles: [] });
 });
 
 test("nothing selected deletes nothing and asks nothing", async () => {
@@ -83,11 +91,11 @@ test("the message says what was deleted and why any job was kept", () => {
   assert.equal(deleteJobs.deleteJobsMessage({ deleted: 1, generating: 0, applied: 0, other: 0 }), "Deleted 1 job.");
   assert.equal(
     deleteJobs.deleteJobsMessage({ deleted: 2, generating: 1, applied: 2, other: 1 }),
-    "Deleted 2 jobs. Kept 1 job still making a résumé: cancel Generation first. Kept 2 jobs with a bid: they belong to the Bids page. 1 job could not be found: refresh the page.",
+    "Deleted 2 jobs. Kept 1 job whose résumé is being made right now: try again in a few minutes. Kept 2 jobs with a bid: they belong to the Bids page. 1 job could not be found: refresh the page.",
   );
   assert.equal(
     deleteJobs.deleteJobsMessage({ deleted: 0, generating: 2, applied: 0, other: 0 }),
-    "No jobs were deleted. Kept 2 jobs still making a résumé: cancel Generation first.",
+    "No jobs were deleted. Kept 2 jobs whose résumé is being made right now: try again in a few minutes.",
   );
   assert.equal(deleteJobs.MAX_JOBS_PER_DELETE, 100);
 });

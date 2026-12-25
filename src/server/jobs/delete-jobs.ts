@@ -1,7 +1,8 @@
 import "server-only";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { jobs } from "@/db/schema";
 import { db } from "@/lib/db";
+import { generationHeldSql } from "@/server/generation/generation-hold";
 import { jobHasBid } from "@/server/jobs/job-bids";
 
 /** The most jobs one "Delete selected" may remove (a Jobs page shows at most 50). */
@@ -10,7 +11,7 @@ export const MAX_JOBS_PER_DELETE = 100;
 /** How a "Delete selected" went: how many were deleted, and why the rest were kept. */
 export type DeleteJobsResult = {
   deleted: number;
-  /** Still making their résumé: Generation must be cancelled first. */
+  /** A Chrome is making their résumé right now (they can go once it is made). */
   generating: number;
   /** Their candidate applied (a bid exists); they belong to the Bids page. */
   applied: number;
@@ -40,10 +41,11 @@ export function localResumeFiles(rows: LocalFileRow[]): string[] {
 export async function deleteManagerJobs(managerId: string, ids: string[]): Promise<DeleteJobsResult> {
   if (ids.length === 0) return { deleted: 0, generating: 0, applied: 0, other: 0, resumeFiles: [] };
   const appliedBid = jobHasBid();
+  // (2026-12-25: the hold, not the old "processing" status, which nothing writes since 2026-10-28.)
   const deleted = await db.delete(jobs).where(and(
     inArray(jobs.id, ids),
     eq(jobs.managerId, managerId),
-    ne(jobs.generationStatus, "processing"),
+    sql`not ${generationHeldSql()}`,
     sql`not ${appliedBid}`,
   )).returning({ id: jobs.id, resumeLocalPath: jobs.resumeLocalPath, coverLetterLocalPath: jobs.coverLetterLocalPath });
   const resumeFiles = localResumeFiles(deleted);
@@ -51,11 +53,11 @@ export async function deleteManagerJobs(managerId: string, ids: string[]): Promi
 
   const gone = new Set(deleted.map((row) => row.id));
   const keptIds = ids.filter((id) => !gone.has(id));
-  const kept = await db.select({ generationStatus: jobs.generationStatus, hasBid: sql<boolean>`${appliedBid}` })
+  const kept = await db.select({ generating: sql<boolean>`${generationHeldSql()}`, hasBid: sql<boolean>`${appliedBid}` })
     .from(jobs)
     .where(and(inArray(jobs.id, keptIds), eq(jobs.managerId, managerId)));
-  const generating = kept.filter((row) => row.generationStatus === "processing").length;
-  const applied = kept.filter((row) => row.generationStatus !== "processing" && row.hasBid).length;
+  const generating = kept.filter((row) => row.generating).length;
+  const applied = kept.filter((row) => !row.generating && row.hasBid).length;
   return { deleted: deleted.length, generating, applied, other: keptIds.length - generating - applied, resumeFiles };
 }
 
@@ -64,7 +66,7 @@ const jobsWord = (count: number) => `${count} ${count === 1 ? "job" : "jobs"}`;
 /** One short message for the Jobs page: what was deleted, then why any jobs were kept. */
 export function deleteJobsMessage(result: DeleteJobsResult): string {
   const parts = [result.deleted > 0 ? `Deleted ${jobsWord(result.deleted)}.` : "No jobs were deleted."];
-  if (result.generating) parts.push(`Kept ${jobsWord(result.generating)} still making a résumé: cancel Generation first.`);
+  if (result.generating) parts.push(`Kept ${jobsWord(result.generating)} whose résumé is being made right now: try again in a few minutes.`);
   if (result.applied) parts.push(`Kept ${jobsWord(result.applied)} with a bid: they belong to the Bids page.`);
   if (result.other) parts.push(`${jobsWord(result.other)} could not be found: refresh the page.`);
   return parts.join(" ");

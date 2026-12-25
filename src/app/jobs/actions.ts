@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { applyAttempts, jobs, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
 import { getCurrentUser, requireUser } from "@/lib/session";
+import { generationHeldSql, jobRowFree } from "@/server/generation/generation-hold";
 import { jobHasBid } from "@/server/jobs/job-bids";
 import { deleteJobsMessage, deleteManagerJobs, localResumeFiles, MAX_JOBS_PER_DELETE, type DeleteJobsResult } from "@/server/jobs/delete-jobs";
 import { answerApplication, applyJobAgain } from "@/server/apply/apply-attempts";
@@ -56,7 +57,8 @@ export async function updateJobAction(
 
   const [existingJob] = await db.select({
     status: jobs.status,
-    generationStatus: jobs.generationStatus,
+    // A Chrome is making this job's résumé right now (its hold; nothing writes "processing" any more).
+    generating: sql<boolean>`${generationHeldSql()}`,
     relationId: jobs.relationId,
     candidateId: jobs.candidateId,
     createdAt: jobs.createdAt,
@@ -64,8 +66,8 @@ export async function updateJobAction(
   }).from(jobs)
     .where(and(eq(jobs.id, id), eq(jobs.managerId, manager.id))).limit(1);
   if (!existingJob) return { error: "Job was not found.", success: null };
-  if (existingJob.generationStatus === "processing") {
-    return { error: "Cancel Generation before editing a job that is currently processing.", success: null };
+  if (existingJob.generating) {
+    return { error: "This job's résumé is being made right now. Try again in a few minutes.", success: null };
   }
   const jobStatus = status as JobStatus;
   const statusError = jobStatusChangeError(jobStatus, existingJob);
@@ -120,11 +122,13 @@ export async function updateJobAction(
       }).where(and(
         eq(jobs.id, id),
         eq(jobs.managerId, manager.id),
-        ne(jobs.generationStatus, "processing"),
+        sql`not ${generationHeldSql()}`,
       )).returning({ id: jobs.id }),
       db.update(jobs).set({ ...sharedDetails, updatedAt: new Date() }).where(and(
         existingJob.relationId ? eq(jobs.relationId, existingJob.relationId) : sql`false`,
         ne(jobs.id, id),
+        // The other rows change only together with this one: not when its résumé started meanwhile.
+        jobRowFree(id, manager.id),
       )),
     ]);
     updated = ownRow;
@@ -134,7 +138,7 @@ export async function updateJobAction(
     }
     throw error;
   }
-  if (!updated.length) return { error: "Job is unavailable or Generation started processing; refresh and try again.", success: null };
+  if (!updated.length) return { error: "This job is gone, or its résumé started being made. Refresh and try again in a few minutes.", success: null };
   revalidatePath("/jobs");
   return { error: null, success: "Job updated." };
 }
@@ -164,19 +168,19 @@ export async function deleteJobAction(
     const deleted = await db.delete(jobs).where(and(
       eq(jobs.id, id),
       eq(jobs.managerId, manager.id),
-      ne(jobs.generationStatus, "processing"),
+      sql`not ${generationHeldSql()}`,
       sql`not ${appliedBid}`,
     )).returning({ id: jobs.id, resumeLocalPath: jobs.resumeLocalPath, coverLetterLocalPath: jobs.coverLetterLocalPath });
     resumeFiles = localResumeFiles(deleted);
     if (!deleted.length) {
       const [job] = await db.select({
-        generationStatus: jobs.generationStatus,
+        generating: sql<boolean>`${generationHeldSql()}`,
         hasBid: sql<boolean>`${appliedBid}`,
       }).from(jobs)
         .where(and(eq(jobs.id, id), eq(jobs.managerId, manager.id))).limit(1);
       if (!job) return { error: "Job was not found. Refresh the page and try again.", success: null };
-      if (job.generationStatus === "processing") {
-        return { error: "Cancel Generation before deleting a job that is currently processing.", success: null };
+      if (job.generating) {
+        return { error: "This job's résumé is being made right now. Try again in a few minutes.", success: null };
       }
       if (job.hasBid) {
         return { error: "This candidate applied to this job. Delete the bid on the Bids page first.", success: null };
@@ -268,8 +272,11 @@ function uuid(value: string): boolean { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0
 
 /**
  * "Stop all" from the Jobs page: every Chrome of this Manager stops Generation or Apply on its next
- * heartbeat. Generation jobs in progress go back to the queue; Apply jobs that have not reached
- * Submit go back to the list right away, and a Submit already allowed finishes and reports.
+ * heartbeat. Each Chrome cancels its Generation and gives back its holds itself (generation/cancel-all),
+ * so those jobs wait for the next Generation; a Chrome that is gone loses its holds within 5 minutes.
+ * Apply jobs that have not reached Submit go back to the list right away, and a Submit already allowed
+ * finishes and reports. (2026-12-25: the reset of "processing" jobs went; nothing writes that status
+ * since 2026-10-28, and clearing the holds here would let another Chrome take a job before it heard the stop.)
  */
 export async function stopAllAction(
   _state: RecordActionState,
@@ -282,20 +289,9 @@ export async function stopAllAction(
 
   const now = new Date();
   if (mode === "generation") {
-    await db.batch([
-      db.update(users)
-        .set({ generationStopVersion: sql`${users.generationStopVersion} + 1`, updatedAt: now })
-        .where(eq(users.id, manager.id)),
-      db.update(jobs)
-        .set({
-          generationStatus: "queued",
-          generationLeaseExpiresAt: null,
-          generationBrowserId: null,
-          generationError: "Stopped from the Jobs page; queued again.",
-          updatedAt: now,
-        })
-        .where(and(eq(jobs.managerId, manager.id), eq(jobs.generationStatus, "processing"))),
-    ]);
+    await db.update(users)
+      .set({ generationStopVersion: sql`${users.generationStopVersion} + 1`, updatedAt: now })
+      .where(eq(users.id, manager.id));
   } else {
     await db.batch([
       db.update(users)
@@ -333,7 +329,7 @@ export async function answerApplicationAction(_state: RecordActionState, formDat
     await db.delete(jobs).where(and(
       eq(jobs.managerId, manager.id),
       eq(jobs.status, "applied"),
-      sql`${jobs.generationStatus} <> 'processing'`,
+      sql`not ${generationHeldSql()}`,
       sql`${jobs.id} = (select ${applyAttempts.jobId} from ${applyAttempts} where ${applyAttempts.id} = ${attemptId})`,
     ));
   }

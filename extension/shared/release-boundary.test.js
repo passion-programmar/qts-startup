@@ -684,7 +684,11 @@ test('manager job rows support safe manual edits and deletion', () => {
   assert.ok(forms.includes('deleteJobAction'));
   assert.ok(actionState.includes('export const initialRecordState'));
   assert.equal(actions.includes('export const initialRecordState'), false);
-  assert.ok(actions.includes('generationStatus, "processing"'));
+  // A job whose résumé a Chrome is making is neither edited nor deleted: the guard is its hold, never
+  // the old "processing" status, which nothing writes since 2026-10-28 (2026-12-25).
+  assert.ok(actions.includes('sql`not ${generationHeldSql()}`'));
+  assert.ok(actions.includes('jobRowFree(id, manager.id)'));
+  assert.equal(/generationStatus(, | === )"processing"|<> 'processing'/.test(actions), false);
   assert.ok(actions.includes('revalidatePath("/jobs")'));
   assert.ok(actions.includes('Job deleted. Refresh the page if it is still visible.'));
   assert.ok(forms.includes('aria-label={`Edit ${record.title}`}'));
