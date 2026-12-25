@@ -117,7 +117,6 @@ export function EasyApplyBoard({ rows, initialCandidate }: { rows: HandApplyJob[
           { label: "Actions", className: "w-[36%]" },
         ]}
         emptyMessage={rows.length ? "No job matches these filters" : "No Easy Apply or djinni job waiting"}
-        pageSize={50}
         rows={shown.map((job) => ({
           id: job.id,
           group: `${job.candidate} · ${readyBy.get(job.candidateId) ?? 0} ready`,

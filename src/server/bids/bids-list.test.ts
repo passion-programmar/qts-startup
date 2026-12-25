@@ -42,9 +42,10 @@ test.before(async () => {
 test.beforeEach(() => { fixture.results = []; fixture.queries = []; fixture.limits = []; fixture.offsets = []; });
 
 test("the Bids address falls back to safe defaults", () => {
-  assert.deepEqual(bidsList.parseBidsQuery({}), { field: "all", q: "", page: 1, size: 25 });
+  assert.deepEqual(bidsList.parseBidsQuery({}), { field: "all", q: "", page: 1, size: 100 });
   assert.deepEqual(bidsList.parseBidsQuery({ field: "title", q: "  Acme ", page: "3", size: "50" }), { field: "title", q: "Acme", page: 3, size: 50 });
-  assert.deepEqual(bidsList.parseBidsQuery({ field: "answers", page: "-2", size: "1000" }), { field: "all", q: "", page: 1, size: 25 });
+  assert.deepEqual(bidsList.parseBidsQuery({ field: "answers", page: "-2", size: "7" }), { field: "all", q: "", page: 1, size: 100 });
+  assert.equal(bidsList.parseBidsQuery({ size: "1000" }).size, 1000);
 });
 
 test("one page is read with the Manager's bids only, and the search covers every listed field", async () => {

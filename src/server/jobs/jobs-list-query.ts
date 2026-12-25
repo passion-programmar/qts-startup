@@ -1,6 +1,8 @@
 // The Jobs page's tab, filters, search and page, read from and written to the page address.
 // Plain values only: the page (server) and its filter bar (browser) both use this file.
 
+import { defaultTablePageSize, tablePageSize } from "@/lib/page-sizes";
+
 /** Where a saved job stands, worked out on the server from the job and its latest application. */
 export type JobStage = "answer" | "failed" | "applying" | "generating" | "ready" | "not_started";
 
@@ -42,8 +44,7 @@ export const datePresets = [
   { key: "week", label: "Last 7 days" },
 ] as const;
 
-export const jobPageSizes = [10, 25, 50] as const;
-export const defaultJobPageSize = 25;
+export const defaultJobPageSize = defaultTablePageSize;
 const defaultPageSize = defaultJobPageSize;
 
 export type JobsQuery = {
@@ -84,7 +85,7 @@ export function parseJobsQuery(raw: Record<string, string | string[] | undefined
     field: jobSearchFields.some((entry) => entry.key === field) ? field as JobSearchField : "all",
     q: first(raw.q).slice(0, 200),
     page: Number.isFinite(page) && page > 0 ? page : 1,
-    size: (jobPageSizes as readonly number[]).includes(size) ? size : defaultPageSize,
+    size: tablePageSize(size),
   };
 }
 

@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { bids, categories, profiles, users } from "@/db/schema";
 import { db } from "@/lib/db";
+import { defaultTablePageSize, tablePageSize } from "@/lib/page-sizes";
 import { ROMANIA_TIME_ZONE } from "@/lib/romania-time";
 import { likePattern } from "@/server/jobs/jobs-list-query";
 
@@ -18,8 +19,7 @@ export const bidSearchFields = [
 ] as const;
 export type BidSearchField = "all" | (typeof bidSearchFields)[number]["key"];
 
-const bidPageSizes = [10, 25, 50];
-export const defaultBidPageSize = 25;
+export const defaultBidPageSize = defaultTablePageSize;
 
 export type BidsQuery = { field: BidSearchField; q: string; page: number; size: number };
 
@@ -36,7 +36,7 @@ export function parseBidsQuery(raw: Record<string, string | string[] | undefined
     field: bidSearchFields.some((entry) => entry.key === field) ? field as BidSearchField : "all",
     q: first(raw.q).slice(0, 200),
     page: Number.isFinite(page) && page > 0 ? page : 1,
-    size: bidPageSizes.includes(size) ? size : defaultBidPageSize,
+    size: tablePageSize(size),
   };
 }
 

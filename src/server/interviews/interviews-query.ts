@@ -1,4 +1,5 @@
 import { isInterviewStep, normalizeInterviewDate, type InterviewStep } from "./interview-values";
+import { defaultTablePageSize, tablePageSize } from "@/lib/page-sizes";
 
 // The Interviews page address: the calendar mode (Day, Week, Month or the List table) and the day
 // it shows, and for the List its rounds, search and page. No server imports, so links are built
@@ -42,8 +43,7 @@ export const interviewSearchFields = [
 ] as const;
 export type InterviewSearchField = "all" | (typeof interviewSearchFields)[number]["key"];
 
-const pageSizes = [10, 25, 50];
-export const defaultInterviewPageSize = 25;
+export const defaultInterviewPageSize = defaultTablePageSize;
 
 export type InterviewsQuery = {
   mode: CalendarMode;
@@ -104,7 +104,7 @@ export function parseInterviewsQuery(raw: Record<string, string | string[] | und
     field: interviewSearchFields.some((entry) => entry.key === field) ? field as InterviewSearchField : "all",
     q: first(raw.q).slice(0, 200),
     page: Number.isFinite(page) && page > 0 ? page : 1,
-    size: pageSizes.includes(size) ? size : defaultInterviewPageSize,
+    size: tablePageSize(size),
     add: uuidPattern.test(add) ? add : "",
   };
 }

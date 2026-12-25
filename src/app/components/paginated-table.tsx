@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition, type ReactNode } from "react";
+import { defaultTablePageSize, tablePageSizes } from "@/lib/page-sizes";
 
 type PaginatedTableProps = {
   /** header: shown in the column's heading instead of the label (e.g. a "select all" box); the label
@@ -45,8 +46,6 @@ type PaginatedTableProps = {
   };
 };
 
-const pageSizes = [10, 25, 50];
-
 /** The page buttons: all pages up to 7, else 1 … (current - 1, current, current + 1) … last. */
 function pageItems(current: number, count: number): (number | "gap")[] {
   if (count <= 7) return Array.from({ length: count }, (_, index) => index + 1);
@@ -59,7 +58,7 @@ export function PaginatedTable({
   columns,
   rows: allRows,
   emptyMessage,
-  pageSize: initialPageSize = 25,
+  pageSize: initialPageSize = defaultTablePageSize,
   embedded = false,
   searchFields,
   toolbar,
@@ -263,7 +262,7 @@ export function PaginatedTable({
               }}
               value={pageSize}
             >
-              {pageSizes.map((size) => (
+              {tablePageSizes.map((size) => (
                 <option key={size} value={size}>
                   {size}
                 </option>

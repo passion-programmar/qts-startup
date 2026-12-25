@@ -862,7 +862,6 @@ function TablesSection({ tables }: { tables: DiagnosticsSnapshot["tables"] }) {
             { label: "Kept", className: "w-[16%]" },
           ]}
           emptyMessage="No tables"
-          pageSize={25}
           rows={tables.map((usage) => {
             const table = dataTable(usage.name);
             return {
