@@ -22,8 +22,13 @@
     return new URL(DEFAULT_SERVER_URL).origin;
   }
 
+  // (2026-12-25, the Manager) The local copy of QTS on this PC (npm run dev, port 1027) counts as the QTS
+  // site too, so résumés open from the Apply PDFs folder there as well, whichever server is saved.
+  const LOCAL_QTS_ORIGINS = ['http://localhost:1027', 'http://127.0.0.1:1027'];
+
   chrome.storage.local.get('qtsServerUrl').then((stored) => {
-    if (window.location.origin !== serverOrigin(stored.qtsServerUrl)) return null;
+    const origin = window.location.origin;
+    if (origin !== serverOrigin(stored.qtsServerUrl) && !LOCAL_QTS_ORIGINS.includes(origin)) return null;
     return chrome.runtime.sendMessage({ type: 'QTS_IS_QTS_SITE' });
   }).then((answer) => {
     if (answer?.qtsSite !== true) return;

@@ -7137,10 +7137,14 @@ async function handleCustomJob(msg, sender = null) {
 }
 
 /** Whether a page belongs to the QTS site this extension signs in to. */
+// (2026-12-25, the Manager) The local copy of QTS on this PC (npm run dev, port 1027) is the QTS site too,
+// so its pages open résumés from the Apply PDFs folder, whichever server is saved (qts-site-bridge.js).
+const LOCAL_QTS_ORIGINS = ['http://localhost:1027', 'http://127.0.0.1:1027'];
 async function isQtsSite(pageUrl) {
   const server = await self.__qtsRuntimeConfig.getServerUrl();
   try {
-    return new URL(pageUrl || '').origin === new URL(server).origin;
+    const origin = new URL(pageUrl || '').origin;
+    return origin === new URL(server).origin || LOCAL_QTS_ORIGINS.includes(origin);
   } catch {
     return false;
   }

@@ -1,10 +1,8 @@
 "use client";
 
-import { Copy, Eye, FileText, FolderOpen } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Copy, Eye, FolderOpen } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { readResumeRootAction, saveResumeRootAction } from "@/app/components/resume-root-actions";
-import { listResumeFolder, openResumeFile, type FolderEntry } from "@/app/components/resume-files";
-import { openFolderInExplorerAction } from "@/app/components/explorer-actions";
 
 /**
  * A résumé folder's full paths on this PC: QTS_Resume's full path (from the QTS extension, else the saved one)
@@ -19,32 +17,28 @@ function fullResumePaths(root: string, folder: string) {
 }
 
 /**
- * (2026-12-03, the Manager: Jobs page) A label (the row's "Résumé ready" status) that copies the résumé PDF's
- * full path when clicked, e.g. C:\Users\…\QTS_Resume\MSK\Andrei Sava\<job folder>\Andrei Sava.pdf.
+ * (2026-12-25, the Manager: Jobs page) A label (the row's "Résumé ready" status) that opens the résumé PDF
+ * in a new tab when clicked, as the Bids page's Open résumé does (the QTS extension on the live site, else
+ * the page reads QTS_Resume itself). Its full path is the tooltip; a problem shows under it.
  */
-export function CopyResumePath({ folder, children }: { folder: string; children: ReactNode }) {
+export function OpenResumeLabel({ folder, children }: { folder: string; children: ReactNode }) {
   const root = useResumeRoot();
-  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const files = useResumeFiles(folder);
   const paths = fullResumePaths(root ?? "Downloads\\QTS_Resume", folder);
-  const path = paths.filePath || paths.folderPath;
-  async function copy() {
-    let done = false;
-    try { await navigator.clipboard.writeText(path); done = true; } catch { done = false; }
-    setCopied(done ? "yes" : "no");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(null), 1500);
-  }
   return (
-    <button className="block cursor-copy text-left hover:opacity-80" onClick={copy} title={`Copy ${path}`} type="button">
-      {children}
-      {copied && (
-        <span className={`mt-1 block text-[11px] font-semibold ${copied === "yes" ? "text-emerald-600" : "text-rose-600"}`} role="status">
-          {copied === "yes" ? "Path copied" : "Could not copy"}
-        </span>
-      )}
-    </button>
+    <>
+      <button
+        aria-label="Open résumé in a new tab"
+        className="block cursor-pointer text-left transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-60"
+        disabled={files.pending}
+        onClick={files.openResume}
+        title={`Open résumé: ${paths.filePath || paths.folderPath}`}
+        type="button"
+      >
+        {children}
+      </button>
+      {files.message && <span className="mt-1 block max-w-56 text-[11px] text-amber-700" role="status">{files.message}</span>}
+    </>
   );
 }
 
@@ -104,76 +98,27 @@ function askRoot(): Promise<string | null> {
   });
 }
 
-// (2026-12-02, the Manager: without the extension, on the live site and a local copy alike) A résumé is read by
-// the page itself from the QTS_Resume folder the Manager chose once in this browser (resume-files.ts). Windows
-// Explorer can never be opened by a web page, so "Folder" lists the job folder's PDFs here instead.
+// (2026-12-25, the Manager) Résumé PDFs and folders open only through the QTS extension, from the Apply PDFs
+// folder set once in it (Tools), on every page: the live site and a local copy alike. The page never asks
+// for a folder itself any more, and the local QTS server no longer opens Windows Explorer.
+const needsExtension = "Opening résumés needs the QTS extension in this Chrome: set its Apply PDFs folder once (Tools), then reload this page.";
 function useResumeFiles(folder: string) {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [entries, setEntries] = useState<FolderEntry[] | null>(null);
-  async function openResume() {
+  async function ask(type: "open-resume-pdf" | "open-resume-folder") {
     setPending(true);
     setMessage(null);
-    // (2026-12-02, the Manager: never a second folder setup) The QTS extension first: it already has
-    // QTS_Resume (Tools › Apply PDFs folder). Only when no extension answers (a local copy, a Chrome without
-    // it), the page reads the PDF itself, which asks for the folder once.
-    // (Not on a local copy: the extension answers only the live site, and waiting would cost the click's tab.)
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-    const viaExtension = local ? { ok: false } as ExtensionAnswer : await askExtension(folder, "open-resume-pdf");
-    if (viaExtension.ok) { setPending(false); return; }
-    if (viaExtension.noAnswer && extensionSeen) { setPending(false); setMessage(reloadPage); return; }
-    if (viaExtension.notHere || viaExtension.error) {
-      setPending(false);
-      setMessage(viaExtension.notHere ? "This résumé is not on this computer." : viaExtension.error ?? "The résumé could not be opened.");
-      return;
-    }
-    const result = await openResumeFile(folder).catch(() => ({ ok: false as const, error: "The résumé could not be opened." }));
+    const answer = await askExtension(folder, type);
     setPending(false);
-    if (!result.ok) setMessage(result.error);
+    if (answer.ok) return;
+    if (answer.noAnswer) setMessage(extensionSeen ? reloadPage : needsExtension);
+    else if (answer.notHere) setMessage("This résumé is not on this computer.");
+    else setMessage(answer.error ?? (type === "open-resume-pdf" ? "The résumé could not be opened." : "The folder could not be opened."));
   }
-  async function toggleFolder() {
-    if (entries) { setEntries(null); return; }
-    setPending(true);
-    setMessage(null);
-    // Windows Explorer first: the local QTS server on this PC starts it (localhost), else the QTS extension
-    // (the live site). Only when neither can, the folder's PDFs are listed here.
-    const local = ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
-    const explorer = local
-      ? await openFolderInExplorerAction(folder).catch(() => ({ ok: false, error: "" }))
-      : await askExtension(folder, "open-resume-folder");
-    if (explorer.ok) { setPending(false); return; }
-    if (!local && (explorer as ExtensionAnswer).noAnswer && extensionSeen) { setPending(false); setMessage(reloadPage); return; }
-    if (explorer.error && explorer.error !== "local-only" && /not in QTS_Resume|outside/.test(explorer.error)) {
-      setPending(false);
-      setMessage(explorer.error);
-      return;
-    }
-    const listed = await listResumeFolder(folder).catch(() => "The folder could not be read.");
-    setPending(false);
-    if (typeof listed === "string") setMessage(listed);
-    else setEntries(listed);
-  }
-  async function openEntry(entry: FolderEntry) {
-    const result = await entry.open().catch(() => ({ ok: false as const, error: "The file could not be opened." }));
-    if (!result.ok) setMessage(result.error);
-  }
-  return { message, setMessage, pending, entries, openResume, toggleFolder, openEntry };
+  return { message, setMessage, pending, openResume: () => ask("open-resume-pdf"), toggleFolder: () => ask("open-resume-folder") };
 }
 
-function FolderList({ entries, onOpen }: { entries: FolderEntry[]; onOpen: (entry: FolderEntry) => void }) {
-  return (
-    <span className="mt-1.5 flex flex-col gap-0.5 rounded-md border border-slate-200 p-1.5">
-      {entries.map((entry) => (
-        <button className="inline-flex items-center gap-1.5 truncate rounded px-1 py-0.5 text-left text-[11px] text-blue-700 hover:bg-blue-50" key={entry.name} onClick={() => onOpen(entry)} title={`Open ${entry.name}`} type="button">
-          <FileText aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="truncate">{entry.name}</span>
-        </button>
-      ))}
-    </span>
-  );
-}
-
-// The Bids page's folder link: lists the job folder's PDFs (each opens in a new tab); the path is its tooltip.
+// The Bids page's folder link: the QTS extension opens the job folder in Windows Explorer; the path is its tooltip.
 export function OpenFolderButton({ folder, savedOn, label }: { folder: string; savedOn: string | null; label?: string }) {
   const files = useResumeFiles(folder);
   const display = `Downloads\\${folder.replace(/\//g, "\\").replace(/\\+$/, "")}`;
@@ -188,7 +133,6 @@ export function OpenFolderButton({ folder, savedOn, label }: { folder: string; s
         <span className="break-all">{label ?? display}</span>
       </button>
       {savedOn && !label && <span className="mt-0.5 block text-[10px] text-slate-500">Saved on {savedOn}</span>}
-      {files.entries && <FolderList entries={files.entries} onOpen={files.openEntry} />}
       {files.message && (
         <span className="mt-1 flex items-start gap-1 text-[10px] text-amber-700" role="status">
           {files.message}
@@ -231,7 +175,6 @@ export function ResumeIconBar({ folder }: { folder: string }) {
           <Copy aria-hidden="true" className="size-4" />
         </button>
       </span>
-      {files.entries && <FolderList entries={files.entries} onOpen={files.openEntry} />}
       {files.message && <span className={`mt-1 block max-w-48 text-[10px] ${files.message === "Path copied." ? "text-emerald-600" : "text-amber-700"}`} role="status">{files.message}</span>}
     </span>
   );
@@ -258,7 +201,6 @@ export function ResumeActions({ folder }: { folder: string; savedOn: string | nu
         <button className={button} disabled={files.pending} onClick={files.toggleFolder} title={`Show the files of ${fullPath}`} type="button"><FolderOpen aria-hidden="true" className="size-3.5" /> Folder</button>
         <button className={button} onClick={copy} title={`Copy ${fullPath}`} type="button"><Copy aria-hidden="true" className="size-3.5" /> Path</button>
       </span>
-      {files.entries && <FolderList entries={files.entries} onOpen={files.openEntry} />}
       {files.message && <span className="mt-1 block text-[11px] text-amber-700" role="status">{files.message}</span>}
     </span>
   );

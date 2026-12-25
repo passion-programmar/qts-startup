@@ -40,6 +40,15 @@ test('the QTS site still asks the service worker and then listens', async () => 
   assert.deepEqual(await runBridge('https://qts-job-system.vercel.app/bids', 'http://127.0.0.1:1027'), { asked: [], listening: false });
 });
 
+test('the local copy on port 1027 is the QTS site too, whichever server is saved', async () => {
+  for (const href of ['http://localhost:1027/jobs', 'http://127.0.0.1:1027/bids']) {
+    assert.deepEqual(await runBridge(href), { asked: ['QTS_IS_QTS_SITE'], listening: true }, href);
+    assert.deepEqual(await runBridge(href, 'https://qts-job-system.vercel.app'), { asked: ['QTS_IS_QTS_SITE'], listening: true }, href);
+  }
+  // Another port on this machine is not.
+  assert.deepEqual(await runBridge('http://localhost:3000/'), { asked: [], listening: false });
+});
+
 test('an unusable saved address falls back to Production, as runtime-config does', async () => {
   // Plain HTTP is allowed only on this machine; anything else means Production.
   assert.deepEqual(await runBridge('https://qts-job-system.vercel.app/', 'http://qts.example.com'), { asked: ['QTS_IS_QTS_SITE'], listening: true });

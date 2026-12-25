@@ -9,7 +9,7 @@ import {
   type JobTrack,
 } from "@/app/components/record-forms";
 import { CustomKindBadge, CustomNote } from "@/app/components/custom-job-label";
-import { CopyResumePath } from "@/app/components/open-folder";
+import { OpenResumeLabel } from "@/app/components/open-folder";
 import { LocalResumeFilesNotice } from "@/app/components/local-resume-files";
 import { ExportUrlsButton } from "@/app/components/export-urls";
 import { StopAllButtons } from "@/app/jobs/stop-all-buttons";
@@ -137,8 +137,9 @@ function StatusBadge({ row, resumeFolder }: { row: StatusInput; resumeFolder: st
   );
   return (
     <div className="text-xs">
-      {/* (2026-12-03, the Manager) No Résumé column: a job with its résumé copies the PDF's full path on a click. */}
-      {resumeFolder ? <CopyResumePath folder={resumeFolder}>{badge}</CopyResumePath> : badge}
+      {/* (2026-12-03, the Manager) No Résumé column. (2026-12-25) Clicking "Résumé ready" opens the résumé
+          PDF in a new tab (it copied the path before). */}
+      {resumeFolder ? <OpenResumeLabel folder={resumeFolder}>{badge}</OpenResumeLabel> : badge}
       {label.detail && <span className="mt-1 line-clamp-2 block text-[11px] text-slate-500" title={label.detail}>{label.detail}</span>}
     </div>
   );
@@ -191,7 +192,7 @@ export default async function JobsPage({
             { label: "Company", className: "w-[17%]" },
             { label: "Status", className: "w-[17%]" },
             // (2026-12-03, the Manager: no Résumé and no Prompt · Template column; clicking "Résumé ready"
-            // copies the PDF's full path, and the edit window still shows the prompt and template.)
+            // opens the résumé PDF (2026-12-25), and the edit window still shows the prompt and template.)
             { label: "Date", className: "w-[9%]" },
             { label: "Actions", className: "w-[13%]" },
           ]}
