@@ -509,6 +509,13 @@ textarea {
 .workspace-skip:focus { top: 12px; }
 @keyframes workspace-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes workspace-fade { from { opacity: 0; } to { opacity: 1; } }
+/* (2026-12-25, the Manager) While a page loads new data the whole window (sidebar and top bar too) dims
+   and blurs a little, with a spinner in the middle. It fades in after 200 ms, so a quick load does not
+   flash it. */
+.page-loading-cover { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgb(15 23 42 / 22%); backdrop-filter: blur(2px); cursor: progress; animation: workspace-fade .15s .2s both; }
+.dark .page-loading-cover { background: rgb(2 6 23 / 58%); }
+.page-loading-cover__box { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border: 1px solid var(--color-slate-200); border-radius: 14px; background: var(--color-white); color: var(--color-slate-700); font-size: 13px; font-weight: 600; box-shadow: 0 12px 32px rgb(15 23 42 / 18%); }
+.dark .page-loading-cover__box { border-color: rgb(255 255 255 / 16%); box-shadow: 0 0 0 1px rgb(99 102 241 / 18%), 0 16px 44px rgb(0 0 0 / 55%); }
 @media (min-width: 1024px) {
   /* Collapsed: a rail of icons. Hovering it (or tabbing into it) slides the full menu out over the
      page (.workspace-sidebar--peek), which keeps its place; its button there keeps the menu open. */

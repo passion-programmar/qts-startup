@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition, type ReactNode } from "react";
-import { LoadingIcon } from "@/app/components/loading-icon";
+import { usePageLoading } from "@/app/components/page-loading";
 import { tabLooks } from "@/app/jobs/job-stage-look";
 import {
   jobTabs,
@@ -86,6 +86,7 @@ export function JobsCandidateFilter({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  usePageLoading(pending);
   const open = (changes: Partial<JobsQuery>) =>
     startTransition(() => router.push(jobsHref(query, changes), { scroll: false }));
   // An old address with ?date= (the Date filter was removed 2026-12-03) still filters until "Clear filters".
@@ -121,7 +122,6 @@ export function JobsCandidateFilter({
           Clear
         </button>
       )}
-      {pending && <LoadingIcon className="size-4 shrink-0 text-indigo-500" />}
     </div>
   );
 }

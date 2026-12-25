@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition, type ReactNode } from "react";
 import { defaultTablePageSize, tablePageSizes } from "@/lib/page-sizes";
+import { usePageLoading } from "./page-loading";
 
 type PaginatedTableProps = {
   /** header: shown in the column's heading instead of the label (e.g. a "select all" box); the label
@@ -70,6 +71,7 @@ export function PaginatedTable({
 }: PaginatedTableProps) {
   const router = useRouter();
   const [navigating, startNavigation] = useTransition();
+  usePageLoading(navigating);
   const [localPage, setLocalPage] = useState(1);
   const [localPageSize, setLocalPageSize] = useState(initialPageSize);
   const [searchField, setSearchField] = useState(server?.field ?? "all");
@@ -184,7 +186,7 @@ export function PaginatedTable({
         role="region"
         tabIndex={0}
       >
-        <table className={`paginated-table__grid w-full border-collapse text-left text-[13px] transition-opacity ${navigating ? "opacity-60" : ""}`}>
+        <table className={`paginated-table__grid w-full border-collapse text-left text-[13px]`}>
           <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <tr>
               {columns.map((column) => (

@@ -11,6 +11,7 @@ import type { InterviewRecord } from "@/app/interviews/interview-dialog";
 import { initialRecordState, type RecordActionState } from "@/app/record-action-state";
 import { ConfirmButton } from "@/app/components/confirm-button";
 import { LoadingIcon } from "@/app/components/loading-icon";
+import { usePageLoading } from "@/app/components/page-loading";
 import { ZoneSelect } from "@/app/interviews/zone-select";
 import type { BidChoice } from "@/server/interviews/interviews-list";
 import {
@@ -304,6 +305,7 @@ export function InterviewsFilters({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  usePageLoading(pending);
   const open = (changes: Partial<InterviewsQuery>) =>
     startTransition(() => router.push(interviewsHref(query, changes), { scroll: false }));
   const filtered = query.step !== "all" || query.candidate !== "all";
@@ -353,7 +355,6 @@ export function InterviewsFilters({
           Clear filters
         </button>
       )}
-      {pending && <LoadingIcon className="size-4 text-indigo-500" />}
     </div>
   );
 }
@@ -485,6 +486,7 @@ export function TracksFilters({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  usePageLoading(pending);
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <nav aria-label="Which jobs" className="flex flex-wrap gap-1.5">
@@ -522,7 +524,6 @@ export function TracksFilters({
           {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
         </select>
       </label>
-      {pending && <LoadingIcon className="size-4 text-indigo-500" />}
     </div>
   );
 }

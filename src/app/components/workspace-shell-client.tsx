@@ -26,10 +26,11 @@ import {
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { logoutAction } from "@/app/login/actions";
 import { LoadingIcon } from "@/app/components/loading-icon";
+import { PageLoadingCover } from "@/app/components/page-loading-cover";
 import { ThemeSwitch } from "@/app/components/theme-switch";
 import { UserAvatar } from "@/app/components/user-avatar";
 import { WorkspaceClocks } from "@/app/components/workspace-clocks";
@@ -269,6 +270,7 @@ export function WorkspaceShellClient({
         {alert}
         {children}
       </div></div>
+      <Suspense fallback={null}><PageLoadingCover /></Suspense>
     </div>
   );
 }

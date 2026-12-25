@@ -1,8 +1,10 @@
 import { Card } from "@/app/ui/card";
 import { Skeleton, SkeletonRows } from "@/app/ui/feedback";
+import { LoadingCover } from "@/app/ui/loading-cover";
 
 // Loading screens shaped like the page that is coming, shown at once on a click (loading.tsx) while
-// the page's data loads; the sidebar and top bar stay on screen.
+// the page's data loads. The loading cover (a spinner over the whole window) sits over them, the same
+// as when a page already open loads new data.
 
 function HeaderSkeleton({ wide = false }: { wide?: boolean }) {
   return (
@@ -17,6 +19,7 @@ function Busy({ label, className, children }: { label: string; className?: strin
   return (
     <div aria-busy="true" aria-label={label} className={className} role="status">
       {children}
+      <LoadingCover />
     </div>
   );
 }
