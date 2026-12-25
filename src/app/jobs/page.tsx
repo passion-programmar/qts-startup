@@ -184,17 +184,20 @@ export default async function JobsPage({
         {/* Tick boxes and the Delete selected bar share one selection, limited to this page. */}
         <JobSelectionProvider selectableIds={selectableIds}>
         <PaginatedTable
+          // (2026-12-25) Each row's text centred on the edit and delete buttons, not stuck at the top.
+          alignMiddle
           columns={[
             { label: "Select", className: "w-[3%]", header: <SelectAllJobsCheckbox /> },
             { label: "No", className: "w-[4%]" },
             { label: "Name", className: "w-[11%]" },
-            { label: "Job title", className: "w-[26%]" },
+            { label: "Job title", className: "w-[30%]" },
             { label: "Company", className: "w-[17%]" },
-            { label: "Status", className: "w-[17%]" },
+            { label: "Status", className: "w-[14%]" },
             // (2026-12-03, the Manager: no Résumé and no Prompt · Template column; clicking "Résumé ready"
             // opens the résumé PDF (2026-12-25), and the edit window still shows the prompt and template.)
             { label: "Date", className: "w-[9%]" },
-            { label: "Actions", className: "w-[13%]" },
+            // (2026-12-25) Narrower and at the right edge, so no empty strip is left after the buttons.
+            { label: "Actions", className: "w-[12%] text-right" },
           ]}
           emptyMessage={filtered ? "No jobs match these filters" : "No jobs saved yet"}
           toolbarStart={<JobsCandidateFilter candidates={filterCandidates} query={pageQuery} />}
@@ -279,8 +282,8 @@ export default async function JobsPage({
                 <StatusBadge key="status" resumeFolder={row.resumeLocalPath ? resumeFolderOf(row.resumeLocalPath) : null} row={row} />,
                 <span className="text-xs" key="date">{date}</span>,
                 // The full Apply story lives in the edit window; only what needs an answer stays here.
-                <div key="actions">
-                  <div className="flex flex-wrap items-start gap-2">
+                <div className="flex flex-col items-end" key="actions">
+                  <div className="flex flex-wrap items-start justify-end gap-2">
                     <JobEditAction candidates={candidateOptions} record={editableJob} track={track} />
                     <JobDeleteAction record={editableJob} />
                     {/* (2026-12-03, the Manager) No per-row Queue / Cancel / Retry: Generation takes every

@@ -77,6 +77,9 @@ export function PaginatedTable({
   const [query, setQuery] = useState(server?.query ?? "");
   const needle = query.trim().toLowerCase();
   const cellPadding = dense ? "px-3 sm:px-2" : "px-3 sm:px-4";
+  // (2026-12-25) More room at the table's left and right edges (24 px), matched by the search bar and the
+  // pagination bar; phones show cards with their own padding (globals.css).
+  const edgePadding = "sm:first:pl-6 sm:last:pr-6";
 
   /** Opens the same page with other page, size or search values; the rest of the address stays. */
   function navigate(changes: { page?: number; size?: number; field?: string; q?: string }) {
@@ -138,7 +141,7 @@ export function PaginatedTable({
     <div aria-busy={navigating || undefined} className={`paginated-table min-w-0 overflow-clip bg-white ${embedded ? "" : "rounded-2xl border border-slate-200 shadow-sm"}`}>
       {searchFields && (
         // The search bar stays under the page header while the table scrolls.
-        <div className="sticky top-(--header-height) z-20 flex flex-col gap-2 border-b border-slate-200 bg-white px-4 py-3 shadow-[0_4px_12px_-8px_rgba(15,23,42,0.25)] sm:flex-row sm:items-center">
+        <div className="sticky top-(--header-height) z-20 flex flex-col gap-2 border-b border-slate-200 bg-white px-4 py-3 shadow-[0_4px_12px_-8px_rgba(15,23,42,0.25)] sm:flex-row sm:items-center sm:px-6">
           {toolbarStart}
           <label className="flex items-center gap-2 text-xs text-slate-500">
             <span className="sr-only">Search in</span>
@@ -187,7 +190,7 @@ export function PaginatedTable({
             <tr>
               {columns.map((column) => (
                 <th
-                  className={`whitespace-normal py-3 ${cellPadding} ${column.className ?? ""}`}
+                  className={`whitespace-normal py-3 ${cellPadding} ${edgePadding} ${column.className ?? ""}`}
                   key={column.label}
                   scope="col"
                 >
@@ -202,7 +205,7 @@ export function PaginatedTable({
                 {row.group !== undefined && row.group !== visibleRows[rowIndex - 1]?.group && (
                   <tr className="paginated-table__group-row bg-slate-50/80">
                     <th
-                      className={`pb-1.5 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-indigo-600 ${cellPadding}`}
+                      className={`pb-1.5 pt-3 text-left text-[11px] font-semibold uppercase tracking-wider text-indigo-600 ${cellPadding} ${edgePadding}`}
                       colSpan={columns.length}
                       scope="colgroup"
                     >
@@ -213,7 +216,7 @@ export function PaginatedTable({
                 <tr className={`${alignMiddle ? "align-middle" : "align-top"} transition-colors hover:bg-indigo-50/40`}>
                   {row.cells.map((cell, index) => (
                     <td
-                      className={`whitespace-normal py-3.5 text-slate-700 ${cellPadding} ${columns[index]?.className ?? ""}`}
+                      className={`whitespace-normal py-3.5 text-slate-700 ${cellPadding} ${edgePadding} ${columns[index]?.className ?? ""}`}
                       data-label={columns[index]?.label}
                       key={`${row.id}-${columns[index]?.label ?? index}`}
                     >
@@ -237,7 +240,7 @@ export function PaginatedTable({
         </table>
       </div>
       {/* The pagination bar stays at the bottom of the screen while the table scrolls past it. */}
-      <div className="paginated-table__pager sticky bottom-0 z-10 flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500 shadow-[0_-4px_12px_-8px_rgba(15,23,42,0.25)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="paginated-table__pager sticky bottom-0 z-10 flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500 shadow-[0_-4px_12px_-8px_rgba(15,23,42,0.25)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex flex-wrap items-center gap-2">
           <span>
             {total === 0
